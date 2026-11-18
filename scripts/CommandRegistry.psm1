@@ -47,6 +47,8 @@ $script:Registry = @(
     @{ Name = 'buildC#'; Parameters = @('Scope', 'Configuration', 'DotNetMode'); Script = 'build.ps1'; Description = '构建 C#'; Defaults = @{ Configuration = 'Debug' }; Requires = @('dotnet') }
     @{ Name = 'buildVue'; Parameters = @(); Script = 'build.ps1'; Description = '构建 Vue'; Defaults = @{}; Requires = @('node', 'pnpm') }
     @{ Name = 'verifyAndBuild'; Parameters = @('Scope', 'Configuration', 'DotNetMode'); Script = ''; Description = '检查、测试并构建 C# 和 Vue'; Defaults = @{ Configuration = 'Debug' }; Requires = @('dotnet', 'node', 'pnpm') }
+    @{ Name = 'registerExternalTool'; Parameters = @('Configuration', 'DotNetMode'); Script = ''; Description = '用已有桌面产物注册 Power BI 外部工具 pbi-utils-dev'; Defaults = @{ Configuration = 'Debug' }; Requires = @() }
+    @{ Name = 'cleanExternalTool'; Parameters = @(); Script = ''; Description = '清理当前仓库的 Power BI 外部工具 pbi-utils-dev'; Defaults = @{}; Requires = @() }
 
     @{ Name = 'package'; Parameters = @('DotNetMode'); Script = 'package.ps1'; Description = '用已有 Release/All 产物打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('makensis') }
     @{ Name = 'release'; Parameters = @('DotNetMode'); Script = ''; Description = '检查、测试、构建 Release 并打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('dotnet', 'node', 'pnpm', 'makensis') }
@@ -100,6 +102,8 @@ function Show-PbiHelp {
     Write-Host '  .\run.ps1 -Choice testScripts                          # 只运行脚本回归'
     Write-Host '  .\run.ps1 -Choice verifyAndBuild                       # 完整验证并构建'
     Write-Host '  .\run.ps1 -Choice buildAll -Configuration Debug        # 构建调试版本 F12打开开发者工具'
+    Write-Host '  .\run.ps1 -Choice registerExternalTool                 # 用已有桌面产物注册 pbi-utils-dev'
+    Write-Host '  .\run.ps1 -Choice cleanExternalTool                    # 清理当前仓库的 pbi-utils-dev 登记'
     Write-Host '  日常修改可先开发预览并执行相关检查和测试；需要交付安装包时再执行 release。'
     Write-Host ''
     Write-Host '生成轻量安装包'
@@ -119,7 +123,7 @@ function Show-PbiHelp {
     Write-Host '  -DotNetMode     Debug 默认 with-dotnet，Release 和打包动作默认 without-dotnet'
     Write-Host '  -WhatIf         预览 clean 将清理的目录'
     Write-Host ''
-    Write-Host '  verifyAndBuild 在 All 范围交付后注册 Power BI 开发外部工具，可能需要管理员权限。'
+    Write-Host '  verifyAndBuild 在 All 范围交付后注册 Power BI 开发外部工具。注册和清理可能需要管理员权限，完成后请重启 Power BI Desktop。'
     Write-Host '  定向测试与产物路径见 .agents/skills/pbi-utils-development/references/validation-and-delivery.md。'
 }
 
@@ -1018,6 +1022,11 @@ function Invoke-PbiVerifyAndBuild([hashtable]$Options, [bool]$RegisterExternalTo
     }
 }
 
+<# .SYNOPSIS 根据入口选项和终端状态判断是否允许交互式授权, 返回布尔值. #>
+function Test-PbiNonInteractive([hashtable]$Options) {
+    return ($Options.ContainsKey('NonInteractive') -and $Options.NonInteractive) -or [bool]$env:CI -or [Console]::IsInputRedirected
+}
+
 <#
 .SYNOPSIS 校验本轮开发产物后注册 Power BI 外部工具, 不修改构建清单或安装版登记.
 .PARAMETER Options 已通过入口校验的配置、模式与非交互选择.
@@ -1035,10 +1044,20 @@ function Invoke-PbiDevelopmentRegistration([hashtable]$Options) {
         Stop-Pbi 3 '开发外部工具注册前发现产物范围、配置或部署模式不匹配, 未修改登记'
     }
     Import-Module (Join-Path $PSScriptRoot 'installer/ExternalToolRegistration.psm1') -Force
-    $nonInteractive = ($Options.ContainsKey('NonInteractive') -and $Options.NonInteractive) -or [bool]$env:CI -or [Console]::IsInputRedirected
     Write-PbiMessage '开始注册 Power BI 外部工具 pbi-utils (开发).'
-    $registration = Register-PbiDevelopmentExternalTool -PublishRoot $destination -Version $manifest.version -NonInteractive:$nonInteractive
+    $registration = Register-PbiDevelopmentExternalTool -PublishRoot $destination -Version $manifest.version -NonInteractive:(Test-PbiNonInteractive $Options)
     Write-PbiMessage ('开发外部工具已注册; 重启 Power BI Desktop 后可从外部工具打开并连接当前模型: ' + $registration.Path) 'Success'
+}
+
+<# .SYNOPSIS 清理当前仓库的开发版登记, 参数为入口选项, 无返回值; 归属、权限或文件操作失败时抛错. #>
+function Invoke-PbiDevelopmentCleanup([hashtable]$Options) {
+    Import-Module (Join-Path $PSScriptRoot 'installer/ExternalToolRegistration.psm1') -Force
+    $result = Unregister-PbiDevelopmentExternalTool -RepositoryRoot $script:Root -NonInteractive:(Test-PbiNonInteractive $Options)
+    if ($result.Removed) {
+        Write-PbiMessage ('开发外部工具登记已清理; 请重启 Power BI Desktop: ' + $result.Path) 'Success'
+    } else {
+        Write-PbiMessage '开发外部工具登记不存在。'
+    }
 }
 
 <#
@@ -1160,6 +1179,8 @@ function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$Afte
         Write-PbiMessage ("开始 $Name" + $(if ($details.Count) { ' (' + ($details -join ', ') + ')' } else { '' }))
     }
     try {
+        if ($item.Name -eq 'registerExternalTool') { Invoke-PbiDevelopmentRegistration $Options; return }
+        if ($item.Name -eq 'cleanExternalTool') { Invoke-PbiDevelopmentCleanup $Options; return }
         . (Join-Path $PSScriptRoot $item.Script)
         if ($leaf) {
             $completion = if ($Name -eq 'buildC#' -and $AfterCompile) { '构建与打包' } else { $Name }

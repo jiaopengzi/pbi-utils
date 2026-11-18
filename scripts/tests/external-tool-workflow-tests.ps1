@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 隔离验证 verifyAndBuild 开发外部工具注册顺序、参数与首错边界, 不操作系统登记.
+# Description : 隔离验证开发外部工具的独立命令、门禁注册顺序和首错边界, 不操作系统登记.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -102,6 +102,8 @@ $module = Get-Module CommandRegistry
 
 & $module {
     $script:CapturedRegistration = $null
+    $script:CapturedCleanup = $null
+    $script:ValidatedRoot = ''
     $script:ExpectedConfiguration = 'Release'
     $script:ExpectedDeployment = 'framework-dependent'
     $script:ManifestMismatch = $false
@@ -118,21 +120,29 @@ $module = Get-Module CommandRegistry
         $script:CapturedRegistration = @{ Root = $PublishRoot; Version = $Version; NonInteractive = $NonInteractive.IsPresent }
         return @{ Path = 'isolated-registration' }
     }
+    <# .SYNOPSIS 捕获清理的仓库根和权限模式, 返回隔离位置及本轮删除状态. #>
+    function Unregister-PbiDevelopmentExternalTool([string]$RepositoryRoot, [switch]$NonInteractive) {
+        $script:CapturedCleanup = @{ Root = $RepositoryRoot; NonInteractive = $NonInteractive.IsPresent }
+        return @{ Path = 'isolated-registration'; Removed = $true }
+    }
     foreach ($scenario in @(
-        @{ Configuration = 'Debug'; DotNetMode = 'with-dotnet'; Deployment = 'self-contained'; Relative = 'artifacts/build/debug/win-x64' },
-        @{ Configuration = 'Release'; DotNetMode = 'without-dotnet'; Deployment = 'framework-dependent'; Relative = 'artifacts/build/release/win-x64/without-dotnet' },
-        @{ Configuration = 'Release'; DotNetMode = 'with-dotnet'; Deployment = 'self-contained'; Relative = 'artifacts/build/release/win-x64/with-dotnet' }
+        @{ Arguments = @(); Configuration = 'Debug'; Deployment = 'self-contained'; Relative = 'artifacts/build/debug/win-x64' },
+        @{ Arguments = @('-Configuration', 'Release'); Configuration = 'Release'; Deployment = 'framework-dependent'; Relative = 'artifacts/build/release/win-x64/without-dotnet' },
+        @{ Arguments = @('-Configuration', 'Release', '-DotNetMode', 'with-dotnet'); Configuration = 'Release'; Deployment = 'self-contained'; Relative = 'artifacts/build/release/win-x64/with-dotnet' }
     )) {
+        $script:CapturedRegistration = $null
         $script:ExpectedConfiguration = $scenario.Configuration
         $script:ExpectedDeployment = $scenario.Deployment
-        Invoke-PbiDevelopmentRegistration @{ Configuration = $scenario.Configuration; DotNetMode = $scenario.DotNetMode; NonInteractive = $true }
+        $code = Invoke-PbiEntry -Arguments (@('-Choice', 'registerExternalTool', '-NonInteractive') + $scenario.Arguments)
         $expected = [IO.Path]::GetFullPath((Join-Path $script:Root $scenario.Relative))
-        if ($script:CapturedRegistration.Root -cne $expected -or $script:ValidatedRoot -cne $expected -or $script:CapturedRegistration.Version -cne '7.8.9' -or !$script:CapturedRegistration.NonInteractive) { throw '注册必须使用本轮已校验产物、清单版本与非交互约束' }
+        if ($code -ne 0 -or $script:CapturedRegistration.Root -cne $expected -or $script:ValidatedRoot -cne $expected -or $script:CapturedRegistration.Version -cne '7.8.9' -or !$script:CapturedRegistration.NonInteractive) { throw '独立注册必须使用所选已校验产物、清单版本与非交互约束' }
     }
     $script:CapturedRegistration = $null
     $script:ManifestMismatch = $true
-    $caught = $null
-    try { Invoke-PbiDevelopmentRegistration @{ Configuration = 'Release'; DotNetMode = 'with-dotnet' } } catch { $caught = $_ }
-    if ($null -eq $caught -or $caught.Exception.Data['ExitCode'] -ne 3 -or $null -ne $script:CapturedRegistration) { throw '产物不匹配必须在系统注册前停止' }
+    $code = Invoke-PbiEntry -Arguments @('-Choice', 'registerExternalTool', '-Configuration', 'Release', '-DotNetMode', 'with-dotnet', '-NonInteractive')
+    if ($code -ne 3 -or $null -ne $script:CapturedRegistration) { throw '产物不匹配必须在系统注册前停止' }
+    $script:ValidatedRoot = ''
+    $code = Invoke-PbiEntry -Arguments @('-Choice', 'cleanExternalTool', '-NonInteractive')
+    if ($code -ne 0 -or $script:CapturedCleanup.Root -cne $script:Root -or !$script:CapturedCleanup.NonInteractive -or $script:ValidatedRoot) { throw '独立清理必须使用当前仓库和非交互约束, 不读取构建产物' }
 }
 Write-Host 'PASS external tool workflow ordering, scope and failure boundaries'

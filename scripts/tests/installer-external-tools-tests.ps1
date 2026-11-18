@@ -197,6 +197,32 @@ try {
             Remove-Item -LiteralPath Function:script:Start-Process
         } $originalChange
     }
+
+    # 产物清理后仍应能移除本仓库登记, 归属依据为描述和源码品牌图标.
+    foreach ($repo in @('repo', 'foreign')) {
+        $sourceBranding = Join-Path $sandbox "$repo/web/public/branding"
+        $null = [IO.Directory]::CreateDirectory($sourceBranding)
+        [IO.File]::WriteAllBytes((Join-Path $sourceBranding 'logo.svg'), $icon)
+    }
+    $repository = Join-Path $sandbox 'repo'
+    [IO.File]::Delete((Join-Path $release 'PbiUtils.Desktop.exe'))
+    [IO.File]::Delete((Join-Path $release 'web/branding/logo.svg'))
+    $cleanup = Unregister-PbiDevelopmentExternalTool -RepositoryRoot $repository -NonInteractive
+    Assert ($cleanup.Removed -and $cleanup.Path -ieq $devPath -and ![IO.File]::Exists($devPath)) '开发产物缺失时仍须清理当前仓库的固定登记'
+    $cleanup = Unregister-PbiDevelopmentExternalTool -RepositoryRoot $repository -NonInteractive
+    Assert (!$cleanup.Removed -and $cleanup.Path -ieq $devPath -and ![IO.File]::Exists($devPath)) '开发登记不存在时重复清理须成功'
+
+    $null = Register-PbiDevelopmentExternalTool -PublishRoot $foreign -Version '1.2.4' -NonInteractive
+    $foreignContent = [IO.File]::ReadAllText($devPath)
+    $null = Reject { Unregister-PbiDevelopmentExternalTool -RepositoryRoot $repository -NonInteractive } '不属于|冲突|已保留'
+    Assert ([IO.File]::ReadAllText($devPath) -ceq $foreignContent) '清理必须保留其他仓库的合法开发登记'
+    $null = Unregister-PbiDevelopmentExternalTool -RepositoryRoot (Join-Path $sandbox 'foreign') -NonInteractive
+    $null = Register-PbiDevelopmentExternalTool -PublishRoot $debug -Version '1.2.4' -NonInteractive
+    $tampered = [IO.File]::ReadAllText($devPath).Replace('--server', '--arbitrary')
+    [IO.File]::WriteAllText($devPath, $tampered)
+    $null = Reject { Unregister-PbiDevelopmentExternalTool -RepositoryRoot $repository -NonInteractive } '不属于|冲突|已保留'
+    Assert ([IO.File]::ReadAllText($devPath) -ceq $tampered) '清理必须保留同仓库路径但参数被改写的未知登记'
+    Assert ([Convert]::ToBase64String([IO.File]::ReadAllBytes($installedPath)) -ceq [Convert]::ToBase64String($installedBefore)) '开发登记清理不得修改安装版登记'
     Write-Output 'PASS external tool registration, ownership, rollback and privilege boundaries'
 } finally {
     $absolute = [IO.Path]::GetFullPath($sandbox)

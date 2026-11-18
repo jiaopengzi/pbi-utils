@@ -68,6 +68,9 @@ $invalidArguments = @(
     @('-Choice', 'testScripts', '-DotNetMode', 'without-dotnet'),
     @('-Choice', 'testAll', '-DotNetMode', 'with-dotnet'),
     @('-Choice', 'buildVue', '-DotNetMode', 'with-dotnet'),
+    @('-Choice', 'registerExternalTool', '-Scope', 'Core'),
+    @('-Choice', 'cleanExternalTool', '-Configuration', 'Debug'),
+    @('-Choice', 'cleanExternalTool', '-DotNetMode', 'with-dotnet'),
     @('-Choice', 'package', '-Scope', 'All'),
     @('-Choice', 'release', '-Configuration', 'Debug')
 )

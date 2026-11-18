@@ -34,7 +34,7 @@ try {
         'help', 'setupAll', 'setupC#', 'setupVue', 'setupLicense', 'devDesktop', 'devWeb',
         'formatAll', 'formatC#', 'formatVue', 'checkAll', 'checkC#', 'checkVue',
         'testAll', 'testC#', 'testVue', 'testScripts', 'buildAll', 'buildC#', 'buildVue',
-        'verifyAndBuild', 'package', 'release', 'clean'
+        'verifyAndBuild', 'registerExternalTool', 'cleanExternalTool', 'package', 'release', 'clean'
     )
     Assert (($registry.Name -join ',') -ceq ($expectedActions -join ',')) '注册表须按开发到打包的顺序展示动作'
     $releaseDefaults = @{ Choice = 'verifyAndBuild'; Configuration = 'Release' }
@@ -49,6 +49,10 @@ try {
     $scriptTestAction = $registry | Where-Object Name -CEQ 'testScripts'
     Assert (($scriptTestAction.Parameters -join ',') -ceq 'Configuration') 'testScripts 只接受测试配置'
     Assert (($scriptTestAction.Requires -join ',') -ceq 'dotnet') 'testScripts 不要求前端工具或安装器编译器'
+    $registerAction = $registry | Where-Object Name -CEQ 'registerExternalTool'
+    $cleanAction = $registry | Where-Object Name -CEQ 'cleanExternalTool'
+    Assert (($registerAction.Parameters -join ',') -ceq 'Configuration,DotNetMode') '开发登记可选发布配置和部署模式'
+    Assert ($cleanAction.Parameters.Count -eq 0 -and $cleanAction.Requires.Count -eq 0 -and $registerAction.Requires.Count -eq 0) '登记维护不启动构建或要求开发工具'
     foreach ($entry in $registry) {
         if ($entry.Name.EndsWith('C#')) { Assert (($entry.Requires -join ',') -eq 'dotnet') 'C# 不依赖 Node/pnpm' }
         if ($entry.Name.EndsWith('Vue')) { Assert (($entry.Requires -join ',') -eq 'node,pnpm') 'Vue 不依赖 dotnet' }
@@ -69,7 +73,7 @@ try {
             }
         }
     }
-    foreach ($action in @('verifyAndBuild', 'buildAll', 'buildC#')) {
+    foreach ($action in @('verifyAndBuild', 'buildAll', 'buildC#', 'registerExternalTool')) {
         foreach ($configuration in @('Debug', 'Release')) {
             $defaults = @{ Choice = $action; Configuration = $configuration }
             $null = Resolve-PbiAction $defaults
@@ -103,6 +107,9 @@ try {
         })
         Assert (($menuEntries.Name -join ',') -ceq ($expectedActions -join ',')) '帮助中的动作须匹配注册顺序'
         Assert (($menuEntries.Id -join ',') -eq ($expectedIds -join ',')) '帮助中的编号须从 0 连续递增'
+        foreach ($action in @('registerExternalTool', 'cleanExternalTool')) {
+            Assert (@($helpLines -match "-Choice\s+$action(?:\s|$)").Count -ge 1) "常用命令须展示 $action"
+        }
         foreach ($entry in $menuEntries) {
             $numeric = Resolve-PbiAction @{ Choice = $entry.Id }
             $named = Resolve-PbiAction @{ Choice = $entry.Name.ToUpperInvariant() }

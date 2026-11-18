@@ -101,6 +101,16 @@ function Invoke-PbiExternalToolChange([string]$Kind, [string]$Expected, [string]
     }
 }
 
+<# .SYNOPSIS 读取固定提权维护脚本的原始字节, 返回按文件名索引的字节表; 路径或读取失败时抛错. #>
+function Get-PbiExternalToolHelperFiles {
+    $helpers = @{}
+    foreach ($name in @('ExternalTool-Worker.ps1', 'ExternalToolFiles.psm1', 'ExternalToolDescriptor.psm1')) {
+        $source = Resolve-PbiExternalToolPath (Join-Path $PSScriptRoot $name)
+        $helpers[$name] = [IO.File]::ReadAllBytes($source)
+    }
+    return $helpers
+}
+
 <#
 .SYNOPSIS 捕获登记原始字节及预期产品身份, 不写文件或申请权限.
 .PARAMETER Kind 开发版或安装版, 使用各自固定名称.
@@ -117,11 +127,7 @@ function Get-PbiExternalToolSnapshot([ValidateSet('Development', 'Installed')][s
         catch { $owned = $false }
     }
     # 卸载稍后会独占维护文件; 在获得租约前捕获固定 helper 内容, 提权时只从这些已加载来源建立临时副本.
-    $helpers = @{}
-    foreach ($name in @('ExternalTool-Worker.ps1', 'ExternalToolFiles.psm1', 'ExternalToolDescriptor.psm1')) {
-        $source = Resolve-PbiExternalToolPath (Join-Path $PSScriptRoot $name)
-        $helpers[$name] = [IO.File]::ReadAllBytes($source)
-    }
+    $helpers = Get-PbiExternalToolHelperFiles
     return @{ Kind = $Kind; Path = (Get-PbiExternalToolRegistrationPath $Kind); Template = $template; Before = $content; Owned = $owned; Changed = $false; Applied = $null; NonInteractive = $false; HelperFiles = $helpers }
 }
 
@@ -178,4 +184,31 @@ function Register-PbiDevelopmentExternalTool {
     return @{ Path = $snapshot.Path; ExecutablePath = $executable; Version = $Version }
 }
 
-Export-ModuleMember -Function Register-PbiDevelopmentExternalTool, Get-PbiExternalToolSnapshot, Set-PbiExternalToolRegistration, Restore-PbiExternalToolRegistration
+<#
+.SYNOPSIS 仅清理当前仓库拥有的 Power BI 开发版登记, 支持构建产物已清理的情况.
+.PARAMETER RepositoryRoot 当前仓库的绝对路径, 从其中读取开发版品牌图标.
+.PARAMETER NonInteractive 权限不足时直接失败并提示管理员重跑, 不弹 UAC.
+.OUTPUTS 固定登记 Path 和 Removed 状态; 同名异主、篡改、并发更改或文件操作失败时抛错.
+#>
+function Unregister-PbiDevelopmentExternalTool {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$RepositoryRoot, [switch]$NonInteractive)
+    $path = Get-PbiExternalToolRegistrationPath Development
+    $before = Get-PbiExternalToolContent Development
+    if ($before -ceq 'absent') { return @{ Path = $path; Removed = $false } }
+
+    $repository = Resolve-PbiExternalToolPath $RepositoryRoot
+    $iconPath = Resolve-PbiExternalToolPath (Join-Path $repository 'web\public\branding\logo.svg')
+    $icon = ConvertTo-PbiExternalToolIcon ([IO.File]::ReadAllBytes($iconPath))
+    try { $existing = Read-PbiExternalToolDescriptor Development $before }
+    catch { throw [InvalidOperationException]::new('同名 Power BI 开发外部工具登记无效, 已保留', $_.Exception) }
+    if ((Get-PbiExternalToolDevelopmentOwner $existing.path) -ine $repository -or $existing.iconData -cne $icon) {
+        throw '同名 Power BI 开发外部工具登记不属于当前开发仓库, 已保留'
+    }
+
+    # 事务在独占句柄内复核相同字节后删除, 保留归属核验后的并发更改.
+    Invoke-PbiExternalToolChange Development $before 'absent' ([bool]$NonInteractive) (Get-PbiExternalToolHelperFiles)
+    return @{ Path = $path; Removed = $true }
+}
+
+Export-ModuleMember -Function Register-PbiDevelopmentExternalTool, Unregister-PbiDevelopmentExternalTool, Get-PbiExternalToolSnapshot, Set-PbiExternalToolRegistration, Restore-PbiExternalToolRegistration

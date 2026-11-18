@@ -25,7 +25,7 @@
 - 卸载核对两处快捷方式归属并保留共享运行时, 默认保留应用用户数据. 交互式卸载可明确勾选删除当前 Windows 用户的 `.pbi-utils` 整个目录, 包括 `runtime`. 清理期间以同用户内核互斥锁阻止新应用会话打开运行协调文件, 核验已有租约占用、回执、文件和链接后按原句柄删除. 安装目录选择与应用用户数据根独立, 静默卸载保留用户数据.
 - 许可页向前离开后, NSIS 显示进度动画并在后台检查前置运行时. 首次检查通过时自动进入目录页, 缺失或检测失败时留在运行环境页. 从目录页后退直接返回许可页, 完整载荷解压前独立复检. without-dotnet 检查匹配的 x64 .NET Desktop Runtime, 两种模式均检查 Evergreen WebView2. 缺失时可显式安装、复检或打开固定微软页面; 实际签名、hash、版本和退出状态须核验. 微软安装程序启动后等待退出和复检, 不强行中断.
 - 静默安装先要求 `/ACCEPTMICROSOFTTERMS=1`, 只检查已有运行时, 缺失返回前置条件错误, 不隐式下载. 系统目录登记无权限时非交互明确失败. 不将静默安装当作绕过许可或系统授权的入口.
-- 开发外部工具 `pbi-utils-dev.pbitool.json` 与安装入口 `pbi-utils.pbitool.json` 独立. `verifyAndBuild -Scope All` 成功交付后更新开发登记. 安装器事务维护安装登记, 仅登记 helper 按需提权. 外部工具传入 `--server`/`--database`, GUI 必须核实本机会话、回环引擎及数据库后连接, 不因参数存在自动修改模型.
+- 开发外部工具 `pbi-utils-dev.pbitool.json` 与安装入口 `pbi-utils.pbitool.json` 独立. `verifyAndBuild -Scope All` 成功交付后更新开发登记, `registerExternalTool` 可从已有桌面产物独立登记, `cleanExternalTool` 仅移除当前仓库拥有的开发登记. 安装器事务维护安装登记, 仅登记 helper 按需提权. 外部工具传入 `--server`/`--database`, GUI 必须核实本机会话、回环引擎及数据库后连接, 不因参数存在自动修改模型.
 
 ### 维护轻量包的运行时基线
 

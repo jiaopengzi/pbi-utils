@@ -20,8 +20,10 @@
 | 运行 C# 和 Vue 测试 | `.\run.ps1 -Choice testAll` |
 | 构建 Release 应用产物 | `.\run.ps1 -Choice buildAll -Configuration Release` |
 | 完整检查、测试并构建 Debug 应用产物 | `.\run.ps1 -Choice verifyAndBuild` |
+| 用已有 All 桌面产物注册开发版 Power BI 外部工具 | `.\run.ps1 -Choice registerExternalTool` |
+| 清理当前仓库的开发版 Power BI 外部工具登记 | `.\run.ps1 -Choice cleanExternalTool` |
 
-`verifyAndBuild -Scope All` 交付后会注册 **pbi-utils (开发)**。重启 Power BI Desktop 后，可从“外部工具”连接当前报表。注册可能需要管理员权限。使用 `-NonInteractive` 时，若缺少系统目录写权限，登记阶段会报错，构建产物仍可使用。
+`verifyAndBuild -Scope All` 交付后会注册 **pbi-utils (开发)**。`registerExternalTool` 校验已有的 All 桌面产物，默认使用 Debug 的 with-dotnet 产物，也可选择 `-Configuration Release` 或通过 `-DotNetMode` 指定部署模式。`cleanExternalTool` 只移除当前仓库的 `pbi-utils-dev.pbitool.json`，构建产物已删除时仍可使用。注册或清理可能需要管理员权限。使用 `-NonInteractive` 时，缺少写权限会直接报错。完成后重启 Power BI Desktop 使“外部工具”列表更新。
 
 开发中可以用 `devDesktop` 或 `devWeb` 预览，再运行本次改动对应的检查和测试。需要核验整个应用时运行 `verifyAndBuild`，需要交付安装器时运行 `release`。C# 定向测试按修改范围选用单元、CLI 或桌面测试项目；Vue 文件路径相对于 `web/`。
 
@@ -71,7 +73,7 @@ pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration
 - C# 工具链使用 `global.json` 的精确绑定; 缺失/无效/不匹配时报告配置、期望、可见和实际 SDK, 不自动改绑定、滚动或安装. SDK 查询的真实原生错误保留.
 - clean 后必须先 `pwsh -NoProfile -File ./run.ps1 -Choice 'setupC#' -Scope All -NonInteractive`. NETSDK1004 是缺少还原前提, 还原后再运行 `verifyAndBuild` 或 `release`.
 - check 只读, C# 使用建议级诊断并核报告; 无修复器也不能忽略失败. format 是显式源码写入; 不自动修复无关文件或禁用规则.
-- `buildC#`、`buildAll` 和 `verifyAndBuild` 接受 `-DotNetMode with-dotnet|without-dotnet`，一次仅构建所选模式。Release 默认 `without-dotnet`，Debug 默认 `with-dotnet`。`buildC#` 只构建 C#，桌面资源未准备时应明确失败。`verifyAndBuild` 和 `buildAll` 在 C# 编译后只执行一次前端流程。依赖还原、格式化、清理、安装、上传和软件更新分别通过对应入口显式执行。开发登记由 `verifyAndBuild -Scope All` 在成功交付后执行。登记失败时保留已完成产物并返回非零退出码。非交互模式下需要预先具备系统目录写权限，交互模式仅在固定登记步骤按需提权。
+- `buildC#`、`buildAll` 和 `verifyAndBuild` 接受 `-DotNetMode with-dotnet|without-dotnet`，一次仅构建所选模式。Release 默认 `without-dotnet`，Debug 默认 `with-dotnet`。`buildC#` 只构建 C#，桌面资源未准备时应明确失败。`verifyAndBuild` 和 `buildAll` 在 C# 编译后只执行一次前端流程。依赖还原、格式化、清理、安装、上传和软件更新分别通过对应入口显式执行。登记失败时保留已完成产物并返回非零退出码。交互模式仅对固定的登记变更按需提权。
 - 参数错误 2、前置不足 3、执行异常 4、取消 130, 产品/其他原生非零码如实传递. stdout/stderr 保留, 不用 Invoke-Expression 或模块 exit 结束调用方, 入口脚本在自身 finally 中退出; try/finally 还原工作目录与临时环境.
 - PowerShell 真实 Ctrl+C 与 `PowerShell.Stop()` 跳过 catch, 只执行 finally, `pwsh -File` 被停止时默认以 0 结束. 清理、回滚、释放锁和通道取消结果放在 finally, 以完成标记区分成功、失败与取消. 入口脚本预设 `$pbiExitCode = 130`, 赋值为 `Invoke-PbiEntry` 的返回值, 在 catch 中把意外异常记为 4, 并在 finally 中 exit; 新入口加入 `scripts/tests/entry-stop-tests.ps1`. 自动化回归用 `PowerShell.Stop()`, 取消验收另在独立控制台发送真实 Ctrl+C, 方法见 [gate-performance.md](gate-performance.md).
 - C# 测试启动的 PowerShell 脚本: 多场景合集使用 `CliTests.ScriptCollectionTimeout`, 单条 CLI 仍为 30 秒. 隐藏控制台中的 pwsh 默认使用系统代码页, 输出断言文本前把 `[Console]::OutputEncoding` 设为 UTF-8, 并在 finally 恢复. Windows PowerShell 5.1 按 ANSI 读取无 BOM 文件, 由它执行且含非 ASCII 的脚本和模块保留 UTF-8 BOM; 修改后核对 BOM 与行尾和原文件一致. Vitest 默认 5 秒, 本项目统一 `testTimeout` 为 15 秒, 更慢的用例显式声明. 超时只防挂起, 不作性能断言.
