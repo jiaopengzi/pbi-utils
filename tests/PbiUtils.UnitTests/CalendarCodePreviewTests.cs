@@ -49,7 +49,7 @@ public sealed class CalendarCodePreviewTests : IDisposable
         var function = database.Model.Expressions[preview.FunctionName];
         Assert.Equal(preview.FunctionExpression, function.Expression);
         Assert.Equal("functions", function.QueryGroup?.Name);
-        Assert.Contains("Documentation.Examples", function.Expression, StringComparison.Ordinal);
+        Assert.Contains("Documentation.Description", function.Expression, StringComparison.Ordinal);
         Assert.Equal(preview.InvocationExpression, ((TOM.MPartitionSource)database.Model.Tables["Calendar"].Partitions[0].Source).Expression);
         await Assert.ThrowsAsync<AppException>(() => inspector.PreviewCalendarAsync(template.Info.Id, new string('0', 64), options, locale, default));
     }

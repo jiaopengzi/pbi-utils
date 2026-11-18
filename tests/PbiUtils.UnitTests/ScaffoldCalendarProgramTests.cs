@@ -36,34 +36,80 @@ public sealed partial class ScaffoldCalendarProgramTests
         Assert.Equal("calendar-m-v5", program.GeneratorVersion);
     }
 
-    /// <summary>可复制查询完整包装命名函数, 参数类型和双语说明含有效示例及年份边界.</summary>
+    /// <summary>函数类型只保留调用页实际展示的文档字段, 列表参数保留真实类型且不附加不可见元数据.</summary>
+    /// <param name="locale">生成的说明语言.</param>
+    /// <param name="lunar">是否选中农历字段.</param>
+    /// <param name="caption">年份参数在调用页显示的标题.</param>
     [Theory]
-    [InlineData("zh-cn", false, "开始年份", "返回 2024 年")]
-    [InlineData("en-us", false, "Start year", "Returns dates for 2024")]
-    [InlineData("zh-cn", true, "开始年份", "返回 2024 年")]
-    [InlineData("en-us", true, "Start year", "Returns dates for 2024")]
-    public void FunctionDocumentationIncludesCompleteTypedMetadata(string locale, bool lunar, string caption, string exampleResult)
+    [InlineData("zh-cn", false, "开始年份(包含)")]
+    [InlineData("en-us", false, "Start year (inclusive)")]
+    [InlineData("zh-cn", true, "开始年份(包含)")]
+    [InlineData("en-us", true, "Start year (inclusive)")]
+    public void FunctionDocumentationKeepsOnlyInvocationPageMetadata(string locale, bool lunar, string caption)
     {
         var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: lunar ? ["Dates", "LunarYear"] : ["Dates"]);
-        var program = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options), locale);
-        var code = program.FunctionExpression;
+        var code = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options), locale).FunctionExpression;
+        string[] expectedFields = ["FieldCaption", "AllowedValues", "FieldCaption", "AllowedValues", "Name", "Description"];
         Assert.Contains("PbiUtilsCalendar = (", code, StringComparison.Ordinal);
         Assert.Contains("Value.ReplaceType(PbiUtilsCalendar, FunctionType)", code, StringComparison.Ordinal);
-        foreach (var field in new[] { "Documentation.Name", "Documentation.Description", "Documentation.LongDescription",
-            "Documentation.Author", "Documentation.WhoAskedTheRightQuestion", "Documentation.Examples", "Documentation.FieldCaption",
-            "Documentation.FieldDescription", "Documentation.SampleValues", "Documentation.AllowedValues" })
-            Assert.Contains(field, code, StringComparison.Ordinal);
-        Assert.Contains(caption, code, StringComparison.Ordinal);
-        Assert.Contains(exampleResult, code, StringComparison.Ordinal);
-        Assert.Contains("PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {})", code, StringComparison.Ordinal);
-        Assert.Contains(lunar ? "{2000 .. 2099}" : "{1900 .. 2100}", code, StringComparison.Ordinal);
-        Assert.Contains("StartYear as (", code, StringComparison.Ordinal);
-        Assert.Contains("EndYear as (", code, StringComparison.Ordinal);
-        Assert.Contains("Workdays as (", code, StringComparison.Ordinal);
-        Assert.Contains("Overrides as (", code, StringComparison.Ordinal);
+        Assert.Equal(expectedFields, DocumentationFieldPattern().Matches(code).Select(match => match.Groups["field"].Value).ToArray());
+        Assert.Contains("Documentation.FieldCaption = \"" + caption + "\"", code, StringComparison.Ordinal);
+        Assert.Equal(2, code.Split("Documentation.AllowedValues = " + (lunar ? "{2000 .. 2099}" : "{1900 .. 2100}")).Length - 1);
+        Assert.Matches(@"StartYear\s+as\s+\(\s*type number\s+meta\s+\[", code);
+        Assert.Matches(@"EndYear\s+as\s+\(\s*type number\s+meta\s+\[", code);
+        Assert.Matches(@"Workdays\s+as\s+list\s*,\s*Overrides\s+as\s+list\s*\)\s*as\s+table\s+meta\s+\[", code);
     }
 
-    /// <summary>查询输出直接引用最后一个已绑定步骤, 保留函数类型和完整参数元数据.</summary>
+    /// <summary>Desktop 调用页只显示短说明, 其中包含参数约束、可复制示例、覆盖输出列和作者.</summary>
+    /// <param name="locale">生成的说明语言.</param>
+    /// <param name="lunar">是否选中农历字段.</param>
+    /// <param name="yearRange">实际年份范围在可见说明中的文本.</param>
+    [Theory]
+    [InlineData("zh-cn", false, "1900 至 2100")]
+    [InlineData("zh-cn", true, "2000 至 2099")]
+    [InlineData("en-us", false, "1900 through 2100")]
+    [InlineData("en-us", true, "2000 through 2099")]
+    public void DesktopDescriptionIncludesParameterGuidanceAndExamples(string locale, bool lunar, string yearRange)
+    {
+        var english = locale == "en-us";
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: lunar ? ["Dates", "LunarYear"] : ["Dates"]);
+        var code = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options), locale).FunctionExpression;
+        var description = DocumentationDescriptionPattern().Match(code);
+
+        Assert.True(description.Success);
+        var visible = description.Groups["value"].Value;
+        Assert.Contains(yearRange, visible, StringComparison.Ordinal);
+        Assert.Contains("#(lf)• StartYear / EndYear", visible, StringComparison.Ordinal);
+        Assert.Contains("#(lf)• Workdays", visible, StringComparison.Ordinal);
+        Assert.Contains("#(lf)• Overrides", visible, StringComparison.Ordinal);
+        Assert.Contains("#(lf)  " + (english ? "Record" : "记录格式") + ": [Date = date, Status = text, Description = text]",
+            visible, StringComparison.Ordinal);
+        Assert.Contains("#(lf)  " + (english ? "Limits" : "限制") + ":", visible, StringComparison.Ordinal);
+        Assert.Contains("#(lf)    PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {})", visible, StringComparison.Ordinal);
+        Assert.Contains("PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4},#(lf)        {[Date", visible, StringComparison.Ordinal);
+        Assert.Contains("Status = \"\"假期\"\", Description = \"\"元旦\"\"]}#(lf)    )", visible, StringComparison.Ordinal);
+        Assert.Contains(english ? "the selected Status and Description columns show this override" : "已选的 Status 与 Description 列显示该覆盖",
+            visible, StringComparison.Ordinal);
+        Assert.EndsWith("#(lf)#(lf)" + (english ? "Author" : "作者") + ": 焦棚子 · www.jiaopengzi.com", visible, StringComparison.Ordinal);
+        Assert.DoesNotContain("<code>", visible, StringComparison.Ordinal);
+        Assert.DoesNotContain("<li>", visible, StringComparison.Ordinal);
+    }
+
+    /// <summary>函数名含引号、井号和转义文本时, 可见说明中的示例仍与实际生成的调用一致.</summary>
+    [Fact]
+    public void DescriptionExamplesQuoteSpecialFunctionNames()
+    {
+        const string functionName = """Calendar<&"#(lf)>""";
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: ["Dates"]);
+        var program = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options), "zh-cn", functionName);
+        var description = DocumentationDescriptionPattern().Match(program.FunctionExpression);
+
+        Assert.True(description.Success);
+        Assert.Contains("\n    " + program.InvocationExpression + "\n", DecodeDocumentationText(description.Groups["value"].Value),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>查询输出直接引用最后一个已绑定步骤, 保留函数类型和调用页元数据.</summary>
     [Theory]
     [InlineData("zh-cn", false)]
     [InlineData("en-us", false)]
@@ -219,5 +265,19 @@ public sealed partial class ScaffoldCalendarProgramTests
     [GeneratedRegex(@"(?s)\]\s*,\s*(?<step>[A-Za-z][A-Za-z0-9_]*)\s*=\s*Value\.ReplaceType\(#""TypedFunction"",\s*FunctionType\)\s*in\s*\k<step>\s*$")]
     private static partial Regex TypedFunctionOutputPattern();
 
+    /// <summary>匹配可见函数说明字段及其中用双引号转义的 M 示例.</summary>
+    [GeneratedRegex("Documentation\\.Description\\s*=\\s*\"(?<value>(?:\"\"|[^\"])*)\"")]
+    private static partial Regex DocumentationDescriptionPattern();
+
+    /// <summary>按出现顺序匹配函数类型及参数类型中的全部文档字段名.</summary>
+    [GeneratedRegex(@"\bDocumentation\.(?<field>[A-Za-z]+)\s*=")]
+    private static partial Regex DocumentationFieldPattern();
+
+    /// <summary>还原生成说明的 M 字符串转义, 供验证实际元数据内容.</summary>
+    /// <param name="value">不含最外层引号的带转义文本.</param>
+    /// <returns>函数类型文档中的原始文本.</returns>
+    private static string DecodeDocumentationText(string value) =>
+        value.Replace("#(lf)", "\n", StringComparison.Ordinal)
+            .Replace("#(#)", "#", StringComparison.Ordinal).Replace("\"\"", "\"", StringComparison.Ordinal);
 
 }

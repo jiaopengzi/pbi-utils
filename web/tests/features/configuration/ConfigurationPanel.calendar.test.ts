@@ -371,10 +371,11 @@ it("日期和时间智能动作位于各自页签, 独立提交并保留另一�
     expect(wrapper.get('[data-scaffold-field="periodFolder"] input').attributes("disabled")).toBeDefined()
 })
 
-it("日期实际应用成功各提示一次提交结果和刷新警告, 无变更及切语言不重放旧警告", async () => {
+it("日期应用合并 Desktop 后续步骤, 跳过快照常驻说明且在切语言或无变更时不重放", async () => {
     const sent = vi.spyOn(messageUi, "showMessage").mockImplementation(() => undefined)
     const { wrapper, transport, button } = await harness()
-    const warning = "日期表数据尚未刷新；请在 Power BI Desktop 显式刷新对应日期表。"
+    const background = "本地模型修改直接提交当前连接模型, 不自动备份; 请在 Power BI Desktop 保存报表文件"
+    const refresh = "日期表数据尚未刷新；请在 Power BI Desktop 显式刷新对应日期表。"
     transport.context = {
         ...transport.context,
         project: {
@@ -382,28 +383,50 @@ it("日期实际应用成功各提示一次提交结果和刷新警告, 无变�
             baselineId: "calendar-warning-baseline",
             projectPath: "model://calendar-warning-target",
             connection: { kind: "desktop", label: "Power BI Desktop" },
-            warnings: [warning, warning],
+            warnings: [background],
             hasPendingChanges: false,
-            saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: true, message: "当前连接模型已更新；请在 Power BI Desktop 保存报表。" },
         },
     }
     // 当前目标身份不能在应用预检查时切换; 先接受宿主权威快照再发起同目标操作.
     await wrapper.setProps({ project: transport.context.project })
     await flushPromises()
     sent.mockClear()
+    transport.holdApply = true
     await button("应用日期表").trigger("click")
     await flushPromises()
-    expect(sent.mock.calls.filter((call) => call[1] === "success").map(([message]) => message)).toEqual([
-        "当前连接模型已更新；请在 Power BI Desktop 保存报表。",
-    ])
-    expect(sent.mock.calls.filter((call) => call[1] === "warning").map(([message]) => message)).toEqual([warning])
-    const count = sent.mock.calls.length
+    transport.context = {
+        ...transport.context,
+        project: {
+            ...transport.context.project,
+            warnings: [background, refresh, refresh],
+            saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: true, message: "当前连接模型已更新；请在 Power BI Desktop 保存报表。" },
+        },
+    }
+    transport.completeApply()
+    await flushPromises()
+    expect(sent.mock.calls).toEqual([["日期表已应用。请在 Power BI Desktop 刷新该表并保存报表。", "success"]])
+
+    await wrapper.setProps({ project: transport.context.project })
     setLocale("en-us")
     await flushPromises()
-    expect(sent.mock.calls).toHaveLength(count)
+    expect(sent.mock.calls).toHaveLength(1)
+
+    await button("Apply calendar table").trigger("click")
+    await flushPromises()
+    const diagnostic = "Additional host diagnostic."
+    transport.context = { ...transport.context, project: { ...transport.context.project, warnings: [background, refresh, diagnostic, diagnostic] } }
+    transport.completeApply()
+    await flushPromises()
+    expect(sent.mock.calls).toHaveLength(2)
+    expect(sent.mock.calls.at(-1)).toEqual([
+        "Calendar applied. Refresh the table and save the report in Power BI Desktop.\nAdditional host diagnostic.",
+        "warning",
+    ])
+
+    transport.holdApply = false
     transport.noChanges = true
     await button("Apply calendar table").trigger("click")
     await flushPromises()
-    expect(sent.mock.calls.filter((call) => call[1] === "warning").map(([message]) => message)).toEqual([warning])
+    expect(sent.mock.calls).toHaveLength(3)
     expect(sent.mock.calls.at(-1)).toEqual(["Configuration unchanged", "success"])
 })

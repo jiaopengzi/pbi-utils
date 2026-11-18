@@ -494,9 +494,9 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         var plan = await Call("scaffold.preview", new { draftId = identity.GetProperty("draftId").GetString(), revision = identity.GetProperty("revision").GetInt32() });
         Assert.Equal(1500, plan.GetProperty("request").GetProperty("calendar").GetProperty("overrides").GetArrayLength());
         await Assert.ThrowsAsync<AppException>(() => Call("scaffold.updateDraft", new { section = "base", value = new { text = new string('x', 70000) } }));
-        var parsed = await Call("calendar.parseWorkdays", new { text = "date,status,description\n2024-01-01,假期,统一年假", delimiter = "csv", startYear = 2024, endYear = 2024 });
+        var parsed = await Call("calendar.parseWorkdays", new { text = "date,status,description\n2024-01-01,假期,元旦", delimiter = "csv", startYear = 2024, endYear = 2024 });
         Assert.Equal("假期", parsed.GetProperty("overrides")[0].GetProperty("status").GetString());
-        Assert.Equal("统一年假", parsed.GetProperty("overrides")[0].GetProperty("description").GetString());
+        Assert.Equal("元旦", parsed.GetProperty("overrides")[0].GetProperty("description").GetString());
         await Assert.ThrowsAsync<AppException>(() => Call("calendar.parseWorkdays", new { text = "", delimiter = "csv", startYear = 2024, endYear = 2024, path = "forbidden" }));
     }
 

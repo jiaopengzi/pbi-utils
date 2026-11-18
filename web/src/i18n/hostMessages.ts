@@ -5,6 +5,9 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 已知固定宿主提示的本地英文映射, 未知内容保持原文.
  */
+// Desktop 权威回执以固定文本报告日期表需要显式刷新.
+export const calendarRefreshWarning = "日期表数据尚未刷新；请在 Power BI Desktop 显式刷新对应日期表。"
+
 export const hostMessages: Record<string, string> = {
     "外部工具启动目标已失效, 请从 Power BI Desktop 重新打开":
         "The external tool launch target is no longer available. Start pbi-utils again from Power BI Desktop.",
@@ -159,8 +162,7 @@ export const hostMessages: Record<string, string> = {
     "GitHub 压缩包下载长时间没有收到数据, 原目录保持不变": "The GitHub archive stopped sending data. The previous catalog is still available.",
     "Git 来源超过输出或容量限制": "The Git source exceeds the output or storage limit.",
     "当前连接模型已更新；请在 Power BI Desktop 保存报表。": "The connected model was updated. Save the report in Power BI Desktop.",
-    "日期表数据尚未刷新；请在 Power BI Desktop 显式刷新对应日期表。":
-        "Calendar data has not been refreshed. Explicitly refresh the corresponding calendar table in Power BI Desktop.",
+    [calendarRefreshWarning]: "Calendar data has not been refreshed. Explicitly refresh the corresponding calendar table in Power BI Desktop.",
     "模板配置表数据尚未刷新；请在 Power BI Desktop 显式刷新对应配置表。":
         "Template configuration data has not been refreshed. Explicitly refresh the configuration table in Power BI Desktop.",
     "模型与配置资产已完成, 但本轮临时槽清理未完成; 已保留清理责任, 不要重复提交。":

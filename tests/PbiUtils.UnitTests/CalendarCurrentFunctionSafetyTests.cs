@@ -318,7 +318,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
 
     /// <summary>使用当前列和覆盖契约显式替换旧输出, 保留原日期键和函数名.</summary>
     private static ScaffoldCalendarOptions CurrentReplacementOptions() => new("full", 2024, 2024, "Dates",
-        Overrides: [new("2024-02-10", "假期", "统一年假")], Fields: ["Dates", "Description", "Status", "YearShort"], NumberedColumns: false);
+        Overrides: [new("2024-02-10", "假期", "春假")], Fields: ["Dates", "Description", "Status", "YearShort"], NumberedColumns: false);
 
     /// <summary>构造旧 schema3/v5 的隔离模型, 记录真实旧列语义、布尔覆盖及匹配的函数和调用指纹.</summary>
     private static TOM.Database V5CalendarWithHoliday(bool legacyOverride = false, string holidayName = LegacyHolidayColumn, string holidaySource = LegacyHolidayColumn)
@@ -357,7 +357,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
                 PbiUtilsCalendar
             """;
         var invocation = legacyOverride
-            ? """PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {[Date = #date(2024, 2, 10), IsWorkday = false, Name = "统一年假"]})"""
+            ? """PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {[Date = #date(2024, 2, 10), IsWorkday = false, Name = "春假"]})"""
             : "PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {})";
         var function = database.Model.Expressions[FixedName];
         function.Expression = definition;
@@ -365,7 +365,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
         var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
         var document = JsonNode.Parse(annotation.Value)!;
         document["Options"]!["Fields"] = JsonNode.Parse("""["Dates","Holiday","LunarYear","Status"]""");
-        document["Options"]!["Overrides"] = JsonNode.Parse(legacyOverride ? """[{"Date":"2024-02-10","IsWorkday":false,"Name":"统一年假"}]""" : "[]");
+        document["Options"]!["Overrides"] = JsonNode.Parse(legacyOverride ? """[{"Date":"2024-02-10","IsWorkday":false,"Name":"春假"}]""" : "[]");
         var savedColumn = document["Columns"]!.AsArray().Single(column => column!["Field"]!.GetValue<string>() == "Description")!;
         savedColumn["Field"] = "Holiday";
         savedColumn["Name"] = holidayName;

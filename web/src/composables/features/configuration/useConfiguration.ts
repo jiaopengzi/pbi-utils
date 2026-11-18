@@ -8,6 +8,7 @@
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, useId, watch, type TemplateRef } from "vue"
 import { BridgeError, type BridgeClient, type BridgePhase, type ConfigurationContext, type ProjectSnapshot } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
+import { calendarRefreshWarning } from "@/i18n/hostMessages"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, requiresModelVerification } from "@/bridge/modelAccess"
@@ -423,19 +424,18 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             const partial = hasPendingModelUpdate(value.project)
             if (partial) error.value = hostText(value.project.saveResult?.message) || t(configurationRecoveryKey(value.project))
             else if (isModelUpdateComplete(value.project)) {
-                showFeedback({
-                    message: t(
-                        value.noChanges
-                            ? "configuration.noChanges"
-                            : isConnectedDesktopProject(value.project)
-                              ? "model.desktopUpdated"
-                              : "configuration.applied",
-                    ),
-                    type: "success",
-                })
-                // 只展示本次日期应用返回的警告; 无变更、快照刷新或语言切换不重放旧结果.
-                if (operation === "calendar" && !value.noChanges)
-                    for (const warning of new Set(value.project.warnings)) showFeedback({ message: hostText(warning), type: "warning" })
+                const desktop = isConnectedDesktopProject(value.project)
+                const applied = t(desktop ? "model.desktopUpdated" : "configuration.applied")
+                if (operation === "calendar" && !value.noChanges) {
+                    const warnings = new Set(value.project.warnings)
+                    // 同一模型可以连续两次需要刷新; 以每次真实提交的回执为准, 其余警告跳过已存在的快照说明.
+                    const refresh = desktop && warnings.delete(calendarRefreshWarning)
+                    for (const warning of current.project.warnings) warnings.delete(warning)
+                    showFeedback({
+                        message: [refresh ? t("configuration.calendarAppliedRefreshDesktop") : applied, ...Array.from(warnings, hostText)].join("\n"),
+                        type: warnings.size ? "warning" : "success",
+                    })
+                } else showFeedback({ message: value.noChanges ? t("configuration.noChanges") : applied, type: "success" })
                 if (operation === "measures") showMeasureWarnings(current, value)
             }
         } catch (cause) {
