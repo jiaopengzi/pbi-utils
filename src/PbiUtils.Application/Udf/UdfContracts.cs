@@ -63,8 +63,10 @@ public interface IUdfPackageProvider
     /// <summary>读取并验证本地完整快照中的精确包, 不隐式联网.</summary>
     Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken);
 }
-/// <summary>已完整发布的本地目录状态, 时间仅表示最近成功获取.</summary>
-public sealed record UdfCatalogStatus(bool Initialized, string? Baseline, DateTimeOffset? RetrievedAt, int PackageCount, int VersionCount, int FunctionCount, bool UsedMirror = false);
+/// <summary>已完整发布的目录状态; UsedMirror 记录实际仓库, FellBackToMirror 仅记录本次刷新是否切换了仓库.</summary>
+public sealed record UdfCatalogStatus(bool Initialized, string? Baseline, DateTimeOffset? RetrievedAt, int PackageCount, int VersionCount, int FunctionCount,
+    bool UsedMirror = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FellBackToMirror = false);
 /// <summary>有界目录更新阶段及已完成数量.</summary>
 public sealed record UdfCatalogProgress(string Stage, int Completed, int Total);
 /// <summary>浏览只读取本地完整快照, 仅显式更新允许访问远端.</summary>
@@ -93,10 +95,10 @@ public sealed record UdfSourceEntry(string Id, string Name, string? BaseUrl, str
 /// <summary>持久来源配置不联网, 所有变更均绑定稳定身份和当前基线.</summary>
 public interface IUdfSourceRegistry
 {
-    /// <summary>读取内置 DAXLib 的下载偏好, 默认允许镜像.</summary>
-    Task<bool> GetDaxLibGitHubOnlyAsync(CancellationToken cancellationToken);
-    /// <summary>保存内置 DAXLib 的下载偏好并返回实际保存值, 配置不可用或提交前取消时失败.</summary>
-    Task<bool> SaveDaxLibGitHubOnlyAsync(bool gitHubOnly, CancellationToken cancellationToken, Action? committing = null);
+    /// <summary>读取内置 DAXLib 的下载偏好, 默认只使用 Gitee.</summary>
+    Task<bool> GetDaxLibPreferGitHubAsync(CancellationToken cancellationToken);
+    /// <summary>保存并返回实际偏好; true 优先 GitHub 并允许镜像回退, false 只使用 Gitee.</summary>
+    Task<bool> SaveDaxLibPreferGitHubAsync(bool preferGitHub, CancellationToken cancellationToken, Action? committing = null);
 
     /// <summary>列出固定来源和用户来源, 损坏或未知版本明确失败.</summary>
     Task<IReadOnlyList<UdfSourceEntry>> ListAsync(CancellationToken cancellationToken);

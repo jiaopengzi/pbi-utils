@@ -99,9 +99,24 @@ internal sealed partial class UdfCatalogBridge(IUdfPackageProvider? packages, IU
         return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var integer) && integer >= minimum && integer <= maximum ? integer : throw Invalid();
     }
 
-    /// <summary>同步转发已经校验的有限进度, 进度不延长请求时限或授权提交.</summary>
+    /// <summary>各阶段占用独立区间, 百分比不先达到缓存阶段或影响提交与截止时间.</summary>
     private sealed class CatalogProgress(IProgress<ScaffoldProgress> target) : IProgress<UdfCatalogProgress>
     {
-        public void Report(UdfCatalogProgress value) => target.Report(new(value.Total > 0 ? Math.Clamp(100d * value.Completed / value.Total, 0, 99) : 0, value.Stage));
+        /// <summary>保留稳定阶段名; 无计量数据时报告该阶段起点, 切换镜像时从头计量.</summary>
+        public void Report(UdfCatalogProgress value)
+        {
+            var (start, end) = value.Stage switch
+            {
+                "git.fetch" => (5, 20),
+                "git.archive" or "git.pack" => (20, 65),
+                "git.verify" => (65, 72),
+                "git.parse" => (72, 85),
+                "git.history" => (85, 94),
+                "validate" => (94, 99),
+                _ => (0, 0)
+            };
+            var fraction = value.Total > 0 ? Math.Clamp((double)value.Completed / value.Total, 0, 1) : 0;
+            target.Report(new(start + (end - start) * fraction, value.Stage));
+        }
     }
 }

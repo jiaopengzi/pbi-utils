@@ -13,10 +13,10 @@ import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { UdfSources } from "@/composables/features/scaffold/useUdfSources"
 /** 模态展示登记来源和 DAXLib 更新偏好, 持久化交给共享请求编排. */
 const props = defineProps<{
-    state: Pick<UdfState, "sourceManager" | "busy" | "sources" | "gitHubOnly" | "sourceDeleteTarget" | "sourceName" | "sourceUrl" | "sourceGitRef">
+    state: Pick<UdfState, "sourceManager" | "busy" | "sources" | "preferGitHub" | "sourceDeleteTarget" | "sourceName" | "sourceUrl" | "sourceGitRef">
     actions: UdfSources
 }>()
-const { sourceManager, busy, sources, gitHubOnly, sourceDeleteTarget, sourceName, sourceUrl, sourceGitRef } = props.state
+const { sourceManager, busy, sources, preferGitHub, sourceDeleteTarget, sourceName, sourceUrl, sourceGitRef } = props.state
 const { sourceLabel, saveSource, removeSource, saveDaxLibPolicy } = props.actions
 const { t } = useI18n()
 const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"
@@ -25,23 +25,29 @@ const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"
     <UiDialog v-model="sourceManager" :title="t('scaffold.sourceManager')" :busy="busy">
         <p class="udf-protocol">{{ t("scaffold.sourceProtocol") }}</p>
         <div v-for="item in sources" :key="item.id" class="scaffold-selection udf-source-row">
-            <span
-                >{{ sourceLabel(item.id) }}<br /><span v-if="item.baseUrl" class="muted"
-                    >{{ item.id === "daxlib" && gitHubOnly === false ? daxLibMirrorUrl : item.baseUrl
-                    }}<template v-if="item.gitRef"> @ {{ item.gitRef }}</template></span
-                ></span
-            >
+            <span>
+                {{ sourceLabel(item.id) }}
+                <template v-if="item.baseUrl && (item.id !== 'daxlib' || preferGitHub !== undefined)">
+                    <br /><span class="muted"
+                        >{{ item.id === "daxlib" && !preferGitHub ? daxLibMirrorUrl : item.baseUrl
+                        }}<template v-if="item.gitRef"> @ {{ item.gitRef }}</template></span
+                    >
+                </template>
+                <template v-if="item.id === 'daxlib' && preferGitHub !== undefined">
+                    <br /><span class="muted">{{ t(preferGitHub ? "scaffold.daxLibGitHubPolicy" : "scaffold.daxLibGiteePolicy") }}</span>
+                </template>
+            </span>
             <el-button v-if="item.kind === 'custom'" :class="{ 'operation-lock': busy }" :disabled="busy" @click="sourceDeleteTarget = item"
                 ><UiIcon name="trash-2" monochrome />{{ t("scaffold.delete") }}</el-button
             >
             <el-switch
                 v-if="item.id === 'daxlib'"
                 class="udf-source-policy"
-                data-test="udf-daxlib-github-only"
-                :model-value="gitHubOnly !== false"
-                :aria-label="t('scaffold.daxLibGitHubOnly')"
+                data-test="udf-daxlib-prefer-github"
+                :model-value="preferGitHub === true"
+                :aria-label="t('scaffold.daxLibPreferGitHub')"
                 :class="{ 'operation-lock': busy }"
-                :disabled="busy || gitHubOnly === undefined"
+                :disabled="busy || preferGitHub === undefined"
                 :width="66"
                 inline-prompt
                 active-text="GitHub"

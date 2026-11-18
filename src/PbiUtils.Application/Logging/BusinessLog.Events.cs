@@ -118,6 +118,66 @@ public static partial class BusinessLog
     [LoggerMessage(EventId = 0, EventName = "WindowsNetworkStage", Level = LogLevel.Debug, Message = "Windows network identity stage {Stage}")]
     public static partial void WindowsNetworkStage(ILogger logger, string stage);
 
+    /// <summary>记录目录刷新进入的固定阶段, 不记录仓库地址、文件或函数内容.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfRefreshStage", Level = LogLevel.Information, Message = "UDF refresh stage {Stage}")]
+    public static partial void UdfRefreshStage(ILogger logger, string stage);
+
+    /// <summary>记录已核验的 DAXLib 下载偏好或自定义来源类别.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfRefreshPolicy", Level = LogLevel.Debug, Message = "UDF refresh policy {Policy}")]
+    public static partial void UdfRefreshPolicy(ILogger logger, string policy);
+
+    /// <summary>记录本次尝试的固定仓库类别, 不暴露用户登记的仓库身份.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfRepositoryAttempt", Level = LogLevel.Debug, Message = "UDF repository attempt {Repository}")]
+    public static partial void UdfRepositoryAttempt(ILogger logger, string repository);
+
+    /// <summary>记录选中 Gitee 回退的白名单错误码.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfRepositoryFallback", Level = LogLevel.Debug, Message = "UDF repository fallback selected; code {ErrorCode}")]
+    public static partial void UdfRepositoryFallback(ILogger logger, string errorCode);
+
+    /// <summary>记录刷新后端固定阶段, 不把缓存路径或内容写入日志.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfCatalogStage", Level = LogLevel.Debug, Message = "UDF catalog stage {Stage}")]
+    public static partial void UdfCatalogStage(ILogger logger, string stage);
+
+    /// <summary>记录固定请求阶段; 不传 HTTP 方法参数、仓库 URL 或请求头.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfHttpStarted", Level = LogLevel.Debug, Message = "UDF HTTP request started; stage {Stage}")]
+    public static partial void UdfHttpStarted(ILogger logger, string stage);
+
+    /// <summary>只记录固定阶段、数字状态、字节数和收到响应头的耗时.</summary>
+    public static void UdfHttpHeaders(ILogger logger, string stage, int statusCode, long? declaredBytes, long started)
+    {
+        if (!logger.IsEnabled(LogLevel.Debug)) return;
+        var elapsedMs = Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds, 3);
+        UdfHttpHeadersCore(logger, stage, statusCode, declaredBytes, elapsedMs);
+    }
+
+    /// <summary>请求结束时写一次摘要, 按实际读取量计数并区分成功与中断.</summary>
+    public static void UdfHttpFinished(ILogger logger, string stage, long receivedBytes, bool completed, long started)
+    {
+        if (!logger.IsEnabled(LogLevel.Debug)) return;
+        var elapsedMs = Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds, 3);
+        UdfHttpFinishedCore(logger, stage, completed ? "Completed" : "Interrupted", receivedBytes, elapsedMs);
+    }
+
+    /// <summary>区分归档首块等待或中途停传, 仅记录停传时限与已收字节.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfArchiveIdleTimeout", Level = LogLevel.Debug, Message = "UDF archive idle timeout {TimeoutMs} ms after {ReceivedBytes} bytes")]
+    public static partial void UdfArchiveIdleTimeout(ILogger logger, long receivedBytes, int timeoutMs);
+
+    /// <summary>记录内部截止归属, 调用方取消继续由业务终态报告.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfRepositoryTimeout", Level = LogLevel.Debug, Message = "UDF repository timed out at {Boundary} deadline")]
+    public static partial void UdfRepositoryTimeout(ILogger logger, string boundary);
+
+    /// <summary>只记录固定传输故障类别、框架枚举和数字码, 不传原始异常.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfTransportFailure", Level = LogLevel.Debug, Message = "UDF transport failure {Failure}; request error {RequestError}; status {StatusCode}; HRESULT {HResult}")]
+    public static partial void UdfTransportFailure(ILogger logger, string failure, HttpRequestError? requestError, int? statusCode, int hResult);
+
+    /// <summary>数字 HTTP 响应摘要, 不读取任意 Header 或正文.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfHttpHeaders", Level = LogLevel.Debug, Message = "UDF HTTP response headers; stage {Stage}; status {StatusCode}; length {DeclaredBytes}; elapsed {ElapsedMs} ms")]
+    private static partial void UdfHttpHeadersCore(ILogger logger, string stage, int statusCode, long? declaredBytes, double elapsedMs);
+
+    /// <summary>固定 HTTP 请求终态与有界字节统计.</summary>
+    [LoggerMessage(EventId = 0, EventName = "UdfHttpFinished", Level = LogLevel.Debug, Message = "UDF HTTP request {Outcome}; stage {Stage}; received {ReceivedBytes} bytes; elapsed {ElapsedMs} ms")]
+    private static partial void UdfHttpFinishedCore(ILogger logger, string stage, string outcome, long receivedBytes, double elapsedMs);
+
     /// <summary>记录固定出站登录模式, 不包含登录输入.</summary>
     public static void WindowsNetworkPreparing(ILogger logger) => WindowsNetworkPreparingCore(logger, "Preparing", "NewCredentials");
 

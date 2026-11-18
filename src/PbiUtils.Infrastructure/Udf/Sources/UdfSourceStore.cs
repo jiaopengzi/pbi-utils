@@ -28,16 +28,16 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
     public Task<IReadOnlyList<UdfSourceEntry>> ListAsync(CancellationToken cancellationToken) => Run<IReadOnlyList<UdfSourceEntry>>(() => [.. Builtins, .. Read().Items], cancellationToken);
 
     /// <inheritdoc />
-    public Task<bool> GetDaxLibGitHubOnlyAsync(CancellationToken cancellationToken) =>
-        Run(() => Read().GitHubOnly, cancellationToken);
+    public Task<bool> GetDaxLibPreferGitHubAsync(CancellationToken cancellationToken) =>
+        Run(() => Read().PreferGitHub, cancellationToken);
 
     /// <inheritdoc />
-    public Task<bool> SaveDaxLibGitHubOnlyAsync(bool gitHubOnly, CancellationToken cancellationToken, Action? committing = null) => Run(() =>
+    public Task<bool> SaveDaxLibPreferGitHubAsync(bool preferGitHub, CancellationToken cancellationToken, Action? committing = null) => Run(() =>
     {
         using var gate = Gate();
         var (items, _) = Read();
-        Write(items, gitHubOnly, committing, cancellationToken);
-        return gitHubOnly;
+        Write(items, preferGitHub, committing, cancellationToken);
+        return preferGitHub;
     }, cancellationToken);
 
     /// <inheritdoc />
@@ -50,7 +50,7 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
         ValidateProtocol(protocol, gitRef);
         var normalizedName = Name(name); var normalizedUrl = GitHubUdfRepositoryUri.Normalize(baseUrl).AbsoluteUri;
         using var gate = Gate();
-        var (registered, gitHubOnly) = Read();
+        var (registered, preferGitHub) = Read();
         var items = registered.ToList();
         UdfSourceEntry? old = null;
         if (id is not null) { old = items.SingleOrDefault(item => item.Id == id) ?? throw Missing(); CheckBaseline(old, baseline); }
@@ -63,7 +63,7 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
         var entry = Entry(saved);
         if (old is not null) items.Remove(old);
         items.Add(entry);
-        Write(items, gitHubOnly, committing, cancellationToken);
+        Write(items, preferGitHub, committing, cancellationToken);
         return entry;
     }, cancellationToken);
 
@@ -71,10 +71,10 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
     public Task DeleteAsync(string id, string baseline, CancellationToken cancellationToken, Action? committing = null) => Run(() =>
     {
         using var gate = Gate();
-        var (registered, gitHubOnly) = Read();
+        var (registered, preferGitHub) = Read();
         var items = registered.ToList(); var current = items.SingleOrDefault(item => item.Id == id) ?? throw Missing(); CheckBaseline(current, baseline);
         items.Remove(current);
-        Write(items, gitHubOnly, committing, cancellationToken);
+        Write(items, preferGitHub, committing, cancellationToken);
         return true;
     }, cancellationToken);
 
@@ -83,7 +83,7 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
     { UserDataStore.Check(path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); UserDataStore.Check(path); return UserDataStore.Lock(path + ".lock"); }
 
     /// <summary>严格读取小型配置, 所有保存前先验证现有文件.</summary>
-    private (UdfSourceEntry[] Items, bool GitHubOnly) Read()
+    private (UdfSourceEntry[] Items, bool PreferGitHub) Read()
     {
         UserDataStore.Check(path);
         if (!File.Exists(path)) return ([], false);
@@ -105,16 +105,16 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
             if (result.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != result.Length
                 || result.Concat(Builtins).Select(item => item.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Length + Builtins.Count
                 || result.Concat([Builtins[0]]).Select(item => item.Protocol + "\n" + item.BaseUrl + "\n" + item.GitRef).Distinct(StringComparer.Ordinal).Count() != result.Length + 1) throw Invalid();
-            return (result, saved.GitHubOnly);
+            return (result, saved.PreferGitHub);
         }
         catch (JsonException) { throw Invalid(); }
         catch (AppException error) when (error.Code != "UDF_SOURCE_STORE_INVALID") { throw Invalid(); }
     }
 
     /// <summary>在配置锁内保存完整登记与偏好, 超限或提交前取消时保留原文件.</summary>
-    private void Write(IEnumerable<UdfSourceEntry> entries, bool gitHubOnly, Action? committing, CancellationToken cancellationToken)
+    private void Write(IEnumerable<UdfSourceEntry> entries, bool preferGitHub, Action? committing, CancellationToken cancellationToken)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(3, [.. entries.Select(item => new Source(item.Id, item.Name, item.BaseUrl!, item.Protocol, item.GitRef))], gitHubOnly), Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(3, [.. entries.Select(item => new Source(item.Id, item.Name, item.BaseUrl!, item.Protocol, item.GitRef))], preferGitHub), Json);
         if (bytes.Length > 64 * 1024) throw new AppException("UDF_SOURCE_STORE_LIMIT", "函数来源完整配置超出大小限制, 请缩短名称或地址");
         cancellationToken.ThrowIfCancellationRequested();
         committing?.Invoke();
@@ -147,5 +147,7 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
         GitUdfCatalogSource.ValidateReference(gitRef);
     }
     private sealed record Source(string Id, string Name, string BaseUrl, string Protocol, string? GitRef = null);
-    private sealed record Saved(int SchemaVersion, Source[] Items, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool GitHubOnly = false);
+    // schema3 的键保存开关所选项; 保留原字段, 已选 GitHub 与 Gitee 均继续映射同一布尔值.
+    private sealed record Saved(int SchemaVersion, Source[] Items,
+        [property: JsonPropertyName("gitHubOnly"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreferGitHub = false);
 }

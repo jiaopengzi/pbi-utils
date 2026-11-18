@@ -270,18 +270,24 @@ public sealed class UdfSourceTests : IDisposable
         Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
     }
 
-    /// <summary>官方来源、路由默认值和新 schema 使用同一 GitHub 身份, 不隐含旧协议.</summary>
+    /// <summary>偏好默认 Gitee 且保留 schema3 的选择位和已有 Git 仓库登记.</summary>
     [Fact]
-    public async Task DefaultsAndPersistedSchemaUseGitHubOnly()
+    public async Task DefaultGiteePreferenceSharesPersistedSourceSchema()
     {
         var store = new UdfSourceStore(root);
+        Assert.False(await store.GetDaxLibPreferGitHubAsync(default));
         Assert.Equal(UdfSourceDefaults.Official, (await store.ListAsync(default))[0]);
         Assert.Equal("git", UdfSourceDefaults.Official.Protocol);
         Assert.Equal("https://github.com/daxlib/daxlib", UdfSourceDefaults.Official.BaseUrl);
-        await store.SaveAsync("Team", "https://github.com/example/functions", null, null, default);
+        var team = await store.SaveAsync("Team", "https://github.com/example/functions", null, null, default);
+        Assert.True(await store.SaveDaxLibPreferGitHubAsync(true, default));
         using var saved = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(root, "udf", "sources.json")));
         Assert.Equal(3, saved.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("git", saved.RootElement.GetProperty("items")[0].GetProperty("protocol").GetString());
+        Assert.True(saved.RootElement.GetProperty("gitHubOnly").GetBoolean());
+        var reopened = new UdfSourceStore(root);
+        Assert.True(await reopened.GetDaxLibPreferGitHubAsync(default));
+        Assert.Equal(team, await reopened.GetAsync(team.Id, default));
     }
 
     /// <summary>新来源不接受已退休 API 或任意其他协议, 即使地址本身是合法 GitHub 仓库.</summary>

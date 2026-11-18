@@ -17,6 +17,7 @@ import UdfLibraryCard from "@/features/scaffold/UdfLibraryCard.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
 import type { LocalUdfDefinition, UdfCatalogStatus, UdfCatalogPackage, UdfPackage, UdfSelection } from "@/features/scaffold/contracts"
 import { matchUdfName } from "@/features/scaffold/udfSearch"
+import { setLocale } from "@/i18n"
 
 type Request = { id: string; method: string; params: Record<string, unknown> }
 const hash = "c".repeat(64)
@@ -88,6 +89,10 @@ class FunctionTransport implements Transport {
         this.requests.push(structuredClone(request))
         if (request.method === "udf.catalogRefresh" && this.holdRefresh) {
             this.pending = request
+            return
+        }
+        if (request.method === "request.cancel" && this.holdRefresh && request.params.requestId === this.pending?.id) {
+            this.send({ id: request.id, result: { accepted: true } })
             return
         }
         if (request.method === "udf.catalogRefresh" && this.unconfirmed) {
@@ -507,6 +512,71 @@ it("手动更新立即明确反馈, 小数百分比显示整数, 权威成功仅
     expect(document.querySelectorAll(".el-message--success")).toHaveLength(1)
     expect(document.body.textContent).toContain("函数库更新成功")
     close()
+})
+
+it.each([
+    ["zh-cn", "正在下载仓库归档", "正在切换到 Gitee 镜像", "Gitee 镜像 · 正在下载 Git 仓库数据"],
+    ["en-us", "Downloading the repository archive", "Switching to the Gitee mirror", "Gitee mirror · Downloading Git repository data"],
+] as const)("更新从归档切换到镜像时显示当前阶段并重置进度, 语言=%s", async (locale, archive, mirror, pack) => {
+    setLocale(locale)
+    try {
+        const { wrapper, transport } = await fixture()
+        transport.holdRefresh = true
+        await wrapper.get('[data-test="udf-refresh"]').trigger("click")
+        await flushPromises()
+        const requestId = transport.pending!.id
+        const progress = (sequence: number, stage: string, percent: number) =>
+            transport.send({
+                event: { requestId, sequence, type: "scaffoldProgress", timestamp: "2026-11-17T13:07:43Z", payload: { stage, percent, canCancel: true } },
+            })
+        const feedback = new DOMWrapper(document.querySelector(".operation-message")!)
+        const message = feedback.get(".operation-feedback__message")
+
+        progress(1, "git.archive", 66)
+        await flushPromises()
+        expect(message.text()).toBe(archive)
+        expect(feedback.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("66")
+
+        progress(2, "git.mirror", 0)
+        await flushPromises()
+        expect(message.text()).toBe(mirror)
+        expect(feedback.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("0")
+
+        progress(3, "git.pack", 27)
+        await flushPromises()
+        expect(message.text()).toBe(pack)
+        expect(feedback.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("27")
+
+        const cancel = feedback.get(".operation-feedback__cancel")
+        await cancel.trigger("click")
+        await flushPromises()
+        expect(transport.requests.findLast((request) => request.method === "request.cancel")?.params).toEqual({ requestId })
+        expect(cancel.attributes("disabled")).toBeDefined()
+        expect(document.querySelector(".operation-message")).toBe(feedback.element)
+
+        transport.send({ id: requestId, error: { code: "CANCELLED", message: "操作已取消" } })
+        await flushPromises()
+        expect(document.querySelector(".operation-message")).toBeNull()
+    } finally {
+        setLocale("zh-cn")
+    }
+})
+
+it("直接访问 Gitee 时进度始终标明 Gitee, 不提示切换", async () => {
+    const { wrapper, transport } = await fixture()
+    transport.holdRefresh = true
+    await wrapper.get('[data-test="udf-refresh"]').trigger("click")
+    await flushPromises()
+    const requestId = transport.pending!.id
+    const feedback = new DOMWrapper(document.querySelector(".operation-message")!)
+    transport.send({ event: { requestId, sequence: 1, type: "scaffoldProgress", payload: { stage: "git.gitee", percent: 0, canCancel: true } } })
+    await flushPromises()
+    expect(feedback.get(".operation-feedback__message").text()).toBe("Gitee 镜像 · 正在读取仓库版本")
+    transport.send({ event: { requestId, sequence: 2, type: "scaffoldProgress", payload: { stage: "git.pack", percent: 20, canCancel: true } } })
+    await flushPromises()
+    expect(feedback.get(".operation-feedback__message").text()).toBe("Gitee 镜像 · 正在下载 Git 仓库数据")
+    transport.send({ id: requestId, error: { code: "CANCELLED", message: "操作已取消" } })
+    await flushPromises()
 })
 
 it("缓存发布成功后列表失败明确区分, 不残留可操作旧行", async () => {

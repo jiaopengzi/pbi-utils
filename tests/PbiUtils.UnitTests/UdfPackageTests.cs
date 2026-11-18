@@ -151,6 +151,7 @@ public sealed class UdfPackageTests
         try
         {
             using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(request => { requests.Add(request.RequestUri!); return fixture.Respond(request); })));
+            await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
             var provider = router.DefaultProvider;
             await provider.RefreshAsync(null, default);
             var count = requests.Count;
@@ -174,6 +175,7 @@ public sealed class UdfPackageTests
         try
         {
             using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(request => offline ? throw new HttpRequestException("offline") : fixture.Respond(request))));
+            await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
             var provider = router.DefaultProvider;
             var before = await provider.RefreshAsync(null, default);
             var first = await provider.GetAsync("Example.Test", "1.0.0", default);
@@ -195,6 +197,7 @@ public sealed class UdfPackageTests
         try
         {
             using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(_ => new(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://evil.example/") } })));
+            await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
             await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.RefreshAsync(null, default));
             Assert.False((await router.DefaultProvider.GetStatusAsync(default)).Initialized);
         }
@@ -210,6 +213,7 @@ public sealed class UdfPackageTests
         try
         {
             using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(fixture.Respond)));
+            await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
             await router.DefaultProvider.RefreshAsync(null, default);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => router.DefaultProvider.GetAsync("Example.Test", "1.0.0", new CancellationToken(true)));
         }
@@ -225,6 +229,7 @@ public sealed class UdfPackageTests
         try
         {
             using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(fixture.Respond)));
+            await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
             await router.DefaultProvider.RefreshAsync(null, default);
             var file = Assert.Single(Directory.GetFiles(Path.Combine(root, "udf", "catalog"), "current.json", SearchOption.AllDirectories));
             await File.WriteAllTextAsync(file, "{\"schemaVersion\":999}");

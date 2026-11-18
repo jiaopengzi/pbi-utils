@@ -2894,12 +2894,12 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "gitHubOnly": {
+              "preferGitHub": {
                 "type": "boolean"
               }
             },
             "required": [
-              "gitHubOnly"
+              "preferGitHub"
             ]
           }
         }

@@ -6,6 +6,7 @@
 
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
+using Microsoft.Extensions.Logging;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Udf;
 
@@ -17,7 +18,7 @@ namespace PbiUtils.Infrastructure.Commands;
 internal static class UdfCommands
 {
     /// <summary>所有模型安装仍由脚手架计划处理, 此入口不写当前模型.</summary>
-    internal static async Task<object> RunAsync(string[] args, string userRoot, CancellationToken token, Action? committing = null)
+    internal static async Task<object> RunAsync(string[] args, string userRoot, ILoggerFactory logs, CancellationToken token, Action? committing = null)
     {
         if (args.Length < 3) throw CommandInput.Invalid();
         var action = args[2];
@@ -31,7 +32,7 @@ internal static class UdfCommands
                 _ => ["--source", "--source-baseline"]
             };
             var options = CommandInput.Options(args, 3, catalogOptions, action == "search" ? ["--prerelease"] : []);
-            using var sources = new UdfSourceProvider(userRoot);
+            using var sources = new UdfSourceProvider(userRoot, logger: logs.CreateLogger<UdfSourceProvider>());
             var provider = await sources.GetProviderAsync(options.GetValueOrDefault("--source") ?? "daxlib", options.GetValueOrDefault("--source-baseline"), token);
             if (action is "status" or "refresh")
             {

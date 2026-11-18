@@ -6,6 +6,8 @@
 
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using PbiUtils.Infrastructure.Udf.Catalog;
 
@@ -19,14 +21,19 @@ public sealed class UdfSourceProvider : IUdfSourceProvider, IDisposable
     private readonly string userDataRoot;
     private readonly Func<UdfSourceEntry, HttpClient>? clientFactory;
     private readonly UdfSourceStore store;
+    private readonly ILogger log;
     private bool disposed;
 
     /// <summary>只组合固定配置, 构造不读取磁盘、不创建 HTTP 客户端或联网.</summary>
-    public UdfSourceProvider(string userDataRoot, Func<UdfSourceEntry, HttpClient>? clientFactory = null)
+    /// <param name="userDataRoot">宿主绑定的应用数据根.</param>
+    /// <param name="clientFactory">可选受控传输工厂, 刷新时才调用.</param>
+    /// <param name="logger">共享宿主日志, 未提供时不输出诊断.</param>
+    public UdfSourceProvider(string userDataRoot, Func<UdfSourceEntry, HttpClient>? clientFactory = null, ILogger? logger = null)
     {
         this.userDataRoot = userDataRoot; this.clientFactory = clientFactory;
+        log = logger ?? NullLogger.Instance;
         store = new(userDataRoot); Sources = store;
-        DefaultProvider = new UdfCatalogProvider(userDataRoot, UdfSourceDefaults.Official, store, clientFactory);
+        DefaultProvider = new UdfCatalogProvider(userDataRoot, UdfSourceDefaults.Official, store, clientFactory, log);
         providers.Add("daxlib:", DefaultProvider);
     }
 
@@ -45,7 +52,7 @@ public sealed class UdfSourceProvider : IUdfSourceProvider, IDisposable
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (!providers.TryGetValue(key, out var provider)) providers.Add(key, provider = new UdfCatalogProvider(userDataRoot, entry, store, clientFactory));
+            if (!providers.TryGetValue(key, out var provider)) providers.Add(key, provider = new UdfCatalogProvider(userDataRoot, entry, store, clientFactory, log));
             return provider;
         }
     }

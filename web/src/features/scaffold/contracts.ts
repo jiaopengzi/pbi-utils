@@ -333,10 +333,10 @@ export interface ScaffoldMethods {
             icon?: UdfCatalogIcon
         }
     }
-    "udf.catalogRefresh": { params: { source?: string; sourceBaseline?: string | null }; result: UdfCatalogStatus }
+    "udf.catalogRefresh": { params: { source?: string; sourceBaseline?: string | null }; result: UdfCatalogStatus & { fellBackToMirror?: boolean } }
 
-    "udf.sources": { params: Record<string, never>; result: { items: UdfSourceEntry[]; gitHubOnly: boolean } }
-    "udf.daxlibPolicySave": { params: { gitHubOnly: boolean }; result: { gitHubOnly: boolean } }
+    "udf.sources": { params: Record<string, never>; result: { items: UdfSourceEntry[]; preferGitHub: boolean } }
+    "udf.daxlibPolicySave": { params: { preferGitHub: boolean }; result: { preferGitHub: boolean } }
     "udf.sourceSave": {
         params: { name: string; baseUrl: string; id?: string; baseline?: string; protocol?: "git"; gitRef?: string | null }
         result: UdfSourceEntry

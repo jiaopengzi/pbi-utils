@@ -47,6 +47,7 @@ public sealed class GitHubUdfFailureBoundaryTests : IDisposable
     {
         var fixture = GitHubUdfFixture.Catalog();
         using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(request => fixture.Respond(request))));
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         var provider = router.DefaultProvider;
         var before = await provider.RefreshAsync(null, default);
         var package = await provider.GetAsync("Example.One", "1.0.0", default);

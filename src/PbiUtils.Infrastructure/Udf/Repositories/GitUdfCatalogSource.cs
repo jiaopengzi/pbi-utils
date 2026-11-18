@@ -4,6 +4,9 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 将固定 Git commit 的完整 packages 布局解析为受验证的函数目录.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using PbiUtils.Application.Logging;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using System.Text.Json;
@@ -18,9 +21,14 @@ public sealed class GitUdfCatalogSource
 {
     private readonly UdfSourceEntry source;
     private readonly HttpClient? client;
+    private readonly ILogger log;
 
     /// <summary>绑定来源配置与可选调用方客户端; userDataRoot 保留共享构造契约, 下载不创建用户目录.</summary>
-    public GitUdfCatalogSource(string userDataRoot, UdfSourceEntry source, HttpClient? client = null)
+    /// <param name="userDataRoot">共享应用数据根, 只验证调用契约.</param>
+    /// <param name="source">已登记来源; 非法仓库或引用直接拒绝.</param>
+    /// <param name="client">可选受控网络客户端, 由调用方拥有.</param>
+    /// <param name="logger">当前刷新共用的日志.</param>
+    public GitUdfCatalogSource(string userDataRoot, UdfSourceEntry source, HttpClient? client = null, ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userDataRoot);
         if (source.Protocol != "git" || source.BaseUrl is null) throw Invalid();
@@ -28,6 +36,7 @@ public sealed class GitUdfCatalogSource
         ValidateReference(source.GitRef);
         this.source = source;
         this.client = client;
+        log = logger ?? NullLogger.Instance;
     }
 
     /// <summary>ref 只能为提交、分支或标签, 不允许 refspec、选项或表达式; 空值表示远端 HEAD.</summary>
@@ -56,28 +65,40 @@ public sealed class GitUdfCatalogSource
         bounded.CancelAfter(attemptTimeout ?? TimeSpan.FromMinutes(8));
         try
         {
-            var snapshot = await GitUdfFetch.DownloadAsync(source, client, progress, bounded.Token).ConfigureAwait(false);
+            var snapshot = await GitUdfFetch.DownloadAsync(source, client, progress, log, bounded.Token).ConfigureAwait(false);
+            BusinessLog.UdfCatalogStage(log, "ParsingPackages");
             var packages = await Task.Run(() => ReadSnapshot(snapshot.Files, progress, bounded.Token), bounded.Token).ConfigureAwait(false);
-            packages = await GitUdfHistory.EnrichAsync(snapshot, packages, client, bounded.Token).ConfigureAwait(false);
+            progress?.Report(new("git.history", 0, 0));
+            packages = await GitUdfHistory.EnrichAsync(snapshot, packages, client, log, bounded.Token).ConfigureAwait(false);
             bounded.Token.ThrowIfCancellationRequested();
             return new(packages, snapshot.RepositoryUrl, snapshot.RequestedRef, snapshot.ResolvedCommit);
         }
         catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
         {
+            BusinessLog.UdfRepositoryTimeout(log, bounded.IsCancellationRequested ? "Repository" : "Transport");
             var failure = new AppException("UDF_GIT_TIMEOUT", "Git 来源更新超时, 原目录保持不变");
             UdfCleanupNotice.Transfer(error, failure);
             throw failure;
         }
-        catch (HttpRequestException) { throw new AppException("UDF_GIT_NETWORK", "Git 仓库网络或证书连接失败, 原目录保持不变"); }
+        catch (HttpRequestException error)
+        {
+            BusinessLog.UdfTransportFailure(log, "HttpRequest", error.HttpRequestError, (int?)error.StatusCode, error.HResult);
+            throw new AppException("UDF_GIT_NETWORK", "Git 仓库网络或证书连接失败, 原目录保持不变");
+        }
         catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException or FormatException)
         { throw Invalid(); }
-        catch (IOException) { throw new AppException("UDF_GIT_NETWORK", "Git 仓库网络读取失败, 原目录保持不变"); }
+        catch (IOException error)
+        {
+            BusinessLog.UdfTransportFailure(log, "ResponseRead", null, null, error.HResult);
+            throw new AppException("UDF_GIT_NETWORK", "Git 仓库网络读取失败, 原目录保持不变");
+        }
     }
 
     /// <summary>预检完整布局、唯一身份与含祖先许可的累计解析字节后读取普通 blob, 超限或冲突整批拒绝.</summary>
     internal static IReadOnlyList<UdfPackage> ReadSnapshot(IReadOnlyList<GitUdfFile> snapshot, IProgress<UdfCatalogProgress>? progress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(new("git.parse", 0, 0));
         if (snapshot.Count > 20000) throw Invalid();
         var files = new Dictionary<string, GitUdfFile>(StringComparer.OrdinalIgnoreCase);
         long total = 0;

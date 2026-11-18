@@ -27,7 +27,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     public async Task UnsupportedIndexRebuildRequiresExplicitSuccessfulRefresh(int oldSchema)
     {
         var fail = false;
-        using var router = Router(request => fail ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Fixture(request));
+        using var router = await GitHubRouterAsync(request => fail ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Fixture(request));
         var provider = Assert.IsType<IUdfCatalogProvider>(router.DefaultProvider, exactMatch: false);
         await provider.RefreshAsync(null, default);
         var pointer = Assert.Single(Directory.GetFiles(root, "current.json", SearchOption.AllDirectories));
@@ -95,7 +95,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     public async Task RefreshPublishesAllVersionsAndOfflineFunctionSearch()
     {
         var requests = 0;
-        using var router = Router(request => { requests++; return Fixture(request); });
+        using var router = await GitHubRouterAsync(request => { requests++; return Fixture(request); });
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         Assert.False((await provider.GetStatusAsync(default)).Initialized);
         var status = await provider.RefreshAsync(null, default);
@@ -121,16 +121,15 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     public async Task FailedRefreshPreservesPublishedSnapshot(string failed)
     {
         var fail = false;
-        using var router = Router(request =>
+        using var router = await GitHubRouterAsync(request =>
         {
             var uri = request.RequestUri!;
-            if (fail && (failed == "commits" && uri.AbsolutePath.Contains("/commits/", StringComparison.Ordinal)
+            if (fail && (uri.Host == "gitee.com" || failed == "commits" && uri.AbsolutePath.Contains("/commits/", StringComparison.Ordinal)
                 || failed == "archive" && uri.Host == "codeload.github.com"
                 || failed == "history" && uri.Host == "github.com"
                 || failed == "trees" && uri.AbsolutePath.Contains("/git/trees/", StringComparison.Ordinal))) throw new HttpRequestException("offline");
             return Fixture(request);
         });
-        await router.Sources.SaveDaxLibGitHubOnlyAsync(true, default);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         fail = true;
@@ -143,7 +142,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     [Fact]
     public async Task CancellationHonorsPublicationBoundary()
     {
-        using var router = Router(Fixture);
+        using var router = await GitHubRouterAsync(Fixture);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
@@ -159,7 +158,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     [Fact]
     public async Task MultipleSelectionRejectsMissingOrStaleCatalogBaseline()
     {
-        using var router = Router(Fixture);
+        using var router = await GitHubRouterAsync(Fixture);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var status = await provider.RefreshAsync(null, default);
         var resolver = new UdfDependencyResolver(provider, new LocalUdfStore(root), router);
@@ -210,6 +209,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
             if (block) { reached.TrySetResult(); await resume.Task.WaitAsync(token); }
             return Fixture(request);
         })));
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         block = true;
@@ -227,7 +227,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     [Fact]
     public async Task CorruptPublishedPackageFailsClosedAndPreservesPointer()
     {
-        using var router = Router(Fixture);
+        using var router = await GitHubRouterAsync(Fixture);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         await provider.RefreshAsync(null, default);
         var catalog = Path.Combine(root, "udf", "catalog");
@@ -244,7 +244,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     [Fact]
     public async Task UnchangedRefreshKeepsBaselineAndFrozenMultiSelection()
     {
-        using var router = Router(Fixture);
+        using var router = await GitHubRouterAsync(Fixture);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         var resolver = new UdfDependencyResolver(provider, new LocalUdfStore(root), router);
@@ -259,7 +259,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     public async Task PinnedReadSessionCannotMixRefreshedGeneration()
     {
         var newer = false;
-        using var router = Router(request => (newer ? NewerFixture : InitialFixture).Respond(request));
+        using var router = await GitHubRouterAsync(request => (newer ? NewerFixture : InitialFixture).Respond(request));
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         using var pinned = await Assert.IsType<IUdfCatalogSnapshotSource>(provider, exactMatch: false).OpenSnapshotAsync(default);
@@ -284,7 +284,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     [Fact]
     public async Task CleanupFailurePreservesFirstStageErrorAndExitCode()
     {
-        using var router = Router(Fixture);
+        using var router = await GitHubRouterAsync(Fixture);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         FileStream? locked = null;
         try
@@ -311,7 +311,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     public async Task SingleLatestSelectionRequiresCatalogBaselineAndFreezesIt(string? version)
     {
         var newer = false;
-        using var router = Router(request => (newer ? NewerFixture : InitialFixture).Respond(request));
+        using var router = await GitHubRouterAsync(request => (newer ? NewerFixture : InitialFixture).Respond(request));
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         var resolver = new UdfDependencyResolver(provider, new LocalUdfStore(root), router);
@@ -339,7 +339,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
     public async Task ExplicitVersionRetainsSuppliedCatalogWitness()
     {
         var newer = false;
-        using var router = Router(request => (newer ? NewerFixture : InitialFixture).Respond(request));
+        using var router = await GitHubRouterAsync(request => (newer ? NewerFixture : InitialFixture).Respond(request));
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync("daxlib", null, default), exactMatch: false);
         var before = await provider.RefreshAsync(null, default);
         var resolver = new UdfDependencyResolver(provider, new LocalUdfStore(root), router);
@@ -362,6 +362,13 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
 
     /// <summary>创建传输可观测的生产来源路由.</summary>
     private UdfSourceProvider Router(Func<HttpRequestMessage, HttpResponseMessage> action) => new(root, _ => new HttpClient(new Handler(action)));
+
+    /// <summary>为 GitHub 夹具先保存更新偏好; 保存失败直接终止测试, 成功返回可观测路由.</summary>
+    private async Task<UdfSourceProvider> GitHubRouterAsync(Func<HttpRequestMessage, HttpResponseMessage> action)
+    {
+        await new UdfSourceStore(root).SaveDaxLibPreferGitHubAsync(true, default);
+        return Router(action);
+    }
 
     private static readonly GitHubUdfFixture InitialFixture = GitHubUdfFixture.Catalog();
     private static readonly GitHubUdfFixture NewerFixture = GitHubUdfFixture.Catalog(newer: true);

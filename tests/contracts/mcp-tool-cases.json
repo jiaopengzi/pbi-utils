@@ -1033,7 +1033,7 @@
       "category": "write-denied",
       "arguments": {
         "parameters": {
-          "gitHubOnly": true
+          "preferGitHub": true
         }
       },
       "errorCode": "MCP_WRITE_DISABLED",
@@ -1133,7 +1133,7 @@
       "errorCode": "",
       "fields": [
         "items",
-        "gitHubOnly"
+        "preferGitHub"
       ],
       "note": "实际只读业务结果",
       "resultKind": "object",

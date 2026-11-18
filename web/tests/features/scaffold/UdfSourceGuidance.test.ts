@@ -57,7 +57,7 @@ async function openDaxLibPolicy(wrapper: ReturnType<typeof mount<typeof UdfStep>
     await flushPromises()
     await wrapper.get(".udf-management button").trigger("click")
     await flushPromises()
-    return document.querySelector<HTMLElement>('[data-test="udf-daxlib-github-only"]')!
+    return document.querySelector<HTMLElement>('[data-test="udf-daxlib-prefer-github"]')!
 }
 
 it("新建配置默认可见, 仅在进入已启用的 UDF 步骤后提示首次更新", async () => {
@@ -202,26 +202,35 @@ it("DAXLib 开关的标签和仓库地址随宿主偏好切换并在重开后恢
         expect(toggle.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false")
         expect(toggle.textContent).toBe("Gitee")
         expect(toggle.closest(".udf-source-row")?.textContent).toContain("https://gitee.com/jiaopengzi/daxlib-mirror")
+        expect(toggle.closest(".udf-source-row")?.textContent).toContain("仅从 Gitee 下载。")
         toggle.click()
         await flushPromises()
-        expect(request).toHaveBeenCalledWith("udf.daxlibPolicySave", { gitHubOnly: true }, expect.any(Function), expect.any(Function))
+        expect(request).toHaveBeenCalledWith("udf.daxlibPolicySave", { preferGitHub: true }, expect.any(Function), expect.any(Function))
         expect(toggle.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true")
         expect(toggle.textContent).toBe("GitHub")
         expect(toggle.closest(".udf-source-row")?.textContent).toContain("https://github.com/daxlib/daxlib")
+        expect(toggle.closest(".udf-source-row")?.textContent).toContain("优先从 GitHub 下载，连接失败、超时或访问受限时改用 Gitee。")
         wrapper.unmount()
         wrapper = mount(UdfStep, { attachTo: document.body, props })
         const reopened = await openDaxLibPolicy(wrapper)
         expect(reopened.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true")
         expect(reopened.textContent).toBe("GitHub")
+        setLocale("en-us")
+        await flushPromises()
+        expect(reopened.closest(".udf-source-row")?.textContent).toContain(
+            "Downloads from GitHub first, with Gitee as a fallback for connection failures, timeouts or access restrictions.",
+        )
         reopened.click()
         await flushPromises()
-        expect(request).toHaveBeenCalledWith("udf.daxlibPolicySave", { gitHubOnly: false }, expect.any(Function), expect.any(Function))
+        expect(request).toHaveBeenCalledWith("udf.daxlibPolicySave", { preferGitHub: false }, expect.any(Function), expect.any(Function))
         expect(reopened.textContent).toBe("Gitee")
         expect(reopened.closest(".udf-source-row")?.textContent).toContain("https://gitee.com/jiaopengzi/daxlib-mirror")
+        expect(reopened.closest(".udf-source-row")?.textContent).toContain("Downloads from Gitee only.")
         expect(request.mock.calls.some(([method]) => method === "udf.catalogRefresh")).toBe(false)
     } finally {
         wrapper.unmount()
         bridge.dispose()
+        setLocale("zh-cn")
     }
 })
 

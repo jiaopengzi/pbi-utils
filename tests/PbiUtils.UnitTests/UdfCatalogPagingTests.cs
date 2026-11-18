@@ -43,6 +43,7 @@ public sealed class UdfCatalogPagingTests : IDisposable
     {
         var fixture = new GitHubUdfFixture(UdfPackageTests.Package()) { RepeatTreeEntry = repeated, Truncated = !repeated };
         using var router = Router(fixture.Respond);
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.RefreshAsync(null, default));
         Assert.False((await router.DefaultProvider.GetStatusAsync(default)).Initialized);
     }
@@ -52,8 +53,8 @@ public sealed class UdfCatalogPagingTests : IDisposable
     public async Task ArchiveFailureDoesNotReturnPartialCatalog()
     {
         var fixture = GitHubUdfFixture.Catalog();
-        using var router = Router(request => request.RequestUri!.Host == "codeload.github.com" ? throw new HttpRequestException("offline") : fixture.Respond(request));
-        await router.Sources.SaveDaxLibGitHubOnlyAsync(true, default);
+        using var router = Router(request => request.RequestUri!.Host is "codeload.github.com" or "gitee.com" ? throw new HttpRequestException("offline") : fixture.Respond(request));
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         Assert.Equal("UDF_GIT_NETWORK", (await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.RefreshAsync(null, default))).Code);
         Assert.False((await router.DefaultProvider.GetStatusAsync(default)).Initialized);
     }
@@ -64,6 +65,7 @@ public sealed class UdfCatalogPagingTests : IDisposable
     {
         var fixture = new GitHubUdfFixture(UdfPackageTests.Package()) { OmitArchiveFile = true };
         using var router = Router(fixture.Respond);
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.RefreshAsync(null, default));
         Assert.False((await router.DefaultProvider.GetStatusAsync(default)).Initialized);
     }
@@ -81,6 +83,7 @@ public sealed class UdfCatalogPagingTests : IDisposable
             if (request.RequestUri!.Host == "codeload.github.com") cancellation.Cancel();
             return fixture.Respond(request);
         });
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => router.DefaultProvider.RefreshAsync(null, cancellation.Token));
         Assert.Equal(4, calls);
         Assert.False((await router.DefaultProvider.GetStatusAsync(default)).Initialized);

@@ -22,9 +22,15 @@ class MirrorReceiptTransport extends MockTransport {
     /** 保留真实模拟状态与基线, 为刷新、分页和状态回执添加同一来源事实. */
     override addEventListener(type: "message", listener: (event: MessageEvent) => void): void {
         const wrapped = (event: MessageEvent) => {
-            const data = event.data as { id: string; result?: UdfCatalogStatus & { status?: UdfCatalogStatus; packagePage?: UdfPackagePage } }
+            const data = event.data as {
+                id: string
+                result?: UdfCatalogStatus & { fellBackToMirror?: boolean; status?: UdfCatalogStatus; packagePage?: UdfPackagePage }
+            }
             const method = this.requestMethods.get(data.id)
-            if (method === "udf.catalogRefresh" && data.result) data.result.usedMirror = true
+            if (method === "udf.catalogRefresh" && data.result) {
+                data.result.usedMirror = true
+                data.result.fellBackToMirror = true
+            }
             if (method === "udf.catalog") {
                 const status = data.result?.packagePage?.status ?? data.result?.status
                 if (status?.initialized) status.usedMirror = true
@@ -128,9 +134,9 @@ it.each([false, true])("已更新但清理失败在只读核验后保留原错�
     }
 })
 
-it("镜像更新成功提示自动切换, 重新挂载显示缓存来源且不重复提示", async () => {
+it.each([true, false])("Gitee 缓存显示实际来源并且仅回退时提示切换, 回退=%s", async (fellBack) => {
     const feedback = vi.spyOn(messages, "showMessage")
-    const bridge = new BridgeClient(new MirrorReceiptTransport())
+    const bridge = new BridgeClient(fellBack ? new MirrorReceiptTransport() : new MockTransport())
     const props = { bridge: markRaw(bridge), disabled: false, modelValue: [] }
     let wrapper = mount(UdfStep, { props })
     const notice = "GitHub 拉取失败，已自动切换到 Gitee 镜像仓库并更新 DAXLib 缓存。"
@@ -138,7 +144,11 @@ it("镜像更新成功提示自动切换, 重新挂载显示缓存来源且不�
         await flushPromises()
         await wrapper.get('[data-test="udf-refresh"]').trigger("click")
         await flushPromises()
-        expect(feedback).toHaveBeenCalledWith(notice, "success")
+        if (fellBack) expect(feedback).toHaveBeenCalledWith(notice, "success")
+        else {
+            expect(feedback).toHaveBeenCalledWith("函数库更新成功, 已读取最新本地缓存。", "success")
+            expect(feedback).not.toHaveBeenCalledWith(notice, "success")
+        }
         expect(wrapper.get(".udf-source-section [role=status]").text()).toContain("缓存来自 Gitee 镜像")
         wrapper.unmount()
         feedback.mockClear()

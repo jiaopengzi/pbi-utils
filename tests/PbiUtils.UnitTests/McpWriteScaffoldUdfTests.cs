@@ -24,20 +24,20 @@ public sealed class McpWriteScaffoldUdfTests
         await using var fixture = new McpWriteScaffoldFixture(_ => throw new InvalidOperationException("Saving policy must not create an HTTP client"));
         var registered = await fixture.Sources.Sources.SaveAsync("Keep", "https://github.com/example/keep", null, null, default);
         var before = Json(await fixture.Session.InvokeMcpAsync("udf.sources", Json(new { }), default) ?? throw new InvalidOperationException());
-        Assert.False(before.GetProperty("gitHubOnly").GetBoolean());
-        foreach (var invalid in new[] { Json(new { }), Json(new { gitHubOnly = "true" }), Json(new { gitHubOnly = true, baseUrl = "https://example.com/other" }) })
+        Assert.False(before.GetProperty("preferGitHub").GetBoolean());
+        foreach (var invalid in new[] { Json(new { }), Json(new { preferGitHub = "true" }), Json(new { preferGitHub = true, baseUrl = "https://example.com/other" }) })
         {
             var error = await Assert.ThrowsAsync<AppException>(() => fixture.Session.InvokeMcpAsync("udf.daxlibPolicySave", invalid, default));
             Assert.Equal("VALIDATION_ERROR", error.Code);
         }
-        var enabled = await fixture.WriteAsync("udf.daxlibPolicySave", new { gitHubOnly = true }, commitStarted: true);
-        Assert.True(enabled.GetProperty("gitHubOnly").GetBoolean());
-        Assert.True(await new UdfSourceStore(fixture.UserRoot).GetDaxLibGitHubOnlyAsync(default));
+        var enabled = await fixture.WriteAsync("udf.daxlibPolicySave", new { preferGitHub = true }, commitStarted: true);
+        Assert.True(enabled.GetProperty("preferGitHub").GetBoolean());
+        Assert.True(await new UdfSourceStore(fixture.UserRoot).GetDaxLibPreferGitHubAsync(default));
         var after = Json(await fixture.Session.InvokeMcpAsync("udf.sources", Json(new { }), default) ?? throw new InvalidOperationException());
-        Assert.True(after.GetProperty("gitHubOnly").GetBoolean());
+        Assert.True(after.GetProperty("preferGitHub").GetBoolean());
         Assert.Equal(before.GetProperty("items").GetRawText(), after.GetProperty("items").GetRawText());
-        var disabled = await fixture.WriteAsync("udf.daxlibPolicySave", new { gitHubOnly = false }, commitStarted: true);
-        Assert.False(disabled.GetProperty("gitHubOnly").GetBoolean());
+        var disabled = await fixture.WriteAsync("udf.daxlibPolicySave", new { preferGitHub = false }, commitStarted: true);
+        Assert.False(disabled.GetProperty("preferGitHub").GetBoolean());
         Assert.Equal(registered, await new UdfSourceStore(fixture.UserRoot).GetAsync(registered.Id, default));
     }
 
@@ -106,21 +106,22 @@ public sealed class McpWriteScaffoldUdfTests
         Assert.Equal(retained.Baseline, survivor.Baseline);
     }
 
-    /// <summary>官方与自定义来源经 MCP 真正下载、解析 Git 历史并原子发布缓存, 独立提供者回读不联网.</summary>
+    /// <summary>默认内置来源直连 Gitee, 自定义来源精确连接其 GitHub 仓库, 两者经 MCP 原子发布且缓存回读不联网.</summary>
     /// <param name="custom">是否先经 MCP 建立自定义仓库及其配置基线.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CatalogRefreshParsesTransportAndPersistsReopenableSnapshot(bool custom)
     {
-        var transport = GitHubUdfFixture.Catalog();
+        var github = custom ? GitHubUdfFixture.Catalog() : null;
+        var gitee = custom ? null : new GitSmartUdfFixture();
         List<Uri> requests = [];
         await using var fixture = new McpWriteScaffoldFixture(_ => new HttpClient(new Handler(request =>
         {
             Assert.Null(request.Headers.Authorization);
             Assert.False(request.Headers.Contains("Cookie"));
             requests.Add(request.RequestUri!);
-            return transport.Respond(request);
+            return github is null ? gitee!.Respond(request) : github.Respond(request);
         })));
         var source = custom
             ? (await fixture.WriteAsync("udf.sourceSave", new { name = "MCP Refresh", baseUrl = "https://github.com/example/library" }, commitStarted: true)).Deserialize<UdfSourceEntry>(JsonSerializerOptions.Web)!
@@ -134,15 +135,19 @@ public sealed class McpWriteScaffoldUdfTests
         Assert.True(status.Initialized);
         Assert.False(string.IsNullOrWhiteSpace(status.Baseline));
         Assert.NotEmpty(requests);
-        Assert.Contains(requests, uri => uri.Host == "github.com" && uri.AbsolutePath.EndsWith("/git-upload-pack", StringComparison.Ordinal));
+        var repositoryHost = custom ? "github.com" : "gitee.com";
+        Assert.Contains(requests, uri => uri.Host == repositoryHost && uri.AbsolutePath.EndsWith("/git-upload-pack", StringComparison.Ordinal));
+        if (!custom) Assert.All(requests, uri => Assert.Equal("gitee.com", uri.Host));
+        Assert.Equal(!custom, status.UsedMirror);
         Assert.Single(Directory.GetFiles(fixture.UserRoot, "current.json", SearchOption.AllDirectories));
         using var independent = new UdfSourceProvider(fixture.UserRoot, _ => throw new InvalidOperationException("Cached read must not create HTTP client"));
         var provider = Assert.IsType<IUdfCatalogProvider>(await independent.GetProviderAsync(source.Id, source.Baseline, default), exactMatch: false);
         Assert.Equal(status, await provider.GetStatusAsync(default));
-        Assert.Equal(["1.0.0", "2.0.0"], await provider.GetVersionsAsync("Example.One", default));
+        IReadOnlyList<string> versions = custom ? ["1.0.0", "2.0.0"] : ["1.0.0"];
+        Assert.Equal(versions, await provider.GetVersionsAsync("Example.One", default));
         var package = await provider.GetAsync("Example.One", "1.0.0", default);
         Assert.NotEmpty(package.Functions);
-        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1700000000), package.CommittedAt);
+        Assert.Equal(custom ? DateTimeOffset.FromUnixTimeSeconds(1700000000) : DateTimeOffset.UnixEpoch, package.CommittedAt);
         var count = requests.Count;
         var browser = Json(await fixture.Session.InvokeMcpAsync("udf.catalog", Json(new { action = "status", source = source.Id, sourceBaseline = source.Baseline }), default)
             ?? throw new InvalidOperationException());

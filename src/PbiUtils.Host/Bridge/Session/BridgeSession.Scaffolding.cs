@@ -9,6 +9,7 @@ using PbiUtils.Host.Bridge.Calendar;
 using PbiUtils.Application.Models;
 using System.Text.Json;
 using PbiUtils.Application;
+using PbiUtils.Application.Logging;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using static PbiUtils.Host.Bridge.Protocol.BridgeRequestParameters;
@@ -101,12 +102,18 @@ public sealed partial class BridgeSession
                     Send(new { protocolVersion = 1, requestPhase = new { requestId = id, phase = "generating" } });
                 }
                 var scaffoldSequence = 0;
+                string? udfStage = null;
                 var scaffoldProgress = new ScaffoldProgressSink(value =>
                 {
                     lock (sync)
                     {
-                        if (!disposed && !flight.IsMcp && flights.TryGetValue(id, out var current) && ReferenceEquals(current, flight))
-                            Send(new { protocolVersion = 1, @event = new OperationEvent(id, ++scaffoldSequence, "scaffoldProgress", DateTimeOffset.UtcNow.ToString("O"), value) });
+                        if (disposed || !flights.TryGetValue(id, out var current) || !ReferenceEquals(current, flight)) return;
+                        if (method == "udf.catalogRefresh" && udfStage != value.Stage)
+                        {
+                            udfStage = value.Stage;
+                            BusinessLog.UdfRefreshStage(log, udfStage);
+                        }
+                        if (!flight.IsMcp) Send(new { protocolVersion = 1, @event = new OperationEvent(id, ++scaffoldSequence, "scaffoldProgress", DateTimeOffset.UtcNow.ToString("O"), value) });
                     }
                 });
                 var creatingConfiguration = method == "scaffold.create";

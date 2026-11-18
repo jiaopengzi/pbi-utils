@@ -25,7 +25,7 @@ export function useUdfSources(state: UdfState, requests: UdfRequests, listLocal:
         catalogRetrievedAt,
         error,
         sources,
-        gitHubOnly,
+        preferGitHub,
         sourceManager,
         sourceName,
         sourceUrl,
@@ -59,22 +59,22 @@ export function useUdfSources(state: UdfState, requests: UdfRequests, listLocal:
         const result = await call("udf.sources", {}, true)
         if (result) {
             sources.value = result.items
-            gitHubOnly.value = result.gitHubOnly
+            preferGitHub.value = result.preferGitHub
         }
     }
     /** 打开管理器并重读来源和更新偏好, 不联网. */
     async function openSources(): Promise<void> {
-        gitHubOnly.value = undefined
+        preferGitHub.value = undefined
         sourceManager.value = true
         await listSources()
     }
     /** 保存下次更新使用的偏好; 请求拒绝时保留已确认的开关状态.
-     * @param value 是否强制从 GitHub 更新内置 DAXLib.
+     * @param value true 时优先 GitHub 并允许镜像回退, false 时直接使用 Gitee.
      */
     async function saveDaxLibPolicy(value: boolean): Promise<void> {
-        if (gitHubOnly.value === undefined || gitHubOnly.value === value || state.busy.value) return
-        const result = await call("udf.daxlibPolicySave", { gitHubOnly: value })
-        if (result) gitHubOnly.value = result.gitHubOnly
+        if (preferGitHub.value === undefined || preferGitHub.value === value || state.busy.value) return
+        const result = await call("udf.daxlibPolicySave", { preferGitHub: value })
+        if (result) preferGitHub.value = result.preferGitHub
     }
     /** 输入先做 HTTP(S) 仓库及引用校验, 宿主继续独立验证和原子持久化; 保存本身不联网. */
     async function saveSource(): Promise<void> {

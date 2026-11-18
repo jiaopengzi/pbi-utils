@@ -60,7 +60,7 @@ public static class CliBusinessCommands
             {
                 "new" => await ScaffoldCommands.RunAsync(args, userRoot, logs, token, Commit, progress),
                 "sample" => await SampleCommands.RunAsync(args, logs, token, Commit, progress),
-                "udf" => await UdfCommands.RunAsync(args, userRoot, token, Commit),
+                "udf" => await UdfCommands.RunAsync(args, userRoot, logs, token, Commit),
                 "change" => await ChangeCommands.RunAsync(args, logs, Commit, workingDirectory, token),
                 "updates" => await ProductUpdateCommands.RunAsync(args, ProductUpdateFactory.Create(userRoot), token),
                 // 人工恢复自身必须能读取/核销未决记录, 其精确修订与独占锁由journal统一拥有.

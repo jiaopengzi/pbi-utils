@@ -30,7 +30,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         searching = ref(false),
         prerelease = ref(false)
     const sources = ref<UdfSourceEntry[]>([]),
-        gitHubOnly = ref<boolean>(),
+        preferGitHub = ref<boolean>(),
         sourceManager = ref(false),
         sourceDeleteTarget = shallowRef<UdfSourceEntry>(),
         sourceName = ref(""),
@@ -91,7 +91,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         searching,
         prerelease,
         sources,
-        gitHubOnly,
+        preferGitHub,
         sourceManager,
         sourceDeleteTarget,
         sourceName,

@@ -91,11 +91,11 @@ export function useUdfCacheRefresh(state: UdfState, requests: UdfRequests, readP
             accept(result)
             let loaded = await readPage()
             if (loaded && (await preserve())) loaded = await readPage()
-            const mirror = state.source.value === "daxlib" && result.usedMirror
+            const fellBack = state.source.value === "daxlib" && result.fellBackToMirror
             showFeedback({
                 message: loaded
-                    ? t(mirror ? "scaffold.catalogMirrorUpdated" : "scaffold.catalogUpdated")
-                    : t(mirror ? "scaffold.catalogMirrorReadFailed" : "scaffold.catalogReadFailed"),
+                    ? t(fellBack ? "scaffold.catalogMirrorUpdated" : "scaffold.catalogUpdated")
+                    : t(fellBack ? "scaffold.catalogMirrorReadFailed" : "scaffold.catalogReadFailed"),
                 type: loaded ? "success" : "warning",
             })
         } finally {

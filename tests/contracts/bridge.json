@@ -271,7 +271,7 @@
     "id": "udf-daxlibPolicySave-contract",
     "method": "udf.daxlibPolicySave",
     "params": {
-      "gitHubOnly": true
+      "preferGitHub": true
     },
     "error": {
       "code": "UNSUPPORTED",

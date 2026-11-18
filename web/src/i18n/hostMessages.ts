@@ -156,6 +156,7 @@ export const hostMessages: Record<string, string> = {
     "Git 来源获取失败, 请检查公开 HTTPS 仓库地址和引用": "Fetching the Git source failed. Check the public HTTPS repository URL and reference.",
     "Git 来源获取超时, 原目录保持不变": "Fetching the Git source timed out. The original catalog is unchanged.",
     "Git 来源更新超时, 原目录保持不变": "Updating the Git source timed out. The original catalog is unchanged.",
+    "GitHub 压缩包下载长时间没有收到数据, 原目录保持不变": "The GitHub archive stopped sending data. The previous catalog is still available.",
     "Git 来源超过输出或容量限制": "The Git source exceeds the output or storage limit.",
     "当前连接模型已更新；请在 Power BI Desktop 保存报表。": "The connected model was updated. Save the report in Power BI Desktop.",
     "日期表数据尚未刷新；请在 Power BI Desktop 显式刷新对应日期表。":

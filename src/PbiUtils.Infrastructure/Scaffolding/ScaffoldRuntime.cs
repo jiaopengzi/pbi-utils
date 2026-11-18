@@ -33,7 +33,7 @@ public sealed class ScaffoldRuntime : IDisposable
     public ScaffoldRuntime(string userRoot, ILoggerFactory? logs = null, Func<UdfSourceEntry, HttpClient>? clientFactory = null)
     {
         Catalog = new(userRoot);
-        Sources = new(userRoot, clientFactory);
+        Sources = new(userRoot, clientFactory, logs?.CreateLogger<UdfSourceProvider>());
         Packages = Sources.DefaultProvider;
         Local = new(userRoot);
         Resolver = new(Packages, Local, Sources);

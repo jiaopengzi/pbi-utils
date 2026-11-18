@@ -48,7 +48,7 @@ public sealed class GitUdfHistoryTransportTests : IDisposable
         }));
         var original = DaxLibPackageReader.Read(GitHubUdfFixture.Package("Example.One", "1.0.0", [("Example.One", "() => 1", "")]), "Example.One", "1.0.0");
         var snapshot = new GitUdfDownload([new(path + "/manifest.daxlib", "100644", [])], url, null, commit, tree);
-        var actual = Assert.Single(await GitUdfHistory.EnrichAsync(snapshot, [original], client, default));
+        var actual = Assert.Single(await GitUdfHistory.EnrichAsync(snapshot, [original], client, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, default));
         Assert.Equal(original.Hash, actual.Hash); Assert.Same(original.Functions, actual.Functions);
         Assert.Same(original.Dependencies, actual.Dependencies); Assert.Same(original.LicenseFiles, actual.LicenseFiles);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1700000000), actual.CommittedAt);
@@ -67,6 +67,7 @@ public sealed class GitUdfHistoryTransportTests : IDisposable
         var fixture = GitHubUdfFixture.Catalog(); var requests = new List<Uri>();
         using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler((request, _) =>
         { requests.Add(request.RequestUri!); return Task.FromResult(fixture.Respond(request)); })));
+        if (!custom) await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         var source = custom ? await new UdfSourceStore(root).SaveAsync("Team", "https://github.com/example/library", null, null, default) : UdfSourceDefaults.Official;
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync(source.Id, source.Baseline, default), exactMatch: false);
         var status = await provider.RefreshAsync(null, default);
@@ -96,13 +97,15 @@ public sealed class GitUdfHistoryTransportTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         using var router = new UdfSourceProvider(root, _ => new HttpClient(new Handler(async (request, token) =>
         {
-            if (!fail || request.RequestUri!.Host != "github.com" || request.Method != HttpMethod.Post) return fixture.Respond(request);
+            var host = request.RequestUri!.Host;
+            if (host == "gitee.com") Assert.True(fail && fault is "network" or "http");
+            else if (!fail || host != "github.com" || request.Method != HttpMethod.Post) return fixture.Respond(request);
             if (fault == "cancel") { cancellation.Cancel(); await Task.Delay(Timeout.Infinite, token); }
             if (fault == "network") throw new HttpRequestException("network");
             if (fault == "http") return new(HttpStatusCode.ServiceUnavailable);
             return Response("result", [.. GitSmartUdfFixture.Packet("NAK\n"), .. "PACKbad"u8]);
         })));
-        await router.Sources.SaveDaxLibGitHubOnlyAsync(true, default);
+        await router.Sources.SaveDaxLibPreferGitHubAsync(true, default);
         var provider = router.DefaultProvider;
         var before = await provider.RefreshAsync(null, default);
         var pointer = Assert.Single(Directory.GetFiles(root, "current.json", SearchOption.AllDirectories)); var pointerBytes = File.ReadAllBytes(pointer);
