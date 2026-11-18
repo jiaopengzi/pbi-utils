@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 逐日工作日覆盖的分页编辑及批量导入弹窗.
+ * Description : 自定义覆盖的分页编辑及批量导入弹窗.
 -->
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, watch } from "vue"
@@ -13,8 +13,9 @@ import { scaffoldValidationKey } from "./validationContext"
 import { useI18n } from "@/composables/i18n/useI18n"
 import UiIcon from "@/ui/UiIcon.vue"
 import type { BridgeClient } from "@/bridge/client"
+import { calendarStatuses } from "./contracts"
 import type { ScaffoldCalendarOptions } from "./contracts"
-/** 工作日覆盖编辑保留绝对行号与50行分页, 批量导入仅确认后合并. */
+/** 自定义覆盖编辑保留绝对行号与50行分页, 批量导入仅确认后合并. */
 const calendar = defineModel<ScaffoldCalendarOptions>("calendar", { required: true })
 const props = defineProps<{ disabled: boolean; calendarEnabled: boolean; bridge?: BridgeClient }>()
 const emit = defineEmits<{ dialog: [value: boolean] }>()
@@ -49,7 +50,8 @@ function setImporting(value: boolean): void {
 }
 /** 新增覆盖后显示末页, 行级校验仍使用完整草稿中的绝对位置. */
 function addOverride(): void {
-    calendar.value.overrides.push({ date: "", isWorkday: true, name: "" })
+    if (props.disabled || !props.calendarEnabled) return
+    calendar.value.overrides.push({ date: "", status: "工作日", description: "" })
     overridePage.value = Math.ceil(calendar.value.overrides.length / overridePageSize)
 }
 </script>
@@ -74,8 +76,8 @@ function addOverride(): void {
                 <thead>
                     <tr>
                         <th>{{ t("scaffold.date") }}</th>
-                        <th>{{ t("scaffold.isWorkday") }}</th>
-                        <th>{{ t("scaffold.holidayName") }}</th>
+                        <th>{{ t("scaffold.overrideStatus") }}</th>
+                        <th>{{ t("scaffold.description") }}</th>
                         <th>{{ t("scaffold.remove") }}</th>
                     </tr>
                 </thead>
@@ -91,21 +93,22 @@ function addOverride(): void {
                                 :aria-label="t('scaffold.date')"
                             />
                         </ScaffoldField>
-                        <ScaffoldField tag="td" field="overrideIsWorkday" :row="index + 1" :data-label="t('scaffold.isWorkday')">
-                            <el-checkbox
-                                :model-value="item.isWorkday"
-                                @update:model-value="item.isWorkday = $event === true"
+                        <ScaffoldField tag="td" field="overrideStatus" :row="index + 1" :data-label="t('scaffold.overrideStatus')">
+                            <el-select
+                                v-model="item.status"
                                 :class="{ 'operation-lock': disabled && calendarEnabled }"
                                 :disabled="disabled || !calendarEnabled"
-                                :aria-label="t('scaffold.isWorkday')"
-                            />
+                                :aria-label="t('scaffold.overrideStatus')"
+                            >
+                                <el-option v-for="status in calendarStatuses" :key="status" :value="status" :label="t(`scaffold.overrideStatus${status}`)" />
+                            </el-select>
                         </ScaffoldField>
-                        <ScaffoldField tag="td" field="overrideName" :row="index + 1" :data-label="t('scaffold.holidayName')">
+                        <ScaffoldField tag="td" field="overrideDescription" :row="index + 1" :data-label="t('scaffold.description')">
                             <el-input
-                                v-model="item.name"
+                                v-model="item.description"
                                 :class="{ 'operation-lock': disabled && calendarEnabled }"
                                 :disabled="disabled || !calendarEnabled"
-                                :aria-label="t('scaffold.holidayName')"
+                                :aria-label="t('scaffold.description')"
                             />
                         </ScaffoldField>
                         <td :data-label="t('scaffold.remove')">

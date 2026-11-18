@@ -37,7 +37,7 @@ internal static class ScaffoldCalendarProgramCompiler
                 || column.Name.Any(char.IsControl) || column.Name.Contains('\uFEFF', StringComparison.Ordinal))
             || columns.Select(column => column.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != columns.Count)
             throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "日期输出列映射无效或名称重复");
-        var ordered = columns.OrderBy(column => ScaffoldCalendarFields.Get(column.Field).Number).ToArray();
+        var ordered = columns.OrderBy(column => ScaffoldCalendarFields.OutputOrder(column.Field)).ToArray();
         ScaffoldCalendar.ValidateOptions(options, ordered.Select(column => ScaffoldCalendarFields.Get(column.Field)).ToArray());
         functionName ??= ScaffoldCalendarM.FunctionName;
         if (string.IsNullOrWhiteSpace(functionName) || functionName.Length > 200 || functionName.Any(char.IsControl)
@@ -95,7 +95,7 @@ internal static class ScaffoldCalendarProgramCompiler
         var reference = functionName == ScaffoldCalendarM.FunctionName ? functionName : "#" + Text(functionName);
         code.Append("    ").Append(reference).AppendLine(" = (StartYear as number, EndYear as number, Workdays as list, Overrides as list) as table =>");
         code.AppendLine("    let");
-        Comment(code, english ? "Validate years, workweek and every override before generating any date." : "先验证年份, 工作周和全部逐日覆盖, 再生成日期.", 8);
+        Comment(code, english ? "Validate years, workweek and every override before generating any date." : "先验证年份, 工作周和全部自定义覆盖, 再生成日期.", 8);
         code.AppendLine("        Integer = (x as any) as logical => Value.Is(x, type number) and Number.RoundDown(x) = x,");
         code.AppendLine("""        Fail = (message as text) => error Error.Record("InvalidCalendar", message, null),""");
         code.Append("        ValidYears = Integer(StartYear) and Integer(EndYear) and StartYear <= EndYear and StartYear >= ")
@@ -104,13 +104,14 @@ internal static class ScaffoldCalendarProgramCompiler
         code.AppendLine("        First = #date(StartYear, 1, 1),");
         code.AppendLine("        Last = #date(EndYear, 12, 31),");
         code.AppendLine("        CleanText = (x as any) as logical => Value.Is(x, type text) and Text.Length(x) <= 200 and List.AllTrue(List.Transform(Text.ToList(x), each let n = Character.ToNumber(_) in n >= 32 and n <> 65279 and (n < 127 or n > 159))),");
-        code.AppendLine("""        OverrideOk = (o as any) as logical => Value.Is(o, type record) and Record.HasFields(o, {"Date", "IsWorkday", "Name"}) and Record.FieldCount(o) = 3 and Value.Is(o[Date], type date) and o[Date] >= First and o[Date] <= Last and Value.Is(o[IsWorkday], type logical) and CleanText(o[Name]),""");
+        code.Append("        AllowedStatuses = ").Append(List(WorkdayImport.Statuses)).AppendLine(",");
+        code.AppendLine("""        OverrideOk = (o as any) as logical => Value.Is(o, type record) and Record.HasFields(o, {"Date", "Status", "Description"}) and Record.FieldCount(o) = 3 and Value.Is(o[Date], type date) and o[Date] >= First and o[Date] <= Last and Value.Is(o[Status], type text) and List.Contains(AllowedStatuses, o[Status]) and CleanText(o[Description]),""");
         code.AppendLine("        ValidOverrides = List.Count(Overrides) <= 10000 and List.AllTrue(List.Transform(Overrides, OverrideOk)) and List.Count(List.Distinct(List.Transform(Overrides, each [Date]))) = List.Count(Overrides),");
         foreach (var name in closure.Where(name => Calculations[name].Global))
         {
             token.ThrowIfCancellationRequested();
-            if (name == "LunarBytes") Comment(code, english ? "Frozen lunar year rules support Gregorian dates from 2000 through 2099; festivals are not official leave schedules." : "固定农历年规则支持公历 2000 至 2099 年; 传统节日不表示法定放假安排.", 8);
-            if (name == "OverrideMap") Comment(code, english ? "An explicit daily override takes priority over the weekly workday set." : "逐日覆盖优先于每周工作日集合.", 8);
+            if (name == "LunarBytes") Comment(code, english ? "Frozen lunar year rules support Gregorian dates from 2000 through 2099." : "固定农历年规则支持公历 2000 至 2099 年.", 8);
+            if (name == "OverrideMap") Comment(code, english ? "An explicit override takes priority over the weekly workday set." : "自定义覆盖优先于每周工作日集合.", 8);
             var expression = name == "LunarBytes"
                 ? "List.Buffer(Binary.ToList(Binary.FromText(" + Text(Convert.ToBase64String(ScaffoldCalendar.GetLunarYearData())) + ", BinaryEncoding.Base64)))"
                 : Calculations[name].Expression;
@@ -135,7 +136,7 @@ internal static class ScaffoldCalendarProgramCompiler
         code.Append("        Result = if not ValidYears then Fail(").Append(Text(lunar ? "Lunar fields require years 2000-2099" : "Gregorian years must be 1900-2100"))
             .AppendLine(")");
         code.AppendLine("""            else if not ValidWeek then Fail("Workdays must contain unique integers from 0 to 6")""");
-        code.AppendLine("""            else if not ValidOverrides then Fail("Overrides must have unique dates in range and valid names; maximum 10000 rows")""");
+        code.AppendLine("""            else if not ValidOverrides then Fail("Overrides must have unique dates in range, a supported status and a valid description; maximum 10000 rows")""");
         code.Append("            else Table.TransformColumnTypes(Table.FromRows(List.Transform(List.Dates(First, Duration.Days(Last - First) + 1, #duration(1, 0, 0, 0)), Row), ")
             .Append(List(columns.Select(column => column.Name))).Append("), {")
             .AppendJoin(", ", columns.Select(column => "{" + Text(column.Name) + ", " + Type(column.Field) + "}"))
@@ -166,7 +167,7 @@ internal static class ScaffoldCalendarProgramCompiler
             if (!first) code.Append(", ");
             first = false;
             code.Append("[Date = #date(").Append(Number(date.Year)).Append(", ").Append(Number(date.Month)).Append(", ").Append(Number(date.Day))
-                .Append("), IsWorkday = ").Append(value.IsWorkday ? "true" : "false").Append(", Name = ").Append(Text(value.Name)).Append(']');
+                .Append("), Status = ").Append(Text(value.Status)).Append(", Description = ").Append(Text(value.Description)).Append(']');
         }
         return code.Append("})").ToString();
     }
@@ -192,7 +193,7 @@ internal static class ScaffoldCalendarProgramCompiler
         _ => "type text"
     };
 
-    /// <summary>声明逐行和全局计算依赖; 固定标签与旧 v2 计算含义保持一致.</summary>
+    /// <summary>声明逐行和全局计算依赖; 日期键与展示标签独立计算.</summary>
     /// <returns>按精确节点名称索引的固定 M 表达式与直接依赖.</returns>
     private static Dictionary<string, Calculation> BuildCalculations() => new(StringComparer.Ordinal)
     {
@@ -201,7 +202,6 @@ internal static class ScaffoldCalendarProgramCompiler
         ["WeekEN"] = new("""{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}""", true),
         ["MonthCN"] = new("""{"一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"}""", true),
         ["MonthEN"] = new("""{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}""", true),
-        ["DefaultWeek"] = new("List.Sort(Workdays) = {0, 1, 2, 3, 4}", true),
         ["OverrideKey"] = new("""(d as date) as text => Pad(Date.Year(d), 4) & "-" & Pad(Date.Month(d), 2) & "-" & Pad(Date.Day(d), 2)""", true, "Pad"),
         ["OverrideMap"] = new("Record.FromList(Overrides, List.Transform(Overrides, each OverrideKey([Date])))", true, "OverrideKey"),
         ["LunarBytes"] = new("", true),
@@ -214,6 +214,8 @@ internal static class ScaffoldCalendarProgramCompiler
         ["LunarDayCN"] = new("""{"初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"}""", true),
         ["Animals"] = new("""{"鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"}""", true),
         ["y"] = new("Date.Year(d)", false),
+        ["shortYear"] = new("Number.Mod(y, 100)", false, "y"),
+        ["shortYearLabel"] = new("Pad(shortYear, 2)", false, "shortYear", "Pad"),
         ["m"] = new("Date.Month(d)", false),
         ["day"] = new("Date.Day(d)", false),
         ["wd"] = new("Date.DayOfWeek(d, Day.Monday)", false),
@@ -238,13 +240,12 @@ internal static class ScaffoldCalendarProgramCompiler
         ["wn"] = new("Number.IntegerDivide(dy - 1 + Date.DayOfWeek(ys, Day.Monday), 7) + 1", false, "dy", "ys"),
         ["o"] = new("Record.FieldOrDefault(OverrideMap, OverrideKey(d), null)", false, "OverrideMap", "OverrideKey"),
         ["work"] = new("List.Contains(Workdays, wd)", false, "wd"),
-        ["status"] = new("if o = null then (if work then \"工作日\" else if DefaultWeek then \"周末\" else \"休息日\") else if o[IsWorkday] then (if work then \"工作日\" else \"补班\") else \"假期\"", false, "o", "work", "DefaultWeek"),
+        ["status"] = new("if o <> null then o[Status] else if work then \"工作日\" else if wd >= 5 then \"周末\" else \"调休\"", false, "o", "work"),
         ["lm"] = new("FindMonth(d, 0, List.Count(LunarMonths) - 1)", false, "FindMonth", "LunarMonths"),
-        ["ld"] = new("Duration.Days(d - lm[Start]) + 1", false, "lm"),
-        ["festival"] = new("""if lm[Leap] then "" else Record.FieldOrDefault([#"1-1" = "春节", #"1-15" = "元宵节", #"5-5" = "端午节", #"7-7" = "七夕", #"8-15" = "中秋节", #"9-9" = "重阳节", #"12-8" = "腊八节"], Pad(lm[Month], 1) & "-" & Pad(ld, 1), "")""", false, "lm", "ld", "Pad")
+        ["ld"] = new("Duration.Days(d - lm[Start]) + 1", false, "lm")
     };
 
-    /// <summary>固定 63 字段表达式, 计算依赖与源列命名独立, 不受界面语言影响.</summary>
+    /// <summary>固定字段表达式, 计算依赖与源列命名独立, 不受界面语言影响.</summary>
     /// <returns>按精确字段标识索引的固定 M 结果表达式与直接依赖.</returns>
     private static Dictionary<string, Field> BuildFields() => new(StringComparer.Ordinal)
     {
@@ -303,13 +304,21 @@ internal static class ScaffoldCalendarProgramCompiler
         ["ProgressOfQuarter"] = new("dq / nq", "dq", "nq"),
         ["ProgressOfHalfYear"] = new("dh / nh", "dh", "nh"),
         ["ProgressOfYear"] = new("dy / ny", "dy", "ny"),
-        ["Holiday"] = new("if o <> null then o[Name] else festival", "o", "festival"),
+        ["Description"] = new("if o <> null then o[Description] else \"\"", "o"),
         ["Animal"] = new("Animals{Number.Mod(lm[Year] - 4, 12)}", "Animals", "lm"),
         ["LunarDateCN"] = new("LunarDayCN{ld - 1}", "LunarDayCN", "ld"),
         ["LunarMonthCN"] = new("""(if lm[Leap] then "闰" else "") & LunarMonthCN{lm[Month] - 1}""", "lm", "LunarMonthCN"),
         ["LunarDate"] = new("ld", "ld"),
         ["LunarMonth"] = new("lm[Month]", "lm"),
         ["LunarYear"] = new("lm[Year]", "lm"),
-        ["Status"] = new("status", "status")
+        ["Status"] = new("status", "status"),
+        ["YearWeekShort"] = new("""shortYearLabel & "W" & Pad(wn, 2)""", "shortYearLabel", "wn", "Pad"),
+        ["YearMonthMShort"] = new("""shortYearLabel & "M" & Pad(m, 2)""", "shortYearLabel", "m", "Pad"),
+        ["YearMonthShort"] = new("shortYear * 100 + m", "shortYear", "m"),
+        ["YearQuarterQShort"] = new("""shortYearLabel & "Q" & Pad(q, 1)""", "shortYearLabel", "q", "Pad"),
+        ["YearQuarterShort"] = new("shortYear * 100 + q", "shortYear", "q"),
+        ["YearHalfShort"] = new("""shortYearLabel & "H" & Pad(h, 1)""", "shortYearLabel", "h", "Pad"),
+        ["YearShort"] = new("shortYear", "shortYear"),
+        ["LunarYearShort"] = new("Number.Mod(lm[Year], 100)", "lm")
     };
 }

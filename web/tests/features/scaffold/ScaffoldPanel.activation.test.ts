@@ -57,7 +57,8 @@ it("新建四段往返和重挂保留关闭草稿, 模型开启不串入新建, 
         await toggle("measures", false)
         await toggle("calendar", true)
         await wrapper.get('[data-scaffold-field="tableName"] input').setValue("NewDraftCalendar")
-        draft.calendar.overrides = [{ date: "2026-10-01", isWorkday: false, name: "关闭仍保留" }]
+        draft.calendar.fields = ["Dates", "Year", "YearShort"]
+        draft.calendar.overrides = [{ date: "2026-10-01", status: "假期" as const, description: "关闭仍保留" }]
         await toggle("calendar", false)
         await toggle("periods", true)
         await wrapper.get('[data-scaffold-field="periodFolder"] input').setValue("NewDraftPeriods")
@@ -96,7 +97,11 @@ it("新建四段往返和重挂保留关闭草稿, 模型开启不串入新建, 
         // 导航与草稿共享同一表单, 必须串行操作真实开关, 不能并发点击步骤.
         await optionalSections.reduce((queue, section) => queue.then(() => toggle(section, true)), Promise.resolve())
         expect(draft.measures[0]).toMatchObject({ name: "NewDraftMeasure", enabled: false })
-        expect(draft.calendar).toMatchObject({ tableName: "NewDraftCalendar", overrides: [{ isWorkday: false, name: "关闭仍保留" }] })
+        expect(draft.calendar).toMatchObject({
+            tableName: "NewDraftCalendar",
+            fields: ["Dates", "Year", "YearShort"],
+            overrides: [{ status: "假期", description: "关闭仍保留" }],
+        })
         expect(draft.periods).toMatchObject({ folder: "NewDraftPeriods", templates: [] })
         expect(draft.udfs[0]).toMatchObject({ functions: ["New.Draft"] })
         await optionalSections.reduce((queue, section) => queue.then(() => toggle(section, false)), Promise.resolve())
@@ -119,7 +124,7 @@ it("新建四段往返和重挂保留关闭草稿, 模型开启不串入新建, 
             expect(
                 transport.requests.filter((item) => item.method === "scaffold.updateDraft" && item.params.section === section).map((item) => item.params.value),
             ).toEqual([null])
-        expect(draft.calendar.overrides[0]?.isWorkday).toBe(false)
+        expect(draft.calendar.overrides[0]?.status).toBe("假期")
         expect(draft.udfs[0]?.baseline).toBe("invalid")
         expect(transport.requests.filter((item) => item.method === "configuration.apply")).toHaveLength(0)
     } finally {

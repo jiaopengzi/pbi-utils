@@ -177,8 +177,9 @@ public sealed class ModelConfigurationCompiler(UdfDependencyResolver? resolver =
                 var prior = existing?.CalendarCapability?.OutputColumns;
                 if (existing is not null && prior is null)
                     throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已有日期表没有可验证的生成归属, 未覆盖", 3);
-                var columns = ScaffoldCalendarWriter.PlanColumns(memoryCalendar, prior ?? [],
-                    requiredFields: existing?.CalendarCapability?.LockedFields.Select(field => field.Field).ToHashSet(StringComparer.Ordinal));
+                var capability = existing?.CalendarCapability;
+                var columns = ScaffoldCalendarWriter.PlanColumns(memoryCalendar, prior ?? [], requiredFields:
+                    capability?.RequiredOutputFields ?? capability?.LockedFields.Select(field => field.Field).ToHashSet(StringComparer.Ordinal));
                 var program = ScaffoldCalendarM.Compile(memoryCalendar,
                     columns.Select(column => new ScaffoldCalendarColumn(column.SourceColumn, column.Field)).ToArray(), frozen.Locale,
                     cancellationToken: token);

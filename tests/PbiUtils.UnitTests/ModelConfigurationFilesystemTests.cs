@@ -86,7 +86,7 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
         var calendar = snapshot.Model.Tables.Single(table => table.Name == "Calendar");
         var mapping = calendar.CalendarCapability!.OutputColumns!;
         Assert.Equal(ScaffoldCalendarFields.All.Select(field => field.Id).Order(), mapping.Select(column => column.Field).Order());
-        Assert.Equal(63, mapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(ScaffoldCalendarFields.All.Count, mapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).Count());
         if (priorCalendar is not null)
             Assert.All(priorCalendar, prior => Assert.Contains(mapping, column => column.Name == prior.Name && column.SourceColumn == prior.SourceColumn && column.Field == prior.Field));
         var local = await runtime.Local.CreateAsync(new(1, "Configuration.Answer", "1.0.0", "() => 42", "answer", []), default);

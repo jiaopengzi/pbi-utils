@@ -87,6 +87,47 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         }
     }
 
+    /// <summary>仅旧标准名随明确选择切换, 非标准数字前缀别名和原列身份保留.</summary>
+    [Theory]
+    [InlineData(true, "C34_Year", "C35_YearShort", "C14_Month")]
+    [InlineData(false, "Year", "YearShort", "Month")]
+    [InlineData(null, "C28_Year", "C70_YearShort", "C13_Month")]
+    public void PreviousNumberedColumnsRespectExplicitNumberingAndPreserveAliases(
+        bool? numbered, string yearName, string yearShortName, string monthSource)
+    {
+        using var database = new TOM.Database { Name = "numbering", CompatibilityLevel = 1702, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "Calendar" };
+        database.Model.Tables.Add(table);
+        var date = new TOM.DataColumn { Name = "C01_Dates", SourceColumn = "C01_Dates", DataType = TOM.DataType.DateTime, IsKey = true };
+        var year = new TOM.DataColumn { Name = "C28_Year", SourceColumn = "C28_Year", DataType = TOM.DataType.Int64 };
+        var yearShort = new TOM.DataColumn { Name = "C70_YearShort", SourceColumn = "C70_YearShort", DataType = TOM.DataType.Int64 };
+        var month = new TOM.DataColumn { Name = "C99_Month", SourceColumn = "C13_Month", DataType = TOM.DataType.Int64 };
+        foreach (var column in new[] { date, year, yearShort, month }) table.Columns.Add(column);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, table.Name, Fields: ["Dates", "Year", "YearShort", "Month"], NumberedColumns: true);
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        var lineage = year.LineageTag;
+        var consumer = new TOM.Table { Name = "Consumer" };
+        database.Model.Tables.Add(consumer);
+        var measure = new TOM.Measure { Name = "CurrentYear", Expression = "MAX('Calendar'[C28_Year]) + MAX('Calendar'[C99_Month])" };
+        consumer.Measures.Add(measure);
+
+        options = options with { NumberedColumns = numbered };
+        var preview = CalendarProgramPlanner.Preview(database, options, "zh-cn", default);
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        Assert.Same(year, table.Columns[yearName]);
+        Assert.Equal(lineage, year.LineageTag);
+        Assert.Equal(yearName, year.SourceColumn);
+        Assert.Same(yearShort, table.Columns[yearShortName]);
+        Assert.Equal(yearShortName, yearShort.SourceColumn);
+        Assert.Same(month, table.Columns["C99_Month"]);
+        Assert.Equal(monthSource, month.SourceColumn);
+        Assert.Equal($"MAX('Calendar'[{yearName}]) + MAX('Calendar'[C99_Month])", measure.Expression);
+        Assert.Equal(preview.FunctionExpression, database.Model.Expressions["PbiUtilsCalendar"].Expression);
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+    }
+
     /// <summary>真实下游 M 查询不能由日期字段编号推断重写规则, 在改名之前明确拒绝并保留原定义.</summary>
     [Theory]
     [InlineData(false)]
@@ -154,8 +195,8 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         var measure = new TOM.Measure { Name = "CurrentYear", Expression = expression }; consumer.Measures.Add(measure);
         var options = ScaffoldCalendarWriter.ReadOptions(table) with { NumberedColumns = true };
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
-        Assert.Equal(expression.Replace("MAX([Year])", "MAX([C28_Year])", StringComparison.Ordinal), measure.Expression);
-        Assert.True(table.Columns.ContainsName("C28_Year"));
+        Assert.Equal(expression.Replace("MAX([Year])", "MAX([C34_Year])", StringComparison.Ordinal), measure.Expression);
+        Assert.True(table.Columns.ContainsName("C34_Year"));
     }
 
     /// <summary>虚拟表不改变显式物理表列的绑定, 有限定的日期引用仍可同步且局部列保持原样.</summary>
@@ -169,7 +210,7 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         consumer.Measures.Add(measure);
         var options = ScaffoldCalendarWriter.ReadOptions(table) with { NumberedColumns = true };
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
-        Assert.Equal("SUMX(ADDCOLUMNS({1}, \"Local\", 2024), [Local] + MAX('Calendar''s data'[C28_Year]))", measure.Expression);
+        Assert.Equal("SUMX(ADDCOLUMNS({1}, \"Local\", 2024), [Local] + MAX('Calendar''s data'[C34_Year]))", measure.Expression);
     }
 
     /// <summary>离线与无文件宿主均冻结更名后的实际列映射, 预览、候选和函数指纹保持一致.</summary>
@@ -193,7 +234,7 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         using var compiler = new ModelConfigurationCompiler();
         var prepared = await compiler.PrepareAsync(new(Calendar: options), snapshot, default);
         var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
-        Assert.Equal(["C01_Dates", "C28_Year"], output.Columns.Select(value => value.Name));
+        Assert.Equal(["C01_Dates", "C34_Year"], output.Columns.Select(value => value.Name));
         ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
         Assert.Equal(output.Columns.Select(value => value.Name), table.Columns.Select(value => value.Name));
         Assert.Equal(CalendarProgramPlanner.CodeHash(preview.FunctionExpression), output.Function!.DefinitionHash);

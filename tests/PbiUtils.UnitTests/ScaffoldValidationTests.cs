@@ -69,8 +69,8 @@ public sealed class ScaffoldValidationTests
         Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("full", 1999, 2024) }));
         Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("full", 2024, 2100) }));
         Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("simple", 2025, 2024) }));
-        Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("full", 2024, 2024, Overrides: [new("2024-01-01", false, "a"), new("2024-01-01", true, "b")]) }));
-        Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("full", 2024, 2024, Overrides: [new("2025-01-01", false, "a")]) }));
+        Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("full", 2024, 2024, Overrides: [new("2024-01-01", "假期", "a"), new("2024-01-01", "工作日", "b")]) }));
+        Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { Calendar = new("full", 2024, 2024, Overrides: [new("2025-01-01", "假期", "a")]) }));
     }
 
     /// <summary>函数来源、函数名和重复包选择必须可确定, 不能凭网页 URL 下载.</summary>

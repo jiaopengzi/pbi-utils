@@ -37,7 +37,7 @@ public sealed class LocalCalendarPreferencesStore(string root) : ICalendarPrefer
             if (properties.Length != 3 || properties.Distinct(StringComparer.Ordinal).Count() != 3
                 || !value.TryGetProperty("schemaVersion", out var schema) || !schema.TryGetInt32(out var version) || version != 1
                 || !value.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Array
-                || fields.GetArrayLength() > 63 || fields.EnumerateArray().Any(field => field.ValueKind != JsonValueKind.String)
+                || fields.GetArrayLength() > ScaffoldCalendarFields.All.Count || fields.EnumerateArray().Any(field => field.ValueKind != JsonValueKind.String)
                 || !value.TryGetProperty("numberedColumns", out var numbered) || numbered.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                 throw new JsonException();
             return new(CalendarPreferencesService.NormalizeFields(fields.EnumerateArray().Select(field => field.GetString()!).ToArray()), numbered.GetBoolean());

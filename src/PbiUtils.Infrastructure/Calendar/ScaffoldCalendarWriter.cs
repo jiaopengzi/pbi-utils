@@ -14,6 +14,7 @@ using PbiUtils.Infrastructure.SampleData;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 using PbiUtils.Infrastructure.Models.Configuration;
+using PbiUtils.Infrastructure.Input;
 using PbiUtils.Infrastructure.SampleData.Model;
 
 using PbiUtils.Infrastructure.Models;
@@ -27,6 +28,8 @@ namespace PbiUtils.Infrastructure.Calendar;
 internal static partial class ScaffoldCalendarWriter
 {
     internal const string OptionsAnnotation = "PbiUtils.Configuration.Calendar.v1";
+    internal const string RetiredHoliday = "Holiday";
+    internal const string RetiredHolidayInUse = "旧日期列 Holiday 仍被模型引用, 请先解除相关引用再应用日期配置";
     private sealed record CalendarMapping(string Name, string SourceColumn, string Field);
     private sealed record CalendarDocument(int SchemaVersion, ScaffoldCalendarOptions Options, string? StorageMode = null,
         string? GeneratorVersion = null, string? ResourceVersion = null, CalendarMapping[]? Columns = null,
@@ -38,23 +41,35 @@ internal static partial class ScaffoldCalendarWriter
         try
         {
             var json = table.Annotations.Find(OptionsAnnotation)?.Value ?? "null";
-            using var parsed = JsonDocument.Parse(json);
+            using var parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
+            JsonInputValidation.RejectDuplicates(parsed.RootElement);
             var document = parsed.RootElement.Deserialize<CalendarDocument>();
             if (document is null || document.SchemaVersion != 3 || document.Options is null || document.Options.TableName != table.Name) throw new JsonException();
             var properties = parsed.RootElement.EnumerateObject().Select(value => value.Name).ToArray();
             string[] allowed = ["SchemaVersion", "Options", "StorageMode", "GeneratorVersion", "ResourceVersion", "Columns", "Function"];
             if (properties.Length != allowed.Length || !properties.ToHashSet(StringComparer.Ordinal).SetEquals(allowed)) throw new JsonException();
-            ScaffoldCalendar.ValidateOptions(document.Options);
             if (document.StorageMode != "function-m"
                 || document.GeneratorVersion != ScaffoldCalendarM.FunctionGeneratorVersion
                 || document.ResourceVersion != ScaffoldCalendar.LunarResourceVersion || document.Columns is null) throw new JsonException();
-            var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
-            if (document.Columns.Length != columns.Length || document.Columns.Select(value => value.Name).Distinct(StringComparer.Ordinal).Count() != columns.Length
-                || document.Columns.Any(value => columns.SingleOrDefault(column => column.Name == value.Name) is not { } column
-                    || column.SourceColumn != value.SourceColumn || column.DataType.ToString() != ScaffoldCalendarFields.Get(value.Field).DataType)) throw new JsonException();
-            ScaffoldCalendar.ValidateOptions(document.Options, document.Columns.Select(value => ScaffoldCalendarFields.Get(value.Field)).ToArray());
+            var storedOptions = parsed.RootElement.GetProperty("Options");
+            var previousOverrides = PreviousOverrides(storedOptions);
+            var previous = previousOverrides is not null
+                || document.Options.Fields?.Contains(RetiredHoliday, StringComparer.Ordinal) == true
+                || document.Columns.Any(value => value?.Field == RetiredHoliday);
+            // 仅在整张表与原函数/调用均通过归属和指纹核验后, 接受旧方案的已知形状.
+            if (previous) ModelConfigurationOwnership.Require(table, table.Annotations);
             VerifyFunction(table, document);
-            return document;
+            var options = ReadStoredOptions(storedOptions, document, previous, previousOverrides);
+            ScaffoldCalendar.ValidateOptions(options);
+            var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
+            if (document.Columns.Length != columns.Length || document.Columns.Any(value => value is null)
+                || document.Columns.Select(value => value.Name).Distinct(StringComparer.Ordinal).Count() != columns.Length
+                || document.Columns.Any(value => columns.SingleOrDefault(column => column.Name == value.Name) is not { } column
+                    || column.SourceColumn != value.SourceColumn
+                    || column.DataType.ToString() != (value.Field == RetiredHoliday ? "String" : ScaffoldCalendarFields.Get(value.Field).DataType))) throw new JsonException();
+            ScaffoldCalendar.ValidateOptions(options, document.Columns.Where(value => value.Field != RetiredHoliday)
+                .Select(value => ScaffoldCalendarFields.Get(value.Field)).ToArray());
+            return document with { Options = options };
         }
         catch (JsonException) { throw new AppException("CONFIGURATION_CALENDAR_OPTIONS_REQUIRED", "已有日期表缺少可验证的生成选项, 请先明确配置日期范围", 3); }
     }
@@ -96,6 +111,14 @@ internal static partial class ScaffoldCalendarWriter
         if (mapping.Select(value => value.SourceColumn).Distinct(StringComparer.OrdinalIgnoreCase).Count() != mapping.Count
             || mapping.Select(value => value.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != mapping.Count)
             throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "日期已有输出列名称重复", 2);
+        var retired = mapping.Where(value => value.Field == RetiredHoliday).ToArray();
+        if (retired.Length > 0)
+        {
+            if (!addSelected || requiredFields is null)
+                throw new AppException("CONFIGURATION_CALENDAR_RETIRED_FIELD_IN_USE", "已有日期表包含旧 Holiday 字段, 请先显式应用日期配置", 3);
+            if (requiredFields.Contains(RetiredHoliday))
+                throw new AppException("CONFIGURATION_CALENDAR_RETIRED_FIELD_IN_USE", RetiredHolidayInUse, 3);
+        }
         if (addSelected && requiredFields is not null)
         {
             mapping.RemoveAll(column => !selectedFields.Contains(column.Field) && !requiredFields.Contains(column.Field));
@@ -123,6 +146,10 @@ internal static partial class ScaffoldCalendarWriter
                     throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "日期新增字段与已有名称冲突", 2);
                 mapping.Add(new(item.Name, item.Name, item.Field, true));
             }
+        // 原列名也可能是业务别名; 不允许新字段沿用被移除列的对象及名称绑定.
+        if (retired.Any(old => mapping.Any(value => value.Name.Equals(old.Name, StringComparison.OrdinalIgnoreCase)
+                || value.SourceColumn.Equals(old.SourceColumn, StringComparison.OrdinalIgnoreCase))))
+            throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "旧日期列 Holiday 的别名与当前输出字段冲突, 请先调整编号或字段选择", 2);
         return mapping;
     }
 
@@ -280,16 +307,26 @@ internal static partial class ScaffoldCalendarWriter
             locale ?? binding?.Locale ?? "zh-cn", cancellationToken: token);
         WriteFunction(table, program, binding);
         ModelImportPartition.Set(table, program.InvocationExpression, nativeDate: true);
+        var applyFieldOrder = addSelected && (options.NumberedColumns == true
+            || mapping.Any(item => item.Field == "Description" || item.Field.EndsWith("Short", StringComparison.Ordinal)));
+        if (applyFieldOrder)
+        {
+            // 记录显示顺序而不移除现有 TOM 列对象, 保留 lineage、引用及冻结映射顺序.
+            var ordinal = 1;
+            foreach (var item in mapping.OrderBy(item => ScaffoldCalendarFields.OutputOrder(item.Field)))
+                table.Columns[item.Name].DisplayOrdinal = ordinal++;
+        }
         foreach (var item in mapping)
         {
             var column = table.Columns[item.Name];
-            // 两位年份标签跨百年重复, 不能绑定多个不同的年月排序键.
+            ApplyYearFormat(column, item.Field);
+            // 英文年月标签跨百年重复, 不能绑定多个不同的完整年月排序键.
             var sortField = item.Field == "YearMonthUS" && options.EndYear - options.StartYear >= 100 ? null : ScaffoldCalendarFields.Get(item.Field).SortBy;
             var sort = sortField is null ? null : mapping.FirstOrDefault(value => value.Field == sortField);
             // 仅存在明确辅助字段时绑定; 首字母标签不设置无效排序.
             column.SortByColumn = sort is null ? null : table.Columns[sort.Name];
         }
-        CalendarGeneratedMirror.Apply(table, mirror, planned, rename?.Renames);
+        CalendarGeneratedMirror.Apply(table, mirror, planned, applyFieldOrder, rename?.Renames);
         if (table.Annotations.Find(OptionsAnnotation) is { } old) table.Annotations.Remove(old);
         table.Annotations.Add(new TOM.Annotation
         {
@@ -300,6 +337,20 @@ internal static partial class ScaffoldCalendarWriter
         rename?.Complete();
         if (stage is not null) results.Add(new(table.Name, new DateOnly(options.EndYear, 12, 31).DayNumber - new DateOnly(options.StartYear, 1, 1).DayNumber + 1, 0, "populated"));
     }
+    /// <summary>缩写的年份及复合整数补齐显示位数, 完整年份字段保留原来格式.</summary>
+    /// <param name="column">由当前模型候选拥有的日期表或其镜像列.</param>
+    /// <param name="field">完整映射已核验的字段语义.</param>
+    internal static void ApplyYearFormat(TOM.Column column, string field)
+    {
+        var format = field switch
+        {
+            "YearShort" or "LunarYearShort" => "00",
+            "YearMonthShort" or "YearQuarterShort" => "0000",
+            _ => null
+        };
+        if (format is not null) column.FormatString = format;
+    }
+
     /// <summary>旧列编号并不可靠, 仅使用固定定义的语义部分.</summary>
     internal static string Semantic(string name) => name switch
     {

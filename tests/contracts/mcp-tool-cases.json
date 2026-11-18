@@ -9,7 +9,15 @@
         "options": {
           "kind": "simple",
           "startYear": 2024,
-          "endYear": 2025
+          "endYear": 2025,
+          "fields": ["Dates", "Year", "Status", "Description", "YearShort"],
+          "overrides": [
+            {
+              "date": "2024-01-01",
+              "status": "假期",
+              "description": "Team break"
+            }
+          ]
         }
       },
       "errorCode": "",
@@ -152,7 +160,7 @@
       "category": "success",
       "arguments": {
         "parameters": {
-          "text": "date,isWorkday,name\n2024-01-01,false,Test",
+          "text": "date,status,description\n2024-01-01,假期,Team break",
           "delimiter": "csv",
           "startYear": 2024,
           "endYear": 2024
@@ -164,7 +172,15 @@
       ],
       "note": "实际只读业务结果",
       "resultKind": "object",
-      "equals": {},
+      "equals": {
+        "overrides": [
+          {
+            "date": "2024-01-01",
+            "status": "假期",
+            "description": "Team break"
+          }
+        ]
+      },
       "nonEmpty": []
     },
     {
@@ -198,7 +214,8 @@
           "calendar": {
             "kind": "simple",
             "startYear": 2024,
-            "endYear": 2025
+            "endYear": 2025,
+            "fields": ["Dates", "Year", "Status", "Description", "YearShort"]
           },
           "locale": "zh-cn"
         }

@@ -127,7 +127,7 @@ public sealed class ModelConfigurationCoverageTests : IDisposable
     [Fact]
     public async Task DerivedCalendarPreservesOptionsWithoutCalendarAssets()
     {
-        var options = new ScaffoldCalendarOptions("simple", 2023, 2023, Overrides: [new("2023-12-25", true, "special")]);
+        var options = new ScaffoldCalendarOptions("simple", 2023, 2023, Overrides: [new("2023-12-25", "工作日", "special")]);
         var (entry, project, user) = await CreateAsync(options); var reader = new ProjectReader(); var snapshot = await reader.ReadAsync(entry, default);
         using var compiler = new ModelConfigurationCompiler(); using var workspace = new ChangeWorkspace(user); using var edits = new ModelEditService(reader, workspace); edits.Select(snapshot);
 

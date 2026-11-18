@@ -13,8 +13,8 @@ public sealed record ScaffoldCalendarOptions(string Kind, int StartYear, int End
     string[]? Fields = null, bool? NumberedColumns = null, int[]? Workdays = null);
 /// <summary>实际输出名称与稳定字段语义, 允许同一语义有多个已有别名.</summary>
 public sealed record ScaffoldCalendarColumn(string Name, string Field);
-/// <summary>指定公历日期的业务工作日覆盖, 不表示官方调休数据.</summary>
-public sealed record WorkdayOverride(string Date, bool IsWorkday, string Name);
+/// <summary>指定公历日期的自定义状态与描述, 状态必须来自五种受支持的业务值.</summary>
+public sealed record WorkdayOverride(string Date, string Status, string Description);
 /// <summary>纯业务日期表数据, 类型使用模型标准名称, 不含磁盘能力.</summary>
 public sealed record ScaffoldCalendarData(string[] Columns, string[] DataTypes, IReadOnlyList<string[]> Rows, string DateColumn);
 /// <summary>宿主核验的必需字段及保护已有引用的原因.</summary>
@@ -23,4 +23,5 @@ public sealed record ScaffoldCalendarLockedField(string Field, string Reason);
 public sealed record ScaffoldCalendarCapability(string TableName, string Mode, string[] Fields, IReadOnlyList<ScaffoldCalendarColumn> Columns,
     IReadOnlyList<ScaffoldCalendarLockedField> LockedFields, string? DateColumn = null, string? Warning = null,
     [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<ModelConfigurationCalendarColumn>? OutputColumns = null,
-    [property: System.Text.Json.Serialization.JsonIgnore] string? FunctionName = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] string? FunctionName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlySet<string>? RequiredOutputFields = null);

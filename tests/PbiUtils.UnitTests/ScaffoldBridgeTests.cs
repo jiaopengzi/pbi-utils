@@ -41,8 +41,8 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     private readonly List<string> desktopCreationIdentities = [];
     private ScaffoldBridge? bridge;
     private static readonly string[] stringArray = ["Test.Function"];
-    private static readonly string[] PreferenceInputFields = ["Year", "Dates"];
-    private static readonly string[] PreferenceOutputFields = ["Dates", "Year"];
+    private static readonly string[] PreferenceInputFields = ["YearShort", "Year", "Dates"];
+    private static readonly string[] PreferenceOutputFields = ["Dates", "Year", "YearShort"];
     private static readonly string[] DateOnlyFields = ["Dates"];
 
     /// <summary>只初始化测试独占父目录及可控系统选择回调.</summary>
@@ -399,7 +399,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     /// <summary>缺失必需字段不能被默认 false、零索引或 null 删除操作代替.</summary>
     [Theory]
     [InlineData("measures", "[{\"name\":\"Test\",\"value\":\"1\",\"dataCategory\":\"Uncategorized\",\"description\":\"\",\"displayFolder\":\"\"}]")]
-    [InlineData("workday", "{\"date\":\"2026-10-19\",\"name\":\"Missing boolean\"}")]
+    [InlineData("workday", "{\"date\":\"2026-10-19\",\"description\":\"Missing status\"}")]
     [InlineData("measure", "{\"item\":null}")]
     [InlineData("measure", "{\"index\":0}")]
     public async Task RejectsMissingRequiredDraftFields(string section, string value)
@@ -426,7 +426,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
             { templateId = "builtin:blank", templateBaseline = new string('a', 64), projectName = "项目", locale = "zh-cn" }
         });
         identity = await Update(identity, "calendar", new { kind = "simple", startYear = 2026, endYear = 2026 });
-        identity = await Update(identity, "workday", new { date = "2026-10-19", isWorkday = false, name = "Explicit false" });
+        identity = await Update(identity, "workday", new { date = "2026-10-19", status = "调休", description = "统一调整" });
         identity = await Update(identity, "measures", new[] { new TemplateMeasureDefinition("Test", "1", "Uncategorized", false, "", "") });
         identity = await Update(identity, "udfs", new[] { new { source = "daxlib", packageId = "test.package", functions = stringArray } });
         identity = await Update(identity, "udfFunction", new { source = "daxlib", packageId = "test.package", functionName = "Test.Other", selected = true });
@@ -435,7 +435,9 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         var request = plan.GetProperty("request");
         Assert.False(request.GetProperty("gitInitialize").GetBoolean());
         Assert.False(request.GetProperty("measures")[0].GetProperty("enabled").GetBoolean());
-        Assert.False(request.GetProperty("calendar").GetProperty("overrides")[0].GetProperty("isWorkday").GetBoolean());
+        var calendar = request.GetProperty("calendar");
+        Assert.Equal("调休", calendar.GetProperty("overrides")[0].GetProperty("status").GetString());
+        Assert.Equal("统一调整", calendar.GetProperty("overrides")[0].GetProperty("description").GetString());
         Assert.Equal(JsonValueKind.Null, request.GetProperty("udfs")[0].GetProperty("version").ValueKind);
         identity = await Update(identity, "measure", new { index = 0, item = (TemplateMeasureDefinition?)null });
         plan = await Call("scaffold.preview", new { draftId = identity.GetProperty("draftId").GetString(), revision = identity.GetProperty("revision").GetInt32() });
@@ -487,13 +489,14 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     {
         await Call("scaffold.chooseOutput", new { });
         var identity = await Call("scaffold.updateDraft", new { section = "base", value = Base() });
-        var values = Enumerable.Range(0, 1500).Select(index => new WorkdayOverride(new DateOnly(2020, 1, 1).AddDays(index).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), true, "业务覆盖")).ToArray();
+        var values = Enumerable.Range(0, 1500).Select(index => new WorkdayOverride(new DateOnly(2020, 1, 1).AddDays(index).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), "工作日", "业务覆盖")).ToArray();
         identity = await Update(identity, "calendar", new ScaffoldCalendarOptions("full", 2020, 2025, Overrides: values));
         var plan = await Call("scaffold.preview", new { draftId = identity.GetProperty("draftId").GetString(), revision = identity.GetProperty("revision").GetInt32() });
         Assert.Equal(1500, plan.GetProperty("request").GetProperty("calendar").GetProperty("overrides").GetArrayLength());
         await Assert.ThrowsAsync<AppException>(() => Call("scaffold.updateDraft", new { section = "base", value = new { text = new string('x', 70000) } }));
-        var parsed = await Call("calendar.parseWorkdays", new { text = "date,isWorkday,name\n2024-01-01,false,假期", delimiter = "csv", startYear = 2024, endYear = 2024 });
-        Assert.False(parsed.GetProperty("overrides")[0].GetProperty("isWorkday").GetBoolean());
+        var parsed = await Call("calendar.parseWorkdays", new { text = "date,status,description\n2024-01-01,假期,统一年假", delimiter = "csv", startYear = 2024, endYear = 2024 });
+        Assert.Equal("假期", parsed.GetProperty("overrides")[0].GetProperty("status").GetString());
+        Assert.Equal("统一年假", parsed.GetProperty("overrides")[0].GetProperty("description").GetString());
         await Assert.ThrowsAsync<AppException>(() => Call("calendar.parseWorkdays", new { text = "", delimiter = "csv", startYear = 2024, endYear = 2024, path = "forbidden" }));
     }
 
@@ -507,6 +510,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         bridge = new(new Catalog(), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root));
         var read = await Call("calendar.preferences", new { });
         Assert.False(read.GetProperty("numberedColumns").GetBoolean());
+        Assert.Equal(PreferenceOutputFields, read.GetProperty("fields").EnumerateArray().Select(item => item.GetString()));
         await Assert.ThrowsAsync<AppException>(() => Call("calendar.savePreferences", new { fields = DateOnlyFields, numberedColumns = true, tableName = "forbidden" }));
     }
 
@@ -525,7 +529,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
             var saved = await Call("calendar.savePreferences", new { fields = DateOnlyFields, numberedColumns = false });
             Assert.False(saved.GetProperty("numberedColumns").GetBoolean());
             Assert.False((await Call("calendar.preferences", new { })).GetProperty("numberedColumns").GetBoolean());
-            Assert.Single((await Call("calendar.parseWorkdays", new { text = "date,isWorkday,name\n2024-01-01,true,", delimiter = "csv", startYear = 2024, endYear = 2024 })).GetProperty("overrides").EnumerateArray());
+            Assert.Single((await Call("calendar.parseWorkdays", new { text = "date,status,description\n2024-01-01,工作日,", delimiter = "csv", startYear = 2024, endYear = 2024 })).GetProperty("overrides").EnumerateArray());
             Assert.Equal("SCAFFOLD_BUSY", (await Assert.ThrowsAsync<AppException>(() => Call("scaffold.updateDraft", new { section = "base", value = Base() }))).Code);
         }
         finally { resume.TrySetResult(root); await selecting; }
@@ -545,7 +549,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
             Assert.Equal(JsonValueKind.String, (await Call("scaffold.updateDraft", new { section = "base", value = Base() })).GetProperty("draftId").ValueKind);
             var reading = Call("calendar.preferences", new { });
             using var cancellation = new CancellationTokenSource();
-            var parsing = bridge.HandleAsync("calendar.parseWorkdays", JsonSerializer.SerializeToElement(new { text = "date,isWorkday,name\n2024-01-01,true,", delimiter = "csv", startYear = 2024, endYear = 2024 }, JsonSerializerOptions.Web), null, cancellation.Token);
+            var parsing = bridge.HandleAsync("calendar.parseWorkdays", JsonSerializer.SerializeToElement(new { text = "date,status,description\n2024-01-01,工作日,", delimiter = "csv", startYear = 2024, endYear = 2024 }, JsonSerializerOptions.Web), null, cancellation.Token);
             var cancelledSave = bridge.HandleAsync("calendar.savePreferences", JsonSerializer.SerializeToElement(new { fields = DateOnlyFields, numberedColumns = true }, JsonSerializerOptions.Web), null, cancellation.Token);
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parsing);

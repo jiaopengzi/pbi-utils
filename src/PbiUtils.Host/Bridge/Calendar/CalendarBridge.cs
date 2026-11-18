@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 处理日期预览、偏好和工作日解析; 串行门闩、文档代际与关闭排空仍由原宿主拥有.
+// Description : 处理日期预览、偏好和自定义覆盖解析; 串行门闩、文档代际与关闭排空仍由原宿主拥有.
 
 using PbiUtils.Infrastructure.Calendar;
 using System.Text.Json;

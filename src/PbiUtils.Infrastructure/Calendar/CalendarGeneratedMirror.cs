@@ -49,9 +49,14 @@ internal static partial class CalendarGeneratedMirror
         return new(mirror, fields, sources);
     }
 
-    /// <summary>按已核验映射同步镜像, 保留仍存在列的对象/别名/lineage; 仅对原本完整归属的镜像重新标记.</summary>
+    /// <summary>按已核验映射同步镜像字段、显示顺序、排序和两位年份格式; 仅对完整归属的镜像重新标记.</summary>
+    /// <param name="source">本轮已写入完整生成映射的源表.</param>
+    /// <param name="binding">写入前独立核验的镜像归属, null 表示没有可同步的镜像.</param>
+    /// <param name="final">本轮源表的精确输出映射.</param>
+    /// <param name="applyFieldOrder">是否同步本轮源表的日期字段显示顺序.</param>
+    /// <param name="renames">本轮计划确认的源列更名, 映射冲突沿宿主失败路径传播.</param>
     internal static void Apply(TOM.Table source, CalendarMirrorBinding? binding, IReadOnlyList<ModelConfigurationCalendarColumn> final,
-        IReadOnlyDictionary<string, string>? renames = null)
+        bool applyFieldOrder, IReadOnlyDictionary<string, string>? renames = null)
     {
         if (binding is null) return;
         var mirror = binding.Table;
@@ -82,7 +87,10 @@ internal static partial class CalendarGeneratedMirror
         {
             var column = mirror.Columns.OfType<TOM.CalculatedTableColumn>().Single(value => value.SourceColumn == Reference(source.Name, item.Name)
                 || SourceOf(value) == item.Name);
-            var sort = source.Columns[item.Name].SortByColumn;
+            ScaffoldCalendarWriter.ApplyYearFormat(column, item.Field);
+            var sourceColumn = source.Columns[item.Name];
+            if (applyFieldOrder) column.DisplayOrdinal = sourceColumn.DisplayOrdinal;
+            var sort = sourceColumn.SortByColumn;
             if (sort is not null)
                 column.SortByColumn = mirror.Columns.OfType<TOM.CalculatedTableColumn>().FirstOrDefault(value => value.SourceColumn == Reference(source.Name, sort.Name)
                     || SourceOf(value) == sort.Name);

@@ -8,7 +8,7 @@
 import type { ScaffoldCalendarOptions } from "./contracts"
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "./validationTypes"
 import { calendarColumnOutputName, calendarDateColumn, calendarFields, calendarNeedsLunar, selectedCalendarFields } from "./calendarFields"
-import { workdayBudget } from "./workdayImport"
+import { isCalendarStatus, workdayBudget } from "./workdayImport"
 import { absent, blank, controls, date, integer, issue, nameKey, objectName, text } from "./validationRules"
 /** 日期配置与覆盖按当前启用类型检查, 所有列表错误使用一开始的行号定位. */
 export function calendarIssue(calendar: ScaffoldCalendarOptions | null): ScaffoldValidationIssue | undefined {
@@ -49,15 +49,15 @@ export function calendarIssue(calendar: ScaffoldCalendarOptions | null): Scaffol
         if (year < calendar.startYear || year > calendar.endYear) return issue("calendar", "overrideDate", "OverrideRange", row)
         if (dates.has(item.date)) return issue("calendar", "overrideDate", "Duplicate", row)
         dates.add(item.date)
-        if (typeof item.isWorkday !== "boolean") return issue("calendar", "overrideIsWorkday", "Boolean", row)
+        if (!isCalendarStatus(item.status)) return issue("calendar", "overrideStatus", "OverrideStatus", row)
         if (
-            typeof item.name !== "string" ||
-            item.name.length > 200 ||
-            controls.test(item.name) ||
-            item.name.includes("\uFEFF") ||
-            /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(item.name)
+            typeof item.description !== "string" ||
+            item.description.length > 200 ||
+            controls.test(item.description) ||
+            item.description.includes("\uFEFF") ||
+            /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(item.description)
         )
-            return issue("calendar", "overrideName", "WorkdayName", row)
+            return issue("calendar", "overrideDescription", "OverrideDescription", row)
     }
     if (workdayBudget(calendar.overrides)) return issue("calendar", "overrides", "CalendarBudget")
     return undefined

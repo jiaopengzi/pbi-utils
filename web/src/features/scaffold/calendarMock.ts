@@ -8,7 +8,7 @@
 import type { CalendarPreferences, CalendarCodeProgram, CalendarPreviewContext, WorkdayOverride } from "./contracts"
 import { calendarFields, effectiveFields, recommendedFields } from "./calendarFields"
 import { dateMillis } from "@/features/sample/presentation"
-import { workdayBudget } from "./workdayImport"
+import { isCalendarStatus, workdayBudget } from "./workdayImport"
 import { copy } from "./mockValue"
 /** 仅处理日期模拟, 未知方法保持明确失败. */
 export class CalendarMock {
@@ -97,14 +97,14 @@ export class CalendarMock {
         if (cell || cells.length || closed) finish()
         const headers = [
             ["date", "Date", "日期"],
-            ["isWorkday", "IsWorkday", "是否工作日"],
-            ["name", "Name", "名称"],
+            ["status", "Status", "状态"],
+            ["description", "Description", "描述"],
         ]
         if (!rows[0] || rows[0].cells.length !== 3 || rows[0].cells.some((value, index) => !headers[index]!.includes(value.trim())))
-            throw new Error("第 1 行: 表头必须为 date,isWorkday,name")
+            throw new Error(`第 ${rows[0]?.line ?? 1} 行: 表头必须为 date,status,description 或 日期,状态,描述`)
         const seen = new Set<string>()
         const values = rows.slice(1).map((row) => {
-            const [date = "", flag = "", name = ""] = row.cells.map((value) => value.trim())
+            const [date = "", status = "", description = ""] = row.cells.map((value) => value.trim())
             const year = Number(date.slice(0, 4))
             if (
                 row.cells.length !== 3 ||
@@ -112,13 +112,13 @@ export class CalendarMock {
                 year < Number(params.startYear) ||
                 year > Number(params.endYear) ||
                 seen.has(date) ||
-                name.length > 200 ||
-                /[\p{Cc}\uFEFF]/u.test(name)
+                description.length > 200 ||
+                /[\p{Cc}\uFEFF]/u.test(description)
             )
-                throw new Error(`第 ${row.line} 行: 日期、重复项或名称无效`)
+                throw new Error(`第 ${row.line} 行: 日期无效、重复、超出范围或描述无效`)
             seen.add(date)
-            if (!["true", "false", "1", "0", "是", "否", "工作日", "休息日"].includes(flag)) throw new Error(`第 ${row.line} 行: 工作标志无效`)
-            return { date, isWorkday: ["true", "1", "是", "工作日"].includes(flag), name }
+            if (!isCalendarStatus(status)) throw new Error(`第 ${row.line} 行: 状态必须为工作日、周末、补班、调休或假期`)
+            return { date, status, description }
         })
         if (workdayBudget(values)) throw new Error(`第 ${rows.at(-1)?.line ?? 1} 行: 最终覆盖超过预算`)
         return values.toSorted((a, b) => a.date.localeCompare(b.date))

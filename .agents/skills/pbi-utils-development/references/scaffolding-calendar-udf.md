@@ -36,17 +36,17 @@
 
 ## 日期函数、字段和预览
 
-- 新建/模型页共用日期表与时间智能两个内部 `UiTabs`, 63字段平铺、推荐15/简单5、固定01–63编号可选及独立上次方案记忆. 目标必需字段不污染用户偏好; 编号切换覆盖已有标准生成列的名称和 SourceColumn, 保留原列对象、类型、业务别名和可核实引用. DAX 仅改写真实列 token; 歧义和未知 M 下游依赖拒绝整批. 同批期间绑定通过原日期列对象同步最终名称.
-- 按最终实际映射求字段依赖闭包. 日期由独立 M `NamedExpression` 函数承载, 分区仅调用, 函数和表同一候选提交; 不恢复内嵌整段分区或日期 CSV 生成.
+- 新建/模型页共用日期表与时间智能两个内部 `UiTabs`, 日期字段分7组共71项, 推荐15/简单5及独立上次方案记忆. 启用字段编号时, 按完整目录中分组及字段顺序连续计算 01–71, 筛选和部分勾选不改变目录编号. 字段 ID 独立于编号. 明确应用日期配置时, 编号控制已核验的标准生成列名和 SourceColumn, 保留原列对象、类型、业务别名和可核实引用. DAX 仅改写真实列 token; 歧义和未知 M 下游依赖拒绝整批. 同批期间绑定通过原日期列对象同步最终名称.
+- 字段选择、M 输出和生成表显示顺序将每个 `Short` 字段紧跟其完整字段, `Description` 紧跟 `Status`, 状态与描述组在农历组之前. 数值缩写保持整数类型并补齐显示宽度; 缩写标签可绑定对应的缩写排序键. 已有表用 TOM 显示序号排位并保持原列身份. 按最终实际映射求字段依赖闭包. 日期由独立 M `NamedExpression` 函数承载, 分区仅调用, 函数和表同一候选提交; 不恢复内嵌整段分区或日期 CSV 生成.
 - 日期函数固定名 `PbiUtilsCalendar`, 切换字段/编号/年份/语言不增生函数. 只管理当前固定名及完整归属有效的函数; 旧哈希名称不自动迁移. 未知同名对象和第二张独立日期表拒绝, 不按前缀清理、不恢复 inline 旁路.
 - schema3 同时核表/函数双归属、唯一绑定、`Kind=M`、Function 类型注解、生成/资源版本、locale、定义 hash 和调用 hash. 摘要、预览、候选及权威回读包含函数事实, 公共查询名称冲突须拒绝.
 - 函数使用完整 `Value.ReplaceType` 包装、四个实际显式参数的类型/文档元数据和有效示例, 归入 `functions` 查询组. 当前仅保留 v5 生成和验证, 以显式最终步骤直接返回类型包装函数; 不保留 v2 内嵌生成器或 v3/v4 重建/迁移, 不以版本名或重打 stamp 证明可覆盖.
-- 纯公历支持1900–2100年; 含农历字段覆盖公历2000–2099年, 仅需要时携带315字节固定年规则. 结果由显式参数、实际映射、工作周与覆盖决定, 不读网络、文件、系统日期、区域设置或 .NET 农历 API, 不调用百度 API. 传统节日标签不代表官方调休.
+- 纯公历支持1900–2100年; 含农历字段覆盖公历2000–2099年, 仅需要时携带315字节固定年规则. 结果由生成配置、实际映射、工作周与覆盖决定, 不读网络、文件、系统日期、区域设置或 .NET 农历 API, 不调用百度 API. 状态使用工作日、周末、补班、调休、假期, 自定义覆盖的状态原样输出, `Description` 取用户输入.
 - 日历底部使用可聚焦、搜索、选择、复制的只读 CodeEditor 分别展示完整函数/调用. 生成代码关键注释和参数说明按当前界面语言; 用户原始 DAX/M/TMDL 内容不翻译. 源码注释规则与生成代码语言分别处理.
 - 无效、过期、目标/基线/语言改变时立即禁用旧代码复制. 自动预览使用独立只读队列, 从私有完整 TOM 快照核目标/基线, 不长期占用模型写门闩. 偏好与纯解析也独立排队, 关闭统一取消/排空.
 - M/DAX 格式化全在本地 C#, 保留词元、名称、字符串、注释、大小写和运算符内容. 不依赖在线格式化、生产 JS 引擎或 Desktop 私有分发文件, 不把排版当语义执行.
-- 工作周与 CSV/TSV `date,isWorkday,name` 覆盖先预览后合并, 默认保留草稿. 原文最多2 MiB, 最终最多10000个唯一日期且规范化 UTF-8 JSON最多512 KiB; 专用桥接信封绝对上限4 MiB, 不放宽其他请求预算. 重复、错误或超限整批拒绝.
-- 日期只接受当前 schema3/function-m/v5, 不读取或迁移 v1/v2、旧 CSV 或 inline 归属. 当前无文件模型无需引入旧资产证明. 测试 Fixtures 的逐日资源不恢复生产嵌入, 315字节规则与来源许可保留.
+- CSV/TSV `date,status,description` 或 `日期,状态,描述` 自定义覆盖先预览后合并, 默认保留草稿. 导入示例按当前分隔格式使用本地当天日期. 原文最多2 MiB, 最终最多10000个唯一日期且规范化 UTF-8 JSON最多512 KiB; 专用桥接信封绝对上限4 MiB, 不放宽其他请求预算. 重复、错误或超限整批拒绝.
+- 日期只接受当前 schema3/function-m/v5, 不读取或迁移 v1/v2、旧 CSV 或 inline 归属. 读取本次字段调整前同版生成的日期表时, 先核验原表、函数、分区指纹和旧列真实映射. `Holiday` 保留原语义用于依赖检查, 仅在用户显式应用日期配置且没有模型依赖时移除; 不因扩展示例日期而移除, 也不把旧引用改绑到 `Description`. 当前无文件模型无需引入旧资产证明. 测试 Fixtures 的逐日资源不恢复生产嵌入, 315字节规则与来源许可保留.
 - 时间智能复用51项期间定义与其真实依赖, 不将生成文本/解析成功当作引擎数值验证.
 
 入口: `src/PbiUtils.Application/Calendar/ScaffoldCalendarFields.cs`, `src/PbiUtils.Application/Calendar/ScaffoldCalendarProgramCompiler.cs`, `src/PbiUtils.Application/Calendar/ScaffoldCalendar.cs`, `src/PbiUtils.Application/Calendar/WorkdayImport.cs`, `src/PbiUtils.Infrastructure/Calendar/ScaffoldCalendarFunction.cs`, `src/PbiUtils.Infrastructure/Calendar/CalendarProgramPlanner.cs`, `src/PbiUtils.Host/Bridge/Calendar/CalendarCodePreview.cs`, `src/PbiUtils.Host/Bridge/Calendar/CalendarBridgeBudget.cs`, `web/src/features/scaffold/CalendarCodePreview.vue`.

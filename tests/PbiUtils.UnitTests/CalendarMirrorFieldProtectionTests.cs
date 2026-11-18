@@ -77,7 +77,7 @@ public sealed class CalendarMirrorFieldProtectionTests
         var before = TOM.JsonSerializer.SerializeObject(mirror);
         Assert.Null(CalendarGeneratedMirror.Find(table));
         ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name, Fields: [.. ScaffoldCalendarFields.Simple]), true, null, [], [], default);
-        Assert.Equal(63, table.Columns.OfType<TOM.DataColumn>().Count());
+        Assert.Equal(ScaffoldCalendarFields.All.Count, table.Columns.OfType<TOM.DataColumn>().Count());
         Assert.Equal(before, TOM.JsonSerializer.SerializeObject(mirror));
     }
 

@@ -25,17 +25,17 @@ it("显式字段公历不受旧full限制, 农历/重复/缺键/工作周和最�
     state.calendar.workdays = [1, 1]
     expect(validateScaffold(state)?.field).toBe("workdays")
     state.calendar.workdays = []
-    state.calendar.overrides = Array.from({ length: 10001 }, () => ({ date: "2025-01-01", isWorkday: true, name: "" }))
+    state.calendar.overrides = Array.from({ length: 10001 }, () => ({ date: "2025-01-01", status: "工作日" as const, description: "" }))
     expect(validateScaffold(state)?.key).toBe("scaffold.validationCalendarBudget")
 })
 it("工作日名称与宿主按200个UTF16字符及无控制/BOM一致检查", () => {
     const state = input()
-    state.calendar = { ...calendar(), overrides: [{ date: "2025-01-01", isWorkday: true, name: "中".repeat(200) }] }
+    state.calendar = { ...calendar(), overrides: [{ date: "2025-01-01", status: "工作日" as const, description: "中".repeat(200) }] }
     expect(validateScaffold(state)).toBeUndefined()
-    state.calendar.overrides[0]!.name = "换\n行"
-    expect(validateScaffold(state)?.field).toBe("overrideName")
-    state.calendar.overrides[0]!.name = "隐藏\uFEFF字符"
-    expect(validateScaffold(state)?.field).toBe("overrideName")
+    state.calendar.overrides[0]!.description = "换\n行"
+    expect(validateScaffold(state)?.field).toBe("overrideDescription")
+    state.calendar.overrides[0]!.description = "隐藏\uFEFF字符"
+    expect(validateScaffold(state)?.field).toBe("overrideDescription")
 })
 it("显式新日期列使用实际编号开关, 去年同周算法不额外强迫输出辅助字段", () => {
     const state = input()
@@ -243,15 +243,15 @@ it("复杂日期离线边界、真实日期、重复覆盖和UTF8说明均定位
     state.calendar.endYear = 2099
     expect(validateScaffold(state)).toBeUndefined()
     state.calendar.overrides = [
-        { date: "2000-02-29", isWorkday: true, name: "" },
-        { date: "2099-02-29", isWorkday: false, name: "" },
+        { date: "2000-02-29", status: "工作日" as const, description: "" },
+        { date: "2099-02-29", status: "假期" as const, description: "" },
     ]
     expect(validateScaffold(state)).toMatchObject({ field: "overrideDate", row: 2 })
     state.calendar.overrides[1]!.date = "2000-02-29"
     expect(validateScaffold(state)).toMatchObject({ field: "overrideDate", row: 2 })
     state.calendar.overrides[1]!.date = "2099-01-01"
-    state.calendar.overrides[1]!.name = "界".repeat(201)
-    expect(validateScaffold(state)).toMatchObject({ field: "overrideName", row: 2 })
+    state.calendar.overrides[1]!.description = "界".repeat(201)
+    expect(validateScaffold(state)).toMatchObject({ field: "overrideDescription", row: 2 })
 })
 
 it.each([
@@ -393,9 +393,9 @@ it("列表上限、逐日布尔值和新增期间名称长度均保留确定字�
     state.measures = Array.from({ length: 129 }, (_, index) => ({ ...measure(), name: `Measure${index}` }))
     expect(validateScaffold(state)).toMatchObject({ step: "measures", field: "measures" })
     state.measures = null
-    state.calendar = { ...calendar(), overrides: [{ date: "2024-01-01", name: "", isWorkday: null as never }] }
-    expect(validateScaffold(state)).toMatchObject({ step: "calendar", field: "overrideIsWorkday", row: 1 })
-    state.calendar.overrides = Array.from({ length: 36601 }, () => ({ date: "2024-01-01", name: "", isWorkday: true }))
+    state.calendar = { ...calendar(), overrides: [{ date: "2024-01-01", description: "", status: "休息日" as never }] }
+    expect(validateScaffold(state)).toMatchObject({ step: "calendar", field: "overrideStatus", row: 1 })
+    state.calendar.overrides = Array.from({ length: 36601 }, () => ({ date: "2024-01-01", description: "", status: "工作日" as const }))
     expect(validateScaffold(state)).toMatchObject({ field: "overrides" })
     state.calendar = null
     state.periods = { ...periods(), baseMeasures: ["Revenue", "REVENUE"] }

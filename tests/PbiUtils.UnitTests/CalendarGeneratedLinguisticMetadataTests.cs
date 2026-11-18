@@ -66,7 +66,7 @@ public sealed class CalendarGeneratedLinguisticMetadataTests : IDisposable
         Assert.Empty(CalendarGeneratedLinguisticMetadata.VerifiedCultures(table));
         ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name, Fields: [.. ScaffoldCalendarFields.Simple]), true, null, [], [], default);
         Assert.Equal(manual, metadata.Content);
-        Assert.Equal(63, table.Columns.OfType<TOM.DataColumn>().Count());
+        Assert.Equal(ScaffoldCalendarFields.All.Count, table.Columns.OfType<TOM.DataColumn>().Count());
         AssertBindingsExist(database, table);
     }
 
@@ -121,7 +121,7 @@ public sealed class CalendarGeneratedLinguisticMetadataTests : IDisposable
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name,
             Fields: [.. ScaffoldCalendarFields.All.Select(field => field.Id)], NumberedColumns: true), true, null, [], [], default);
-        Assert.Equal(63, table.Columns.OfType<TOM.DataColumn>().Count());
+        Assert.Equal(ScaffoldCalendarFields.All.Count, table.Columns.OfType<TOM.DataColumn>().Count());
         Assert.Null(culture.LinguisticMetadata);
     }
 

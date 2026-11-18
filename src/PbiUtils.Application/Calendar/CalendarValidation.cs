@@ -17,6 +17,5 @@ public static class CalendarValidation
     public static void Validate(ScaffoldCalendarOptions options)
     {
         ScaffoldCalendar.ValidateOptions(options);
-        _ = WorkdayImport.ValidateFinal(options.Overrides, options.StartYear, options.EndYear);
     }
 }

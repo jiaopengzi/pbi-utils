@@ -1827,18 +1827,24 @@
                                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                                 "type": "string"
                               },
-                              "isWorkday": {
-                                "type": "boolean"
+                              "status": {
+                                "enum": [
+                                  "工作日",
+                                  "周末",
+                                  "补班",
+                                  "调休",
+                                  "假期"
+                                ]
                               },
-                              "name": {
+                              "description": {
                                 "maxLength": 200,
                                 "type": "string"
                               }
                             },
                             "required": [
                               "date",
-                              "isWorkday",
-                              "name"
+                              "status",
+                              "description"
                             ]
                           }
                         },
@@ -1848,7 +1854,7 @@
                             "null"
                           ],
                           "minItems": 1,
-                          "maxItems": 63,
+                          "maxItems": 71,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -2174,10 +2180,16 @@
                           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                           "type": "string"
                         },
-                        "isWorkday": {
-                          "type": "boolean"
+                        "status": {
+                          "enum": [
+                            "工作日",
+                            "周末",
+                            "补班",
+                            "调休",
+                            "假期"
+                          ]
                         },
-                        "name": {
+                        "description": {
                           "maxLength": 200,
                           "type": "string"
                         },
@@ -2187,8 +2199,8 @@
                       },
                       "required": [
                         "date",
-                        "isWorkday",
-                        "name"
+                        "status",
+                        "description"
                       ]
                     }
                   }
@@ -3228,18 +3240,24 @@
                               "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                               "type": "string"
                             },
-                            "isWorkday": {
-                              "type": "boolean"
+                            "status": {
+                              "enum": [
+                                "工作日",
+                                "周末",
+                                "补班",
+                                "调休",
+                                "假期"
+                              ]
                             },
-                            "name": {
+                            "description": {
                               "maxLength": 200,
                               "type": "string"
                             }
                           },
                           "required": [
                             "date",
-                            "isWorkday",
-                            "name"
+                            "status",
+                            "description"
                           ]
                         }
                       },
@@ -3249,7 +3267,7 @@
                           "null"
                         ],
                         "minItems": 1,
-                        "maxItems": 63,
+                        "maxItems": 71,
                         "uniqueItems": true,
                         "items": {
                           "type": "string",
@@ -3578,7 +3596,7 @@
               "fields": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": 63,
+                "maxItems": 71,
                 "uniqueItems": true,
                 "items": {
                   "type": "string",
@@ -3755,18 +3773,24 @@
                           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                           "type": "string"
                         },
-                        "isWorkday": {
-                          "type": "boolean"
+                        "status": {
+                          "enum": [
+                            "工作日",
+                            "周末",
+                            "补班",
+                            "调休",
+                            "假期"
+                          ]
                         },
-                        "name": {
+                        "description": {
                           "maxLength": 200,
                           "type": "string"
                         }
                       },
                       "required": [
                         "date",
-                        "isWorkday",
-                        "name"
+                        "status",
+                        "description"
                       ]
                     }
                   },
@@ -3776,7 +3800,7 @@
                       "null"
                     ],
                     "minItems": 1,
-                    "maxItems": 63,
+                    "maxItems": 71,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",

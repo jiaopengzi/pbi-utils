@@ -56,7 +56,7 @@ it("批量日期段使用受限大消息一次更新, 不拆成逐日部分草�
         endYear: 2025,
         tableName: "Calendar",
         fields: ["Dates", "Status"],
-        overrides: Array.from({ length: 1500 }, (_, index) => ({ date: String(index), isWorkday: true, name: "公司工作日" })),
+        overrides: Array.from({ length: 1500 }, (_, index) => ({ date: String(index), status: "工作日" as const, description: "公司工作日" })),
     }
     await saveDraft({ request } as never, undefined, {}, { calendar })
     expect(calls.map((call) => call.section)).toEqual(["base", "calendar"])

@@ -39,12 +39,12 @@ public sealed class ScaffoldRequestValidationTests : IDisposable
     public Task InvalidQuerySelectionFailsBeforeApproval(string selection) =>
         AssertRequestFailureAsync("templateQueries", selection, "INVALID_SCAFFOLD_REQUEST", 2);
 
-    /// <summary>缺失必需布尔值在读取阶段拒绝, 不到达批准或文件操作.</summary>
+    /// <summary>缺失必需字段在读取阶段拒绝, 不到达批准或文件操作.</summary>
     /// <param name="section">请求字段.</param>
     /// <param name="value">缺少必需属性的 JSON 值.</param>
     [Theory]
     [InlineData("measures", "[{\"name\":\"Test\",\"value\":\"1\",\"dataCategory\":\"Uncategorized\",\"description\":\"\",\"displayFolder\":\"\"}]")]
-    [InlineData("calendar", "{\"kind\":\"simple\",\"startYear\":2026,\"endYear\":2026,\"overrides\":[{\"date\":\"2026-10-19\",\"name\":\"Missing boolean\"}]}")]
+    [InlineData("calendar", "{\"kind\":\"simple\",\"startYear\":2026,\"endYear\":2026,\"overrides\":[{\"date\":\"2026-10-19\",\"description\":\"Missing status\"}]}")]
     public Task RejectsMissingRequiredRequestFields(string section, string value) =>
         AssertRequestFailureAsync(section, value, "INVALID_ARGUMENT", 2);
 
@@ -53,7 +53,7 @@ public sealed class ScaffoldRequestValidationTests : IDisposable
     /// <param name="value">合法的 JSON 值.</param>
     [Theory]
     [InlineData("measures", "[{\"name\":\"Test\",\"value\":\"1\",\"dataCategory\":\"Uncategorized\",\"enabled\":false,\"description\":\"\",\"displayFolder\":\"\"}]")]
-    [InlineData("calendar", "{\"kind\":\"simple\",\"startYear\":2026,\"endYear\":2026,\"overrides\":[{\"date\":\"2026-10-19\",\"isWorkday\":false,\"name\":\"Explicit false\"}]}")]
+    [InlineData("calendar", "{\"kind\":\"simple\",\"startYear\":2026,\"endYear\":2026,\"numberedColumns\":false,\"overrides\":[{\"date\":\"2026-10-19\",\"status\":\"假期\",\"description\":\"Team break\"}]}")]
     [InlineData("udfs", "[{\"source\":\"daxlib\",\"packageId\":\"test.package\",\"functions\":[\"Test.Function\"]}]")]
     public Task AcceptsOptionalFieldsAndExplicitFalseBeforeApproval(string section, string value) =>
         AssertRequestFailureAsync(section, value, "INVALID_SCAFFOLD_PLAN", 3);

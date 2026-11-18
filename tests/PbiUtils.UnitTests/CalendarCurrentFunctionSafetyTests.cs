@@ -25,6 +25,135 @@ namespace PbiUtils.UnitTests;
 public sealed class CalendarCurrentFunctionSafetyTests
 {
     private const string FixedName = "PbiUtilsCalendar";
+    private const string LegacyHolidayColumn = "C56_Holiday";
+    private const string LegacyStatusColumn = "C63_Status";
+    private const string LegacyLunarYearColumn = "C62_LunarYear";
+
+    /// <summary>已核验旧 v5 表可以显式选择当前字段, 只读预览、两种冻结入口和候选写入使用同一映射.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task VerifiedV5HolidayCanBeRetiredByAnExplicitCalendarRequest(bool fileBased, bool legacyOverride)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pbi-calendar-v5-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var entry = PbipFixture.Create(root);
+            var modelFile = Path.Combine(root, "model", "model.bim");
+            using var database = V5CalendarWithHoliday(legacyOverride);
+            var table = database.Model.Tables["Dates"];
+            var dateKey = table.Columns["C01_Dates"];
+            var source = TOM.JsonSerializer.SerializeDatabase(database);
+            await File.WriteAllTextAsync(modelFile, source);
+            var baseline = await new ProjectReader().ReadAsync(entry, default);
+            if (!fileBased) baseline = baseline with { ProjectPath = "model://calendar-v5", Connection = new("desktop", "fixture") };
+            var capability = baseline.Model.Tables.Single(modelTable => modelTable.Name == "Dates").CalendarCapability!;
+            Assert.Equal(FixedName, capability.FunctionName);
+            Assert.Contains("Description", capability.Fields);
+            Assert.DoesNotContain("Holiday", capability.Fields);
+            Assert.DoesNotContain(capability.Columns, column => column.Field == "Holiday");
+            var options = CurrentReplacementOptions();
+
+            var preview = CalendarProgramPlanner.Preview(database, options, "zh-cn", default);
+            using var compiler = new ModelConfigurationCompiler();
+            var prepared = await compiler.PrepareAsync(new(Calendar: options), baseline, default);
+            var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
+            Assert.Equal(FixedName, output.Function!.FunctionName);
+            Assert.Equal(CalendarProgramPlanner.CodeHash(preview.FunctionExpression), output.Function.DefinitionHash);
+            Assert.Equal(CalendarProgramPlanner.CodeHash(preview.InvocationExpression), output.Function.InvocationHash);
+            Assert.Equal(source, TOM.JsonSerializer.SerializeDatabase(database));
+            Assert.Equal(source, await File.ReadAllTextAsync(modelFile));
+
+            ModelMutation.Apply(database, new(baseline.ProjectPath, "memory", prepared.Operation, prepared.ObjectName,
+                prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+            Assert.Same(dateKey, table.Columns["Dates"]);
+            Assert.False(table.Columns.ContainsName(LegacyHolidayColumn));
+            Assert.Equal(["Dates", "Description", "Status", "YearShort"], table.Columns.Select(column => column.Name).Order(StringComparer.Ordinal));
+            Assert.Equal("00", table.Columns["YearShort"].FormatString);
+            Assert.Equal(preview.FunctionExpression, database.Model.Expressions[FixedName].Expression);
+            Assert.Equal(preview.InvocationExpression, Assert.IsType<TOM.MPartitionSource>(table.Partitions[0].Source).Expression);
+            Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+            Assert.Equal(source, await File.ReadAllTextAsync(modelFile));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    /// <summary>退役列仍按真实旧字段识别依赖, 不能偷换成新描述列或留下部分候选变更.</summary>
+    [Fact]
+    public async Task ReferencedV5HolidayBlocksRetirement()
+    {
+        using var database = V5CalendarWithHoliday();
+        var table = database.Model.Tables["Dates"];
+        var consumer = new TOM.Table { Name = "CalendarFacts" }; database.Model.Tables.Add(consumer);
+        consumer.Measures.Add(new TOM.Measure { Name = "HolidayText", Expression = "SELECTEDVALUE('Dates'[C56_Holiday])" });
+        var source = TOM.JsonSerializer.SerializeDatabase(database);
+        var options = CurrentReplacementOptions();
+        var failure = Assert.Throws<AppException>(() => CalendarProgramPlanner.Preview(database, options, "zh-cn", default));
+        Assert.Equal("CONFIGURATION_CALENDAR_RETIRED_FIELD_IN_USE", failure.Code);
+        var baseline = new ProjectSnapshot("model://calendar-v5", "project", "baseline", "TMDL", "PBIR", "1.0", null,
+            ModelSnapshotMapper.Map(database), [], [], []) with
+        { Connection = new("desktop", "fixture") };
+        using var compiler = new ModelConfigurationCompiler();
+        var freezeFailure = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(new(Calendar: options), baseline, default));
+        Assert.Equal(failure.Code, freezeFailure.Code);
+        var writeFailure = Assert.Throws<AppException>(() => ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default));
+        Assert.Equal(failure.Code, writeFailure.Code);
+        Assert.Equal(source, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>非显式日期配置不能在生成期间移除旧 Holiday 字段.</summary>
+    [Fact]
+    public void ImplicitV5CalendarWriteDoesNotRetireHoliday()
+    {
+        using var database = V5CalendarWithHoliday();
+        var table = database.Model.Tables["Dates"];
+        var source = TOM.JsonSerializer.SerializeDatabase(database);
+        var failure = Assert.Throws<AppException>(() => ScaffoldCalendarWriter.Write(table, CurrentReplacementOptions(), false, null, [], [], default));
+        Assert.Equal("CONFIGURATION_CALENDAR_RETIRED_FIELD_IN_USE", failure.Code);
+        Assert.Equal(source, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>旧 Holiday 的显示名或源列名和当前描述冲突时拒绝; 选择不冲突的编号后创建独立列.</summary>
+    [Theory]
+    [InlineData("Description", LegacyHolidayColumn)]
+    [InlineData(LegacyHolidayColumn, "Description")]
+    public void V5HolidayAliasCollisionNeverReusesTheRetiredColumn(string holidayName, string holidaySource)
+    {
+        using var database = V5CalendarWithHoliday(holidayName: holidayName, holidaySource: holidaySource);
+        var table = database.Model.Tables["Dates"];
+        var retired = table.Columns[holidayName];
+        var source = TOM.JsonSerializer.SerializeDatabase(database);
+        var options = CurrentReplacementOptions();
+        var previewFailure = Assert.Throws<AppException>(() => CalendarProgramPlanner.Preview(database, options, "zh-cn", default));
+        Assert.Equal("SCAFFOLD_CALENDAR_MAPPING", previewFailure.Code);
+        var writeFailure = Assert.Throws<AppException>(() => ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default));
+        Assert.Equal(previewFailure.Code, writeFailure.Code);
+        Assert.Equal(source, TOM.JsonSerializer.SerializeDatabase(database));
+        Assert.Same(retired, table.Columns[holidayName]);
+
+        var numbered = options with { NumberedColumns = true };
+        var preview = CalendarProgramPlanner.Preview(database, numbered, "zh-cn", default);
+        ScaffoldCalendarWriter.Write(table, numbered, true, null, [], [], default);
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        var description = Assert.IsType<TOM.DataColumn>(table.Columns["C64_Description"]);
+        Assert.NotSame(retired, description);
+        Assert.False(table.Columns.ContainsName(holidayName));
+        Assert.Equal("C64_Description", description.SourceColumn);
+        Assert.Equal(preview.FunctionExpression, database.Model.Expressions[FixedName].Expression);
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+    }
+
+    /// <summary>旧绑定仍核实实际函数表达式指纹, 不能因显式退役而覆盖外部修改.</summary>
+    [Fact]
+    public void ChangedV5FunctionStillBlocksAnExplicitCalendarRequest()
+    {
+        using var database = V5CalendarWithHoliday(true);
+        database.Model.Expressions[FixedName].Expression += "\n// 用户修改";
+        var source = TOM.JsonSerializer.SerializeDatabase(database);
+        var failure = Assert.Throws<AppException>(() => CalendarProgramPlanner.Preview(database, CurrentReplacementOptions(), "zh-cn", default));
+        Assert.Equal("CONFIGURATION_CALENDAR_FUNCTION_CONFLICT", failure.Code);
+        Assert.Equal(source, TOM.JsonSerializer.SerializeDatabase(database));
+    }
 
     /// <summary>只更新已核验绑定函数, 切换语言、编号、字段和年份不产生第二个函数或删除未知查询.</summary>
     [Fact]
@@ -183,6 +312,74 @@ public sealed class CalendarCurrentFunctionSafetyTests
         var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model() };
         var table = new TOM.Table { Name = tableName }; database.Model.Tables.Add(table);
         ScaffoldCalendarWriter.Write(table, new("simple", 2024, 2024, tableName), true, null, [], [], default);
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        return database;
+    }
+
+    /// <summary>使用当前列和覆盖契约显式替换旧输出, 保留原日期键和函数名.</summary>
+    private static ScaffoldCalendarOptions CurrentReplacementOptions() => new("full", 2024, 2024, "Dates",
+        Overrides: [new("2024-02-10", "假期", "统一年假")], Fields: ["Dates", "Description", "Status", "YearShort"], NumberedColumns: false);
+
+    /// <summary>构造旧 schema3/v5 的隔离模型, 记录真实旧列语义、布尔覆盖及匹配的函数和调用指纹.</summary>
+    private static TOM.Database V5CalendarWithHoliday(bool legacyOverride = false, string holidayName = LegacyHolidayColumn, string holidaySource = LegacyHolidayColumn)
+    {
+        var database = CurrentCalendar();
+        var table = database.Model.Tables["Dates"];
+        ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name, Fields: ["Dates", "Description", "Status", "LunarYear"]), true, null, [], [], default);
+        var holiday = Assert.IsType<TOM.DataColumn>(table.Columns[ScaffoldCalendarFields.ColumnName("Description", true)]);
+        holiday.Name = holidayName;
+        holiday.SourceColumn = holidaySource;
+        var status = Assert.IsType<TOM.DataColumn>(table.Columns[ScaffoldCalendarFields.ColumnName("Status", true)]);
+        status.Name = LegacyStatusColumn;
+        status.SourceColumn = LegacyStatusColumn;
+        var lunarYear = Assert.IsType<TOM.DataColumn>(table.Columns[ScaffoldCalendarFields.ColumnName("LunarYear", true)]);
+        lunarYear.Name = LegacyLunarYearColumn;
+        lunarYear.SourceColumn = LegacyLunarYearColumn;
+        var definition = $$"""
+            let
+                PbiUtilsCalendar = (StartYear as number, EndYear as number, Workdays as list, Overrides as list) as table =>
+                    let
+                        First = #date(StartYear, 1, 1),
+                        Days = Duration.Days(#date(EndYear, 12, 31) - First) + 1,
+                        Row = (d as date) as list =>
+                            let
+                                wd = Date.DayOfWeek(d, Day.Monday),
+                                o = List.First(List.Select(Overrides, each [Date] = d), null),
+                                work = List.Contains(Workdays, wd),
+                                holiday = if o <> null then o[Name] else "",
+                                status = if o <> null then (if o[IsWorkday] then (if work then "工作日" else "补班") else "假期")
+                                    else if work then "工作日" else if Workdays = {0, 1, 2, 3, 4} then "周末" else "休息日"
+                            in
+                                {d, holiday, Date.Year(d), status}
+                    in
+                        #table(type table [C01_Dates = date, {{holidaySource}} = text, {{LegacyLunarYearColumn}} = Int64.Type, {{LegacyStatusColumn}} = text], List.Transform(List.Dates(First, Days, #duration(1, 0, 0, 0)), Row))
+            in
+                PbiUtilsCalendar
+            """;
+        var invocation = legacyOverride
+            ? """PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {[Date = #date(2024, 2, 10), IsWorkday = false, Name = "统一年假"]})"""
+            : "PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {})";
+        var function = database.Model.Expressions[FixedName];
+        function.Expression = definition;
+        Assert.IsType<TOM.MPartitionSource>(table.Partitions[0].Source).Expression = invocation;
+        var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
+        var document = JsonNode.Parse(annotation.Value)!;
+        document["Options"]!["Fields"] = JsonNode.Parse("""["Dates","Holiday","LunarYear","Status"]""");
+        document["Options"]!["Overrides"] = JsonNode.Parse(legacyOverride ? """[{"Date":"2024-02-10","IsWorkday":false,"Name":"统一年假"}]""" : "[]");
+        var savedColumn = document["Columns"]!.AsArray().Single(column => column!["Field"]!.GetValue<string>() == "Description")!;
+        savedColumn["Field"] = "Holiday";
+        savedColumn["Name"] = holidayName;
+        savedColumn["SourceColumn"] = holidaySource;
+        var savedStatus = document["Columns"]!.AsArray().Single(column => column!["Field"]!.GetValue<string>() == "Status")!;
+        savedStatus["Name"] = LegacyStatusColumn;
+        savedStatus["SourceColumn"] = LegacyStatusColumn;
+        var savedLunarYear = document["Columns"]!.AsArray().Single(column => column!["Field"]!.GetValue<string>() == "LunarYear")!;
+        savedLunarYear["Name"] = LegacyLunarYearColumn;
+        savedLunarYear["SourceColumn"] = LegacyLunarYearColumn;
+        document["Function"]!["DefinitionHash"] = CalendarProgramPlanner.CodeHash(definition);
+        document["Function"]!["InvocationHash"] = CalendarProgramPlanner.CodeHash(invocation);
+        annotation.Value = document.ToJsonString();
+        ModelConfigurationOwnership.Mark(function, function.Annotations);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         return database;
     }

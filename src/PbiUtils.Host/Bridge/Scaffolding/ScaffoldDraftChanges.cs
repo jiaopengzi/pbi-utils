@@ -66,12 +66,12 @@ internal static class ScaffoldDraftChanges
         return request with { Measures = [.. items] };
     }
 
-    /// <summary>覆盖按公历日期替换, 日期合法性仍由共享业务校验.</summary>
+    /// <summary>自定义覆盖按公历日期替换, 完整记录由共享业务校验.</summary>
     private static ScaffoldRequest SetWorkday(ScaffoldRequest request, WorkdayInput input)
     {
         var calendar = request.Calendar ?? throw Invalid();
         var items = calendar.Overrides?.Where(item => item.Date != input.Date).ToList() ?? [];
-        if (!input.Remove) items.Add(new(input.Date, input.IsWorkday, input.Name));
+        if (!input.Remove) items.Add(new(input.Date, input.Status, input.Description));
         return request with { Calendar = calendar with { Overrides = [.. items] } };
     }
 

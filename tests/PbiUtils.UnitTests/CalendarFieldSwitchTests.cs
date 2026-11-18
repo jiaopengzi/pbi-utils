@@ -92,10 +92,83 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         Assert.Equal(5, ScaffoldCalendarWriter.ReadMapping(table).Select(column => column.Field).Distinct().Count());
         ScaffoldCalendarWriter.Write(table, full, true, null, [], [], default);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
-        Assert.Equal(63, table.Columns.Count);
+        Assert.Equal(ScaffoldCalendarFields.All.Count, table.Columns.Count);
         Assert.Same(date, table.Columns["C01_Dates"]);
         Assert.Equal(lineage, date.LineageTag);
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+    }
+
+    /// <summary>已有日期表可以同时输出完整及缩写年份, 后续取消缩写字段不影响已有列身份和格式.</summary>
+    [Fact]
+    public void CompactYearFieldsKeepFullYearFieldsAndFormatsIntact()
+    {
+        using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "Calendar" };
+        database.Model.Tables.Add(table);
+        var fields = new[] { "Dates", "Year", "LunarYear", "YearMonth", "YearQuarter", "Month" };
+        var options = new ScaffoldCalendarOptions("full", 2000, 2001, table.Name, Fields: fields, NumberedColumns: false);
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
+        var year = table.Columns["Year"];
+        year.FormatString = "0";
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        var withShortFields = options with { Fields = [.. fields, "YearShort", "LunarYearShort", "YearMonthShort", "YearQuarterShort"] };
+        ScaffoldCalendarWriter.Write(table, withShortFields, true, null, [], [], default);
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        Assert.Same(year, table.Columns["Year"]);
+        Assert.Equal("0", year.FormatString);
+        Assert.Equal("00", table.Columns["YearShort"].FormatString);
+        Assert.Equal("00", table.Columns["LunarYearShort"].FormatString);
+        Assert.Equal("0000", table.Columns["YearMonthShort"].FormatString);
+        Assert.Equal("0000", table.Columns["YearQuarterShort"].FormatString);
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+        using (var reopened = TOM.JsonSerializer.DeserializeDatabase(TOM.JsonSerializer.SerializeDatabase(database)))
+        {
+            var names = ModelSnapshotMapper.Map(reopened).Tables.Single().Columns.Select(column => column.Name).ToArray();
+            Assert.Equal(["Dates", "Month", "YearMonth", "YearMonthShort", "YearQuarter", "YearQuarterShort", "Year", "YearShort", "LunarYear", "LunarYearShort"], names);
+        }
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
+        Assert.Same(year, table.Columns["Year"]);
+        Assert.Equal("0", year.FormatString);
+        Assert.False(table.Columns.ContainsName("YearShort"));
+        Assert.Equal(fields.Order(), table.Columns.Select(column => column.Name).Order());
+    }
+
+    /// <summary>已有描述列在补选状态列后紧跟状态, 保留原对象及固定编号.</summary>
+    [Fact]
+    public void ExistingDescriptionMovesAfterStatusWithoutShortFields()
+    {
+        using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "Calendar" };
+        database.Model.Tables.Add(table);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, table.Name, Fields: ["Dates", "Description"]);
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
+        var description = table.Columns["C64_Description"];
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+
+        ScaffoldCalendarWriter.Write(table, options with { Fields = ["Description", "Dates", "Status"] }, true, null, [], [], default);
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+
+        Assert.Same(description, table.Columns["C64_Description"]);
+        Assert.Equal(["C01_Dates", "C63_Status", "C64_Description"],
+            ModelSnapshotMapper.Map(database).Tables.Single().Columns.Select(column => column.Name));
+    }
+
+    /// <summary>跨百年时完整和缩写列拥有各自键, 英文年月不会绑定跨百年不唯一的完整键.</summary>
+    [Fact]
+    public void CenturySpanningLabelsBindOnlyCompatibleSortKeys()
+    {
+        using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "Calendar" };
+        database.Model.Tables.Add(table);
+        var options = new ScaffoldCalendarOptions("full", 1900, 2000, table.Name, Fields:
+            ["Dates", "YearMonthM", "YearMonthUS", "YearMonth", "YearQuarterQ", "YearQuarter", "YearMonthMShort", "YearMonthShort", "YearQuarterQShort", "YearQuarterShort"],
+            NumberedColumns: false);
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
+        Assert.Null(table.Columns["YearMonthUS"].SortByColumn);
+        Assert.Same(table.Columns["YearMonth"], table.Columns["YearMonthM"].SortByColumn);
+        Assert.Same(table.Columns["YearQuarter"], table.Columns["YearQuarterQ"].SortByColumn);
+        Assert.Same(table.Columns["YearMonthShort"], table.Columns["YearMonthMShort"].SortByColumn);
+        Assert.Same(table.Columns["YearQuarterShort"], table.Columns["YearQuarterQShort"].SortByColumn);
     }
 
     /// <summary>编号选项空值保持标准列和业务别名的真实名称/源列, 扩展新增列仍使用当前默认编号.</summary>
@@ -124,10 +197,10 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         Assert.Null(ScaffoldCalendarWriter.ReadOptions(table).NumberedColumns);
         ScaffoldCalendarWriter.Write(table, new("full", 2025, 2025, table.Name), true, null, [], [], default);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
-        Assert.Equal(63, table.Columns.Count);
+        Assert.Equal(ScaffoldCalendarFields.All.Count, table.Columns.Count);
         Assert.Same(date, table.Columns[prior["Dates"].Name]);
-        Assert.Contains(table.Columns, column => column.Name == "C28_Year");
-        Assert.Equal(63, ScaffoldCalendarWriter.ReadMapping(table).Select(column => column.Field).Distinct().Count());
+        Assert.Contains(table.Columns, column => column.Name == "C34_Year");
+        Assert.Equal(ScaffoldCalendarFields.All.Count, ScaffoldCalendarWriter.ReadMapping(table).Select(column => column.Field).Distinct().Count());
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
     }
 
@@ -148,13 +221,13 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         var date = table.Columns[alias ? "日期" : "C01_Dates"];
-        var month = table.Columns["C13_Month"];
-        var year = table.Columns["C28_Year"];
+        var month = table.Columns["C14_Month"];
+        var year = table.Columns["C34_Year"];
         var fact = new TOM.Table { Name = "CalendarFacts" }; database.Model.Tables.Add(fact);
         fact.Columns.Add(new TOM.DataColumn { Name = "MonthKey", DataType = TOM.DataType.Int64 });
         var relation = new TOM.SingleColumnRelationship { Name = "month", FromColumn = fact.Columns[0], ToColumn = month };
         database.Model.Relationships.Add(relation);
-        var consumer = new TOM.Measure { Name = "CalendarYear", Expression = "MAX('Calendar'[C28_Year])" }; fact.Measures.Add(consumer);
+        var consumer = new TOM.Measure { Name = "CalendarYear", Expression = "MAX('Calendar'[C34_Year])" }; fact.Measures.Add(consumer);
         await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(database));
         var snapshot = await new ProjectReader().ReadAsync(entry, default);
         if (!fileBased) snapshot = snapshot with { ProjectPath = "model://calendar-default-references", Connection = new("desktop", "fixture") };

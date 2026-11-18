@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 共享63字段平铺选择, 固定编号及宿主目标锁定说明, 通用方案独立于锁定列.
+ * Description : 共享日期字段平铺选择, 目录顺序编号及宿主目标锁定说明, 通用方案独立于锁定列.
 -->
 <script setup lang="ts">
 import { computed, ref } from "vue"
@@ -30,7 +30,7 @@ const props = defineProps<{
     last?: CalendarPreferences
 }>()
 const emit = defineEmits<{ change: [fields: string[], preferenceFields: string[], numbered: boolean] }>()
-const { t, locale } = useI18n()
+const { t, locale, hostText } = useI18n()
 const directory = computed(() => (props.fields?.length ? props.fields : calendarFields))
 const search = ref("")
 // 搜索只影响显示, 复选组仍持有完整选择, 不把隐藏选项误当成取消选择.
@@ -47,11 +47,15 @@ const matchingFields = computed(() => {
     )
 })
 const groups = computed(() => [...new Set(directory.value.map((field) => field.group))])
+const matchingGroups = computed(() => new Set(matchingFields.value.map((field) => field.group)))
+const firstMatchingGroup = computed(() => groups.value.find((group) => matchingGroups.value.has(group)))
 const locked = computed(() => [{ field: "Dates", reason: t("scaffold.dateKeyRequired") }, ...(props.capability?.lockedFields ?? [])])
 const selected = computed(() => effectiveFields(selectedCalendarFields(props.calendar), locked.value))
 const numbered = computed(() => props.calendar.numberedColumns !== false)
 const capabilityWarning = computed(() =>
-    props.capability?.warning === "已有表没有可验证的日期生成归属, 请使用新的日期表名称" ? t("scaffold.calendarOwnershipWarning") : props.capability?.warning,
+    props.capability?.warning === "已有表没有可验证的日期生成归属, 请使用新的日期表名称"
+        ? t("scaffold.calendarOwnershipWarning")
+        : hostText(props.capability?.warning),
 )
 /** 宿主固定原因码使用共享字典, 其他诊断原文保留以免隐藏实际目标限制. */
 function lockedReason(reason: string): string {
@@ -126,7 +130,13 @@ function changeNumbering(value: string | number | boolean): void {
         <p v-if="capability?.mode === 'existing'" class="muted">{{ t("scaffold.existingCalendarColumns") }}</p>
         <p v-if="capabilityWarning" role="status" class="muted">{{ capabilityWarning }}</p>
         <p v-if="!matchingFields.length" role="status" class="muted">{{ t("scaffold.noCalendarFields") }}</p>
-        <section v-for="group in groups" :key="group" v-show="matchingFields.some((field) => field.group === group)" class="calendar-fields__group">
+        <section
+            v-for="group in groups"
+            :key="group"
+            v-show="matchingGroups.has(group)"
+            class="calendar-fields__group"
+            :class="{ 'calendar-fields__group--separated': group !== firstMatchingGroup }"
+        >
             <h4>{{ t(`scaffold.fieldGroup${group}`) === `scaffold.fieldGroup${group}` ? group : t(`scaffold.fieldGroup${group}`) }}</h4>
             <el-checkbox-group :model-value="selected" :disabled="disabled" @update:model-value="change">
                 <el-checkbox
@@ -162,8 +172,16 @@ function changeNumbering(value: string | number | boolean): void {
 .calendar-fields__group {
     margin-block: 16px;
 }
+.calendar-fields__group--separated {
+    border-top: 1px solid var(--el-border-color-light);
+    margin-top: 20px;
+    padding-top: 16px;
+}
 .calendar-fields__group h4 {
-    margin-block: 8px;
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.4;
 }
 .calendar-fields__group :deep(.el-checkbox-group) {
     display: grid;

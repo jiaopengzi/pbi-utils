@@ -38,18 +38,30 @@ public static class ScaffoldCalendarCapabilities
             }
             catch (AppException) { verified = false; }
         }
-        var known = mapping.All(column => ScaffoldCalendarFields.All.Any(field => field.Id == column.Field));
+        var known = mapping.All(column => ScaffoldCalendarFields.All.Any(field => field.Id == column.Field)
+            || !freshBuiltin && column.Field == ScaffoldCalendarWriter.RetiredHoliday);
         if (!verified || !known)
             return new(table.Name, "existing", [], [], [], Warning: "已有表没有可验证的日期生成归属, 请使用新的日期表名称");
-        var fields = mapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).ToArray();
-        var required = freshBuiltin ? ["Dates"]
-            : CalendarColumnProtection.RequiredFields(table).Order(StringComparer.Ordinal).ToArray();
+        var publicMapping = mapping.Where(column => column.Field != ScaffoldCalendarWriter.RetiredHoliday).ToArray();
+        var required = freshBuiltin ? new HashSet<string>(StringComparer.Ordinal) { "Dates" } : CalendarColumnProtection.RequiredFields(table);
+        var fields = publicMapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).ToList();
+        string? warning = null;
+        if (mapping.Length != publicMapping.Length)
+        {
+            if (required.Contains(ScaffoldCalendarWriter.RetiredHoliday)) warning = ScaffoldCalendarWriter.RetiredHolidayInUse;
+            else
+            {
+                warning = "应用日期配置将移除旧 Holiday 字段, 请先核对报表视觉对象中的引用";
+                if (!fields.Contains("Description", StringComparer.Ordinal)) fields.Add("Description");
+            }
+        }
         var key = columns.FirstOrDefault(column => column.IsKey && mapping.Any(value => value.Name == column.Name && value.Field == "Dates"))?.Name
             ?? mapping.FirstOrDefault(column => column.Field == "Dates")?.Name;
-        return new(table.Name, freshBuiltin ? "new" : "existing", freshBuiltin ? required : fields, mapping,
-            required.Select(field => new ScaffoldCalendarLockedField(field, freshBuiltin ? "templateReference" : "existingReference")).ToArray(), key, OutputColumns: columns.Select((column, index) =>
+        return new(table.Name, freshBuiltin ? "new" : "existing", freshBuiltin ? [.. required] : [.. fields], publicMapping,
+            required.Where(field => field != ScaffoldCalendarWriter.RetiredHoliday).Order(StringComparer.Ordinal)
+                .Select(field => new ScaffoldCalendarLockedField(field, freshBuiltin ? "templateReference" : "existingReference")).ToArray(), key, warning, OutputColumns: columns.Select((column, index) =>
                 new ModelConfigurationCalendarColumn(column.Name, column.SourceColumn, mapping[index].Field, false)).ToArray(),
-            FunctionName: freshBuiltin ? null : ScaffoldCalendarWriter.FunctionBinding(table)?.FunctionName);
+            FunctionName: freshBuiltin ? null : ScaffoldCalendarWriter.FunctionBinding(table)?.FunctionName, RequiredOutputFields: required);
     }
 
     /// <summary>只接受固定目录的精确语义, 历史错误编号不参与判断.</summary>

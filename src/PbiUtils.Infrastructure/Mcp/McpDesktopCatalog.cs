@@ -109,7 +109,7 @@ public static class McpDesktopCatalog
         Add("configuration.discard", "Discard uncommitted model configuration after authoritative reread.");
         Add("calendar.preferences", "Read the saved calendar configuration preferences.");
         Add("calendar.savePreferences", "Save calendar configuration preferences.");
-        Add("calendar.parseWorkdays", "Parse and validate holiday/workday overrides locally.");
+        Add("calendar.parseWorkdays", "Parse and validate custom calendar overrides in CSV/TSV with date, status and description columns. Status must be 工作日, 周末, 补班, 调休 or 假期.");
         Add("calendar.preview", "Generate calendar/date/time-intelligence code using the existing local compiler without committing a model.");
         Add("udf.catalog", "Query locally cached third-party UDF packages, versions, dependencies and documentation.");
         Add("udf.catalogRefresh", "Explicitly refresh the selected UDF source over the network. DAXLib defaults to Gitee. The GitHub preference tries GitHub first, with Gitee fallback on eligible network or access failures. usedMirror identifies Gitee content. fellBackToMirror identifies a fallback in this refresh. A failed refresh retains the current snapshot.");

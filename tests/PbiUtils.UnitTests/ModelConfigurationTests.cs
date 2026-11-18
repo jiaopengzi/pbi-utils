@@ -30,7 +30,7 @@ public sealed class ModelConfigurationTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-configuration-" + Guid.NewGuid().ToString("N"));
     private static readonly string[] AliasColumns = ["日期", "Dates", "Year", "Month"];
-    private static readonly string[] MixedColumns = ["C01_Dates", "C28_Year", "C13_Month"];
+    private static readonly string[] MixedColumns = ["C01_Dates", "C34_Year", "C14_Month"];
     private static readonly string[] NewColumns = ["Dates", "Month", "Year"];
 
     /// <summary>整批后项冲突不会留下前项, 空段不删除; 模板度量的明确后续请求覆盖人工更改.</summary>
@@ -230,7 +230,7 @@ public sealed class ModelConfigurationTests : IDisposable
         var function = database.Model.Expressions[ScaffoldCalendarWriter.FunctionBinding(database.Model.Tables["Dates"])!.FunctionName];
         Assert.Contains("List.Dates", function.Expression); Assert.DoesNotContain("File.Contents", function.Expression);
         Assert.Contains(function.Name, source); Assert.DoesNotContain("List.Dates", source);
-        Assert.Equal(63, database.Model.Tables["Dates"].Columns.Count);
+        Assert.Equal(ScaffoldCalendarFields.All.Count, database.Model.Tables["Dates"].Columns.Count);
         Assert.Equal(1606, database.CompatibilityLevel);
     }
 

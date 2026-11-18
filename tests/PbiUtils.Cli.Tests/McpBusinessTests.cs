@@ -61,7 +61,7 @@ public sealed class McpBusinessTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(root));
     }
 
-    /// <summary>真实 MCP 进程创建工程后添加日期表; 预览无副作用, 错摘要和重复提交不得写入.</summary>
+    /// <summary>真实 MCP 进程在隔离工程内应用年份缩写及自定义覆盖; 错摘要和重复提交不得写入.</summary>
     [Fact]
     public async Task CreatesProjectAndAppliesCalendarWithExactOneTimePlan()
     {
@@ -71,7 +71,17 @@ public sealed class McpBusinessTests : IDisposable
         var project = created.GetProperty("projectPath").GetString()!;
         var before = await ToolAsync(client, "project_inspect", new { project });
         var baseline = before.GetProperty("baselineId").GetString()!;
-        var plan = await ToolAsync(client, "configuration_plan", new { project, baseline, request = new { calendar = new { kind = "simple", startYear = 2024, endYear = 2025, tableName = "McpCalendar" } } });
+        var calendar = new
+        {
+            kind = "full",
+            startYear = 2024,
+            endYear = 2025,
+            tableName = "McpCalendar",
+            fields = new[] { "Dates", "Year", "Status", "Description", "YearShort" },
+            numberedColumns = false,
+            overrides = new[] { new { date = "2024-01-01", status = "假期", description = "Team break" } }
+        };
+        var plan = await ToolAsync(client, "configuration_plan", new { project, baseline, request = new { calendar } });
         var unchanged = await ToolAsync(client, "project_inspect", new { project });
         Assert.Equal(baseline, unchanged.GetProperty("baselineId").GetString());
         var planId = plan.GetProperty("planId").GetString()!;
@@ -81,7 +91,12 @@ public sealed class McpBusinessTests : IDisposable
         await ToolAsync(client, "configuration_apply", new { planId, approve });
         var after = await ToolAsync(client, "project_inspect", new { project });
         Assert.NotEqual(baseline, after.GetProperty("baselineId").GetString());
-        Assert.Contains(after.GetProperty("model").GetProperty("tables").EnumerateArray(), table => table.GetProperty("name").GetString() == "McpCalendar");
+        var dates = after.GetProperty("model").GetProperty("tables").EnumerateArray().Single(table => table.GetProperty("name").GetString() == "McpCalendar");
+        Assert.Equal(["Dates", "Year", "YearShort", "Status", "Description"], dates.GetProperty("columns").EnumerateArray().Select(column => column.GetProperty("name").GetString()));
+        var tableFile = Directory.GetFiles(Path.GetDirectoryName(project)!, "McpCalendar.tmdl", SearchOption.AllDirectories).Single();
+        var definition = await File.ReadAllTextAsync(tableFile);
+        Assert.Matches(@"(?m)^\s*column YearShort\r?\n(?:\s+[^\r\n]+\r?\n)*?\s+formatString: 00\s*$", definition);
+        Assert.Contains("Status = \"假期\", Description = \"Team break\"", definition, StringComparison.Ordinal);
         Assert.Equal("PLAN_NOT_FOUND", await ToolErrorAsync(client, "configuration_apply", new { planId, approve }));
         Assert.Equal(0, await client.CloseAsync());
     }

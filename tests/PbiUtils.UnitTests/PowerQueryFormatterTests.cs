@@ -102,7 +102,7 @@ public sealed class PowerQueryFormatterTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         Assert.ThrowsAny<OperationCanceledException>(() => Format("1", cancellation.Token));
-        var source = "{" + string.Join(',', Enumerable.Range(0, 10000).Select(i => "[Date=#date(2024,1,1),IsWorkday=false,Name=\"\"]")) + "}";
+        var source = "{" + string.Join(',', Enumerable.Repeat("""[Date=#date(2024,1,1),Status="假期",Description=""]""", 10000)) + "}";
         var result = Format(source);
         Assert.True(result.Length > 30000);
         Assert.Equal(result, Format(result));
@@ -112,7 +112,7 @@ public sealed class PowerQueryFormatterTests
     [Fact]
     public async Task CancelsInFlightFormattingAndHandlesLongFlatChains()
     {
-        var source = "{" + string.Join(',', Enumerable.Repeat("[Date=#date(2024,1,1),IsWorkday=false,Name=\"\"]", 10000)) + "}";
+        var source = "{" + string.Join(',', Enumerable.Repeat("""[Date=#date(2024,1,1),Status="假期",Description=""]""", 10000)) + "}";
         using var cancellation = new CancellationTokenSource();
         using var started = new ManualResetEventSlim();
         var pending = Task.Run(() => { started.Set(); return Format(source, cancellation.Token); }, CancellationToken.None);

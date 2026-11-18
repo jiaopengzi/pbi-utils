@@ -24,12 +24,21 @@ public static class ModelSnapshotMapper
     {
         var m = db.Model;
         return new(displayName ?? db.Name, db.CompatibilityLevel, m.Culture,
-            m.Tables.Select(t => new TableInfo(t.Name, t.Description, t.IsHidden,
-                t.Columns.Select(c => new ColumnInfo(c.Name, c.Type.ToString(), c.DataType.ToString(), c.IsHidden, c.Description)).ToArray(),
-                t.Partitions.Select(p => p.Source?.GetType().Name ?? "unknown").ToArray(),
-                ScaffoldCalendarCapabilities.Describe(t))).ToArray(),
+            m.Tables.Select(MapTable).ToArray(),
             m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden))).ToArray(),
             m.Functions.Select(f => new FunctionInfo(f.Name, f.Expression, f.Description)).ToArray(), m.Relationships.Count, m.Roles.Count,
             ScaffoldPeriodConfiguration.Read(m), TemplateMeasureConfigurationStorage.Display(m));
+    }
+
+    /// <summary>已核验的生成日期表按持久显示顺序展示, 其他表沿用原列顺序.</summary>
+    /// <param name="table">当前只读模型中的表.</param>
+    /// <returns>表及实际列元数据, 日期能力由完整归属核验得出.</returns>
+    private static TableInfo MapTable(TOM.Table table)
+    {
+        var calendar = ScaffoldCalendarCapabilities.Describe(table);
+        var columns = calendar?.FunctionName is null ? table.Columns.AsEnumerable() : table.Columns.OrderBy(column => column.DisplayOrdinal);
+        return new(table.Name, table.Description, table.IsHidden,
+            columns.Select(column => new ColumnInfo(column.Name, column.Type.ToString(), column.DataType.ToString(), column.IsHidden, column.Description)).ToArray(),
+            table.Partitions.Select(partition => partition.Source?.GetType().Name ?? "unknown").ToArray(), calendar);
     }
 }

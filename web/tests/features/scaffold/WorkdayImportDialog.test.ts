@@ -8,16 +8,17 @@
 import { expect, it, vi } from "vitest"
 import { mount, flushPromises } from "@vue/test-utils"
 import WorkdayImportDialog from "@/features/scaffold/WorkdayImportDialog.vue"
-import { ElCheckbox } from "element-plus"
+import { ElCheckbox, ElSelect } from "element-plus"
+import { setLocale } from "@/i18n"
 /** 使用轻量插槽外壳测试内容, 不将转场/焦点计时误判为业务结果. */
 function harness(fail = false) {
-    const original = [{ date: "2025-01-01", isWorkday: false, name: "原有" }]
+    const original = [{ date: "2025-01-01", status: "假期" as const, description: "原有" }]
     const call = fail
         ? vi.fn().mockRejectedValue(new Error("第 3 行: 日期无效"))
         : vi.fn().mockResolvedValue({
               overrides: [
-                  { date: "2025-01-01", isWorkday: true, name: "新" },
-                  { date: "2025-01-02", isWorkday: true, name: "新增" },
+                  { date: "2025-01-01", status: "调休", description: "新" },
+                  { date: "2025-01-02", status: "补班", description: "新增" },
               ],
           })
     const wrapper = mount(WorkdayImportDialog, {
@@ -34,7 +35,7 @@ function harness(fail = false) {
 }
 it("预览新增冲突且默认保留, 取消不发apply", async () => {
     const { wrapper, original, call } = harness()
-    await wrapper.find("textarea").setValue("date,isWorkday,name\n2025-01-01,true,新")
+    await wrapper.find("textarea").setValue("date,status,description\n2025-01-01,调休,新")
     await wrapper
         .findAll("button")
         .find((button) => button.text() === "解析并预览")!
@@ -47,12 +48,12 @@ it("预览新增冲突且默认保留, 取消不发apply", async () => {
         .find((button) => button.text() === "取消")!
         .trigger("click")
     expect(wrapper.emitted("apply")).toBeUndefined()
-    expect(original[0]?.name).toBe("原有")
+    expect(original[0]?.description).toBe("原有")
     wrapper.unmount()
 })
 it.each([false, true])("确认仅合并草稿且显式替换=%s", async (replace) => {
     const { wrapper, original } = harness()
-    await wrapper.find("textarea").setValue("date,isWorkday,name")
+    await wrapper.find("textarea").setValue("date,status,description")
     await wrapper
         .findAll("button")
         .find((button) => button.text() === "解析并预览")!
@@ -64,8 +65,8 @@ it.each([false, true])("确认仅合并草稿且显式替换=%s", async (replace
         .find((button) => button.text() === "确认导入草稿")!
         .trigger("click")
     expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual([
-        { date: "2025-01-01", isWorkday: replace, name: replace ? "新" : "原有" },
-        { date: "2025-01-02", isWorkday: true, name: "新增" },
+        { date: "2025-01-01", status: replace ? "调休" : "假期", description: replace ? "新" : "原有" },
+        { date: "2025-01-02", status: "补班", description: "新增" },
     ])
     expect(original).toHaveLength(1)
     wrapper.unmount()
@@ -95,4 +96,29 @@ it("2MiB按UTF8计算且超限不发送宿主请求, 原草稿保持", async () 
     expect(wrapper.find('[role="alert"]').text()).toContain("2 MiB UTF-8")
     expect(original).toHaveLength(1)
     wrapper.unmount()
+})
+
+it.each([
+    { language: "zh-cn", delimiter: "csv", button: "插入示例", expected: "日期,状态,描述\n2025-06-15,假期," },
+    { language: "en-us", delimiter: "tsv", button: "Insert example", expected: "date\tstatus\tdescription\n2025-06-15\t假期\t" },
+] as const)("按 $language 和 $delimiter 插入当天示例并保护已有粘贴内容", async ({ language, delimiter, button, expected }) => {
+    vi.setSystemTime(new Date(2025, 5, 15, 0, 5))
+    setLocale(language)
+    const { wrapper, call } = harness()
+    try {
+        wrapper.getComponent(ElSelect).vm.$emit("update:modelValue", delimiter)
+        const textarea = wrapper.get("textarea")
+        const insert = wrapper.findAll("button").find((candidate) => candidate.text() === button)!
+        await insert.trigger("click")
+        expect((textarea.element as HTMLTextAreaElement).value).toBe(expected)
+        expect(call).not.toHaveBeenCalled()
+        await textarea.setValue("existing content")
+        expect(insert.attributes("disabled")).toBeDefined()
+        await insert.trigger("click")
+        expect((textarea.element as HTMLTextAreaElement).value).toBe("existing content")
+    } finally {
+        wrapper.unmount()
+        setLocale("zh-cn")
+        vi.useRealTimers()
+    }
 })

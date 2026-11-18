@@ -53,7 +53,7 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => await new ScaffoldTemplateInspector(scaffold.Catalog, userRoot).InspectAsync(input.TemplateId, input.TemplateBaseline, token));
         Register<EmptyInput>("configuration_catalog", "List date field IDs, time-intelligence templates and built-in auxiliary queries accepted by scaffold and configuration tools.", false,
             (_, _) => Task.FromResult<object>(new { calendarFields = ScaffoldCalendarFields.All, recommendedFields = ScaffoldCalendarFields.Recommended, simpleFields = ScaffoldCalendarFields.Simple, periodTemplates = ScaffoldTimeIntelligence.Templates, templateQueries = ScaffoldTemplateQueries.All }));
-        Register<CalendarInput>("calendar_preview", "Compile an independent Power Query calendar function and invocation using the shared generator. Does not create or change a model.", false,
+        Register<CalendarInput>("calendar_preview", "Compile a Power Query calendar function and invocation without changing a model. Select fields such as YearShort for two-digit years. Each override has date, status and description; status must be 工作日, 周末, 补班, 调休 or 假期.", false,
             (input, token) => Task.FromResult<object>(ScaffoldCalendarM.Compile(input.Options, ScaffoldCalendarFields.Resolve(input.Options), input.Locale, cancellationToken: token)));
         Register<PeriodInput>("period_preview", "Generate time-intelligence DAX with the shared Long formatter and explicit date/measure roles. Does not change a model.", false,
             (input, token) => { token.ThrowIfCancellationRequested(); return Task.FromResult<object>(new { measures = ScaffoldTimeIntelligence.Generate(input.BaseMeasure, input.Options, input.ReservedTableNames) }); });

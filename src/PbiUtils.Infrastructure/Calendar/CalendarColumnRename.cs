@@ -24,9 +24,17 @@ internal sealed record CalendarColumnRenamePlan(IReadOnlyDictionary<string, stri
 /// <summary>只有标准生成名称随编号选项变化; 业务别名和无法消歧的外部依赖不猜测重写.</summary>
 internal static class CalendarColumnRename
 {
-    /// <summary>将标准语义名/固定编号名切换到本轮编号, 非标准显示或源别名原样返回.</summary>
-    internal static string StandardName(string name, string field, bool numbered) => name == field || name == ScaffoldCalendarFields.ColumnName(field, true)
-        ? ScaffoldCalendarFields.ColumnName(field, numbered) : name;
+    /// <summary>仅切换无编号语义名及新旧两种精确标准编号, 保留其他显示名或源别名.</summary>
+    /// <param name="name">归属已核验的当前模型名或 M 源列名.</param>
+    /// <param name="field">原列映射记录的稳定语义, 未知语义由目录拒绝.</param>
+    /// <param name="numbered">本轮明确选择的编号开关.</param>
+    /// <returns>当前标准名或原业务别名.</returns>
+    internal static string StandardName(string name, string field, bool numbered)
+    {
+        var current = ScaffoldCalendarFields.ColumnName(field, true);
+        if (name != field && name != current && name != ScaffoldCalendarFields.PreviousColumnName(field)) return name;
+        return numbered ? current : field;
+    }
 
     /// <summary>从已核验表和最终映射只读准备更名及引用更新; M、歧义或未知表达式会在任何修改前失败.</summary>
     /// <param name="table">调用方拥有的完整私有候选中的生成日期表.</param>
@@ -43,6 +51,7 @@ internal static class CalendarColumnRename
         var sourceChanged = false;
         foreach (var column in prior)
         {
+            if (column.Field == ScaffoldCalendarWriter.RetiredHoliday) continue;
             var desired = options.NumberedColumns is { } numbered ? StandardName(column.Name, column.Field, numbered) : column.Name;
             var actual = final.SingleOrDefault(value => value.Name == desired && value.Field == column.Field);
             if (actual is null) continue;

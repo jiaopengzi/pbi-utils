@@ -6,7 +6,8 @@
  * Description : 固定日期字段语义与离线草稿默认方案, 已有目标映射始终由宿主提供.
  */
 import type { CalendarCapability, CalendarFieldDefinition, ScaffoldCalendarOptions } from "./contracts"
-const ids = [
+// 旧生成编号对应的字段顺序, 同时对齐下方说明及类型元数据.
+const previousNumberedIds = [
     "Dates",
     "Day",
     "WeekDay",
@@ -62,7 +63,7 @@ const ids = [
     "ProgressOfQuarter",
     "ProgressOfHalfYear",
     "ProgressOfYear",
-    "Holiday",
+    "Description",
     "Animal",
     "LunarDateCN",
     "LunarMonthCN",
@@ -70,6 +71,14 @@ const ids = [
     "LunarMonth",
     "LunarYear",
     "Status",
+    "YearWeekShort",
+    "YearMonthMShort",
+    "YearMonthShort",
+    "YearQuarterQShort",
+    "YearQuarterShort",
+    "YearHalfShort",
+    "YearShort",
+    "LunarYearShort",
 ] as const
 const zh = [
     "日期键",
@@ -127,14 +136,22 @@ const zh = [
     "季度进度",
     "半年进度",
     "年进度",
-    "节日或覆盖名称 (非法定假期)",
+    "逐日自定义描述",
     "农历生肖",
     "农历日中文",
     "农历月中文",
     "农历日数值",
     "农历月数值",
     "农历年",
-    "工作日状态",
+    "日期状态",
+    "两位年份的年周标签",
+    "两位年份的年月标签",
+    "两位年份的年月数值",
+    "两位年份的年季度标签",
+    "两位年份的年季度数值",
+    "两位年份的年半年标签",
+    "两位公历年",
+    "两位农历年",
 ]
 const en = [
     "Date key",
@@ -192,32 +209,38 @@ const en = [
     "Quarter progress",
     "Half-year progress",
     "Year progress",
-    "Festival or override name (not statutory leave)",
+    "Custom description",
     "Lunar zodiac",
     "Chinese lunar day",
     "Chinese lunar month",
     "Lunar day",
     "Lunar month",
     "Lunar year",
-    "Workday status",
+    "Date status",
+    "Year-week label (two-digit year)",
+    "Year-month label (two-digit year)",
+    "Numeric year-month (two-digit year)",
+    "Year-quarter label (two-digit year)",
+    "Numeric year-quarter (two-digit year)",
+    "Year-half label (two-digit year)",
+    "Two-digit calendar year",
+    "Two-digit lunar year",
 ]
-/** 离线默认目录只服务新草稿; 页面接收到宿主目录后使用宿主元数据. */
-export const calendarFields: CalendarFieldDefinition[] = ids.map((id, index) => ({
+const fieldDefinitions: Omit<CalendarFieldDefinition, "number">[] = previousNumberedIds.map((id, index) => ({
     id,
-    number: index + 1,
     description: zh[index]!,
     dataType:
         index === 0 || (index >= 30 && index < 40)
             ? "DateTime"
-            : [1, 2, 8, 9, 12, 19, 20, 23, 27].includes(index) || (index >= 40 && index < 50) || (index >= 59 && index < 62)
+            : [1, 2, 8, 9, 12, 19, 20, 23, 27, 65, 67, 69, 70].includes(index) || (index >= 40 && index < 50) || (index >= 59 && index < 62)
               ? "Int64"
               : index >= 50 && index < 55
                 ? "Double"
                 : "String",
     group:
-        index < 12
+        index < 12 || id === "YearWeekShort"
             ? "dayWeek"
-            : index < 30
+            : index < 30 || (index >= 63 && index < 70)
               ? "monthYear"
               : index < 40
                 ? "boundaries"
@@ -225,11 +248,21 @@ export const calendarFields: CalendarFieldDefinition[] = ids.map((id, index) => 
                   ? "counts"
                   : index < 55
                     ? "progress"
-                    : index < 62
+                    : (index > 55 && index < 62) || id === "LunarYearShort"
                       ? "lunar"
                       : "workday",
-    requiresLunar: index >= 55 && index < 62,
+    sortBy: id === "YearMonthMShort" ? "YearMonthShort" : id === "YearQuarterQShort" ? "YearQuarterShort" : undefined,
+    requiresLunar: (index > 55 && index < 62) || id === "LunarYearShort",
 }))
+/** 离线目录将两位年份和描述分别排在原字段和状态之后, 按完整目录位置统一编号. */
+export const calendarFields: CalendarFieldDefinition[] = fieldDefinitions
+    .filter((field) => field.id !== "Status" && !field.id.endsWith("Short"))
+    .flatMap((field) => {
+        if (field.id === "Description") return [fieldDefinitions.find((candidate) => candidate.id === "Status")!, field]
+        const following = fieldDefinitions.find((candidate) => candidate.id === `${field.id}Short`)
+        return following ? [field, following] : [field]
+    })
+    .map((field, index) => Object.assign(field, { number: index + 1 }))
 export const recommendedFields = [
     "Dates",
     "Day",
@@ -248,23 +281,30 @@ export const recommendedFields = [
     "Status",
 ]
 export const simpleFields = ["Dates", "Day", "MonthM", "YearMonthM", "FY00"]
-/** 按稳定目录排序, 始终保留日期键, 锁定列不会改变调用方的通用方案. */
+/** 按显示目录排序, 始终保留日期键, 锁定列不会改变调用方的通用方案. */
 export function effectiveFields(selected: readonly string[], locked: { field: string; reason: string }[] = []): string[] {
     const wanted = new Set(["Dates", ...selected, ...locked.map((item) => item.field)])
-    return ids.filter((id) => wanted.has(id))
+    return calendarFields.filter((field) => wanted.has(field.id)).map((field) => field.id)
 }
-/** 固定原编号, 筛选中间字段不会重排后续输出名. */
+/** 用指定目录中的正整数序号给字段加前缀. */
+function numberedCalendarColumnName(field: string, number: number): string {
+    return `C${String(number).padStart(2, "0")}_${field}`
+}
+/** 按完整目录编号输出名称, 筛选中间字段不会重排后续输出名. */
 export function calendarColumnName(field: string, numbered: boolean): string {
-    const index = ids.indexOf(field as (typeof ids)[number])
-    return numbered && index >= 0 ? `C${String(index + 1).padStart(2, "0")}_${field}` : field
+    const number = calendarFields.find((item) => item.id === field)?.number
+    return numbered && number !== undefined ? numberedCalendarColumnName(field, number) : field
 }
-/** 仅标准语义名与固定编号名随当前选项覆盖, 非标准人工别名和历史错误编号保持; 不据名称授予生成归属. */
+/** 按当前编号设置转换宿主已映射的标准名称, 接受上一目录的旧编号并保留人工别名. */
 export function calendarColumnOutputName(field: string, existingName: string, numbered: boolean): string {
-    return existingName === field || existingName === calendarColumnName(field, true) ? calendarColumnName(field, numbered) : existingName
+    const currentName = calendarColumnName(field, true)
+    const previousNumber = previousNumberedIds.findIndex((id) => id === field) + 1
+    const previousName = previousNumber > 0 ? numberedCalendarColumnName(field, previousNumber) : undefined
+    return existingName === field || existingName === currentName || existingName === previousName ? (numbered ? currentName : field) : existingName
 }
 /** 字段说明翻译不改变输出名称与固定日期业务文本. */
 export function calendarFieldDescription(field: string, english: boolean): string {
-    const index = ids.indexOf(field as (typeof ids)[number])
+    const index = previousNumberedIds.findIndex((id) => id === field)
     return (english ? en[index] : zh[index]) ?? field
 }
 /** 农历范围只由实际输出语义决定, Status 独立于农历. */
@@ -273,7 +313,7 @@ export function calendarNeedsLunar(fields: readonly string[]): boolean {
 }
 /** 显式选择优先, 否则按当前 simple/full 快捷方案取得字段集合, 不回写草稿. */
 export function selectedCalendarFields(options: ScaffoldCalendarOptions): string[] {
-    return options.fields ?? (options.kind === "full" ? [...ids] : [...simpleFields])
+    return options.fields ?? (options.kind === "full" ? calendarFields.map((field) => field.id) : [...simpleFields])
 }
 /** 已有目标仅在明确指定编号方式时更新标准日期键, 其余名称保持; 新表使用当前默认命名. */
 export function calendarDateColumn(options: ScaffoldCalendarOptions, capability?: CalendarCapability): string {

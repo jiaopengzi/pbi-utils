@@ -39,7 +39,7 @@ it.each(["calendar", "periods"])("%s 独立表单默认保留新建开关, 模�
 })
 it("日期和期间业务页签保留草稿, 隐藏字段校验自动路由并保留覆盖绝对分页", async () => {
     const draft = createConfigurationDraft("zh-cn")
-    draft.calendar.overrides = Array.from({ length: 101 }, () => ({ date: "2024-01-01", isWorkday: true, name: "保留" }))
+    draft.calendar.overrides = Array.from({ length: 101 }, () => ({ date: "2024-01-01", status: "工作日" as const, description: "保留" }))
     const issue = shallowRef<ScaffoldValidationIssue>()
     const wrapper = mount(CalendarStep, {
         props: {
@@ -65,15 +65,15 @@ it("日期和期间业务页签保留草稿, 隐藏字段校验自动路由并�
     expect(wrapper.get('[data-calendar-panel="calendar"]').attributes("style")).toContain("display: none")
     expect(wrapper.get('[data-calendar-panel="periods"]').attributes("style") ?? "").not.toContain("display: none")
     draft.periods.folder = "保留期间目录"
-    issue.value = { step: "calendar", field: "overrideName", row: 75, key: "scaffold.validationWorkdayName" }
+    issue.value = { step: "calendar", field: "overrideDescription", row: 75, key: "scaffold.validationOverrideDescription" }
     await nextTick()
     expect(tabs.props("modelValue")).toBe(calendarTab)
-    expect(wrapper.get('[data-scaffold-field="overrideName"][data-scaffold-row="75"] input').attributes("aria-invalid")).toBe("true")
+    expect(wrapper.get('[data-scaffold-field="overrideDescription"][data-scaffold-row="75"] input').attributes("aria-invalid")).toBe("true")
     issue.value = { step: "calendar", field: "periodFolder", key: "scaffold.validationName" }
     await nextTick()
     expect(tabs.props("modelValue")).toBe(periodsTab)
     expect(draft.periods.folder).toBe("保留期间目录")
-    expect(draft.calendar.overrides[74]?.name).toBe("保留")
+    expect(draft.calendar.overrides[74]?.description).toBe("保留")
     await wrapper.setProps({ disabled: true })
     tabs.vm.$emit("update:modelValue", calendarTab)
     await nextTick()
@@ -137,8 +137,8 @@ it("大导入覆盖只挂载50行, 校验第75行自动翻页且保留绝对行�
     const draft = createConfigurationDraft("zh-cn")
     draft.calendar.overrides = Array.from({ length: 101 }, (_, index) => ({
         date: new Date(Date.UTC(2025, 0, index + 1)).toISOString().slice(0, 10),
-        isWorkday: true,
-        name: "",
+        status: "工作日" as const,
+        description: "",
     }))
     const issue = shallowRef<ScaffoldValidationIssue>()
     const wrapper = mount(CalendarStep, {
@@ -201,7 +201,7 @@ it("迟到偏好不覆盖已编辑年份, 主动编号变更更新实际时间�
     wrapper.unmount()
 })
 it("合法上次方案跨入口用于新草稿, 已有目标回读不写入偏好", async () => {
-    const request = vi.fn(() => ({ promise: Promise.resolve({ fields: ["Dates", "Status"], numberedColumns: false }) }))
+    const request = vi.fn(() => ({ promise: Promise.resolve({ fields: ["Dates", "Status", "YearShort"], numberedColumns: false }) }))
     const bridge = { request } as never
     const first = createConfigurationDraft("zh-cn"),
         second = createConfigurationDraft("zh-cn")
@@ -218,7 +218,7 @@ it("合法上次方案跨入口用于新草稿, 已有目标回读不写入偏�
         },
     })
     await flushPromises()
-    expect(first.calendar.fields).toEqual(["Dates", "Status"])
+    expect(first.calendar.fields).toEqual(["Dates", "YearShort", "Status"])
     one.unmount()
     const two = mount(CalendarStep, {
         props: {
@@ -248,7 +248,7 @@ it("合法上次方案跨入口用于新草稿, 已有目标回读不写入偏�
         },
     })
     await flushPromises()
-    expect(second.calendar.fields).not.toEqual(["Dates", "Status"])
+    expect(second.calendar.fields).not.toContain("YearShort")
     expect(request).toHaveBeenCalledTimes(1)
     two.unmount()
 })
@@ -259,7 +259,7 @@ it("六组平铺51项, 组选不删除其他组, 依赖可见且跳过保留工�
         startYear: 2024,
         endYear: 2025,
         tableName: "MyCalendar",
-        overrides: [{ date: "2024-02-10", isWorkday: false, name: "override" }],
+        overrides: [{ date: "2024-02-10", status: "假期" as const, description: "override" }],
     }
     const periods: ScaffoldPeriodOptions = {
         dateTable: "MyCalendar",

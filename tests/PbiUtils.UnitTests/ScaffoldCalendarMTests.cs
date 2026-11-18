@@ -53,11 +53,11 @@ public sealed class ScaffoldCalendarMTests
     public void ExistingAliasesAndTextEscapesArePreserved()
     {
         var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: ["Dates", "Status"], NumberedColumns: false,
-            Overrides: [new("2024-01-01", false, "引号\"与#(lf)")]);
+            Overrides: [new("2024-01-01", "假期", "引号\"与#(lf)")]);
         var code = ScaffoldCalendarM.Compile(options, [new("状态", "Status"), new("日期\"#(lf)", "Dates"), new("旧日期", "Dates")]).FunctionExpression;
         Assert.Contains("\"日期\"\"#(#)(lf)\"", code, StringComparison.Ordinal);
         Assert.Contains("\"旧日期\"", code, StringComparison.Ordinal);
-        Assert.Contains("引号\"\"与#(#)(lf)", ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options)).InvocationExpression, StringComparison.Ordinal);
+        Assert.Contains("Status = \"假期\", Description = \"引号\"\"与#(#)(lf)\"", ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options)).InvocationExpression, StringComparison.Ordinal);
         Assert.True(code.IndexOf("\"旧日期\"", StringComparison.Ordinal) < code.IndexOf("\"状态\"", StringComparison.Ordinal));
         var values = ScaffoldCalendar.GenerateFields(options, ["Dates", "Dates", "Status"]);
         Assert.Equal(["2024-01-01", "2024-01-01", "假期"], values.Rows[0]);
@@ -68,7 +68,7 @@ public sealed class ScaffoldCalendarMTests
     public void EquivalentParametersCompileDeterministically()
     {
         var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: ["Status", "Dates", "Year"], Workdays: [6, 0],
-            Overrides: [new("2024-03-01", true, ""), new("2024-01-01", false, "假")]);
+            Overrides: [new("2024-03-01", "补班", ""), new("2024-01-01", "假期", "假")]);
         var first = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options));
         var previous = CultureInfo.CurrentCulture;
         try
@@ -92,26 +92,85 @@ public sealed class ScaffoldCalendarMTests
         Assert.Throws<AppException>(() => ScaffoldCalendarM.Compile(options, [new("未知", "Bad")]));
     }
 
-    /// <summary>自定义工作周下补班、假期与无覆盖休息日严格区分.</summary>
+    /// <summary>五种覆盖状态遵循用户选择, 不重新解释为默认工作周的状态.</summary>
     [Fact]
     public void CustomWorkweekKeepsExplicitOverrideMeanings()
     {
         var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: ["Dates", "Status"], NumberedColumns: false, Workdays: [6],
-            Overrides: [new("2024-01-01", true, ""), new("2024-01-07", false, ""), new("2024-01-08", false, "")]);
+            Overrides: [new("2024-01-01", "补班", ""), new("2024-01-07", "假期", ""), new("2024-01-08", "周末", ""),
+                new("2024-01-09", "工作日", ""), new("2024-01-14", "调休", "")]);
         var data = ScaffoldCalendar.Generate(options);
         Assert.Equal("补班", data.Rows[0][1]);
-        Assert.Equal("休息日", data.Rows[1][1]);
+        Assert.Equal("调休", data.Rows[1][1]);
         Assert.Equal("假期", data.Rows[6][1]);
-        Assert.Equal("假期", data.Rows[7][1]);
-        Assert.Equal("工作日", data.Rows[13][1]);
+        Assert.Equal("周末", data.Rows[7][1]);
+        Assert.Equal("工作日", data.Rows[8][1]);
+        Assert.Equal("调休", data.Rows[13][1]);
+        Assert.Equal("工作日", data.Rows[20][1]);
     }
 
-    /// <summary>旧已冻结选项中的名称空格不因引入批量导入而被隐式修改.</summary>
+    /// <summary>直接传入的覆盖描述保留用户提交的首尾空格.</summary>
     [Fact]
-    public void ExistingOverrideNamesKeepOriginalText()
+    public void OverrideDescriptionsKeepOriginalText()
     {
-        var options = new ScaffoldCalendarOptions("full", 2024, 2024, Overrides: [new("2024-01-01", false, " 公司假期 ")]);
-        Assert.Equal(" 公司假期 ", ScaffoldCalendar.Generate(options).Rows[0][55]);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: ["Dates", "Description"], Overrides: [new("2024-01-01", "假期", " 公司假期 ")]);
+        Assert.Equal(["2024-01-01", " 公司假期 "], ScaffoldCalendar.Generate(options).Rows[0]);
         Assert.Contains(" 公司假期 ", ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options)).InvocationExpression, StringComparison.Ordinal);
+    }
+
+    /// <summary>两位年份可与完整年份同时生成, 函数仍使用四参数调用.</summary>
+    [Fact]
+    public void ShortYearFieldsKeepTheOriginalYearFieldsInTheSameDefinition()
+    {
+        var options = new ScaffoldCalendarOptions("full", 2026, 2026, Fields: ["Dates", "YearMonthM", "YearMonth", "YearQuarterQ", "YearQuarter", "Year", "LunarYear",
+            "YearMonthMShort", "YearMonthShort", "YearQuarterQShort", "YearQuarterShort", "YearShort", "LunarYearShort"]);
+        var program = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options));
+        Assert.Equal("PbiUtilsCalendar(2026, 2026, {0, 1, 2, 3, 4}, {})", program.InvocationExpression);
+        Assert.Contains("Pad(y, 4)", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("Pad(shortYear, 2)", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("Number.Mod(y, 100)", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("y * 100 + m", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("y * 100 + q", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("shortYear * 100 + m", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("shortYear * 100 + q", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.Contains("Number.Mod(lm[Year], 100)", program.FunctionExpression, StringComparison.Ordinal);
+        Assert.DoesNotContain("春节", program.FunctionExpression, StringComparison.Ordinal);
+    }
+
+    /// <summary>缩写位于对应完整字段之后, 编号连续且多别名保留相对次序.</summary>
+    [Theory]
+    [InlineData("YearWeek", 12, "dayWeek")]
+    [InlineData("YearMonthM", 19, "monthYear")]
+    [InlineData("YearMonth", 22, "monthYear")]
+    [InlineData("YearQuarterQ", 26, "monthYear")]
+    [InlineData("YearQuarter", 28, "monthYear")]
+    [InlineData("YearHalf", 32, "monthYear")]
+    [InlineData("Year", 34, "monthYear")]
+    [InlineData("LunarYear", 70, "lunar")]
+    public void ShortYearFieldsFollowFullFieldsWithSequentialNumbers(string fullField, int fullNumber, string group)
+    {
+        var shortField = fullField + "Short";
+        var catalog = ScaffoldCalendarFields.All.ToArray();
+        var position = Array.FindIndex(catalog, field => field.Id == fullField);
+        Assert.Equal(fullNumber, catalog[position].Number);
+        var adjacent = catalog[position + 1];
+        Assert.Equal(shortField, adjacent.Id);
+        Assert.Equal(fullNumber + 1, adjacent.Number);
+        Assert.Equal(group, adjacent.Group);
+        Assert.Equal(catalog[position].DataType, adjacent.DataType);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, Fields: [shortField, "Status", "Dates", fullField]);
+        var expected = group == "lunar" ? new[] { "Dates", "Status", fullField, shortField } : ["Dates", fullField, shortField, "Status"];
+        Assert.Equal(expected, ScaffoldCalendarFields.Resolve(options).Select(column => column.Field));
+
+        var program = ScaffoldCalendarM.Compile(options, [new("Short label", shortField), new("First full label", fullField),
+            new("Status value", "Status"), new("Second full label", fullField), new("Date value", "Dates")]);
+        var code = program.FunctionExpression;
+        var date = code.IndexOf("\"Date value\"", StringComparison.Ordinal);
+        var first = code.IndexOf("\"First full label\"", StringComparison.Ordinal);
+        var second = code.IndexOf("\"Second full label\"", StringComparison.Ordinal);
+        var shortened = code.IndexOf("\"Short label\"", StringComparison.Ordinal);
+        var status = code.IndexOf("\"Status value\"", StringComparison.Ordinal);
+        Assert.True(date >= 0 && date < first && first < second && second < shortened);
+        Assert.True(group == "lunar" ? date < status && status < first : shortened < status);
     }
 }

@@ -31,10 +31,13 @@ export interface ScaffoldPeriodTemplate {
     description: string
     dependencies: string[]
 }
+/** 固定业务状态值, 仅展示标签随界面语言变化. */
+export const calendarStatuses = ["工作日", "周末", "补班", "调休", "假期"] as const
+export type CalendarStatus = (typeof calendarStatuses)[number]
 export interface WorkdayOverride {
     date: string
-    isWorkday: boolean
-    name: string
+    status: CalendarStatus
+    description: string
 }
 export interface ScaffoldCalendarOptions {
     kind: string

@@ -32,8 +32,9 @@ public sealed class CalendarPreferencesTests : IDisposable
         Directory.CreateDirectory(root);
         var unrelated = Path.Combine(root, "other.json");
         File.WriteAllText(unrelated, "unchanged");
-        var saved = service.Save(["Status", "Dates", "Year"], false, default);
-        Assert.Equal(["Dates", "Year", "Status"], saved.Fields);
+        var fields = ScaffoldCalendarFields.All.Select(field => field.Id).ToArray();
+        var saved = service.Save([.. fields.Reverse()], false, default);
+        Assert.Equal(fields, saved.Fields);
         Assert.False(saved.NumberedColumns);
         var reread = new LocalCalendarPreferencesStore(root).Read();
         Assert.Equal(saved.Fields, reread.Fields);

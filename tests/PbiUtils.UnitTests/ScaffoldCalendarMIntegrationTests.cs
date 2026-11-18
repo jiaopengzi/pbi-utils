@@ -83,7 +83,7 @@ public sealed class ScaffoldCalendarMIntegrationTests : IDisposable
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
         ScaffoldCalendarWriter.Write(table, options with { Fields = ["Dates", "Year", "Month"], NumberedColumns = true }, true, null, [], [], default);
-        Assert.False(table.Columns.ContainsName("Year")); Assert.True(table.Columns.ContainsName("C13_Month")); Assert.True(table.Columns.ContainsName("C28_Year"));
+        Assert.False(table.Columns.ContainsName("Year")); Assert.True(table.Columns.ContainsName("C14_Month")); Assert.True(table.Columns.ContainsName("C34_Year"));
         Assert.True(table.Columns.ContainsName("日期"));
     }
 
@@ -98,7 +98,7 @@ public sealed class ScaffoldCalendarMIntegrationTests : IDisposable
         database.Model.Tables.Add(table);
         var options = new ScaffoldCalendarOptions("full", 1900, endYear, "Dates", Fields: ["Dates", "YearMonthUS", "YearMonth"]);
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
-        Assert.Equal(sorted, table.Columns["C19_YearMonthUS"].SortByColumn is not null);
+        Assert.Equal(sorted, table.Columns["C21_YearMonthUS"].SortByColumn is not null);
     }
 
     /// <summary>独立日期表也记录角色, 后续追加模拟数据能找到同一表.</summary>

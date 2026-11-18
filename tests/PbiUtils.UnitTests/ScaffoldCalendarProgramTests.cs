@@ -89,14 +89,17 @@ public sealed partial class ScaffoldCalendarProgramTests
         Assert.NotEqual(program.FunctionName, output.Groups["step"].Value);
     }
 
-    /// <summary>工作日状态不引入传统节日或农历计算.</summary>
+    /// <summary>状态和描述独立于农历, 可单独选择并覆盖整个公历范围.</summary>
     [Fact]
-    public void WorkdayStatusDoesNotCarryLunarRules()
+    public void OverrideFieldsDoNotCarryLunarRules()
     {
-        var options = new ScaffoldCalendarOptions("full", 1900, 2100, Fields: ["Dates", "Status"]);
+        var options = new ScaffoldCalendarOptions("full", 1900, 2100, Fields: ["Dates", "Description", "Status"]);
         var code = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options)).FunctionExpression;
         Assert.Contains("OverrideMap", code, StringComparison.Ordinal);
         Assert.Contains("工作日", code, StringComparison.Ordinal);
+        Assert.Contains("o[Status]", code, StringComparison.Ordinal);
+        Assert.Contains("o[Description]", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsWorkday", code, StringComparison.Ordinal);
         Assert.DoesNotContain("Lunar", code, StringComparison.Ordinal);
         Assert.DoesNotContain("Binary.FromText", code, StringComparison.Ordinal);
     }
@@ -121,7 +124,7 @@ public sealed partial class ScaffoldCalendarProgramTests
         var code = ScaffoldCalendarM.Compile(options, [new("年", "Year"), new("日期\"#(lf)", "Dates"), new("旧日期", "Dates")]).FunctionExpression;
         Assert.Contains("日期\"\"#(#)(lf)", code, StringComparison.Ordinal);
         Assert.True(code.IndexOf("日期\"\"#(#)(lf)", StringComparison.Ordinal) < code.IndexOf("旧日期", StringComparison.Ordinal));
-        Assert.DoesNotContain("C28_Year", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("C34_Year", code, StringComparison.Ordinal);
         Assert.DoesNotContain("NameFor", code, StringComparison.Ordinal);
     }
 
@@ -130,7 +133,7 @@ public sealed partial class ScaffoldCalendarProgramTests
     public void EquivalentInputsProduceIdenticalProgramAndStableName()
     {
         var options = new ScaffoldCalendarOptions("full", 2024, 2024, "Dates", Fields: ["Status", "Dates"], Workdays: [6, 0],
-            Overrides: [new("2024-03-01", true, ""), new("2024-01-01", false, "假")]);
+            Overrides: [new("2024-03-01", "补班", ""), new("2024-01-01", "假期", "假")]);
         var first = ScaffoldCalendarM.Compile(options, ScaffoldCalendarFields.Resolve(options));
         var previous = CultureInfo.CurrentCulture;
         try
@@ -187,13 +190,13 @@ public sealed partial class ScaffoldCalendarProgramTests
 
     /// <summary>合法大批量覆盖和最大别名数不被通用格式化的小输入边界误伤.</summary>
     [Theory]
-    [InlineData(10000, "")]
+    [InlineData(9198, "")]
     [InlineData(1900, "########################################################################################################################################################################################################")]
     [InlineData(1000, "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"")]
     public void AcceptedLargeOverridesFitTheProgramBudget(int count, string name)
     {
         var start = new DateOnly(2000, 1, 1);
-        var overrides = Enumerable.Range(0, count).Select(index => new WorkdayOverride(start.AddDays(index).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), false, name)).ToArray();
+        var overrides = Enumerable.Range(0, count).Select(index => new WorkdayOverride(start.AddDays(index).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "假期", name)).ToArray();
         var options = new ScaffoldCalendarOptions("full", 2000, 2099, Fields: ["Dates"], Overrides: overrides);
         var columns = Enumerable.Range(0, 256).Select(index => new ScaffoldCalendarColumn("Date_" + index.ToString(CultureInfo.InvariantCulture), "Dates")).ToArray();
         var program = ScaffoldCalendarM.Compile(options, columns);

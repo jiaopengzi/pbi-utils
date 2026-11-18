@@ -227,6 +227,13 @@ export const hostMessages: Record<string, string> = {
         "Template measure preferences were changed in another window. Close this application window and reopen it to reload them.",
     模板度量配置超出存储预算: "Template measure preferences exceed the storage limit.",
     "固定日期函数只能绑定一张日期表, 请配置已有日期表": "The fixed calendar function can serve only one calendar table. Configure the existing calendar table.",
+    "旧日期列 Holiday 仍被模型引用, 请先解除相关引用再应用日期配置":
+        "The model still references the old Holiday column. Resolve those references before applying the calendar configuration.",
+    "已有日期表包含旧 Holiday 字段, 请先显式应用日期配置": "Apply the calendar configuration first to replace the old calendar definition containing Holiday.",
+    "应用日期配置将移除旧 Holiday 字段, 请先核对报表视觉对象中的引用":
+        "Applying the calendar configuration removes the old Holiday column. Check references in report visuals first.",
+    "旧日期列 Holiday 的别名与当前输出字段冲突, 请先调整编号或字段选择":
+        "The old Holiday column alias conflicts with a selected output. Adjust numbered columns or the selected fields.",
     "旧日期函数仍被其他查询或分区引用, 请先处理依赖后重试":
         "The previous calendar function is still referenced by another query or partition. Resolve those dependencies and retry.",
     "日期函数缺失、名称冲突或绑定无效, 请重新读取目标":

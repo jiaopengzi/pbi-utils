@@ -347,10 +347,15 @@ public sealed class ScaffoldModelTests : IDisposable
         for (var i = 0; i < calendar.Columns.Length; i++) table.Columns.Add(new TOM.DataColumn { Name = calendar.Columns[i], SourceColumn = calendar.Columns[i], DataType = Enum.Parse<TOM.DataType>(calendar.DataTypes[i]) });
         if (compatibility != "none")
         {
-            var full = ScaffoldCalendar.Generate(new("full", 2024, 2024));
-            var indices = compatibility == "gregorian" ? Enumerable.Range(0, 55).Append(62) : [56];
-            foreach (var i in indices.Where(index => !table.Columns.ContainsName(full.Columns[index])))
-                table.Columns.Add(new TOM.DataColumn { Name = full.Columns[i], SourceColumn = full.Columns[i], DataType = Enum.Parse<TOM.DataType>(full.DataTypes[i]) });
+            var fields = compatibility == "gregorian" ? ScaffoldCalendarFields.All.Where(field => field.Id == "Status"
+                    || field.Group is not ("lunar" or "workday") && !field.Id.EndsWith("Short", StringComparison.Ordinal))
+                : [ScaffoldCalendarFields.Get("Animal")];
+            foreach (var field in fields)
+            {
+                var name = ScaffoldCalendarFields.ColumnName(field.Id, true);
+                if (!table.Columns.ContainsName(name))
+                    table.Columns.Add(new TOM.DataColumn { Name = name, SourceColumn = name, DataType = Enum.Parse<TOM.DataType>(field.DataType) });
+            }
         }
         table.Partitions.Add(new TOM.Partition { Name = "Calendar", Mode = TOM.ModeType.Import, Source = new TOM.MPartitionSource { Expression = "#table({}, {})" } });
         database.Model.Tables.Add(table);
@@ -388,8 +393,8 @@ public sealed class ScaffoldModelTests : IDisposable
         if (compatibility == "gregorian")
         {
             Assert.Equal($"{year}-01-01", first["C01_Dates"]);
-            Assert.Equal("365", first["C50_DaysOfYear"]);
-            Assert.Equal("31", first["C47_DaysOfMonth"]);
+            Assert.Equal("365", first["C57_DaysOfYear"]);
+            Assert.Equal("31", first["C54_DaysOfMonth"]);
             Assert.Equal("工作日", first["C63_Status"]);
         }
         _ = await new ProjectReader().ReadAsync(Path.Combine(stage, result.EntryFile), default);

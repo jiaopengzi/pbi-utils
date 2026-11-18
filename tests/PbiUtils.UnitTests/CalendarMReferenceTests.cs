@@ -50,7 +50,7 @@ public sealed class CalendarMReferenceTests
         var table = Generated(database);
         AddM(database, source, expression);
         var before = TOM.JsonSerializer.SerializeDatabase(database);
-        Assert.Equal(63, CalendarColumnProtection.RequiredFields(table).Count);
+        Assert.Equal(ScaffoldCalendarFields.All.Count, CalendarColumnProtection.RequiredFields(table).Count);
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 

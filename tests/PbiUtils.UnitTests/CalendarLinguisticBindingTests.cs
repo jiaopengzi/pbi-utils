@@ -44,8 +44,8 @@ public sealed class CalendarLinguisticBindingTests
     {
         using var database = Database();
         var table = Generated(database);
-        var binding = common ? "{\"Table\":\"Calendar\",\"Column\":\"C28_Year\"}"
-            : "{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C28_Year\"}";
+        var binding = common ? "{\"Table\":\"Calendar\",\"Column\":\"C34_Year\"}"
+            : "{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C34_Year\"}";
         AddMetadata(database, Content(binding, relationship));
         var before = TOM.JsonSerializer.SerializeDatabase(database);
         Assert.Equal(["Dates", "Year"], CalendarColumnProtection.RequiredFields(table).Order());
@@ -54,29 +54,29 @@ public sealed class CalendarLinguisticBindingTests
 
     /// <summary>混用表或属性别名不通过字段优先级掩盖另一条引用, 模糊绑定保守保留全部列.</summary>
     [Theory]
-    [InlineData("{\"ConceptualEntity\":\"Other\",\"Table\":\"Calendar\",\"Column\":\"C28_Year\"}")]
-    [InlineData("{\"table\":\"Other\",\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C28_Year\"}")]
-    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C13_Month\",\"Column\":\"C28_Year\"}")]
-    [InlineData("{\"Table\":\"Calendar\",\"column\":\"C13_Month\",\"Column\":\"C28_Year\"}")]
-    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C13_Month\",\"Measure\":\"C28_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Other\",\"Table\":\"Calendar\",\"Column\":\"C34_Year\"}")]
+    [InlineData("{\"table\":\"Other\",\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C34_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C14_Month\",\"Column\":\"C34_Year\"}")]
+    [InlineData("{\"Table\":\"Calendar\",\"column\":\"C14_Month\",\"Column\":\"C34_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C14_Month\",\"Measure\":\"C34_Year\"}")]
     public void ConflictingBindingAliasesKeepAllColumns(string binding)
     {
         using var database = Database();
         var table = Generated(database);
         AddMetadata(database, Content(binding, false));
         var before = TOM.JsonSerializer.SerializeDatabase(database);
-        Assert.Equal(63, CalendarColumnProtection.RequiredFields(table).Count);
+        Assert.Equal(ScaffoldCalendarFields.All.Count, CalendarColumnProtection.RequiredFields(table).Count);
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
     /// <summary>编号覆盖枚举全部表/属性绑定别名, 不能由优先字段掩盖另一条目标日期列引用.</summary>
     [Theory]
-    [InlineData("{\"table\":\"Other\",\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C28_Year\"}")]
-    [InlineData("{\"table\":\"Other\",\"Table\":\"Calendar\",\"column\":\"C28_Year\"}")]
-    [InlineData("{\"ConceptualEntity\":\"Other\",\"Table\":\"Calendar\",\"Column\":\"C28_Year\"}")]
-    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"column\":\"Unknown\",\"ConceptualProperty\":\"C28_Year\"}")]
-    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"Column\":\"Unknown\",\"ConceptualProperty\":\"C28_Year\"}")]
-    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"Column\":\"Unknown\",\"Measure\":\"C28_Year\"}")]
+    [InlineData("{\"table\":\"Other\",\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C34_Year\"}")]
+    [InlineData("{\"table\":\"Other\",\"Table\":\"Calendar\",\"column\":\"C34_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Other\",\"Table\":\"Calendar\",\"Column\":\"C34_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"column\":\"Unknown\",\"ConceptualProperty\":\"C34_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"Column\":\"Unknown\",\"ConceptualProperty\":\"C34_Year\"}")]
+    [InlineData("{\"ConceptualEntity\":\"Calendar\",\"Column\":\"Unknown\",\"Measure\":\"C34_Year\"}")]
     public void ConflictingBindingAliasesPreventNumberingOverride(string binding)
     {
         using var database = Database();
@@ -114,7 +114,7 @@ public sealed class CalendarLinguisticBindingTests
         };
         AddMetadata(database, content);
         var before = TOM.JsonSerializer.SerializeDatabase(database);
-        Assert.Equal(63, CalendarColumnProtection.RequiredFields(table).Count);
+        Assert.Equal(ScaffoldCalendarFields.All.Count, CalendarColumnProtection.RequiredFields(table).Count);
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
@@ -124,7 +124,7 @@ public sealed class CalendarLinguisticBindingTests
     {
         using var database = Database();
         var table = Generated(database);
-        AddMetadata(database, "{\"Unknown\":[{\"Table\":\"Calendar\",\"Column\":\"C28_Year\"}]}");
+        AddMetadata(database, "{\"Unknown\":[{\"Table\":\"Calendar\",\"Column\":\"C34_Year\"}]}");
         Assert.Contains("Year", CalendarColumnProtection.RequiredFields(table));
     }
 
@@ -137,10 +137,10 @@ public sealed class CalendarLinguisticBindingTests
         using var database = Database();
         var table = Generated(database);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
-        var content = Content(common ? "{\"Table\":\"Calendar\",\"Column\":\"C28_Year\"}"
-            : "{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C28_Year\"}", true);
+        var content = Content(common ? "{\"Table\":\"Calendar\",\"Column\":\"C34_Year\"}"
+            : "{\"ConceptualEntity\":\"Calendar\",\"ConceptualProperty\":\"C34_Year\"}", true);
         AddMetadata(database, content);
-        var year = table.Columns["C28_Year"];
+        var year = table.Columns["C34_Year"];
         var lineage = year.LineageTag;
         foreach (var fields in new[] { ScaffoldCalendarFields.Simple, ScaffoldCalendarFields.Recommended, ScaffoldCalendarFields.Simple })
         {
@@ -172,7 +172,7 @@ public sealed class CalendarLinguisticBindingTests
     /// <summary>创建高兼容级别私有模型, 不读写文件或引擎.</summary>
     private static TOM.Database Database() => new() { Name = "qna-calendar", CompatibilityLevel = 1702, Model = new TOM.Model() };
 
-    /// <summary>生成完整 63 字段和共享 M 函数, 供真实列映射验证.</summary>
+    /// <summary>生成完整日期字段集和共享 M 函数, 供真实列映射验证.</summary>
     private static TOM.Table Generated(TOM.Database database)
     {
         var table = new TOM.Table { Name = "Calendar" }; database.Model.Tables.Add(table);

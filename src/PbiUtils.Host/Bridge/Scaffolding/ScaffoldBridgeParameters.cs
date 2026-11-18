@@ -25,7 +25,8 @@ internal static class ScaffoldBridgeParameters
     internal sealed record DigestInput(string Digest);
     internal sealed record TemplateInput(string TemplateId, string TemplateBaseline);
     internal sealed record MeasureInput(int Index, TemplateMeasureDefinition? Item);
-    internal sealed record WorkdayInput(string Date, bool IsWorkday, string Name, bool Remove = false);
+    /// <summary>按公历日期修改一条自定义覆盖, 状态和描述由共享日期契约验证.</summary>
+    internal sealed record WorkdayInput(string Date, string Status, string Description, bool Remove = false);
     internal sealed record UdfFunctionInput(string Source, string PackageId, string FunctionName, bool Selected, string? Version = null, string? Baseline = null, string? SourceBaseline = null, string? CatalogBaseline = null);
 
 }

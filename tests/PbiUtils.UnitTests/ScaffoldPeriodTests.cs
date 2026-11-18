@@ -57,7 +57,7 @@ public sealed class ScaffoldPeriodTests
         Assert.Contains("WEEKNUM (", previous.Expression);
         DaxAssert.Contains(", 2 )", previous.Expression);
         Assert.DoesNotContain("C10_WeekNumber", previous.Expression);
-        Assert.DoesNotContain("C28_Year", previous.Expression);
+        Assert.DoesNotContain("C34_Year", previous.Expression);
         Assert.Contains("YEAR (", previous.Expression);
     }
 

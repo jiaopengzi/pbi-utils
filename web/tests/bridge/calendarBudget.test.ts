@@ -41,8 +41,8 @@ it("模型日期的大覆盖集合使用受限通道而不是64KiB通用额度",
     try {
         const overrides = Array.from({ length: 1500 }, (_, index) => ({
             date: new Date(Date.UTC(2020, 0, index + 1)).toISOString().slice(0, 10),
-            isWorkday: true,
-            name: "业务覆盖",
+            status: "工作日" as const,
+            description: "业务覆盖",
         }))
         await expect(
             bridge.request("configuration.apply", {
@@ -69,7 +69,7 @@ it("真实桥接客户端允许只读日期预览的大覆盖输入", async () =
                     startYear: 2024,
                     endYear: 2024,
                     tableName: "Dates",
-                    overrides: Array.from({ length: 1500 }, () => ({ date: "2024-01-01", isWorkday: true, name: "覆盖" })),
+                    overrides: Array.from({ length: 1500 }, () => ({ date: "2024-01-01", status: "工作日" as const, description: "覆盖" })),
                 },
                 locale: "zh-cn",
             }).promise,

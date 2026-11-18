@@ -240,7 +240,17 @@ it("已有模板日期表映射为空时显示与草稿均保留日期键, 改�
     expect(transport.applications[0]!.request.calendar?.tableName).toBe("Audit_Calendar")
 })
 
-it("已有63字段连续切换简单5、推荐15、全量及单项, 预览和应用只发送当前字段", async () => {
+it("完整年份与两位年份字段可同时勾选, 预览及应用发送独立字段", async () => {
+    const initialFields = ["Dates", "YearQuarter", "Year"]
+    const { transport, field, expectSelection, apply } = await harness(["Dates"], initialFields)
+    await field("YearQuarterShort").setValue(true)
+    await field("YearShort").setValue(true)
+    const fields = ["Dates", "YearQuarter", "YearQuarterShort", "Year", "YearShort"]
+    await expectSelection(fields, ["Dates", "YearQuarterShort", "YearShort", "Status"])
+    await apply(fields)
+    expect(transport.applications[0]?.request.calendar?.fields).toEqual(fields)
+})
+it("已有71字段连续切换简单5、推荐15、全量及单项, 预览和应用只发送当前字段", async () => {
     const { wrapper, transport, picker, calendar, button, field, expectSelection, apply } = await harness()
     expect(calendar.fields).toEqual(fullFields)
     expect(calendar.numberedColumns).toBe(true)

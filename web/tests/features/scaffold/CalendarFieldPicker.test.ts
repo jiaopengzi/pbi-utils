@@ -8,8 +8,9 @@
 import { expect, it } from "vitest"
 import { mount } from "@vue/test-utils"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
+import { calendarFields } from "@/features/scaffold/calendarFields"
 import { ElCheckboxGroup } from "element-plus"
-it("63字段平铺, 保留旧别名和锁定原因, 快捷清空不污染方案", async () => {
+it("71字段平铺, 保留旧别名和锁定原因, 快捷清空不污染方案", async () => {
     const wrapper = mount(CalendarFieldPicker, {
         props: {
             calendar: {
@@ -35,7 +36,7 @@ it("63字段平铺, 保留旧别名和锁定原因, 快捷清空不污染方案"
             },
         },
     })
-    expect(wrapper.findAll(".calendar-fields__choice")).toHaveLength(63)
+    expect(wrapper.findAll(".calendar-fields__choice")).toHaveLength(71)
     expect(wrapper.text()).toContain("日期 / C01_Dates")
     expect(wrapper.text()).toContain("保留用户引用")
     await wrapper.findAll("button")[3]!.trigger("click")
@@ -69,7 +70,9 @@ it("已有标准字段随编号选择覆盖显示, 人工别名保持且提示�
                 fields: ["Dates", "Year"],
                 columns: [
                     { field: "Dates", name: "C01_Dates" },
+                    { field: "Year", name: "C28_Year" },
                     { field: "Year", name: "自定义年" },
+                    { field: "Year", name: "C90_Year" },
                 ],
                 lockedFields: [],
             },
@@ -84,10 +87,10 @@ it("已有标准字段随编号选择覆盖显示, 人工别名保持且提示�
                 .find((field) => field.text().includes("日期"))
                 ?.text(),
         ).not.toContain("C01_Dates")
-        expect(wrapper.text()).toContain("自定义年")
+        expect(wrapper.text()).toContain("Year / 自定义年 / C90_Year")
         await wrapper.setProps({ calendar: { ...calendar, numberedColumns: true } })
         expect(wrapper.text()).toContain("C01_Dates")
-        expect(wrapper.text()).toContain("自定义年")
+        expect(wrapper.text()).toContain("C34_Year / 自定义年 / C90_Year")
     } finally {
         wrapper.unmount()
     }
@@ -114,8 +117,52 @@ it("日期搜索匹配双语含义和技术名, 筛选期间修改保留隐藏�
         expect(wrapper.text()).toContain("没有匹配的日期字段")
         expect(wrapper.emitted("change")).toHaveLength(1)
         await search.setValue("")
-        expect(wrapper.findAll(".calendar-fields__choice").filter((item) => (item.element as HTMLElement).style.display !== "none")).toHaveLength(63)
+        expect(wrapper.findAll(".calendar-fields__choice").filter((item) => (item.element as HTMLElement).style.display !== "none")).toHaveLength(71)
         expect((wrapper.get('input[value="Dates"]').element as HTMLInputElement).disabled).toBe(true)
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it.each([false, true])("目录来自宿主=%s 时, 两位年份和描述在同一分组直接跟随对应字段", async (fromHost) => {
+    const calendar = { kind: "simple", startYear: 2025, endYear: 2025, tableName: "Calendar", overrides: [], fields: ["Dates", "Year", "YearShort"] }
+    const wrapper = mount(CalendarFieldPicker, {
+        props: { calendar, preferenceFields: calendar.fields, disabled: false, fields: fromHost ? structuredClone(calendarFields) : undefined },
+    })
+    try {
+        const pairs = [
+            ["YearWeek", 13],
+            ["YearMonthM", 20],
+            ["YearMonth", 23],
+            ["YearQuarterQ", 27],
+            ["YearQuarter", 29],
+            ["YearHalf", 33],
+            ["Year", 35],
+            ["LunarYear", 71],
+        ] as const
+        for (const [id, shortNumber] of pairs) {
+            const original = wrapper.get(`input[value="${id}"]`).element.closest(".calendar-fields__choice")
+            const short = original?.nextElementSibling
+            expect(short?.querySelector("input")?.value).toBe(`${id}Short`)
+            expect(original?.textContent).toContain(`C${shortNumber - 1}_${id}`)
+            expect(short?.textContent).toContain(`C${shortNumber}_${id}Short`)
+        }
+        const status = wrapper.get('input[value="Status"]').element.closest(".calendar-fields__choice")
+        const description = status?.nextElementSibling
+        expect(status?.textContent).toContain("C63_Status")
+        expect(description?.querySelector("input")?.value).toBe("Description")
+        expect(description?.textContent).toContain("C64_Description")
+        const groups = wrapper.findAll(".calendar-fields__group")
+        expect(groups.slice(-2).map((group) => group.get("h4").text())).toEqual(["状态与描述", "农历"])
+        expect(groups[0]?.classes()).not.toContain("calendar-fields__group--separated")
+        expect(groups.slice(1).every((group) => group.classes("calendar-fields__group--separated"))).toBe(true)
+        await wrapper.setProps({ calendar: { ...calendar, numberedColumns: false } })
+        const abbreviatedYear = wrapper.get('input[value="YearShort"]:checked').element.closest(".calendar-fields__choice")
+        expect(abbreviatedYear?.textContent).toContain("YearShort")
+        expect(abbreviatedYear?.textContent).not.toContain("C35_YearShort")
+        expect(wrapper.find('input[value="Year"]:checked').exists()).toBe(true)
+        await wrapper.get('input[aria-label="搜索日期字段"]').setValue("LunarYear")
+        expect(groups.at(-1)?.classes()).not.toContain("calendar-fields__group--separated")
     } finally {
         wrapper.unmount()
     }

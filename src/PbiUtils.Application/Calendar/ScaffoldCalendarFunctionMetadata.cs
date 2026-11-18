@@ -30,21 +30,22 @@ internal static class ScaffoldCalendarFunctionMetadata
         Parameter(code, "Workdays", "list", english ? "Weekly workdays" : "每周工作日",
             english ? "List of unique integers: Monday 0 through Sunday 6. An empty list means no weekly workdays."
                 : "由周一 0 至周日 6 的唯一整数组成的列表, 空列表表示每周没有固定工作日.", "{0, 1, 2, 3, 4}", null, true);
-        Parameter(code, "Overrides", "list", english ? "Daily overrides" : "逐日覆盖",
-            english ? "List of [Date = date, IsWorkday = logical, Name = text] records; at most 10000 unique dates within the selected years. Overrides take priority over Workdays."
-                : "[Date = date, IsWorkday = logical, Name = text] 记录列表, 最多包含所选年份内的 10000 个唯一日期. 逐日覆盖优先于 Workdays.", "{}", null, false);
+        var statuses = string.Join(", ", WorkdayImport.Statuses);
+        Parameter(code, "Overrides", "list", english ? "Custom overrides" : "自定义覆盖",
+            english ? $"List of [Date = date, Status = text, Description = text] records; at most 10000 unique dates in range. Supported statuses: {statuses}. Description may be empty. Overrides take priority over Workdays."
+                : $"[Date = date, Status = text, Description = text] 记录列表, 最多包含所选年份内的 10000 个唯一日期. 状态可选 {statuses}. 描述可为空. 自定义覆盖优先于 Workdays.", "{}", null, false);
         code.AppendLine("    ) as table meta [");
         Property(code, "Documentation.Name", functionName);
         Property(code, "Documentation.Description", english ? "Returns the selected calendar columns." : "返回所选日期表字段.");
         Property(code, "Documentation.LongDescription", (english
-            ? "Generates the selected calendar columns using explicit years, weekly workdays and daily overrides, with no external data source. Output aliases and optional numbering are fixed by this generated function. "
-            : "使用显式年份, 每周工作日和逐日覆盖生成所选日期表字段, 不读取外部数据源. 输出别名与可选编号由此生成函数固定. ")
+            ? "Generates the selected calendar columns using explicit years, weekly workdays and custom overrides, with no external data source. Output fields, aliases and optional numbering are fixed by this generated function. "
+            : "使用显式年份, 每周工作日和自定义覆盖生成所选日期表字段, 不读取外部数据源. 输出字段、别名和可选编号由此生成函数固定. ")
             + "<ul><li><code>StartYear</code>: " + yearDescription + "</li><li><code>EndYear</code>: " + yearDescription
             + "</li><li><code>Workdays</code>: " + (english ? "Monday 0 through Sunday 6." : "周一 0 至周日 6.")
-            + "</li><li><code>Overrides</code>: " + (english ? "Explicit Date, IsWorkday and Name records; maximum 10000 unique dates."
-                : "显式 Date, IsWorkday 和 Name 记录, 最多 10000 个唯一日期.") + "</li></ul>"
-            + (lunar ? (english ? " Lunar fields support Gregorian dates from 2000 through 2099; traditional festivals are not official leave schedules."
-                : " 农历字段支持公历 2000 至 2099 年, 传统节日不代表法定放假安排.") : ""));
+            + "</li><li><code>Overrides</code>: " + (english ? "Explicit Date, Status and Description records; maximum 10000 unique dates."
+                : "显式 Date, Status 和 Description 记录, 最多 10000 个唯一日期.") + "</li></ul>"
+            + (lunar ? (english ? " Lunar fields support Gregorian dates from 2000 through 2099."
+                : " 农历字段支持公历 2000 至 2099 年.") : ""));
         Property(code, "Documentation.WhoAskedTheRightQuestion", "www.jiaopengzi.com");
         Property(code, "Documentation.Author", "焦棚子");
         code.AppendLine("        Documentation.Examples = {");
@@ -53,8 +54,13 @@ internal static class ScaffoldCalendarFunctionMetadata
         var reference = functionName == ScaffoldCalendarM.FunctionName ? functionName : "#" + Text(functionName);
         code.Append("             Code = ").Append(Text(reference + "(2024, 2024, {0, 1, 2, 3, 4}, {})")).AppendLine(",");
         code.Append("             Result = ").Append(Text(english
-            ? "Returns dates for 2024 (366 rows) with the selected columns, fixed output names and no daily overrides."
-            : "返回 2024 年的日期表(366 行), 使用所选字段和固定输出名称, 不含逐日覆盖.")).AppendLine("]");
+            ? "Returns dates for 2024 (366 rows) with the selected columns, fixed output names and no custom overrides."
+            : "返回 2024 年的日期表(366 行), 使用所选字段和固定输出名称, 不含自定义覆盖.")).AppendLine("],");
+        code.Append("            [Description = ").Append(Text(english ? "Set January 1 to 假期 with a custom description."
+            : "将 1 月 1 日设为假期并指定描述.")).AppendLine(",");
+        code.Append("             Code = ").Append(Text(reference + """(2024, 2024, {0, 1, 2, 3, 4}, {[Date = #date(2024, 1, 1), Status = "假期", Description = "统一年假"]})""")).AppendLine(",");
+        code.Append("             Result = ").Append(Text(english ? "Returns dates for 2024 using the custom override where the Status and Description columns are selected."
+            : "返回 2024 年的日期表, 在已选的状态与描述列中显示对应自定义覆盖.")).AppendLine("]");
         code.AppendLine("        }");
         code.AppendLine("    ]");
     }

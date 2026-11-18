@@ -3,25 +3,31 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 内容限定的工作日导入弹窗, 宿主整批解析和冲突预览后仅修改草稿.
+ * Description : 内容限定的自定义覆盖导入弹窗, 宿主整批解析和冲突预览后仅修改草稿.
 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from "vue"
+import type { InputInstance } from "element-plus"
 import type { BridgeClient } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
 import UiDialog from "@/ui/UiDialog.vue"
+import { localDate } from "@/features/sample/presentation"
 import type { WorkdayOverride } from "./contracts"
 import { mergeWorkdays, previewWorkdays, workdayImportMessage, workdaySourceLines } from "./workdayImport"
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ bridge: BridgeClient; overrides: WorkdayOverride[]; startYear: number; endYear: number }>()
 const emit = defineEmits<{ apply: [items: WorkdayOverride[]] }>()
 const { t, hostText } = useI18n()
+const pasteId = useId()
+const pasteInput = useTemplateRef<InputInstance>("pasteInput")
 const text = ref(""),
     delimiter = ref<"csv" | "tsv">("csv"),
     replace = ref(false),
     busy = ref(false),
     error = ref(""),
     parsed = ref<WorkdayOverride[]>()
+const separator = computed(() => (delimiter.value === "tsv" ? "\t" : ","))
+const exampleHeader = computed(() => t("scaffold.importHeader").replaceAll(",", separator.value))
 const preview = computed(() => (parsed.value ? previewWorkdays(props.overrides, parsed.value) : []))
 const sourceLines = computed(() => workdaySourceLines(text.value, delimiter.value))
 const budgetError = computed(() => {
@@ -57,6 +63,14 @@ onBeforeUnmount(() => {
     disposed = true
     generation++
 })
+/** 按当前分隔格式插入一行本地当天示例, 保留已有内容并把焦点移入文本框. */
+async function insertExample(): Promise<void> {
+    if (!open.value || busy.value || text.value.trim()) return
+    const row = [localDate(new Date()), "假期", ""].join(separator.value)
+    text.value = `${exampleHeader.value}\n${row}`
+    await nextTick()
+    pasteInput.value?.focus()
+}
 /** UTF-8 只读所选文件, 不保留或向宿主发送路径; 非法编码和超限整批拒绝. */
 async function chooseFile(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement
@@ -127,10 +141,13 @@ function apply(): void {
             >{{ t("scaffold.importDelimiter")
             }}<el-select v-model="delimiter" :disabled="busy"><el-option value="csv" label="CSV" /><el-option value="tsv" label="TSV" /></el-select
         ></label>
-        <label class="workday-import__field"
-            >{{ t("scaffold.importPaste")
-            }}<el-input v-model="text" type="textarea" :rows="7" :disabled="busy" :placeholder="'date,isWorkday,name\n2026-01-01,false,'"
-        /></label>
+        <div class="workday-import__field">
+            <div class="workday-import__paste-heading">
+                <label :for="pasteId">{{ t("scaffold.importPaste") }}</label>
+                <el-button size="small" :disabled="busy || !!text.trim()" @click="insertExample">{{ t("scaffold.importInsertExample") }}</el-button>
+            </div>
+            <el-input :id="pasteId" ref="pasteInput" v-model="text" type="textarea" :rows="7" :disabled="busy" :placeholder="exampleHeader" />
+        </div>
         <p v-if="error || budgetError" role="alert" class="scaffold-field__error">{{ error || budgetError }}</p>
         <el-button :disabled="busy || !text" @click="parse">{{ t("scaffold.importPreview") }}</el-button>
         <template v-if="parsed">
@@ -142,24 +159,24 @@ function apply(): void {
                         <tr>
                             <th>{{ t("scaffold.importSourceLine") }}</th>
                             <th>{{ t("scaffold.date") }}</th>
-                            <th>{{ t("scaffold.isWorkday") }}</th>
-                            <th>{{ t("scaffold.holidayName") }}</th>
-                            <th>{{ t("scaffold.state") }}</th>
+                            <th>{{ t("scaffold.overrideStatus") }}</th>
+                            <th>{{ t("scaffold.description") }}</th>
+                            <th>{{ t("scaffold.importOutcome") }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="row in preview" :key="row.item.date">
                             <td>{{ sourceLines.get(row.item.date) ?? "-" }}</td>
                             <td>{{ row.item.date }}</td>
-                            <td>{{ t(row.item.isWorkday ? "scaffold.workdayYes" : "scaffold.workdayNo") }}</td>
+                            <td>{{ t(`scaffold.overrideStatus${row.item.status}`) }}</td>
+                            <td>{{ row.item.description }}</td>
                             <td>
-                                {{ row.item.name
-                                }}<span v-if="row.state === 'conflict'">
-                                    ({{ t("scaffold.importExisting") }}: {{ row.existing?.name }},
-                                    {{ t(row.existing?.isWorkday ? "scaffold.workdayYes" : "scaffold.workdayNo") }})</span
-                                >
+                                {{ t(`scaffold.importState${row.state}`) }}
+                                <span v-if="row.state === 'conflict' && row.existing">
+                                    ({{ t("scaffold.importExisting") }}: {{ t(`scaffold.overrideStatus${row.existing.status}`) }}
+                                    <template v-if="row.existing.description">· {{ row.existing.description }}</template>)
+                                </span>
                             </td>
-                            <td>{{ t(`scaffold.importState${row.state}`) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -182,5 +199,11 @@ function apply(): void {
 .workday-import__preview {
     max-height: 260px;
     margin-top: 12px;
+}
+.workday-import__paste-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
 }
 </style>

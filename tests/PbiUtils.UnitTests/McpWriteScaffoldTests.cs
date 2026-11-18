@@ -24,7 +24,7 @@ namespace PbiUtils.UnitTests;
 /// <summary>全部写入隔离临时工程; 系统目录选择和打开回调受控, 不启动或修改真实 Desktop 模型.</summary>
 public sealed class McpWriteScaffoldTests
 {
-    private static readonly string[] CalendarFields = ["Dates", "Year", "Status"];
+    private static readonly string[] CalendarFields = ["Dates", "Year", "Status", "YearShort"];
 
     /// <summary>八个新建工具进入真实分发和文件事务, 创建后独立回读并核验原入口身份传递.</summary>
     [Fact]
@@ -172,7 +172,7 @@ public sealed class McpWriteScaffoldTests
         var result = await fixture.WriteAsync("calendar.savePreferences", new { fields = CalendarFields, numberedColumns = false },
             _ => Assert.False(File.Exists(Path.Combine(fixture.UserRoot, "calendar-preferences.json"))), true);
         var persisted = new LocalCalendarPreferencesStore(fixture.UserRoot).Read();
-        Assert.Equal(["Dates", "Year", "Status"], persisted.Fields);
+        Assert.Equal(["Dates", "Year", "YearShort", "Status"], persisted.Fields);
         Assert.False(persisted.NumberedColumns);
         var reread = Json(await fixture.Session.InvokeMcpAsync("calendar.preferences", Json(new { }), default) ?? throw new InvalidOperationException());
         Assert.True(JsonElement.DeepEquals(result, reread));

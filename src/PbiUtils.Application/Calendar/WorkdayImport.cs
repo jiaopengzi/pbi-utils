@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 纯内容解析工作日CSV/TSV并统一验证最终覆盖的条数、日期及UTF8预算.
+// Description : 解析自定义覆盖 CSV/TSV, 统一验证日期、状态、描述与 UTF-8 预算.
 
 using System.Globalization;
 using System.Text;
@@ -17,9 +17,10 @@ public static class WorkdayImport
     public const int MaximumOverrides = 10000;
     public const int MaximumNormalizedBytes = 512 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly string[][] Headers = [["date", "Date", "日期"], ["isWorkday", "IsWorkday", "是否工作日"], ["name", "Name", "名称"]];
+    private static readonly string[][] Headers = [["date", "Date", "日期"], ["status", "Status", "状态"], ["description", "Description", "描述"]];
+    internal static IReadOnlyList<string> Statuses { get; } = Array.AsReadOnly(["工作日", "周末", "补班", "调休", "假期"]);
 
-    /// <summary>解析明确CSV/TSV三列表格, 文件内同日重复使整批失败; 输出按日期升序.</summary>
+    /// <summary>解析日期、状态、描述三列; 无效行使整批失败并返回原始行号, 有效结果按日期升序.</summary>
     public static WorkdayOverride[] Parse(string text, string delimiter, int startYear, int endYear)
     {
         if (text is null || !ValidUtf8(text, MaximumTextBytes)) throw ImportError(1, "原文必须为有效 UTF-8 且不超过 2 MiB");
@@ -34,7 +35,7 @@ public static class WorkdayImport
         var rows = ReadRows(text, separator);
         if (rows.Count == 0 || rows[0].Cells.Length != 3 || rows[0].Cells.Any(cell => cell.Any(char.IsControl))
             || rows[0].Cells.Where((cell, i) => !Headers[i].Contains(cell.Trim(), StringComparer.Ordinal)).Any())
-            throw ImportError(rows.Count == 0 ? 1 : rows[0].Line, "表头必须为 date,isWorkday,name 或声明的中英文别名");
+            throw ImportError(rows.Count == 0 ? 1 : rows[0].Line, "表头必须为 date,status,description 或 日期,状态,描述");
         var result = new List<WorkdayOverride>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows.Skip(1))
@@ -42,40 +43,38 @@ public static class WorkdayImport
             if (row.Cells.Length != 3) throw ImportError(row.Line, "必须恰好包含三列");
             if (row.Cells.Any(cell => cell.Any(char.IsControl))) throw ImportError(row.Line, "字段内不允许控制字符或换行");
             var date = row.Cells[0].Trim();
-            var value = row.Cells[1].Trim();
-            var flag = value switch
-            {
-                "true" or "1" or "是" or "工作日" => true,
-                "false" or "0" or "否" or "休息日" => false,
-                _ => throw ImportError(row.Line, "工作标志只能为 true/false/1/0/是/否/工作日/休息日")
-            };
-            var item = new WorkdayOverride(date, flag, row.Cells[2]);
+            var status = row.Cells[1].Trim();
+            if (!Statuses.Contains(status, StringComparer.Ordinal))
+                throw ImportError(row.Line, "状态必须为工作日、周末、补班、调休或假期");
+            var item = new WorkdayOverride(date, status, row.Cells[2]);
             if (!ValidItem(item, startYear, endYear) || !seen.Add(date))
-                throw ImportError(row.Line, "日期无效、重复、超出范围或名称无效");
-            result.Add(item with { Name = item.Name.Trim() });
+                throw ImportError(row.Line, "日期无效、重复、超出范围或描述无效");
+            result.Add(item);
         }
         try { return ValidateFinal(result, startYear, endYear); }
         catch (AppException error) when (error.Code == "INVALID_WORKDAY_OVERRIDE") { throw ImportError(rows[^1].Line, error.Message); }
     }
 
-    /// <summary>所有入口对合并后的完整覆盖复验, 不截断、不部分应用; 名称去除首尾空格.</summary>
+    /// <summary>验证全部覆盖的日期、状态、描述、数量和字节数, 返回修剪描述并按日期排序的副本.</summary>
     public static WorkdayOverride[] ValidateFinal(IReadOnlyList<WorkdayOverride>? overrides, int startYear, int endYear)
     {
         ValidateRange(startYear, endYear);
         if (overrides is null) return [];
-        if (overrides.Count > MaximumOverrides) throw InvalidFinal("工作日覆盖合并后最多 10000 条");
+        if (overrides.Count > MaximumOverrides) throw InvalidFinal("自定义覆盖合并后最多 10000 条");
         var dates = new HashSet<string>(StringComparer.Ordinal);
         var normalized = new WorkdayOverride[overrides.Count];
         for (var i = 0; i < overrides.Count; i++)
         {
             var item = overrides[i];
             if (!ValidItem(item, startYear, endYear) || !dates.Add(item.Date))
-                throw InvalidFinal("工作日覆盖日期无效、重复、超出范围或名称无效");
-            normalized[i] = item with { Name = item.Name.Trim() };
+                throw InvalidFinal("自定义覆盖日期无效、重复、超出范围或描述无效");
+            if (!Statuses.Contains(item.Status, StringComparer.Ordinal))
+                throw InvalidFinal("状态必须为工作日、周末、补班、调休或假期");
+            normalized[i] = item with { Description = item.Description.Trim() };
         }
         Array.Sort(normalized, (left, right) => string.CompareOrdinal(left.Date, right.Date));
         if (SerializeNormalized(normalized).Length > MaximumNormalizedBytes)
-            throw InvalidFinal("工作日覆盖合并后的规范化 UTF-8 JSON 不得超过 512 KiB");
+            throw InvalidFinal("自定义覆盖合并后的规范化 UTF-8 JSON 不得超过 512 KiB");
         return normalized;
     }
 
@@ -88,8 +87,8 @@ public static class WorkdayImport
         {
             var item = overrides[index];
             if (index != 0) output.Append(',');
-            output.Append("{\"date\":").Append(JsonText(item.Date)).Append(",\"isWorkday\":").Append(item.IsWorkday ? "true" : "false")
-                .Append(",\"name\":").Append(JsonText(item.Name)).Append('}');
+            output.Append("{\"date\":").Append(JsonText(item.Date)).Append(",\"status\":").Append(JsonText(item.Status))
+                .Append(",\"description\":").Append(JsonText(item.Description)).Append('}');
         }
         return StrictUtf8.GetBytes(output.Append(']').ToString());
     }
@@ -115,10 +114,11 @@ public static class WorkdayImport
         return output.Append('"').ToString();
     }
 
+    /// <summary>检查精确日期和描述, 保留导入与最终校验各自的错误位置.</summary>
     private static bool ValidItem(WorkdayOverride? item, int startYear, int endYear) => item is not null
         && DateOnly.TryParseExact(item.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-        && date.Year >= startYear && date.Year <= endYear && item.Name is not null && item.Name.Length <= 200
-        && !item.Name.Any(char.IsControl) && !item.Name.Contains('\uFEFF', StringComparison.Ordinal) && ValidUtf8(item.Name, 800);
+        && date.Year >= startYear && date.Year <= endYear && item.Description is not null && item.Description.Length <= 200
+        && !item.Description.Any(char.IsControl) && !item.Description.Contains('\uFEFF', StringComparison.Ordinal) && ValidUtf8(item.Description, 800);
 
     private static bool ValidUtf8(string text, int maximum)
     {
@@ -129,7 +129,7 @@ public static class WorkdayImport
     private static void ValidateRange(int startYear, int endYear)
     {
         if (startYear < 1900 || endYear > 2100 || startYear > endYear)
-            throw new AppException("INVALID_DATE_RANGE", "工作日覆盖年份需为 1900–2100 且起始不晚于结束");
+            throw new AppException("INVALID_DATE_RANGE", "自定义覆盖年份需为 1900–2100 且起始不晚于结束");
     }
 
     private static AppException InvalidFinal(string message) => new("INVALID_WORKDAY_OVERRIDE", message);
@@ -137,7 +137,7 @@ public static class WorkdayImport
 
     private sealed record Row(int Line, string[] Cells);
 
-    /// <summary>有界RFC风格引用解析; 引用内换行虽可分词, 最终名称规则仍明确拒绝控制字符.</summary>
+    /// <summary>有界 RFC 风格引用解析; 引用内换行虽可分词, 最终描述规则仍拒绝控制字符.</summary>
     private static List<Row> ReadRows(string text, char delimiter)
     {
         var rows = new List<Row>();
@@ -198,7 +198,7 @@ public static class WorkdayImport
             if (cells.Any(value => !string.IsNullOrWhiteSpace(value)))
             {
                 rows.Add(new(rowLine, [.. cells]));
-                if (rows.Count > MaximumOverrides + 1) throw ImportError(rowLine, "工作日覆盖最多 10000 条");
+                if (rows.Count > MaximumOverrides + 1) throw ImportError(rowLine, "自定义覆盖最多 10000 条");
             }
             cells.Clear();
         }

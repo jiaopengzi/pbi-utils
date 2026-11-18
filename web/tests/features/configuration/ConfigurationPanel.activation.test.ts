@@ -148,7 +148,8 @@ it("模型四段草稿在同目标刷新、页面重挂、换目标再切回时�
     const fixture = await harness("calendar")
     const { draft, bridge, context } = fixture
     draft.calendar.numberedColumns = false
-    draft.calendar.overrides = [{ date: "2026-10-01", isWorkday: false, name: "保留覆盖" }]
+    draft.calendar.fields = ["Dates", "Year", "YearShort"]
+    draft.calendar.overrides = [{ date: "2026-10-01", status: "假期" as const, description: "保留覆盖" }]
     draft.periods.templates = []
     draft.periods.folder = "保留期间目录"
     const firstProject = { ...context.project }
@@ -172,6 +173,7 @@ it("模型四段草稿在同目标刷新、页面重挂、换目标再切回时�
     const other = wrapper.getComponent(ConfigurationFields).props("draft")
     expect(other).not.toBe(draft)
     expect(other.calendar.overrides).toEqual([])
+    expect(other.calendar.fields).not.toContain("YearShort")
     other.periods.folder = "其他目标目录"
     context.targetId = "activation-target"
     context.project = { ...firstProject, baselineId: "first-target-returned" }
@@ -181,7 +183,9 @@ it("模型四段草稿在同目标刷新、页面重挂、换目标再切回时�
     expect([draft.measuresEnabled, draft.calendarEnabled, draft.periodsEnabled, draft.udfsEnabled]).toEqual([true, true, true, true])
     expect(draft.measures[0]?.enabled).toBe(false)
     expect(draft.calendar.numberedColumns).toBe(false)
-    expect(draft.calendar.overrides).toEqual([{ date: "2026-10-01", isWorkday: false, name: "保留覆盖" }])
+    expect(draft.calendar.fields).toEqual(["Dates", "Year", "YearShort"])
+    expect(wrapper.find('.calendar-fields__choice input[value="YearShort"]:checked').exists()).toBe(true)
+    expect(draft.calendar.overrides).toEqual([{ date: "2026-10-01", status: "假期" as const, description: "保留覆盖" }])
     expect(draft.periods).toMatchObject({ templates: [], folder: "保留期间目录" })
     expect(draft.udfs[0]).toMatchObject({ functions: ["Saved.Function"] })
 })
