@@ -68,7 +68,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
 
     /// <summary>草稿事务维持独占门闩, 纯日历偏好和内容解析使用独立串行边界.</summary>
     public async Task<object> HandleAsync(string method, JsonElement parameters, IProgress<ScaffoldProgress>? progress,
-        CancellationToken token, Action? committing = null)
+        CancellationToken token, Action? committing = null, string? selectedOutput = null)
     {
         if (parameters.ValueKind != JsonValueKind.Object) throw Invalid();
         CalendarBridgeBudget.Parameters(method, parameters);
@@ -104,8 +104,8 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                     if (inspect is null) throw Unsupported();
                     return await inspect(template.TemplateId, template.TemplateBaseline, token);
                 case "scaffold.chooseOutput":
-                    Empty(parameters);
-                    var selected = await chooseOutput(token) ?? throw new AppException("CANCELLED", "已取消选择输出目录", 130);
+                    if (selectedOutput is null) Empty(parameters);
+                    var selected = selectedOutput ?? await chooseOutput(token) ?? throw new AppException("CANCELLED", "已取消选择输出目录", 130);
                     selected = await Task.Run(() =>
                     {
                         var path = Path.GetFullPath(selected);

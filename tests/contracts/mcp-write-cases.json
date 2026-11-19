@@ -9,20 +9,6 @@
   },
   "cases": [
     {
-      "name": "change_apply",
-      "readOnly": false,
-      "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",
-      "testMethod": "PbiUtils.Cli.Tests.McpToolCoverageTests.CopyChangeRequiresExactOneTimeApprovalAndPreservesSource",
-      "expectedCases": [
-        ""
-      ],
-      "assertions": [
-        "精确一次计划实际编辑副本并读取改变的度量说明",
-        "拒绝错误摘要和重放; 原始文件逐字不变"
-      ],
-      "validationLevel": "isolated-runtime-and-filesystem"
-    },
-    {
       "name": "configuration_apply",
       "readOnly": false,
       "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",
@@ -172,7 +158,7 @@
         "(format: \"xlsx\")"
       ],
       "assertions": [
-        "调用前无文件发布/选择器/打开目录副作用, 直接执行无通用弹窗",
+        "独立上下文未注入选择器, 调用按显式本机路径写入, 发布前无输出",
         "真实 CSV/XLSX 文件内容、导出位置持久化和宿主目录回调"
       ],
       "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
@@ -329,20 +315,6 @@
       "assertions": [
         "免二次确认; 精确进程参数、连接代际和实际断开状态",
         "独立读取 completed 回执及请求摘要"
-      ],
-      "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
-    },
-    {
-      "name": "desktop_project_open",
-      "readOnly": false,
-      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
-      "testMethod": "PbiUtils.UnitTests.McpWriteConnectionsTests.FileOpenRecentReopenAndDeletePersistOnlyAuthorizedHistory",
-      "expectedCases": [
-        ""
-      ],
-      "assertions": [
-        "调用前选择器、历史和连接无副作用, 无通用确认",
-        "真实最近记录重开及删除, 原测试文件不变"
       ],
       "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
     },
@@ -655,6 +627,18 @@
         "全部偏好真实持久化后以新存储实例和只读 MCP 回读"
       ],
       "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
+    },
+    {
+      "name": "desktop_updates_save",
+      "readOnly": false,
+      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
+      "testMethod": "PbiUtils.UnitTests.McpWriteConnectionsSettingsTests.UpdatePreferencesPersistExactPatchAndReceipt",
+      "expectedCases": [ "" ],
+      "assertions": [
+        "只保存明确提交的偏好, 保留未提交的自动检查开关",
+        "通过状态工具和独立文件存储回读, 核验精确参数提交回执"
+      ],
+      "validationLevel": "isolated-host-and-filesystem"
     },
     {
       "name": "sample_append",

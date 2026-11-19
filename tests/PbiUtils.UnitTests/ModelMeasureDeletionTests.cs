@@ -176,7 +176,7 @@ public sealed class ModelMeasureDeletionTests
 
     /// <summary>将严格批次传给正式模型修改入口, 失败使用原业务错误返回.</summary>
     private static void Apply(TOM.Database database, params MeasureChange[] items) => ModelMutation.Apply(database,
-        new("owned.pbip", "memory", "measure.batch", "audit", "items", Request("baseline", items).Value));
+        new("measure.batch", "audit", "items", Request("baseline", items).Value));
 
     /// <summary>构造绑定当前基线的批次, 不引入 rename 或额外权限字段.</summary>
     private static ModelEditRequest Request(string baseline, params MeasureChange[] items) => new("measure.batch", "audit", "items",

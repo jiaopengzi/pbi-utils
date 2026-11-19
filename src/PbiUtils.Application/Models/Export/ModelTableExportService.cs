@@ -34,11 +34,11 @@ public interface IModelTableDataReader
     Task<long> ReadAsync(ProjectSnapshot snapshot, string table, int? rowLimit, Func<IModelTableRows, CancellationToken, long> consume, CancellationToken token);
 }
 
-/// <summary>只创建宿主已经通过系统选择器授权的单个输出文件或全新CSV子目录, 不接受网页路径.</summary>
+/// <summary>只创建宿主已核定的单个输出文件或全新 CSV 子目录, 文件覆盖须携带该次操作的授权.</summary>
 public interface IModelTableFileWriter
 {
     /// <summary>记录原目标基线并创建同目录临时文件; 返回资源由调用方总是释放.</summary>
-    Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, CancellationToken token);
+    Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, bool allowOverwrite, CancellationToken token);
 }
 
 /// <summary>私有临时文件或CSV目录, 完整写成及模型核验后才允许发布.</summary>
@@ -64,19 +64,20 @@ public sealed class ModelTableExportService(IProjectReader reader, IModelTableDa
     /// <summary>导出指定表集合, 每表查询后及格式完成后复核目标和实际可见基线, 全部成功后才发布.</summary>
     /// <param name="projectPath">宿主已绑定的当前连接句柄.</param>
     /// <param name="request">绑定模型身份、结构基线与精确表的请求.</param>
-    /// <param name="destination">系统保存选择器授权的文件路径.</param>
+    /// <param name="destination">系统保存选择器或已认证命令请求核定的精确目标.</param>
     /// <param name="token">发布前可取消; 同步 SDK 在每次调用边界检查.</param>
     /// <param name="beginCommit">宿主的取消与提交裁决, 返回后必须排空最终发布.</param>
     /// <param name="progress">可选同步有序通知, 仅提供真实计数和固定阶段, 不将读完当成发布成功.</param>
+    /// <param name="allowOverwrite">原生选择器确认或命令客户端明确允许覆盖目标文件; 多表 CSV 目录始终仅可新建.</param>
     /// <returns>已发布文件或目录名、总行数、格式和逐表实际行数.</returns>
     /// <exception cref="AppException">无效请求、过期身份、不可查询来源或文件失败.</exception>
-    public async Task<ModelTableExportResult> ExportAsync(string projectPath, ModelTableExportRequest request, string destination, CancellationToken token, Action? beginCommit = null, Action<ModelTableExportProgress>? progress = null)
+    public async Task<ModelTableExportResult> ExportAsync(string projectPath, ModelTableExportRequest request, string destination, CancellationToken token, Action? beginCommit = null, Action<ModelTableExportProgress>? progress = null, bool allowOverwrite = true)
     {
         ValidateRequest(request);
         request = request with { Tables = request.Tables.ToArray() };
         var snapshot = await reader.ReadAsync(projectPath, token);
         ValidateSnapshot(snapshot, request);
-        var file = await writer.CreateAsync(destination, request, token);
+        var file = await writer.CreateAsync(destination, request, allowOverwrite, token);
         var reporter = new ModelTableExportProgressReporter(progress, request.Tables.Count, progressTimeProvider ?? TimeProvider.System);
         Exception? failure = null;
         try

@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 验证 PBIP 子目录布局的整树副本, 配置资产保存, 直接保存及并发保护.
+// Description : 验证 PBIP 子目录布局的配置资产保存, 直接保存及并发保护.
 
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
@@ -34,23 +34,6 @@ public sealed class PbipProjectLayoutTests : IDisposable
         File.WriteAllText(Asset, "before asset");
         Directory.CreateDirectory(Path.Combine(ProjectRoot, "config"));
         File.WriteAllText(Path.Combine(ProjectRoot, "config", "custom.json"), "{\"keep\":true}");
-    }
-
-    /// <summary>副本保留根目录全部资产和 PBIP 相对入口, 不改写原工程或资产根参数.</summary>
-    [Fact]
-    public async Task CopyPreservesNestedEntryAndSiblingAssets()
-    {
-        var before = await reader.ReadAsync(Entry, default);
-        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
-        var output = Path.Combine(root, "copy");
-        var plan = await workspace.PrepareAsync(new(Entry, output, "table.set", "销售", "description", "copy"), default);
-        var result = await workspace.PublishAsync(plan, default);
-        Assert.Equal(Path.Combine(output, "pbip", "测试.pbip"), result.ProjectPath);
-        Assert.Equal("before asset", File.ReadAllText(Path.Combine(output, "data", "fixture.csv")));
-        Assert.Equal("{\"keep\":true}", File.ReadAllText(Path.Combine(output, "config", "custom.json")));
-        Assert.Equal("copy", (await reader.ReadAsync(result.ProjectPath, default)).Model.Tables.Single().Description);
-        Assert.Equal(before.BaselineId, (await reader.ReadAsync(Entry, default)).BaselineId);
-        Assert.Contains(plan.Changes, change => change.Path == "pbip/model/model.bim");
     }
 
     /// <summary>内存草稿直接保存当前项目根并保留同级资产, 不创建历史备份, 回读清单仍相对于 PBIP 父目录.</summary>
@@ -86,8 +69,7 @@ public sealed class PbipProjectLayoutTests : IDisposable
         using var configuration = new ModelConfigurationPlan(snapshot.BaselineId, "fixture", new(), new([], []),
             [new("data/fixture.csv", frozen, Hash(File.ReadAllBytes(Asset)), Hash(File.ReadAllBytes(frozen)), new FileInfo(frozen).Length)], ProjectRoot);
         using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
-        var plan = await workspace.PrepareAsync(new(Entry, ProjectRoot, "configuration.apply", "configuration", "config", "fixture", InPlace: true, Configuration: configuration), default);
-        Assert.Contains(plan.Changes, change => change.Path == "data/fixture.csv");
+        var plan = await workspace.PrepareAsync(snapshot, [new("configuration.apply", "configuration", "config", "fixture", Configuration: configuration)], default);
         var result = await workspace.PublishAsync(plan, default);
         Assert.Equal(Entry, result.ProjectPath);
         Assert.Equal("after asset", File.ReadAllText(Asset));
@@ -96,14 +78,14 @@ public sealed class PbipProjectLayoutTests : IDisposable
 
     /// <summary>准备后外部仅修改同级资产也使冻结副本失效, 不能发布过期整树内容.</summary>
     [Fact]
-    public async Task SiblingAssetChangedAfterPreparationRejectsCopy()
+    public async Task SiblingAssetChangedAfterPreparationRejectsWrite()
     {
         using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
-        var output = Path.Combine(root, "copy");
-        var plan = await workspace.PrepareAsync(new(Entry, output, "table.set", "销售", "description", "copy"), default);
+        var before = await reader.ReadAsync(Entry, default);
+        var plan = await workspace.PrepareAsync(before, [new("table.set", "销售", "description", "edited")], default);
         File.WriteAllText(Asset, "external asset");
         Assert.Equal("STALE_BASELINE", (await Assert.ThrowsAsync<AppException>(() => workspace.PublishAsync(plan, default))).Code);
-        Assert.False(Directory.Exists(output));
+        Assert.Equal(before.Model.Tables.Single().Description, (await reader.ReadAsync(Entry, default)).Model.Tables.Single().Description);
         Assert.Equal("external asset", File.ReadAllText(Asset));
         Assert.Empty(Directory.GetDirectories(root, ".pbi-utils-stage-*", SearchOption.AllDirectories));
     }

@@ -14,6 +14,7 @@ using PbiUtils.Infrastructure.Execution;
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using PbiUtils.Application;
 using PbiUtils.Core;
@@ -29,6 +30,36 @@ namespace PbiUtils.UnitTests;
 public sealed class McpWriteModelExportTests
 {
     private static readonly string[] SalesTables = ["Sales"];
+
+    /// <summary>无界面请求不依赖选择器, 路径或覆盖语义不合法时在查询模型和创建输出之前失败.</summary>
+    /// <param name="path">命令提供的路径; null 表示省略必填字段.</param>
+    /// <param name="multiple">是否导出多表 CSV 目录.</param>
+    /// <param name="code">预期拒绝原因.</param>
+    [Theory]
+    [InlineData(null, false, "VALIDATION_ERROR")]
+    [InlineData("relative.csv", false, "INVALID_ARGUMENT")]
+    [InlineData("//server/share/remote.csv", false, "INVALID_ARGUMENT")]
+    [InlineData("C:/folder.csv/", false, "VALIDATION_ERROR")]
+    [InlineData("C:/export", true, "VALIDATION_ERROR")]
+    public async Task InvalidCommandDestinationFailsBeforeReadingModel(string? path, bool multiple, string code)
+    {
+        var root = Directory.CreateTempSubdirectory("pbi-mcp-invalid-export-");
+        try
+        {
+            var journal = new ExecutionJournal(root.FullName);
+            using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test", mcpJournal: journal);
+            string[] tables = multiple ? ["Sales", "Other"] : SalesTables;
+            var fields = JsonSerializer.SerializeToNode(new { projectId = "fixture", baselineId = "baseline", tables, format = "csv", includeLog = false, locale = "en-us", rowLimit = (int?)null })!;
+            if (path is not null) fields["outputPath"] = path;
+            if (multiple) fields["allowOverwrite"] = true;
+            var error = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("model.exportTables", Json(fields), default, 0));
+            Assert.Equal(code, error.Code);
+            var receipt = Assert.Single(journal.List()).Record;
+            Assert.False(receipt.CommitStarted);
+            Assert.Equal(code, receipt.ErrorCode);
+        }
+        finally { root.Delete(true); }
+    }
 
     /// <summary>指定精确表及格式后发布真实文件, 回读内容及目录记录, 再直接打开宿主保存的同一目录.</summary>
     [Theory]
@@ -53,33 +84,25 @@ public sealed class McpWriteModelExportTests
             });
             using var edits = new ModelEditService(source, source);
             List<string> opened = [];
-            var selections = 0;
             using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
-                projects: new(edits), edits: edits, selectProject: _ => Task.FromResult<string?>("fixture.pbip"),
+                projects: new(edits), edits: edits,
                 connections: new TestLocalFileConnection(source).Service(), dialogs: dialogs, mcpJournal: journal,
                 tableExports: new(source, source, new ModelTableFileWriter()), exportLocations: locations,
-                chooseTableExportFile: (request, token) =>
-                {
-                    token.ThrowIfCancellationRequested(); selections++;
-                    Assert.Equal(format, request.Format); Assert.Equal(["Sales"], request.Tables);
-                    return Task.FromResult<string?>(destination);
-                }, openExportDirectory: (path, token) =>
+                openExportDirectory: (path, token) =>
                 {
                     Assert.False(token.CanBeCanceled); Assert.True(Directory.Exists(path)); opened.Add(path);
                     return Task.CompletedTask;
                 });
-            await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = "connect", method = "project.open", @params = new { } }));
-            var connectionReceipt = AssertReceipt(storage, "project.open");
+            await session.InvokeMcpAsync("project.openPath", Json(new { path = Path.Combine(root, "fixture.pbip") }), default);
+            var connectionReceipt = AssertReceipt(storage, "project.openPath");
             Assert.Equal(connectionReceipt, Assert.Single(journal.List()));
             long revision = 0;
             var selected = Assert.IsType<ProjectSnapshot>(await session.InvokeMcpAsync("project.inspect", Json(new { }), default, observeConnectionRevision: observed => revision = observed));
             Assert.Equal(1, revision);
-            var parameters = Json(new { selected.ProjectId, selected.BaselineId, tables = SalesTables, format, includeLog = false, locale = "zh-cn", rowLimit = (int?)null });
+            var parameters = Json(new { selected.ProjectId, selected.BaselineId, tables = SalesTables, format, includeLog = false, locale = "zh-cn", rowLimit = (int?)null, outputPath = destination });
             Assert.False(File.Exists(destination));
-            Assert.Equal(0, selections);
             var pending = session.InvokeMcpAsync("model.exportTables", parameters, default, revision);
             var result = Assert.IsType<ModelTableExportResult>(await pending);
-            Assert.Equal(1, selections);
             Assert.Equal(1, source.ReadCalls);
             Assert.Equal(2, result.RowCount);
             Assert.Equal(new ModelTableExportItem("Sales", 2), Assert.Single(result.Tables));
@@ -107,6 +130,22 @@ public sealed class McpWriteModelExportTests
             foreach (var previous in exportedReceipts)
                 Assert.Equal(previous, Assert.Single(finalReceipts, item => item.Record.ExecutionId == previous.Record.ExecutionId));
             Assert.Equal(directoryReceipt, Assert.Single(finalReceipts, item => exportedReceipts.All(previous => previous.Record.ExecutionId != item.Record.ExecutionId)));
+            await File.WriteAllTextAsync(destination, "existing");
+            var denied = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("model.exportTables", parameters, default, revision));
+            Assert.Equal("CONFIRMATION_REQUIRED", denied.Code);
+            Assert.Equal("existing", await File.ReadAllTextAsync(destination));
+            Assert.Equal(1, source.ReadCalls);
+            var failed = Assert.Single(journal.List(), entry => entry.Record.ErrorCode == denied.Code);
+            Assert.False(failed.Record.CommitStarted);
+
+            var confirmed = JsonNode.Parse(parameters.GetRawText())!.AsObject();
+            confirmed["allowOverwrite"] = true;
+            var replaced = Assert.IsType<ModelTableExportResult>(await session.InvokeMcpAsync("model.exportTables", Json(confirmed), default, revision));
+            Assert.Equal(2, replaced.RowCount);
+            Assert.Equal(2, source.ReadCalls);
+            if (format == "csv") Assert.StartsWith("Text,Amount", await File.ReadAllTextAsync(destination), StringComparison.Ordinal);
+            else VerifyWorkbook(destination);
+            Assert.Equal(2, journal.List().Count(entry => entry.Record.Method == "model.exportTables" && entry.Record.State == "completed" && entry.Record.CommitStarted));
             Assert.Empty(prompts);
             Assert.Equal(0, session.PendingCount);
             session.Dispose(); await session.ShutdownAsync();
@@ -145,7 +184,7 @@ public sealed class McpWriteModelExportTests
         return receipt;
     }
 
-    /// <summary>按产品 Web 契约构造参数, 不包含任意路径或查询.</summary>
+    /// <summary>按产品命令端契约序列化精确参数.</summary>
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value, JsonSerializerOptions.Web);
 
     /// <summary>仅替代外部在线模型读取与数据游标, 文件写入由真实生产 writer 完成.</summary>

@@ -51,8 +51,7 @@ public sealed class CalendarRetailFieldSwitchTests : IDisposable
             var preview = CalendarProgramPlanner.Preview(database, options, "zh-cn", default);
             var prepared = await compiler.PrepareAsync(new(Calendar: options), snapshot, default);
             var frozen = Assert.Single(prepared.Configuration!.CalendarOutputs);
-            ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName,
-                prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+            ModelMutation.Apply(database, prepared);
             var actual = ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
             Assert.Equal(expected.Order(), actual.Select(column => column.Field).Order());
             Assert.Equal(CalendarProgramPlanner.CodeHash(preview.FunctionExpression), frozen.Function!.DefinitionHash);

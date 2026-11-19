@@ -6,7 +6,6 @@
 
 using PbiUtils.Infrastructure.Udf.Model;
 using PbiUtils.Application.Udf;
-using PbiUtils.Application.Projects;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Calendar;
 using PbiUtils.Application;
@@ -25,7 +24,7 @@ namespace PbiUtils.Infrastructure.Models;
 public static class ModelMutation
 {
     /// <summary>修改批准的单对象或度量值批次; UDF 由 TOM 验证兼容性, 不升级模型.</summary>
-    public static void Apply(TOM.Database db, ChangeRequest request)
+    public static void Apply(TOM.Database db, ModelEditRequest request)
     {
         var model = db.Model;
         if (request.Operation == "configuration.apply") ModelConfigurationMutation.Apply(db, request.Configuration ?? throw new AppException("CONFIGURATION_PLAN_REQUIRED", "配置必须由宿主准备", 3));

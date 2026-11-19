@@ -139,5 +139,5 @@ public sealed class ModelTableDeletionTests
 
     /// <summary>通过产品共用内存修改入口应用准确批次, 不进行提交或文件写入.</summary>
     private static void Apply(TOM.Database database, params string[] tables) => ModelMutation.Apply(database,
-        new("isolated.pbip", "memory", "table.deleteBatch", "tables", "items", JsonSerializer.Serialize(new TableDeleteBatch("p", "b", tables), JsonSerializerOptions.Web)));
+        new("table.deleteBatch", "tables", "items", JsonSerializer.Serialize(new TableDeleteBatch("p", "b", tables), JsonSerializerOptions.Web)));
 }

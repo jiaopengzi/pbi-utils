@@ -4,7 +4,6 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 按共享业务事实区分成功、确定失败与待核验, 保留已经提交的模型和工程事实.
 
-using PbiUtils.Application.Projects;
 using PbiUtils.Application.Models;
 using PbiUtils.Application;
 using PbiUtils.Application.Scaffolding;
@@ -26,8 +25,6 @@ public sealed record BusinessOutcome(string? ErrorCode, bool NeedsVerification)
         ProductUpdateCheckResponse { Check: { Status: "failed" } check } => new(check.ErrorCode ?? "UPDATE_CHECK_FAILED", false),
         ScaffoldResult created => FromScaffold(created),
         ProjectSnapshot project => FromProject(project),
-        ChangeResult { SaveResult: { } save } change when !save.IsCompleteFor(change.ConnectionKind)
-            => new(save.ErrorCode ?? "EXECUTION_NEEDS_VERIFICATION", true),
         _ => new(null, false)
     };
 

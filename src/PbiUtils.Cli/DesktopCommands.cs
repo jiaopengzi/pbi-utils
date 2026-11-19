@@ -1,0 +1,127 @@
+// FilePath    : pbi-utils\src\PbiUtils.Cli\DesktopCommands.cs
+// Author      : jiaopengzi
+// Blog        : https://jiaopengzi.com
+// Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+// Description : 普通 CLI 的桌面业务发现、单次调用及连续会话, 复用宿主业务目录和授权.
+
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using PbiUtils.Core;
+using PbiUtils.Infrastructure.Commands;
+using PbiUtils.Infrastructure.Diagnostics;
+using PbiUtils.Infrastructure.Hosting;
+using PbiUtils.Infrastructure.Input;
+
+namespace PbiUtils.Cli;
+
+internal static class DesktopCommands
+{
+    internal const string HelpText = """
+        pbi-utils desktop list [业务名] [--json]
+        pbi-utils desktop run <业务名> [--request <参数.json>] [--allow-write] [--json]
+        pbi-utils desktop session [--allow-write] [--json]
+        session 每行读取一个 {"name":"业务名","arguments":{}} 并立即输出该次结果. 首次失败即停止, EOF 退出.
+        单次 run 各有独立连接. 连续的连接/读取/应用或预览/提交在同一 session 中执行.
+        """;
+
+    /// <summary>只解析显式 CLI 参数; 写能力在建立连接时固定, 失败保留实际业务终态.</summary>
+    /// <param name="args">命令参数, 单次调用的请求文件只包含业务参数对象.</param>
+    /// <param name="token">取消等待并排空已开始的业务提交.</param>
+    /// <returns>首个失败的退出码, 全部完成返回零.</returns>
+    internal static async Task<int> RunAsync(string[] args, CancellationToken token)
+    {
+        var action = args.ElementAtOrDefault(1);
+        if (action is not ("list" or "run" or "session")) throw CommandInput.Invalid();
+        var name = args.ElementAtOrDefault(2);
+        if (action == "session" || name?.StartsWith("--", StringComparison.Ordinal) == true) name = null;
+        if (action == "run" && string.IsNullOrWhiteSpace(name)) throw CommandInput.Invalid();
+        var options = CommandInput.Options(args, name is null ? 2 : 3, action == "run" ? ["--request"] : [],
+            action == "list" ? [] : ["--allow-write"]);
+        var json = options.ContainsKey("--json");
+        await using var client = await BusinessHostClient.ConnectAsync(RuntimeEnvironment.UserDataDirectory(),
+            new BusinessHostClientOptions("cli", options.ContainsKey("--allow-write")), cancellationToken: token);
+        if (action == "list")
+        {
+            var catalog = await client.Peer.InvokeAsync("cli.tools", JsonSerializer.SerializeToElement(new { }), token);
+            if (name is not null)
+            {
+                var item = catalog.EnumerateArray().FirstOrDefault(tool => tool.GetProperty("name").GetString() == name);
+                if (item.ValueKind == JsonValueKind.Undefined) throw CommandInput.Invalid();
+                WriteSuccess(item, "desktop list", json);
+            }
+            else WriteSuccess(catalog.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()), "desktop list", json);
+            return 0;
+        }
+        if (action == "run")
+        {
+            var arguments = options.TryGetValue("--request", out var path)
+                ? await CommandInput.RequestAsync<JsonElement>(path, token) : JsonSerializer.SerializeToElement(new { });
+            return await CallAsync(client, name!, arguments, json, token);
+        }
+        var encoding = Console.IsInputRedirected ? new UTF8Encoding(false, true) : Console.InputEncoding;
+        using var input = new StreamReader(Console.OpenStandardInput(), encoding);
+        try
+        {
+            await foreach (var line in ReadRequestsAsync(input, token))
+            {
+                using var document = JsonDocument.Parse(line);
+                var request = document.RootElement;
+                JsonInputValidation.RejectDuplicates(request);
+                if (request.ValueKind != JsonValueKind.Object || request.EnumerateObject().Count() != 2
+                    || !request.TryGetProperty("name", out var tool) || tool.ValueKind != JsonValueKind.String
+                    || !request.TryGetProperty("arguments", out var arguments)) throw CommandInput.Invalid();
+                var exitCode = await CallAsync(client, tool.GetString()!, arguments, json, token);
+                if (exitCode != 0) return exitCode;
+            }
+        }
+        catch (Exception error) when (error is JsonException or DecoderFallbackException) { throw CommandInput.Invalid(); }
+        return 0;
+    }
+
+    /// <summary>逐条有界读取 UTF-8 JSON 行, 不预读完整会话或无界分配单行.</summary>
+    private static async IAsyncEnumerable<string> ReadRequestsAsync(StreamReader input, [EnumeratorCancellation] CancellationToken token)
+    {
+        var buffer = new char[4096];
+        var line = new StringBuilder();
+        int count;
+        while ((count = await input.ReadAsync(buffer.AsMemory(), token)) != 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (buffer[i] == '\n')
+                {
+                    yield return line.ToString();
+                    line.Clear();
+                }
+                else
+                {
+                    if (line.Length >= 4 * 1024 * 1024 + 1024) throw CommandInput.Invalid();
+                    line.Append(buffer[i]);
+                }
+            }
+        }
+        if (line.Length > 0) yield return line.ToString();
+    }
+
+    /// <summary>按名称调用固定业务, 完整保留部分结果和待核验事实; 错误停止后续步骤.</summary>
+    private static async Task<int> CallAsync(BusinessHostClient client, string name, JsonElement arguments, bool json, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || arguments.ValueKind != JsonValueKind.Object) throw CommandInput.Invalid();
+        var response = await client.Peer.InvokeAsync("cli.call", JsonSerializer.SerializeToElement(new { name, arguments }), token);
+        var result = response.GetProperty("structuredContent");
+        if (!response.GetProperty("isError").GetBoolean())
+        {
+            WriteSuccess(result, name, json);
+            return 0;
+        }
+        var error = result.GetProperty("error");
+        if (json) Console.WriteLine(JsonSerializer.Serialize(new { schemaVersion = 1, ok = false, command = name, error, data = result }));
+        else Console.Error.WriteLine(result.GetRawText());
+        return error.TryGetProperty("exitCode", out var code) ? code.GetInt32() : 4;
+    }
+
+    /// <summary>单次命令输出一个文档, 会话每次完成即输出一行供客户端读取下一步需要的身份和摘要.</summary>
+    private static void WriteSuccess<T>(T data, string command, bool json) =>
+        Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }) : JsonSerializer.Serialize(data));
+}

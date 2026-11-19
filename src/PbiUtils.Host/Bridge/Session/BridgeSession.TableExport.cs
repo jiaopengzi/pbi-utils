@@ -10,22 +10,41 @@ using PbiUtils.Application;
 using PbiUtils.Core;
 
 using PbiUtils.Infrastructure.Gui;
+using PbiUtils.Infrastructure.Mcp;
 
 namespace PbiUtils.Host.Bridge.Session;
 
 public sealed partial class BridgeSession
 {
     /// <summary>校验当前身份后选择文件, 与连接切换及模型写入串行, 文件发布后等待唯一终态.</summary>
-    /// <param name="parameters">仅含身份、表名、格式、日志开关及语言的固定参数.</param>
+    /// <param name="parameters">模型、表与格式参数; 已认证命令客户端另提供精确输出路径及可选覆盖确认.</param>
     /// <param name="id">当前协议请求身份.</param>
     /// <param name="flight">当前请求取消、超时与提交状态.</param>
     /// <returns>导出摘要; 不向网页返回模型数据、连接或用户凭据.</returns>
     /// <exception cref="AppException">参数无效、模型变化、来源不支持或用户取消保存选择.</exception>
     private async Task<ModelTableExportResult> ExportTableAsync(JsonElement parameters, string id, Flight flight)
     {
-        var request = ParseTableExport(parameters);
+        var hasOverwrite = parameters.TryGetProperty("allowOverwrite", out var overwrite);
+        var expectedFields = hasOverwrite ? 9 : 8;
+        var request = ParseTableExport(parameters, flight.IsMcp ? expectedFields : 7);
+        string? explicitPath = null;
+        var allowOverwrite = !flight.IsMcp;
+        if (flight.IsMcp)
+        {
+            if (!parameters.TryGetProperty("outputPath", out var path) || path.ValueKind != JsonValueKind.String || path.GetString()!.Length > 2048
+                || hasOverwrite && overwrite.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new AppException("VALIDATION_ERROR", "请提供完整本地输出路径及有效的覆盖选项");
+            var rawPath = path.GetString()!;
+            var directoryExport = request.Format == "csv" && request.Tables.Count > 1;
+            allowOverwrite = hasOverwrite && overwrite.GetBoolean();
+            if (!directoryExport && Path.EndsInDirectorySeparator(rawPath))
+                throw new AppException("VALIDATION_ERROR", "请提供包含文件名的完整输出路径");
+            if (directoryExport && allowOverwrite)
+                throw new AppException("VALIDATION_ERROR", "多表 CSV 需要全新输出目录, 无法覆盖");
+            explicitPath = McpLocalPath.Resolve(rawPath);
+        }
         if (projectPath is null || projects is null) throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
-        if (tableExports is null || chooseTableExportFile is null || edits is null)
+        if (tableExports is null || explicitPath is null && chooseTableExportFile is null || edits is null)
             throw new AppException("UNSUPPORTED", "当前宿主未提供表数据导出", 3);
         if (!await projectGate.WaitAsync(0, flight.Cancellation.Token)) throw new AppException("BUSY", "模型操作正在执行", 3);
         try
@@ -33,14 +52,15 @@ public sealed partial class BridgeSession
             RequireSavedModel();
             var current = await projects.InspectAsync(projectPath, flight.Cancellation.Token);
             ModelTableExportService.ValidateSnapshot(current, request);
-            var destination = await chooseTableExportFile(request, flight.Cancellation.Token);
+            var destination = explicitPath ?? await chooseTableExportFile!(request, flight.Cancellation.Token);
             flight.Cancellation.Token.ThrowIfCancellationRequested();
             if (destination is null) throw new AppException("CANCELLED", "操作已取消", 130);
             flight.Timer?.Dispose();
             flight.Timer = ArmTimeout(id, flight, timeout ?? TimeSpan.FromSeconds(600), "TableExport");
             Send(new { protocolVersion = 1, requestPhase = new { requestId = id, phase = "exporting" } });
             var exported = await edits.ExecuteReadAsync(request.ProjectId, request.BaselineId,
-                (snapshot, token) => tableExports.ExportAsync(snapshot.ProjectPath, request, destination, token, () => BeginModelCommit(id, flight), ReportProgress),
+                (snapshot, token) => tableExports.ExportAsync(snapshot.ProjectPath, request, destination, token, () => BeginModelCommit(id, flight), ReportProgress,
+                    allowOverwrite),
                 flight.Cancellation.Token);
             if (exportLocations is null) return exported;
             // 文件已经发布, 目录记录失败不能把成功伪装成可重放的导出失败.
@@ -62,13 +82,14 @@ public sealed partial class BridgeSession
         finally { projectGate.Release(); }
     }
 
-    /// <summary>严格解析固定导出参数, 不接受路径、连接地址、查询或未知字段.</summary>
+    /// <summary>验证当前入口的字段数和全部共享业务字段, 拒绝附加的查询、连接地址及未知字段.</summary>
     /// <param name="parameters">已经检查重复字段的参数对象.</param>
+    /// <param name="fieldCount">当前受信入口要求的确切字段数量, 命令专用目标字段另行验证.</param>
     /// <returns>类型及长度通过检查的导出请求.</returns>
     /// <exception cref="AppException">字段缺失、多余或取值不合法.</exception>
-    private static ModelTableExportRequest ParseTableExport(JsonElement parameters)
+    private static ModelTableExportRequest ParseTableExport(JsonElement parameters, int fieldCount)
     {
-        if (parameters.EnumerateObject().Count() != 7
+        if (parameters.EnumerateObject().Count() != fieldCount
             || !ReadString("projectId", 200, out var projectId)
             || !ReadString("baselineId", 200, out var baselineId)
             || !parameters.TryGetProperty("tables", out var tables)

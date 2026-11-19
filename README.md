@@ -125,9 +125,23 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 .\pbi-utils.exe inspect --project "D:\Reports\Sales.pbip" --json
 .\pbi-utils.exe new templates --json
 .\pbi-utils.exe updates check --source github --json
+.\pbi-utils.exe desktop list --json
+.\pbi-utils.exe desktop list desktop_configuration_apply --json
+.\pbi-utils.exe desktop run configuration_catalog --json
 ```
 
-命令行还提供格式化、示例生成、新建工程、UDF 目录和副本变更等功能，参数以 `--help` 为准。`inspect` 读取本地 PBIP 工程；`change` 预览并应用到新目录副本，不覆盖源工程。
+`desktop list` 列出可在命令行执行的业务，加上业务名可查看参数、说明和写权限要求。`desktop run <业务名> --request <参数.json> --json` 执行一次调用。例如，`configuration_catalog` 列出辅助表和计算组；请求文件写入 `{"unitMarker":".amount"}` 可预览能匹配该标记的 Unit 定义。`inspect --project` 可直接读取磁盘上的 PBIP。
+
+要在同一模型上连续操作，启动 `pbi-utils.exe desktop session --allow-write --json`。每次输入一行 JSON 并回车，会立即收到一行结果。例如，下面两行依次打开指定工程、读取当前模型的配置身份和基线。请替换为自己的文件路径。
+
+```jsonl
+{"name":"desktop_project_openPath","arguments":{"parameters":{"path":"D:\\Reports\\Sales.pbip"}}}
+{"name":"desktop_configuration_context","arguments":{"parameters":{"target":"current"}}}
+```
+
+向当前模型添加 Unit 时，在同一会话调用 `desktop_configuration_apply`，传入上一步返回的 `targetId`、`project.baselineId`（参数名为 `baselineId`）、`section: "auxiliary"` 和 `request: {"templateQueries":["Unit"],"unitMarker":".amount"}`。已有同名对象时，请先核对影响范围，确定覆写后再传 `request.allowAuxiliaryReplacement: true`。连接模型后仍需在 Power BI Desktop 保存报表文件。
+
+单次 `run` 各自拥有独立会话。`session` 可连续使用连接、草稿或预览摘要，首次失败即退出。在 Windows 控制台按 Ctrl+Z 后回车结束输入。`run` 和 `session` 默认只读，连接或写入需在启动命令中加入 `--allow-write`。文件导出使用 `desktop_model_exportTables` 的 `outputPath` 指定本地目标；多表 CSV 使用新目录，覆盖已有单文件需显式传入 `allowOverwrite: true`。
 
 `--version` 和 `doctor --json` 使用完整发布标签，可与安装向导和设置中的应用版本核对。
 

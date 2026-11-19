@@ -6,7 +6,6 @@
 
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
-using PbiUtils.Application.Projects;
 using PbiUtils.Application.Models.Configuration;
 using System.Security.Cryptography;
 using System.Text;
@@ -32,9 +31,11 @@ public sealed class ChangeRecoveryTests : IDisposable
         var second = Encoding.UTF8.GetBytes("before second");
         File.WriteAllText(Path.Combine(root, "first.txt"), "external edit after commit");
         File.WriteAllText(Path.Combine(root, "second.txt"), "after second");
-        FileChange[] changes = [new("first.txt", Hash(first), Hash(Encoding.UTF8.GetBytes("after first")), null, null), new("second.txt", Hash(second), Hash(Encoding.UTF8.GetBytes("after second")), null, null)];
-        var originals = new Dictionary<string, byte[]?> { ["first.txt"] = first, ["second.txt"] = second };
-        Assert.False(ChangeWorkspace.RestoreWrittenFiles(root, changes, originals, ["first.txt", "second.txt"]));
+        FileChange[] changes = [new("first.txt", Hash(first), Hash(Encoding.UTF8.GetBytes("after first"))), new("second.txt", Hash(second), Hash(Encoding.UTF8.GetBytes("after second")))];
+        var backup = Directory.CreateDirectory(Path.Combine(root, "backup")).FullName;
+        File.WriteAllBytes(Path.Combine(backup, "first.txt"), first);
+        File.WriteAllBytes(Path.Combine(backup, "second.txt"), second);
+        Assert.False(ChangeWorkspaceFiles.RestoreWrittenFilesFromBackup(root, backup, changes, ["first.txt", "second.txt"]));
         Assert.Equal("external edit after commit", File.ReadAllText(Path.Combine(root, "first.txt")));
         Assert.Equal(second, File.ReadAllBytes(Path.Combine(root, "second.txt")));
     }
@@ -91,7 +92,7 @@ public sealed class ChangeRecoveryTests : IDisposable
         var first = Path.Combine(source, "data", "a.csv"); var second = Path.Combine(source, "data", "b.csv");
         File.WriteAllText(first, "a0"); File.WriteAllText(second, "b0");
         var reader = new ProjectReader(); using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
-        async Task<ChangePlan> Prepare(string a, string b)
+        async Task<string> Prepare(string a, string b)
         {
             var snapshot = await reader.ReadAsync(entry, default);
             var assets = new List<ModelConfigurationAsset>();
@@ -101,7 +102,7 @@ public sealed class ChangeRecoveryTests : IDisposable
                 assets.Add(new(Path.GetRelativePath(source, target).Replace('\\', '/'), prepared, Hash(File.ReadAllBytes(target)), Hash(File.ReadAllBytes(prepared)), new FileInfo(prepared).Length));
             }
             var configuration = new ModelConfigurationPlan(snapshot.BaselineId, "fixture", new(), new([], []), assets, source);
-            return await workspace.PrepareAsync(new(entry, source, "configuration.apply", "configuration", "config", "fixture", InPlace: true, Configuration: configuration), default);
+            return await workspace.PrepareAsync(snapshot, [new("configuration.apply", "configuration", "config", "fixture", Configuration: configuration)], default);
         }
         var historical = Path.Combine(root, "user", "backup", "existing.json");
         Directory.CreateDirectory(Path.GetDirectoryName(historical)!);

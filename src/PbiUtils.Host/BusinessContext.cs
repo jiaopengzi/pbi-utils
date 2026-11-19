@@ -93,23 +93,31 @@ internal sealed partial class BusinessContext : IBusinessHostContext, IMcpDeskto
     {
         JsonInputValidation.RejectDuplicates(parameters);
         if (registration.Options.Kind == "gui") return await InvokeGuiAsync(method, parameters, token);
-        if (registration.Options.Kind == "mcp" && mcp is not null)
+        var kind = registration.Options.Kind;
+        if (method == kind + ".tools" || method == kind + ".call")
         {
-            if (method == "mcp.tools")
+            // 普通 CLI 仅在显式使用业务目录时创建运行时, cli.run 不承担工具目录的初始化开销.
+            McpBusinessRuntime runtime;
+            lock (lifecycle)
+            {
+                if (disposal is not null) throw new AppException("HOST_CONTEXT_CLOSED", "当前业务会话正在关闭", 3);
+                runtime = mcp ??= new McpBusinessRuntime(registration.Options.AllowWrite, userRoot, logging.Factory, desktopContext: this);
+            }
+            if (method == kind + ".tools")
             {
                 RequireEmpty(parameters);
-                return GuiHostJson.Element(mcp.Tools);
+                return GuiHostJson.Element(runtime.Tools.Where(tool => kind == "mcp" || IsCliTool(tool.Name)));
             }
-            if (method == "mcp.call")
-            {
-                var request = parameters.Deserialize<CallToolRequestParams>(JsonSerializerOptions.Web)
-                    ?? throw new AppException("INVALID_REQUEST", "MCP 请求为空", 2);
-                var result = await mcp.CallAsync(request, token);
-                return GuiHostJson.Element(new { result.IsError, result.StructuredContent });
-            }
+            var request = parameters.Deserialize<CallToolRequestParams>(JsonSerializerOptions.Web)
+                ?? throw Invalid();
+            if (kind == "cli" && (!IsCliTool(request.Name) || !runtime.ContainsTool(request.Name)))
+                throw new AppException("INVALID_ARGUMENT", "未知 CLI 业务名, 请使用 desktop list");
+            var result = await runtime.CallAsync(request, token);
+            return GuiHostJson.Element(new { result.IsError, result.StructuredContent });
         }
         if (registration.Options.Kind == "cli" && method == "cli.run")
         {
+            if (!registration.Options.AllowWrite) throw new AppException("HOST_METHOD_NOT_ALLOWED", "当前只读 CLI 会话仅可调用只读业务", 3);
             var input = parameters.Deserialize<CliInput>(GuiHostJson.Options) ?? throw Invalid();
             if (input.Args.Length == 0 || input.Args.Length > 128 || input.Args.Any(value => value is null || value.Length > 32768)
                 || !Path.IsPathFullyQualified(input.WorkingDirectory) || input.WorkingDirectory.Length > 2048) throw Invalid();
@@ -124,7 +132,7 @@ internal sealed partial class BusinessContext : IBusinessHostContext, IMcpDeskto
     /// <summary>只在本 MCP 上下文调用白名单模型能力, 凭据和 GUI 回答不在目录内.</summary>
     public async Task<McpDesktopResult> InvokeAsync(string method, JsonElement parameters, long? connectionRevision, CancellationToken token)
     {
-        if (registration.Options.Kind != "mcp" || !McpDesktopCatalog.TryGet(method, out var operation))
+        if (registration.Options.Kind is not ("mcp" or "cli") || !McpDesktopCatalog.TryGet(method, out var operation))
             throw new AppException("MCP_METHOD_NOT_ALLOWED", "此方法不是本客户端可用能力", 3);
         if (!operation.ReadOnly && !registration.Options.AllowWrite)
             throw new AppException("MCP_WRITE_DISABLED", "当前 MCP 为只读模式", 3);
@@ -208,6 +216,8 @@ internal sealed partial class BusinessContext : IBusinessHostContext, IMcpDeskto
     }
 
     private sealed record CliInput(string[] Args, string WorkingDirectory);
+    /// <summary>连接协议自省仅供 MCP, CLI 业务使用同一显式工具白名单与独立会话.</summary>
+    private static bool IsCliTool(string name) => name is not ("server_info" or "desktop_sessions");
     private static AppException Invalid() => new("INVALID_REQUEST", "后台请求字段无效", 2);
     private static void RequireEmpty(JsonElement value)
     {

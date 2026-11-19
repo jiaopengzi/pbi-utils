@@ -31,7 +31,7 @@ public sealed class McpWriteScaffoldTests
     public async Task ScaffoldToolsCreateReadBackAndOpenOnlyVerifiedProject()
     {
         await using var fixture = new McpWriteScaffoldFixture();
-        var selected = await fixture.WriteAsync("scaffold.chooseOutput", new { }, commitStarted: true);
+        var selected = await fixture.WriteAsync("scaffold.chooseOutput", new { path = fixture.Output }, commitStarted: true);
         Assert.Equal(fixture.Output, selected.GetProperty("directory").GetString());
         Assert.False(string.IsNullOrWhiteSpace(selected.GetProperty("selectionId").GetString()));
 
@@ -102,7 +102,7 @@ public sealed class McpWriteScaffoldTests
         await using var fixture = new McpWriteScaffoldFixture();
         var sentinel = Path.Combine(fixture.Output, "keep.txt");
         await File.WriteAllTextAsync(sentinel, "untouched");
-        await fixture.WriteAsync("scaffold.chooseOutput", new { });
+        await fixture.WriteAsync("scaffold.chooseOutput", new { path = fixture.Output });
         var template = await fixture.Catalog.GetAsync("builtin:blank", default);
         var identity = await fixture.WriteAsync("scaffold.updateDraft", new
         {
@@ -125,7 +125,7 @@ public sealed class McpWriteScaffoldTests
     public async Task SampleToolsGenerateIncrementOverwriteAndClearOwnedFiles()
     {
         await using var fixture = new McpWriteScaffoldFixture();
-        var chosen = await fixture.WriteAsync("sample.chooseDirectory", new { }, commitStarted: true);
+        var chosen = await fixture.WriteAsync("sample.chooseDirectory", new { path = fixture.SampleOutput }, commitStarted: true);
         Assert.Equal(fixture.SampleOutput, chosen.GetProperty("outputPath").GetString());
         Assert.False(chosen.GetProperty("hasData").GetBoolean());
         var first = (await fixture.WriteAsync("sample.generate", SampleOptions("full", "2024-01-01", "2024-03-01", 42),

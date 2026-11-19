@@ -6,7 +6,7 @@
 
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
-using PbiUtils.Application.Projects;
+using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using PbiUtils.Application;
 using PbiUtils.Core;
@@ -74,74 +74,33 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal("AMBIGUOUS_PROJECT", (await Assert.ThrowsAsync<AppException>(() => service.InspectAsync(root, default))).Code);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.InspectAsync(root, new(true)));
     }
-    /// <summary>副本修改必须精确批准; 拒绝重放, 原文不变且最终副本可回读.</summary>
-    [Fact]
-    public async Task ChangeCopyRequiresExactApprovalAndPreservesSource()
-    {
-        var output = root + "-copy";
-        using var changes = new ChangeService(new ChangeWorkspace(), TimeProvider.System);
-        var request = new ChangeRequest(Path.Combine(root, "示例.pbip"), output, "measure.set", "销售额", "description", "新说明", "销售");
-        var plan = await changes.PrepareAsync(request, default);
-        Assert.Single(plan.Changes);
-        Assert.Contains("新说明", plan.Changes[0].After);
-        Assert.False(Directory.Exists(output));
-        Assert.Equal("APPROVAL_MISMATCH", (await Assert.ThrowsAsync<AppException>(() => changes.ApplyAsync(plan.Id, "forged", default))).Code);
-        var result = await changes.ApplyAsync(plan.Id, plan.Digest, default);
-        Assert.Equal("files_created", result.Stage);
-        Assert.Equal("新说明", (await service.InspectAsync(result.ProjectPath, default)).Model.Measures[0].Description);
-        Assert.Equal("说明", (await service.InspectAsync(root, default)).Model.Measures[0].Description);
-        Assert.Equal("PLAN_NOT_FOUND", (await Assert.ThrowsAsync<AppException>(() => changes.ApplyAsync(plan.Id, plan.Digest, default))).Code);
-        Directory.Delete(output, true);
-    }
-    /// <summary>源新增文件和修改都会使批准前基线失效, 不发布半成品.</summary>
-    [Fact]
-    public async Task StalePlanAndUdfGate()
-    {
-        using var changes = new ChangeService(new ChangeWorkspace(), TimeProvider.System);
-        var plan = await changes.PrepareAsync(new(Path.Combine(root, "示例.pbip"), root + "-copy", "table.set", "销售", "description", "test"), default);
-        Write("external.txt", "并发新增");
-        Assert.Equal("STALE_BASELINE", (await Assert.ThrowsAsync<AppException>(() => changes.ApplyAsync(plan.Id, plan.Digest, default))).Code);
-        Assert.False(Directory.Exists(root + "-copy"));
-        Assert.Equal("UDF_MODEL_WRITE_UNSUPPORTED", (await Assert.ThrowsAsync<AppException>(() => changes.PrepareAsync(new(Path.Combine(root, "示例.pbip"), root + "-udf", "udf.set", "Test.Double", "expression", "(x : NUMERIC) => x * 2"), default))).Code);
-    }
     /// <summary>清理本测试拥有的唯一临时根, 不操作其他目录.</summary>
     public void Dispose() => Directory.Delete(root, true);
 
-    /// <summary>日期表及期间模板在官方序列化后可读取, 重复生成幂等, 人工修改不被覆盖.</summary>
+    /// <summary>通过当前模型写入入口核验日期与期间生成的幂等性, 并保留外部修改的度量值.</summary>
     [Fact]
-    public async Task CalendarAndPeriodCopiesAreIdempotentAndRejectManualEdits()
+    public async Task CalendarAndPeriodEditsAreIdempotentAndRejectManualEdits()
     {
-        using var changes = new ChangeService(new ChangeWorkspace(), TimeProvider.System);
-        var copies = new[] { root + "-calendar", root + "-period" };
-        try
-        {
-            var calendar = new ChangeRequest(Path.Combine(root, "示例.pbip"), copies[0], "calendar.create", "Calendar", "config", """{"startYear":2024,"endYear":2025}""");
-            var plan = await changes.PrepareAsync(calendar, default);
-            var result = await changes.ApplyAsync(plan.Id, plan.Digest, default);
-            var snapshot = await service.InspectAsync(result.ProjectPath, default);
-            Assert.Equal(7, snapshot.Model.Tables.Single(t => t.Name == "Calendar").Columns.Count);
-            var repeated = await changes.PrepareAsync(calendar with { ProjectPath = result.ProjectPath, OutputPath = root + "-unused" }, default);
-            Assert.Empty(repeated.Changes);
-            changes.Discard(repeated.Id);
-            var period = new ChangeRequest(result.ProjectPath, copies[1], "period.generate", "销售额", "config", """{"dateTable":"Calendar","dateColumn":"Date","measureTable":"销售","templates":["YTD","YOY","PY"]}""");
-            plan = await changes.PrepareAsync(period, default);
-            result = await changes.ApplyAsync(plan.Id, plan.Digest, default);
-            snapshot = await service.InspectAsync(result.ProjectPath, default);
-            Assert.Equal(4, snapshot.Model.Measures.Count);
-            Assert.Equal("0.00%", snapshot.Model.Measures.Single(m => m.Name == "销售额 同比率").FormatString);
-            repeated = await changes.PrepareAsync(period with { ProjectPath = result.ProjectPath, OutputPath = root + "-unused" }, default);
-            Assert.Empty(repeated.Changes);
-            changes.Discard(repeated.Id);
-            var bim = Path.Combine(copies[1], "model/model.bim");
-            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(bim))!;
-            json["model"]!["tables"]![0]!["measures"]![1]!["expression"] = "123";
-            File.WriteAllText(bim, json.ToJsonString());
-            Assert.Equal("GENERATED_OBJECT_CONFLICT", (await Assert.ThrowsAsync<AppException>(() => changes.PrepareAsync(period with { ProjectPath = result.ProjectPath, OutputPath = root + "-unused" }, default))).Code);
-        }
-        finally
-        {
-            foreach (var path in copies)
-                if (Path.GetFullPath(path).StartsWith(root + "-", StringComparison.Ordinal) && Directory.Exists(path)) Directory.Delete(path, true);
-        }
+        var entry = Path.Combine(root, "示例.pbip");
+        var reader = new ProjectReader();
+        using var workspace = new ChangeWorkspace();
+        using var edits = new ModelEditService(reader, workspace);
+        edits.Select(await reader.ReadAsync(entry, default));
+        var calendar = new ModelEditRequest("calendar.create", "Calendar", "config", """{"startYear":2024,"endYear":2025}""");
+        var calendarResult = await edits.EditAndSaveAsync(calendar, default);
+        Assert.Equal(7, calendarResult.Model.Tables.Single(t => t.Name == "Calendar").Columns.Count);
+        Assert.Equal(calendarResult.BaselineId, (await edits.EditAndSaveAsync(calendar, default)).BaselineId);
+
+        var period = new ModelEditRequest("period.generate", "销售额", "config", """{"dateTable":"Calendar","dateColumn":"Date","measureTable":"销售","templates":["YTD","YOY","PY"]}""");
+        var periodResult = await edits.EditAndSaveAsync(period, default);
+        Assert.Equal(4, periodResult.Model.Measures.Count);
+        Assert.Equal("0.00%", periodResult.Model.Measures.Single(m => m.Name == "销售额 同比率").FormatString);
+        Assert.Equal(periodResult.BaselineId, (await edits.EditAndSaveAsync(period, default)).BaselineId);
+        var bim = Path.Combine(root, "model/model.bim");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(bim))!;
+        json["model"]!["tables"]![0]!["measures"]![1]!["expression"] = "123";
+        File.WriteAllText(bim, json.ToJsonString());
+        edits.Select(await reader.ReadAsync(entry, default));
+        Assert.Equal("GENERATED_OBJECT_CONFLICT", (await Assert.ThrowsAsync<AppException>(() => edits.EditAndSaveAsync(period, default))).Code);
     }
 }

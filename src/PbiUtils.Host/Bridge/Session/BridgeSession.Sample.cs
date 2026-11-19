@@ -6,6 +6,7 @@
 
 using System.Text.Json;
 using PbiUtils.Application.SampleData;
+using PbiUtils.Infrastructure.Mcp;
 using PbiUtils.Core;
 using static PbiUtils.Host.Bridge.Protocol.BridgeRequestParameters;
 
@@ -45,11 +46,12 @@ public sealed partial class BridgeSession
                 if (!await sampleGate.WaitAsync(0, flight.Cancellation.Token)) throw new AppException("BUSY", "示例数据操作正在执行", 3);
                 try
                 {
-                    if (method != "sample.generate") RequireEmpty(parameters);
+                    if (method != "sample.generate" && !(method == "sample.chooseDirectory" && flight.IsMcp)) RequireEmpty(parameters);
                     if (method == "sample.chooseDirectory")
                     {
-                        var chosen = (chooseSampleDirectory is null ? null : await chooseSampleDirectory(flight.Cancellation.Token))
-                            ?? throw new AppException("CANCELLED", "已取消选择目录", 130);
+                        var chosen = flight.IsMcp ? McpLocalPath.Resolve(Strings(parameters, ["path"], 2048)["path"])
+                            : await (chooseSampleDirectory?.Invoke(flight.Cancellation.Token) ?? Task.FromResult<string?>(null))
+                                ?? throw new AppException("CANCELLED", "已取消选择目录", 130);
                         var selected = await samples.GetSelectionAsync(chosen, flight.Cancellation.Token);
                         lock (sync)
                         {

@@ -114,9 +114,15 @@ try {
     foreach ($required in @('server_info', 'updates_check', 'format_code', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_configuration_apply')) {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
-    # 更新能力只允许显式查询固定来源; smoke 不依赖真实外网且不允许打开/执行安装包.
+    # 隔离只读发现与设置写授权, 不依赖真实外网或打开浏览器.
     $updateTool = @($tools.tools | Where-Object name -CEQ 'updates_check')[0]
-    if (!$updateTool.annotations.readOnlyHint -or $names -contains 'updates_open' -or $names -contains 'updates_install') { throw 'MCP 软件更新工具超出只读查询范围' }
+    if (!$updateTool.annotations.readOnlyHint -or $names -contains 'desktop_updates_open' -or $names -contains 'updates_install') { throw 'MCP 软件更新权限不符合约定' }
+    $updateState = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_updates_status'; arguments = @{ parameters = @{} } }
+    if ($updateState.isError -or $updateState.structuredContent.settings.source -cnotin @('github', 'gitee')) { throw 'MCP 无法读取当前更新设置' }
+    $releasePage = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'updates_release_page'; arguments = @{} }
+    if ($releasePage.isError -or $releasePage.structuredContent.url -cne "https://$($updateState.structuredContent.settings.source).com/jiaopengzi/pbi-utils/releases") { throw 'MCP 固定发布页与所选来源不符' }
+    $deniedPreference = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_updates_save'; arguments = @{ parameters = @{ automaticCheck = $false } } }
+    if (!$deniedPreference.isError -or $deniedPreference.structuredContent.error.code -cne 'MCP_WRITE_DISABLED') { throw '只读 MCP 未拒绝更新设置写入' }
     $invalidUpdate = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'updates_check'; arguments = @{ source = 'https://example.invalid' } }
     if (!$invalidUpdate.isError -or $invalidUpdate.structuredContent.error.code -cne 'INVALID_UPDATE_SOURCE') { throw 'MCP 更新工具没有拒绝任意来源' }
     $format = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_code'; arguments = @{ language = 'dax'; text = 'SUM(Sales[Amount])' } }
@@ -125,6 +131,11 @@ try {
     if ($catalog.isError -or $unit.Count -ne 1 -or $unit[0].kind -cne 'calculationGroup' -or $unit[0].expression -notmatch 'calculationItem KMB' -or
         !$unit[0].expression.Contains('".unit"', [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录缺少默认使用 .unit 的计算组模板'
+    }
+    $customCatalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{ unitMarker = '金额*?' } }
+    $customUnit = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
+    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 6) {
+        throw 'MCP 发布目录未按字面标记预览全部 Unit 表达式'
     }
     if ($format.isError -or $format.structuredContent.text -cne 'SUM ( Sales[Amount] )') { throw 'MCP 正式业务调用失败' }
     $server = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'server_info'; arguments = @{} }

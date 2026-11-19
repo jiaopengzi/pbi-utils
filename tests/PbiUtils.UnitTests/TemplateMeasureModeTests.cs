@@ -206,7 +206,7 @@ public sealed class TemplateMeasureModeTests : IDisposable
         using var compiler = new ModelConfigurationCompiler();
         var prepared = await compiler.PrepareAsync(new(Measures: snapshot.Model.TemplateMeasureConfiguration!.Measures, MeasuresMode: "config"), snapshot, default);
         using var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(moved, "pbip", "model", "model.bim")));
-        ModelMutation.Apply(database, new(entry, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+        ModelMutation.Apply(database, prepared);
         Assert.StartsWith(PowerQueryLiterals.Text(moved), database.Model.Expressions["PbiUtilsProjectRoot"].Expression);
         compiler.Release(prepared);
     }

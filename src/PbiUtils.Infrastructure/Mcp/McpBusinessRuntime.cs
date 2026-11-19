@@ -7,7 +7,6 @@
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Input;
 using PbiUtils.Application.SampleData;
-using PbiUtils.Application.Projects;
 using PbiUtils.Application.Logging;
 using System.Text;
 using System.Text.Json;
@@ -39,7 +38,6 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
     private readonly string userRoot;
     private readonly ILoggerFactory logs;
     private readonly ScaffoldRuntime scaffold;
-    private readonly ChangeService changes;
     private readonly SampleDataService sample;
     private readonly ProductUpdateService productUpdates;
     private ExecutionJournal.Execution? currentExecution;
@@ -47,6 +45,9 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
     private readonly IMcpDesktopContext? desktopContext;
     public bool AllowWrite { get; }
     public IList<Tool> Tools => entries.Values.Select(value => value.Tool).OrderBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
+
+    /// <summary>按精确名称检查已注册业务, CLI 以参数错误报告未知命令.</summary>
+    public bool ContainsTool(string name) => !string.IsNullOrEmpty(name) && entries.ContainsKey(name);
 
     /// <summary>构建实际共享服务, 不登录或自动联网; 可选传输工厂仅由组合方注入, 不公开为 MCP 参数.</summary>
     /// <param name="allowWrite">进程启动时确定的写入许可.</param>
@@ -64,7 +65,6 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
         this.desktopContext = desktopContext;
         this.productUpdates = productUpdates ?? ProductUpdateFactory.Create(userRoot);
         scaffold = new ScaffoldRuntime(userRoot, logs, clientFactory);
-        changes = new ChangeService(new ChangeWorkspace(logger: logs.CreateLogger<ChangeWorkspace>()), TimeProvider.System, logs.CreateLogger<ChangeService>());
         sample = new SampleDataService(new SampleDataAdapter(logs.CreateLogger<SampleDataAdapter>()), logs.CreateLogger<SampleDataService>());
         RegisterCoreTools();
         RegisterDesktopTools();
@@ -128,7 +128,7 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
         try
         {
             if (stopping) throw new AppException("MCP_STOPPING", "MCP 正在关闭", 3);
-            if (entry.Writes && !AllowWrite) throw new AppException("MCP_WRITE_DISABLED", "当前 MCP 为只读模式; 仅用户可在客户端启动参数中添加 --allow-write", 3);
+            if (entry.Writes && !AllowWrite) throw new AppException("MCP_WRITE_DISABLED", "当前会话为只读模式, 写操作需要启动参数 --allow-write", 3);
             var input = JsonSerializer.SerializeToElement(request.Arguments ?? new Dictionary<string, JsonElement>(), JsonSerializerOptions.Web);
             if (Encoding.UTF8.GetByteCount(input.GetRawText()) > 4 * 1024 * 1024) throw new AppException("INPUT_TOO_LARGE", "工具参数超过 4 MiB", 2);
             JsonInputValidation.RejectDuplicates(input);
@@ -158,7 +158,8 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
             catch (AppException receiptError)
             { return Result(new { error = new { code = receiptError.Code, message = receiptError.Message, causeCode = code } }, true); }
             if (error is OperationCanceledException) throw;
-            return Result(new { error = new { code, message } }, true);
+            var exitCode = error is AppException failure ? failure.ExitCode : error is JsonException ? 2 : 4;
+            return Result(new { error = new { code, message, exitCode } }, true);
         }
         finally
         {
@@ -200,8 +201,7 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
             // 模型上下文由连接组合根拥有并排空, 不能随核心工具释放而提前销毁.
             try
             {
-                try { if (scaffoldDigest is { } digest) await DiscardScaffoldAsync(digest, CancellationToken.None).ConfigureAwait(false); }
-                finally { changes.Dispose(); }
+                if (scaffoldDigest is { } digest) await DiscardScaffoldAsync(digest, CancellationToken.None).ConfigureAwait(false);
             }
             finally { scaffold.Dispose(); }
         }

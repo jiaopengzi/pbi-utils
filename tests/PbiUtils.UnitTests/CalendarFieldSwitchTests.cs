@@ -54,8 +54,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
             var prepared = await compiler.PrepareAsync(new(Calendar: selected), snapshot, default);
             var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
             var prior = table.Columns.ToDictionary(column => column.Name, column => column.LineageTag, StringComparer.Ordinal);
-            ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName,
-                prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+            ModelMutation.Apply(database, prepared);
             Assert.Equal(fields.Order(), ScaffoldCalendarWriter.ReadMapping(table).Select(value => value.Field).Order());
             Assert.Equal(fields.Count, table.Columns.OfType<TOM.DataColumn>().Count());
             Assert.Equal(table.Columns.Select(column => column.Name), output.Columns.Select(column => column.Name));
@@ -239,7 +238,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
         Assert.Equal(7, output.Columns.Count);
-        ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+        ModelMutation.Apply(database, prepared);
         Assert.Equal(7, table.Columns.Count);
         Assert.Same(date, table.Columns[alias ? "日期" : "Dates"]);
         Assert.Same(month, table.Columns["Month"]);
@@ -281,8 +280,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         var prepared = await compiler.PrepareAsync(new(Calendar: selected), snapshot, default);
         var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
         Assert.Equal(7, output.Columns.Count);
-        ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName,
-            prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+        ModelMutation.Apply(database, prepared);
         Assert.Same(table.Columns["Month"], Assert.IsType<TOM.SingleColumnRelationship>(database.Model.Relationships[0]).ToColumn);
         Assert.True(table.Columns.ContainsName("Year"));
         Assert.Equal(CalendarProgramPlanner.CodeHash(preview.FunctionExpression), output.Function!.DefinitionHash);

@@ -94,13 +94,13 @@ public sealed class McpWriteConnectionsTests
     public async Task FileOpenRecentReopenAndDeletePersistOnlyAuthorizedHistory()
     {
         await using var fixture = new McpWriteConnectionsFixture();
-        var opened = Assert.IsType<ProjectSnapshot>(await fixture.Write("project.open", new { }, () =>
+        var opened = Assert.IsType<ProjectSnapshot>(await fixture.Write("project.openPath", new { path = fixture.ProjectFile }, () =>
         {
             Assert.Equal(0, fixture.FileSelections);
             Assert.Empty(fixture.Reader.OpenedFiles);
             Assert.Empty(fixture.Recent.Load());
         }));
-        Assert.Equal(1, fixture.FileSelections);
+        Assert.Equal(0, fixture.FileSelections);
         Assert.Equal([fixture.ProjectFile], fixture.Reader.OpenedFiles);
         var recent = Assert.Single(new LocalRecentProjects(fixture.Root).Load());
         Assert.Equal(fixture.ProjectFile, recent.Path);
@@ -108,7 +108,7 @@ public sealed class McpWriteConnectionsTests
         var reopened = Assert.IsType<ProjectSnapshot>(await fixture.Write("project.openRecent", new { id = recent.Id }, () =>
         {
             Assert.Single(fixture.Reader.OpenedFiles);
-            Assert.Equal(1, fixture.FileSelections);
+            Assert.Equal(0, fixture.FileSelections);
         }));
         Assert.NotEqual(opened.ProjectPath, reopened.ProjectPath);
         Assert.Equal([fixture.ProjectFile, fixture.ProjectFile], fixture.Reader.OpenedFiles);

@@ -51,8 +51,9 @@ public static class Program
             if (!OperatingSystem.IsWindows()) throw new AppException("PLATFORM_UNSUPPORTED", "pbi-utils 仅支持 Windows", 3);
             if (args.Contains("--help"))
             {
-                Console.WriteLine("pbi-utils --help | --version\npbi-utils doctor [--json]\npbi-utils inspect --project <路径> [--json]\npbi-utils measure list|model inspect|udf list|report inspect --project <路径> [--json]\npbi-utils mcp serve [--allow-write]\npbi-utils format dax|m --text <代码> [--json]\npbi-utils sample generate --output <示例目录> --request <参数.json> [--overwrite] [--json]\npbi-utils sample append --output <示例目录> --request <参数.json> [--json]\npbi-utils sample inspect --output <示例目录> [--json]\npbi-utils sample clear --output <示例目录> --confirm [--json]\npbi-utils change plan --request <请求.json> [--json]\npbi-utils change apply --request <请求.json> --approve <已预览digest> [--json]\n--help > --version > --json; 元命令不执行业务. change 只生成新目录副本.");
+                Console.WriteLine("pbi-utils --help | --version\npbi-utils doctor [--json]\npbi-utils inspect --project <路径> [--json]\npbi-utils measure list|model inspect|udf list|report inspect --project <路径> [--json]\npbi-utils mcp serve [--allow-write]\npbi-utils format dax|m --text <代码> [--json]\npbi-utils sample generate --output <示例目录> --request <参数.json> [--overwrite] [--json]\npbi-utils sample append --output <示例目录> --request <参数.json> [--json]\npbi-utils sample inspect --output <示例目录> [--json]\npbi-utils sample clear --output <示例目录> --confirm [--json]\n--help > --version > --json; 元命令不执行业务.");
                 Console.WriteLine(ScaffoldCommands.HelpText);
+                Console.WriteLine(DesktopCommands.HelpText);
                 Console.WriteLine(McpJournalCommands.HelpText);
                 Console.WriteLine("pbi-utils updates check [--source github|gitee] [--json]");
                 operation?.Complete();
@@ -72,6 +73,13 @@ public static class Program
             logging.EnableDiagnostics();
             var logs = logging.Factory;
             operation = BusinessLog.Begin(logs.CreateLogger("Cli.Commands"), "Cli.Execute", root: true);
+            if (command == "desktop")
+            {
+                var exitCode = await DesktopCommands.RunAsync(args, cancellation.Token);
+                if (exitCode == 0) operation.Complete();
+                else operation.Reject("BUSINESS_OPERATION_FAILED");
+                return exitCode;
+            }
             if (command == "mcp")
             {
                 if (args.ElementAtOrDefault(1) is "executions" or "resolve")
@@ -106,14 +114,6 @@ public static class Program
             {
                 command = "format " + (args.ElementAtOrDefault(1) ?? "unknown");
                 var data = FormatCommands.Run(args, cancellation.Token);
-                Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
-                operation.Complete();
-                return 0;
-            }
-            if (command == "change")
-            {
-                command += " " + (args.ElementAtOrDefault(1) ?? "unknown");
-                var data = await CliHostCommand.RunAsync(args, cancellation.Token);
                 Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
                 operation.Complete();
                 return 0;

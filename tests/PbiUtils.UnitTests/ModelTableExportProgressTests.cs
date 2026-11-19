@@ -165,7 +165,7 @@ public sealed class ModelTableExportProgressTests
             return Task.FromResult(rows);
         }
         /// <summary>返回本轮私有文件替身, 不操作磁盘.</summary>
-        public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, CancellationToken token) => Task.FromResult<IModelTableExportFile>(this);
+        public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, bool allowOverwrite, CancellationToken token) => Task.FromResult<IModelTableExportFile>(this);
         /// <summary>真正遍历产品传入游标, 确认进度包装不会漏行或额外读数据.</summary>
         public long Write(string table, IModelTableRows rows, CancellationToken token)
         {

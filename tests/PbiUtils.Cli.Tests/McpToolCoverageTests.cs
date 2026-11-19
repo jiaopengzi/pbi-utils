@@ -29,7 +29,7 @@ public sealed class McpToolCoverageTests : IDisposable
     }
 
     /// <summary>返回独立 JSON 用例, 文档关闭后内容继续有效.</summary>
-    private static JsonElement[] ReadCases()
+    internal static JsonElement[] ReadCases()
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(Contract("mcp-tool-cases.json")));
         return [.. document.RootElement.GetProperty("cases").EnumerateArray().Select(item => item.Clone())];
@@ -181,33 +181,6 @@ public sealed class McpToolCoverageTests : IDisposable
         AssertError(await CallAsync(runtime, "udf_source_delete", new { id, baseline, confirm = true }), "UDF_SOURCE_CHANGED");
         Success(await CallAsync(runtime, "udf_source_delete", new { id, baseline = current, confirm = true }));
         Assert.DoesNotContain(Success(await CallAsync(runtime, "udf_sources", new { })).GetProperty("sources").EnumerateArray(), source => source.GetProperty("id").GetString() == id);
-    }
-
-    /// <summary>副本编辑需要精确批准且只能应用一次, 原始夹具文件保持逐字不变.</summary>
-    [Fact]
-    public async Task CopyChangeRequiresExactOneTimeApprovalAndPreservesSource()
-    {
-        await using var runtime = new McpBusinessRuntime(true, Path.Combine(root, "user"), NullLoggerFactory.Instance);
-        var fixtureRoot = await CreateFixtureAsync();
-        var original = await File.ReadAllTextAsync(Path.Combine(fixtureRoot, "model", "model.bim"));
-        var plan = Success(await CallAsync(runtime, "change_plan", new
-        {
-            projectPath = Path.Combine(fixtureRoot, "test.pbip"),
-            outputPath = Path.Combine(root, "copy"),
-            operation = "measure.set",
-            objectName = "Amount",
-            property = "description",
-            value = "MCP copy test",
-            table = "Sales"
-        }));
-        var planId = plan.GetProperty("id").GetString();
-        var approve = plan.GetProperty("digest").GetString();
-        AssertError(await CallAsync(runtime, "change_apply", new { planId, approve = "wrong" }), "APPROVAL_MISMATCH");
-        var result = Success(await CallAsync(runtime, "change_apply", new { planId, approve }));
-        var read = Success(await CallAsync(runtime, "measure_list", new { project = result.GetProperty("projectPath").GetString() }));
-        Assert.Contains(read.GetProperty("measures").EnumerateArray(), measure => measure.GetProperty("description").GetString() == "MCP copy test");
-        AssertError(await CallAsync(runtime, "change_apply", new { planId, approve }), "PLAN_NOT_FOUND");
-        Assert.Equal(original, await File.ReadAllTextAsync(Path.Combine(fixtureRoot, "model", "model.bim")));
     }
 
     /// <summary>示例生成、增量和清理限临时目录; 删除需要独立确认并保留无关文件.</summary>

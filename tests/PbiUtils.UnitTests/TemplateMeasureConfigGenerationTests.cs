@@ -312,7 +312,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
             using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(folder);
             Assert.False(database.Model.Tables.ContainsName("ConfigTable"));
 
-            ModelMutation.Apply(database, new(entry, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+            ModelMutation.Apply(database, prepared);
 
             Assert.True(database.Model.Tables.ContainsName("ConfigTable"));
             foreach (var definition in Definitions())

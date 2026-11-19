@@ -102,9 +102,10 @@ public static class BusinessOperationCatalog
         new("udf.localDelete", true, true),
     ];
     private static readonly Dictionary<string, BusinessOperationMetadata> ByMethod = Operations.ToDictionary(item => item.Method, StringComparer.Ordinal);
-    // 原回执验证接受的读取方法仍显式声明, 内部控制不会因业务目录全集而获得回执入口.
-    private static readonly HashSet<string> RecordedReadMethods = new(StringComparer.Ordinal)
+    // GUI 更新偏好独立原子保存; 通过外部客户端保存时需完整回执. 其余条目是账本支持的固定读取方法.
+    private static readonly HashSet<string> AdditionalRecordedMethods = new(StringComparer.Ordinal)
     {
+        "updates.save",
         "doctor", "app.info", "mcp.configuration",
         "ui.settings", "logging.settings", "powerbi.instances",
         "powerbi.serviceStatus", "powerbi.serviceModels", "powerbi.serviceModelSummary", "powerbi.serviceRecentModels",
@@ -117,7 +118,7 @@ public static class BusinessOperationCatalog
     };
     private static readonly HashSet<string> FileExecutionMethods = new(StringComparer.Ordinal)
     {
-        "configuration_apply", "change_apply", "scaffold_create", "sample_generate", "sample_append", "sample_clear",
+        "configuration_apply", "scaffold_create", "sample_generate", "sample_append", "sample_clear",
         "udf_catalog_refresh", "udf_source_save", "udf_source_delete", "udf_local_create", "udf_local_update", "udf_local_delete"
     };
 
@@ -131,5 +132,5 @@ public static class BusinessOperationCatalog
     /// <param name="method">当前执行或磁盘回执声明的方法名.</param>
     /// <returns>仅显式业务方法或固定文件用例回执名返回 true.</returns>
     public static bool IsRecordedMethod(string method) => ByMethod.TryGetValue(method, out var operation) && operation.RequiresExecutionReceipt
-        || RecordedReadMethods.Contains(method) || FileExecutionMethods.Contains(method);
+        || AdditionalRecordedMethods.Contains(method) || FileExecutionMethods.Contains(method);
 }

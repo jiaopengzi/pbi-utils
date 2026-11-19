@@ -5,6 +5,7 @@
 // Description : 分发脚手架、日历预览和同目标配置, 沿用当前会话门闩和提交边界.
 
 using PbiUtils.Host.Bridge.Scaffolding;
+using PbiUtils.Infrastructure.Mcp;
 using PbiUtils.Host.Bridge.Calendar;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Models.Editing;
@@ -136,7 +137,9 @@ public sealed partial class BridgeSession
                                 throw new AppException("UNSAVED_CHANGES", "已创建工程的保存尚未完成", 3);
                         }
                     }
-                    result = await scaffold.HandleAsync(method, parameters, scaffoldProgress, flight.Cancellation.Token, () => BeginModelCommit(id, flight));
+                    var selectedOutput = flight.IsMcp && method == "scaffold.chooseOutput"
+                        ? McpLocalPath.Resolve(Strings(parameters, ["path"], 2048)["path"]) : null;
+                    result = await scaffold.HandleAsync(method, parameters, scaffoldProgress, flight.Cancellation.Token, () => BeginModelCommit(id, flight), selectedOutput);
                     if (result is ScaffoldResult createdResult) configuration?.BindCreated(createdResult);
                     if (result is ScaffoldBridge.DesktopOpenResult opened)
                     {

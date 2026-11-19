@@ -58,6 +58,23 @@ public sealed class McpExecutionJournalTests : IDisposable
         Assert.Equal("untouched", await File.ReadAllTextAsync(preserved));
     }
 
+    /// <summary>停用副本命令后, 未决的旧回执仍可核验并解除阻塞, 不能为该命令签发新回执.</summary>
+    [Fact]
+    public void RetiredCopyReceiptCanBeReviewedButCannotBeIssued()
+    {
+        var journal = new ExecutionJournal(Root);
+        var id = Guid.NewGuid().ToString("N");
+        Assert.Equal("INVALID_RECEIPT", Assert.Throws<AppException>(() => journal.Prepare(id, "change_apply", Parameters, "workspace")).Code);
+        var directory = Directory.CreateDirectory(Path.Combine(Root, "mcp", "executions")).FullName;
+        var record = new ExecutionRecord(1, id, "change_apply", new string('a', 64), "local-files", "commit_started", true, null, DateTimeOffset.UtcNow);
+        File.WriteAllText(Path.Combine(directory, id + ".json"), JsonSerializer.Serialize(record, JsonSerializerOptions.Web));
+        var observed = Assert.Single(journal.List());
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(journal.RequireResetSafe).Code);
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(() => journal.Prepare(Guid.NewGuid().ToString("N"), "logging.save", Parameters, "workspace")).Code);
+        journal.Resolve(id, observed.RecordDigest, "verified-not-applied", new string('b', 64));
+        journal.RequireResetSafe();
+    }
+
     /// <summary>人工核验必须匹配审阅修订和证据摘要, 保留原始未知状态且只解除阻塞.</summary>
     [Fact]
     public void ManualReviewKeepsOriginalUnknownFactsAndRejectsStaleReview()

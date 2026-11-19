@@ -39,48 +39,6 @@
       ]
     },
     {
-      "name": "change_apply",
-      "readOnly": false,
-      "category": "write-denied",
-      "arguments": {},
-      "errorCode": "MCP_WRITE_DISABLED",
-      "fields": [],
-      "note": "默认只读权限拦截; 不代表写入业务成功",
-      "resultKind": "object",
-      "equals": {},
-      "nonEmpty": []
-    },
-    {
-      "name": "change_discard",
-      "readOnly": true,
-      "category": "success",
-      "arguments": {
-        "id": "mcp-test-absent"
-      },
-      "errorCode": "",
-      "fields": [
-        "discarded"
-      ],
-      "note": "实际只读业务结果",
-      "resultKind": "object",
-      "equals": {
-        "discarded": true
-      },
-      "nonEmpty": []
-    },
-    {
-      "name": "change_plan",
-      "readOnly": true,
-      "category": "input-rejected",
-      "arguments": {},
-      "errorCode": "INVALID_ARGUMENT",
-      "fields": [],
-      "note": "缺少必填参数拒绝; 不代表业务成功",
-      "resultKind": "object",
-      "equals": {},
-      "nonEmpty": []
-    },
-    {
       "name": "configuration_apply",
       "readOnly": false,
       "category": "write-denied",
@@ -96,11 +54,12 @@
       "name": "configuration_catalog",
       "readOnly": true,
       "category": "success",
-      "arguments": {},
+      "arguments": { "unitMarker": ".金额" },
       "errorCode": "",
       "fields": [
         "calendarFields",
-        "periodTemplates"
+        "periodTemplates",
+        "templateQueries"
       ],
       "note": "实际只读业务结果",
       "resultKind": "object",
@@ -715,18 +674,6 @@
       "nonEmpty": []
     },
     {
-      "name": "desktop_project_open",
-      "readOnly": false,
-      "category": "write-denied",
-      "arguments": {},
-      "errorCode": "MCP_WRITE_DISABLED",
-      "fields": [],
-      "note": "默认只读权限拦截; 不代表写入业务成功",
-      "resultKind": "object",
-      "equals": {},
-      "nonEmpty": []
-    },
-    {
       "name": "desktop_project_openPath",
       "readOnly": false,
       "category": "write-denied",
@@ -1183,6 +1130,30 @@
         "daxFormatStyle"
       ],
       "note": "实际只读业务结果",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
+      "name": "desktop_updates_save",
+      "readOnly": false,
+      "category": "write-denied",
+      "arguments": { "parameters": { "source": "gitee" } },
+      "errorCode": "MCP_WRITE_DISABLED",
+      "fields": [],
+      "note": "默认只读拒绝修改更新设置",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
+      "name": "desktop_updates_status",
+      "readOnly": true,
+      "category": "success",
+      "arguments": { "parameters": {} },
+      "errorCode": "",
+      "fields": [ "settings", "lastCheck" ],
+      "note": "读取当前更新偏好和最近检查, 不联网",
       "resultKind": "object",
       "equals": {},
       "nonEmpty": []
@@ -1674,6 +1645,18 @@
       "note": "拒绝任意更新来源且不联网; 双源真实共享查询成功/失败由隔离传输行为测试覆盖",
       "resultKind": "object",
       "equals": {},
+      "nonEmpty": []
+    },
+    {
+      "name": "updates_release_page",
+      "readOnly": true,
+      "category": "success",
+      "arguments": { "source": "gitee" },
+      "errorCode": "",
+      "fields": [ "source", "url" ],
+      "note": "无需联网即可解析所选来源的固定发布页",
+      "resultKind": "object",
+      "equals": { "source": "gitee", "url": "https://gitee.com/jiaopengzi/pbi-utils/releases" },
       "nonEmpty": []
     }
   ]

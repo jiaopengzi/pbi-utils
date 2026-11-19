@@ -7,10 +7,10 @@
 - 访问真实用户回执的验收须跨进程串行: CLI 测试的 `CLI User Data` 集合与独立 MCP smoke 共用 `scripts/tests/AcceptanceUserDataLease.cs` 测试租约. PowerShell 通过 `AcceptanceUserDataLease.ps1` 取得租约并在子进程排空/回执清理之后 finally 释放. 新的同类脚本沿用该入口; 子产品进程不重复申请, `mcp-write-positive.ps1` 由其 CLI 测试集合持有, 避免父子等待. 此锁只协调测试, 不替代产品并发保护, 不控制用户手动启动的程序; 超时明确失败, 不删除产品锁或清空回执.
 
 - `src/PbiUtils.Cli/Mcp/` 以 `pbi-utils.exe mcp serve` 托管官方 C# MCP SDK 的 stdio 服务. 产品运行无需 Node 或开发 SDK, 不新增 HTTP 端口/系统常驻服务, 不自动修改第三方客户端配置.
-- 普通 CLI JSON 仍为一个完整文档; MCP stdout 则只承载协议帧, 日志和诊断不得混入. 版本由中央配置与锁文件读取, 不手写旧协议实现或擅自扩大依赖升级.
+- 单次 CLI JSON 为一个完整文档. 显式 desktop session 每个请求即时返回一行 JSON, 首错退出, EOF 排空; MCP stdout 则只承载协议帧, 日志和诊断不得混入. 版本由中央配置与锁文件读取, 不手写旧协议实现或擅自扩大依赖升级.
 - 协议使用官方 SDK 的默认协商能力, McpServerOptions.ProtocolVersion 不固定单一版本. 当前 Codex 的 initialize/notifications/initialized 与 [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) 的逐请求 _meta 入口由同一 SDK 处理, 不另写协议代理或业务分支. server/discover 仅广告逐请求协议版本; 新版请求须携带协议/能力/身份并验证 resultType、缓存字段与版本拒绝, 握手客户端按协商版本发送后续请求. 两种入口复用相同目标绑定、写授权、取消和回执, 不因协议会话存在或缺失放宽应用安全. SDK 包版本以中央配置和锁文件为准.
-- PBIP、模板、新建、日期/期间、示例、UDF、副本及模型工具都在 Host 内复用 Application/Infrastructure/Windows 共享服务. CLI stdio 仅适配官方 MCP 协议, 不持有隐藏 GUI 或重复业务; 相关 CLI 共享资源操作同样进入 Host, 纯格式化/帮助可本地执行.
-- `McpDesktopCatalog` 是明确的业务映射, 参数 schema 构建期从权威 `tests/contracts/bridge.schema.json` 嵌入. 产品运行不依赖测试目录. 新增业务同步映射、描述、权限与覆盖测试; 不允许运行时任意反射/桥接方法分发.
+- PBIP、模板、新建、日期/期间、示例、UDF、辅助表及模型工具都在 Host 内复用 Application/Infrastructure/Windows 共享服务. 普通 CLI 通过 desktop list/run/session 使用同一显式业务目录, 以独立 CLI 身份持有连接、基线和计划. server_info/desktop_sessions 保留给 MCP 的协议自省; 相关 CLI 共享资源操作同样进入 Host, 纯格式化/帮助可本地执行.
+- `McpDesktopCatalog` 是明确的业务映射, 参数 schema 构建期从权威 `tests/contracts/bridge.schema.json` 嵌入. 产品运行不依赖测试目录. 以当前可达桌面功能为准, 每次新增、调整、下线都同步 CLI/MCP 映射、说明、参数和权限, 用真实入口验证结果及错误路径; 不允许运行时任意反射/桥接方法分发.
 - MCP 对外输入 schema 在共享运行时统一注册入口经 `McpInputSchema` 等价适配, 不修改权威 bridge 契约或运行时输入校验. 多类型 type 使用 anyOf, schema 位置的 false 使用 not {}, 任意 JSON 使用完整类型域; 保留 required/null/数字字符串/条件禁止/引用及业务字面 JSON. 不为消除客户端诊断删除约束或收窄 JsonElement, 不把 schema 标注当授权. 变更后核对独立 JSON Schema 接受结果及 Inspector modern --strict 的错误与警告, 同时回归真实只读调用和权限拒绝.
 - 外部 MCP 与网页输入不同: SSAS连接只接受server/database, 使用当前Windows身份, 不公开密码/用户名/表单身份. GUI密码表单仍独立存在. 显式Service登录只打开微软登录窗口, 不唤起pbi-utils前台.
 
@@ -23,7 +23,7 @@
 - 按需启动的 PbiUtils.Host.exe 不加载 WebView2. 后台不依附首个客户端, EOF 仅取消并排空本连接, 其他客户端继续运行; 最后连接及在途操作排空后退出. 写入统一协调, 冲突明确反馈; 旧观察基线、未知提交阻断及可靠回执不能换入口绕过. 故障使连接/观察票据失效, 不自动重放. 全量重置先持用户数据树之外的独占维护租约, 确认无其他客户端, 排空 Host/GUI/日志后执行, 防止自动重连抢占.
 - 维护状态探测使用相互兼容的只读句柄, 不把另一探测误判为真实维护; 真正维护继续排他. 后台启动不继承启动客户端的 stdio 句柄; 启动客户端先结束时, stdout/stderr 均须有界到达 EOF, 其余客户端仍可调用, 不等待共享后台一起退出.
 - 新建/离线配置按精确预览计划与摘要应用. 摘要是参数和计划绑定, 不是人类确认凭证; 不把模型自己读到摘要解释成用户批准. 已配置写权限的文件工具仍保留各用例的覆盖/删除确认、目标安全、基线及原子文件事务.
-- 只有业务方法映射为工具; `ui.dialogRespond`、密码写入、页面浏览器几何、请求内部取消、全量用户数据重置及跨客户端连接管理不公开. MCP 选择器调用返回 `MCP_INTERACTION_REQUIRED`, 文件打开可使用受限的 `desktop_project_openPath`; GUI 独立选择的目标不会传给 MCP. 显式 Service 登录仅打开微软系统浏览器, 其他凭据输入留在可信 GUI. 不允许第三方 AI 伪造宿主答复.
+- 只有业务方法映射为工具; `ui.dialogRespond`、密码写入、页面浏览器几何、请求内部取消、全量用户数据重置及跨客户端连接管理不公开. 打开文件使用 desktop_project_openPath; 示例和新建目录通过 path 绑定在当前会话, 导出通过 outputPath 指定单文件或多 CSV 新目录. GUI 使用原生选择器, 其选择结果仅属于本窗口. 显式 Service 登录仅打开微软系统浏览器, 其他凭据输入留在可信 GUI. 不允许第三方 AI 伪造宿主答复.
 - 调用取消经专用通道进入既有门闩, 提交前取消准备, 提交后排空实际提交、权威回读与回执. 客户端断开不能宣称未提交或触发自动重放. 未知提交可靠保留, 阻止新写和数据重置; 详细约束见 [model-safety.md](model-safety.md).
 - 非抛异常不等于成功. 根据类型化业务结果区分完整成功、已知部分失败与未知提交/回读/回执, MCP 的 isError 和可靠回执保持一致, 保留工程已创建等实际事实. 已知 Git 初始化失败不能虚报创建失败或未知提交, 回读/回执未确定则仍阻止新写; 本机 IPC 不丢弃这种结果分类.
 - 回执 `completed` 表示完整业务成功, `failed` 表示已知部分失败且保留已完成事实, 后者不要求未知结果核销; `needs_verification`/`commit_started` 继续阻止新写和重置. 工具错误仍返回原始分项结果, 已知 Git 失败不能通过重建已创建工程重试.
@@ -31,7 +31,7 @@
 
 ## 设置说明与依赖
 
-- 软件更新通过只读 `updates_check` 复用共享查询, 与 GUI/CLI 接受相同的正式及预发布标签, 不提供浏览器或安装器执行能力; 详见 [release-and-updates.md](release-and-updates.md). Host 协调与用户数据租约目录为 UserProfile 下 `.pbi-utils/runtime`, 隔离规则见 [connections-and-storage.md](connections-and-storage.md).
+- 软件更新通过只读 `updates_check` 复用共享查询, CLI/MCP 使用 desktop_updates_status/save 读写偏好, updates_release_page 返回对应固定发布页链接, 与 GUI/CLI 接受相同的正式及预发布标签, 不提供浏览器或安装器执行能力; 详见 [release-and-updates.md](release-and-updates.md). Host 协调与用户数据租约目录为 UserProfile 下 `.pbi-utils/runtime`, 隔离规则见 [connections-and-storage.md](connections-and-storage.md).
 
 - `mcp.configuration` 由宿主生成真实安装绝对路径和显式写入参数, 返回 executablePath/readWrite/isSimulation; 前端只展示/复制. 模拟环境明确标注, 路径不可从网页输入反向授予宿主执行能力. 请求方法与空参数契约保持, 已移除选项不保留 readOnly 输出; CLI 不带 --allow-write 的默认只读仍由服务端强制执行.
 - 设置将接入和允许修改说明合并为介绍段, 不单列权限标题; 保留单一接入提示词, 内含宿主真实安装路径及 --allow-write JSON, 无权限 tab 或第二个 JSON 复制入口. 提示词先检查当前 AI 客户端已有配置: 正确则复用, 缺失才添加, 不匹配仅修正该服务必要项, 保留其他服务. 所有分支最后统一执行当前客户端实际发现, 再调用 server_info 核验 version/transport/allowWrite、desktop_sessions 读取 sessions[0].id、desktop_app_info 带本客户端 sessionId 核验后台; 只读诊断不连接或修改用户模型. 分别记录配置、发现、调用和权限, 未执行为 UNRUN, 不以 shell 另起进程替代目标客户端证据. 失败/冲突不无限重试或自动重放写入. 不要求关闭桌面或配置 LLM 密钥.
@@ -59,4 +59,4 @@
 ## 有界读取与精确文件入口
 
 - Desktop 的连接和模型操作成功结果默认投影为摘要, 保留目标、基线、保存事实与分类; 失败/待核验保持原结果。project.inspect/configuration.context 的 read 选项只在共享 MCP 运行时校验与投影, 不发送给宿主授权层。后续分页需项目与基线同时匹配, 表/列/度量/函数按需读取, 不截断定义。
-- project.openPath 只允许已核验 MCP, 复用 FileAsync 与完整文件身份核验, 不开放网页任意路径。connectLocal 要求发现的 instanceId, 不能只凭 PID。实例文件路径来自官方 Bridge, 未保存/不可用保持明确状态。路径显示状态不代替稳定引擎身份。
+- project.openPath 只允许已核验的 CLI/MCP 业务请求, 复用 FileAsync 与完整文件身份核验, 不开放网页任意路径。connectLocal 要求发现的 instanceId, 不能只凭 PID。实例文件路径来自官方 Bridge, 未保存/不可用保持明确状态。路径显示状态不代替稳定引擎身份。

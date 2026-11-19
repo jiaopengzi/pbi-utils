@@ -235,7 +235,7 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         var prepared = await compiler.PrepareAsync(new(Calendar: options), snapshot, default);
         var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
         Assert.Equal(["C01_Dates", "C34_Year"], output.Columns.Select(value => value.Name));
-        ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+        ModelMutation.Apply(database, prepared);
         Assert.Equal(output.Columns.Select(value => value.Name), table.Columns.Select(value => value.Name));
         Assert.Equal(CalendarProgramPlanner.CodeHash(preview.FunctionExpression), output.Function!.DefinitionHash);
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));

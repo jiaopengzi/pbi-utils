@@ -52,7 +52,7 @@ public sealed class ExecutionJournal
     /// <exception cref="AppException">参数非法、并发、账本损坏或未知提交时拒绝准备.</exception>
     public Execution Prepare(string executionId, string method, JsonElement parameters, string workspaceId)
     {
-        if (!ValidId(executionId) || !AllowedMethod(method)
+        if (!ValidId(executionId) || !BusinessOperationCatalog.IsRecordedMethod(method)
             || string.IsNullOrWhiteSpace(workspaceId) || workspaceId.Length > 1024)
             throw new AppException("INVALID_RECEIPT", "MCP 执行身份无效", 3);
         UserDataStore.Check(directory);
@@ -164,7 +164,7 @@ public sealed class ExecutionJournal
             if (bytes.Length > MaximumBytes) throw Invalid();
             var record = JsonSerializer.Deserialize<ExecutionRecord>(bytes, Json) ?? throw Invalid();
             if (record.SchemaVersion != 1 || !ValidId(record.ExecutionId) || record.ExecutionId != executionId
-                || !AllowedMethod(record.Method) || string.IsNullOrWhiteSpace(record.WorkspaceId)
+                || !IsRecognizedReceipt(record.Method) || string.IsNullOrWhiteSpace(record.WorkspaceId)
                 || record.WorkspaceId.Length > 1024 || !ValidHash(record.RequestDigest)
                 || record.State is not ("prepared" or "commit_started" or "completed" or "failed" or "not_committed" or "needs_verification")
                 || record.State is "prepared" or "not_committed" && record.CommitStarted
@@ -178,8 +178,8 @@ public sealed class ExecutionJournal
         catch (JsonException) { throw Invalid(); }
     }
 
-    /// <summary>全客户端沿用同一本机账本, 仅固定业务方法或文件用例名称可以记录.</summary>
-    private static bool AllowedMethod(string method) => BusinessOperationCatalog.IsRecordedMethod(method);
+    /// <summary>识别磁盘回执, 包括已停用的副本发布, 以便中断提交继续阻止写入并接受核验.</summary>
+    private static bool IsRecognizedReceipt(string method) => method == "change_apply" || BusinessOperationCatalog.IsRecordedMethod(method);
 
     /// <summary>摘要必须完整, 不接受空值或未经哈希的证据文本.</summary>
     private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);

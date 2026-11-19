@@ -8,7 +8,6 @@ using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Diagnostics;
 using PbiUtils.Host.Bridge.Session;
-using PbiUtils.Application.Projects;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Diagnostics;
@@ -25,46 +24,30 @@ namespace PbiUtils.UnitTests;
 
 public sealed class ModelEditingTests : IDisposable
 {
-    /// <summary>当前工程及显式副本共用表说明应用上限, 超限在写入前拒绝, 空说明仍可清空.</summary>
-    /// <param name="copy">是否使用 CLI 显式副本计划入口.</param>
+    /// <summary>当前工程的表说明在写入前检查上限, 空说明仍可清空.</summary>
     /// <param name="length">本轮表说明字符数, 不复用产品常量推导期望.</param>
     [Theory]
-    [InlineData(false, 0)]
-    [InlineData(false, 2000)]
-    [InlineData(false, 2001)]
-    [InlineData(true, 0)]
-    [InlineData(true, 2000)]
-    [InlineData(true, 2001)]
-    public async Task TableDescriptionUsesApplicationLimitBeforePreparingChanges(bool copy, int length)
+    [InlineData(0)]
+    [InlineData(2000)]
+    [InlineData(2001)]
+    public async Task TableDescriptionUsesApplicationLimitBeforePreparingChanges(int length)
     {
         var description = new string('中', length);
         var before = File.ReadAllBytes(ModelFile);
         using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
-        if (copy)
+        using var edits = new ModelEditService(reader, workspace);
+        edits.Select(await reader.ReadAsync(Entry, default));
+        var request = new ModelEditRequest("table.set", "Sales", "description", description);
+        if (length > 2000)
         {
-            using var service = new ChangeService(workspace, TimeProvider.System);
-            var request = new ChangeRequest(Entry, Path.Combine(root, "copy"), "table.set", "Sales", "description", description);
-            if (length > 2000)
-                Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => service.PrepareAsync(request, default))).Code);
-            else Assert.Equal(description, (await service.PrepareAsync(request, default)).Request.Value);
+            Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => edits.EditAndSaveAsync(request, default))).Code);
             Assert.Equal(before, File.ReadAllBytes(ModelFile));
+            Assert.False(edits.HasPendingChanges);
         }
         else
         {
-            using var edits = new ModelEditService(reader, workspace);
-            edits.Select(await reader.ReadAsync(Entry, default));
-            var request = new ModelEditRequest("table.set", "Sales", "description", description);
-            if (length > 2000)
-            {
-                Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => edits.EditAndSaveAsync(request, default))).Code);
-                Assert.Equal(before, File.ReadAllBytes(ModelFile));
-                Assert.False(edits.HasPendingChanges);
-            }
-            else
-            {
-                var saved = await edits.EditAndSaveAsync(request, default);
-                Assert.Equal(description, saved.Model.Tables.Single(table => table.Name == "Sales").Description ?? "");
-            }
+            var saved = await edits.EditAndSaveAsync(request, default);
+            Assert.Equal(description, saved.Model.Tables.Single(table => table.Name == "Sales").Description ?? "");
         }
     }
 
@@ -229,7 +212,7 @@ public sealed class ModelEditingTests : IDisposable
         Assert.Equal(1, saved.Pages[0].Visuals[0].X);
         Assert.Equal(reportBytes, File.ReadAllBytes(reportFile));
     }
-    /// <summary>移除报表编辑后, 模型编辑和副本计划都拒绝视觉操作且不改变完整工程基线.</summary>
+    /// <summary>移除报表编辑后, 模型编辑拒绝视觉操作且不改变完整工程基线.</summary>
     [Fact]
     public async Task ReportVisualWritesAreRejectedWithoutChangingProject()
     {
@@ -238,9 +221,6 @@ public sealed class ModelEditingTests : IDisposable
         var baseline = await reader.ReadAsync(Entry, default);
         edits.Select(baseline);
         var error = await Assert.ThrowsAsync<AppException>(() => edits.StageAsync(new("visual.set", "v1", "x", "50"), default));
-        Assert.Equal("UNSUPPORTED_OPERATION", error.Code);
-        using var changes = new ChangeService(workspace, TimeProvider.System);
-        error = await Assert.ThrowsAsync<AppException>(() => changes.PrepareAsync(new(Entry, Path.Combine(root, "copy"), "visual.set", "v1", "x", "50"), default));
         Assert.Equal("UNSUPPORTED_OPERATION", error.Code);
         Assert.False((await edits.ReadAsync(Entry, default)).HasPendingChanges);
         Assert.Equal(baseline.BaselineId, (await reader.ReadAsync(Entry, default)).BaselineId);

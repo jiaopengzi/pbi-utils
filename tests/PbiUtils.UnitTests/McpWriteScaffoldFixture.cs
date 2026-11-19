@@ -62,7 +62,7 @@ internal sealed class McpWriteScaffoldFixture : IAsyncDisposable
         Journal = new(UserRoot);
         service = new(new ScaffoldWorkspace(UserRoot, Catalog, new ScaffoldModelWriter()));
         dialogs = new(HandleDialog);
-        var bridge = new ScaffoldBridge(Catalog, service, UserRoot, _ => Task.FromResult<string?>(Output),
+        var bridge = new ScaffoldBridge(Catalog, service, UserRoot, _ => throw new InvalidOperationException("非 GUI 请求不能打开选择器"),
             openTemplates: (path, _) => { OpenedTemplates.Add(path); return Task.CompletedTask; }, packages: Sources.DefaultProvider, local: Local, sources: Sources,
             openDirectory: (path, identity, token) =>
             {
@@ -81,7 +81,7 @@ internal sealed class McpWriteScaffoldFixture : IAsyncDisposable
         Session = new(new(false, null), new(new RuntimeEnvironment()), message => Messages.Add(JsonSerializer.Deserialize<JsonElement>(message)), "test",
             scaffold: bridge, dialogs: dialogs, mcpJournal: Journal, projects: new(new ProjectReader()),
             recentProjects: new(UserRoot), samples: Samples, sampleDirectory: Path.Combine(Root, "not-selected"),
-            chooseSampleDirectory: _ => Task.FromResult<string?>(SampleOutput), openSampleDirectory: (path, _) => { OpenedSamples.Add(path); return Task.CompletedTask; },
+            chooseSampleDirectory: _ => throw new InvalidOperationException("非 GUI 请求不能打开选择器"), openSampleDirectory: (path, _) => { OpenedSamples.Add(path); return Task.CompletedTask; },
             confirmSample: ConfirmSampleAsync);
     }
 

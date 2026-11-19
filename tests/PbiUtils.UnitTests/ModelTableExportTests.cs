@@ -457,7 +457,7 @@ public sealed class ModelTableExportTests : IDisposable
     private sealed class CleanupFailureWriter(Exception failure) : IModelTableFileWriter, IModelTableExportFile
     {
         public string FileName => "table.csv";
-        public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, CancellationToken token) => Task.FromResult<IModelTableExportFile>(this);
+        public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, bool allowOverwrite, CancellationToken token) => Task.FromResult<IModelTableExportFile>(this);
         public long Write(string table, IModelTableRows rows, CancellationToken token) => throw failure;
         public void Complete(CancellationToken token) => throw new InvalidOperationException();
         public Task CommitAsync(Action? beginCommit, CancellationToken token) => throw new InvalidOperationException();

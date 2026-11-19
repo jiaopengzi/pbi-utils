@@ -487,7 +487,7 @@ public sealed class McpBridgeTests : IDisposable
         await Call("initial", "project.open", new { }, 0);
         Assert.Equal(1, Response("initial").GetProperty("connectionRevision").GetInt64());
         List<long> observations = [];
-        var reconnect = session.InvokeMcpAsync("project.open", Json(new { }), default, observeConnectionRevision: observations.Add);
+        var reconnect = session.InvokeMcpAsync("project.openPath", Json(new { path = Path.Combine(root, "fixture.pbip") }), default, observeConnectionRevision: observations.Add);
         await reconnect;
         Assert.DoesNotContain(messages, item => item.TryGetProperty("uiDialog", out _));
         Assert.Equal([2L], observations);

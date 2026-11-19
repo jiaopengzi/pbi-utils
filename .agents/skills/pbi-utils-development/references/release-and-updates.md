@@ -40,7 +40,7 @@
 - 固定仓库为 jiaopengzi/pbi-utils. 排除草稿, 按数字版本降序排列. 同版本依次排序为正式版、rc、beta、alpha, 同阶段按轮次数字降序.
 - `available` 仅由最新发布数字版本大于当前版本判定; 同一数字版本的预发布轮次可通过完整标签核对. 当前、最新及列表内的发布版本字段均返回精确标签. 已存检查结果含不再支持的标签时重新检查, 更新偏好继续生效.
 - 设置页软件更新的当前版本和运行环境的应用版本使用程序集内嵌的完整发布标签, 最新发布版本使用所选来源返回的精确标签. 同时显示状态和本地检查时间. 发布页按钮不依赖检查成功, 始终打开所选来源的 releases 根页. 无发布、网络失败与已经最新分别呈现; 不自动下载、执行安装器或重启.
-- CLI `pbi-utils updates check --source github|gitee --json` 和只读 MCP `updates_check` 复用共享查询, 返回有界发布列表及说明截断标记. MCP 不开放浏览器或安装操作. 两来源分别查询, 不跨源拼接结果或静默切源; 分页/响应预算超限明确失败.
+- CLI `pbi-utils updates check --source github|gitee --json` 和只读 MCP `updates_check` 复用共享查询, 返回有界发布列表及说明截断标记. CLI/MCP 通过 desktop_updates_status、desktop_updates_save 读取与保存更新偏好, updates_release_page 获取固定发布页链接, 系统浏览器打开由用户控制. 两来源分别查询, 不跨源拼接结果或静默切源; 分页/响应预算超限明确失败.
 
 ## 标签、归档与工作流
 

@@ -17,7 +17,11 @@ namespace PbiUtils.Infrastructure.Mcp;
 /// <summary>不接受任何工具参数.</summary>
 internal sealed record EmptyInput;
 /// <summary>仅固定来源的软件更新查询, 不接受仓库地址或下载/执行参数.</summary>
-internal sealed record UpdateCheckInput(string Source = "github");
+internal sealed record UpdateCheckInput(string? Source = null, bool Automatic = false);
+/// <summary>可选固定来源, 缺省按已保存设置返回发布页地址.</summary>
+internal sealed record UpdateReleasePageInput(string? Source = null);
+/// <summary>配置目录可接收与新建及模型应用相同的 Unit 字面匹配标记.</summary>
+internal sealed record ConfigurationCatalogInput(string? UnitMarker = null);
 /// <summary>具体本机 PBIP 入口.</summary>
 internal sealed record ProjectInput(string Project);
 /// <summary>不执行的本地代码格式化输入.</summary>

@@ -16,14 +16,15 @@ namespace PbiUtils.Infrastructure.Models.Export;
 public sealed class ModelTableFileWriter : IModelTableFileWriter
 {
     /// <summary>后台记录目标文件基线并准备同目录临时文件, 失败只返回安全错误.</summary>
-    /// <param name="destination">原生保存选择器授权的完整路径.</param>
+    /// <param name="destination">当前请求已核定的完整输出路径.</param>
     /// <param name="request">已验证的格式和摘要选项.</param>
     /// <param name="token">建立临时文件前后的取消令牌.</param>
+    /// <param name="allowOverwrite">是否允许替换准备阶段已经存在且提交时指纹不变的文件.</param>
     /// <returns>必须总是释放的单次暂存文件.</returns>
-    public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, CancellationToken token) => Task.Run<IModelTableExportFile>(() =>
+    public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, bool allowOverwrite, CancellationToken token) => Task.Run<IModelTableExportFile>(() =>
     {
         token.ThrowIfCancellationRequested();
-        try { return request.Format == "csv" && request.Tables.Count > 1 ? new ModelTableDirectoryExportFile(destination, request) : new ExportFile(destination, request, token); }
+        try { return request.Format == "csv" && request.Tables.Count > 1 ? new ModelTableDirectoryExportFile(destination, request) : new ExportFile(destination, request, allowOverwrite, token); }
         catch (AppException) { throw; }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -46,7 +47,7 @@ public sealed class ModelTableFileWriter : IModelTableFileWriter
         public string FileName { get; }
 
         /// <summary>核验文件扩展名、目录和链接, 不主动建立目录或覆盖现有文件.</summary>
-        public ExportFile(string path, ModelTableExportRequest options, CancellationToken token)
+        public ExportFile(string path, ModelTableExportRequest options, bool allowOverwrite, CancellationToken token)
         {
             destination = Path.GetFullPath(path);
             request = options;
@@ -55,7 +56,10 @@ public sealed class ModelTableFileWriter : IModelTableFileWriter
                 throw new AppException("EXPORT_FORMAT_INVALID", "文件扩展名与所选导出格式不一致");
             UserDataStore.Check(destination);
             if (!Directory.Exists(Path.GetDirectoryName(destination))) throw new AppException("EXPORT_FILE_FAILED", "导出目录不存在", 3);
-            original = Fingerprint(destination, token);
+            if (!allowOverwrite && File.Exists(destination))
+                throw new AppException("CONFIRMATION_REQUIRED", "目标文件已存在, 请明确设置 allowOverwrite=true 后覆盖", 3);
+            // 未授权覆盖时始终绑定“不存在”的基线, 即使另一个进程此刻抢先创建文件也只能拒绝发布.
+            original = allowOverwrite ? Fingerprint(destination, token) : null;
             temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".pbi-utils-export-" + Guid.NewGuid().ToString("N") + ".tmp");
         }
 

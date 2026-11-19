@@ -15,6 +15,24 @@ namespace PbiUtils.Infrastructure.Scaffolding.Templates;
 
 internal static class AuxiliaryTableTemplate
 {
+    /// <summary>返回辅助项目录及按指定度量名称标记展开的 Unit TMDL, 空白或控制字符由共享选择校验拒绝.</summary>
+    internal static IReadOnlyList<ScaffoldTemplateQuery> PreviewCatalog(string? unitMarker)
+    {
+        if (unitMarker is null) return ScaffoldTemplateQueries.All;
+        ScaffoldTemplateQueries.ValidateSelection(null, null, unitMarker);
+        return ScaffoldTemplateQueries.All.Select(query => query.Id == "Unit"
+            ? query with { Expression = BindUnitMarker(query.Expression, unitMarker) } : query).ToArray();
+    }
+
+    /// <summary>仅替换固定模板内的 Unit 搜索调用, 先转义 SEARCH 的通配符再编码 DAX 文本; 百分比检测保留原文.</summary>
+    private static string BindUnitMarker(string template, string? marker)
+    {
+        if (marker is null) return template;
+        var literal = ScaffoldTemplateMeasures.Literal(marker.Replace("~", "~~", StringComparison.Ordinal)
+            .Replace("*", "~*", StringComparison.Ordinal).Replace("?", "~?", StringComparison.Ordinal));
+        return template.Replace("""SEARCH ( ".unit", MeasureName, 1, 0 )""", $"SEARCH ( {literal}, MeasureName, 1, 0 )", StringComparison.Ordinal);
+    }
+
     /// <summary>解析固定 TMDL 后才将标记绑定到计算项的 DAX, 避让模型名称和优先级冲突.</summary>
     internal static TOM.Table CreateCalculationGroup(TOM.Model model, ScaffoldTemplateQuery query, string conflictCode, string? unitMarker)
     {
@@ -32,9 +50,7 @@ internal static class AuxiliaryTableTemplate
         var priority = 0;
         while (priorities.Contains(priority)) priority++;
         table.CalculationGroup.Precedence = priority;
-        // SEARCH 先转义模式字符, 再编码 DAX 字符串. 原始输入不参与 TMDL 解析.
-        var search = unitMarker is null ? null : "SEARCH ( " + ScaffoldTemplateMeasures.Literal(unitMarker
-            .Replace("~", "~~", StringComparison.Ordinal).Replace("*", "~*", StringComparison.Ordinal).Replace("?", "~?", StringComparison.Ordinal)) + ",";
+        // 只在解析固定 TMDL 后绑定输入, 用户标记不会作为 TMDL 结构参与解析.
         foreach (var item in table.CalculationGroup.CalculationItems)
         {
             item.Expression = Bind(item.Expression);
@@ -43,9 +59,7 @@ internal static class AuxiliaryTableTemplate
         }
         return table;
 
-        // 对两个 DAX 槽位仅替换模板内指定的 SEARCH 首参数, 百分比检测和格式串仍使用原定义.
-        string Bind(string expression) => ScaffoldTemplateQueries.BindCalculationExpression(
-            search is null ? expression : expression.Replace("""SEARCH ( ".unit",""", search, StringComparison.Ordinal), names);
+        string Bind(string expression) => ScaffoldTemplateQueries.BindCalculationExpression(BindUnitMarker(expression, unitMarker), names);
     }
 
     /// <summary>整表覆盖时原位复用同名数据列、分区、计算项. 预检已确认删除成员没有存活的外部引用.</summary>

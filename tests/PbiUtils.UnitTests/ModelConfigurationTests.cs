@@ -182,7 +182,7 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal("pbi-utils/config.json", asset.RelativePath);
         using (var candidate = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(modelFile)))
         {
-            ModelMutation.Apply(candidate, new(entry, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+            ModelMutation.Apply(candidate, prepared);
             Assert.Equal(asset.AfterHash, ModelConfigurationOwnership.ReadRoles(candidate.Model).Assets[asset.RelativePath]);
             var before = ModelConfigurationReadback.Fingerprint(candidate);
             var changed = ModelConfigurationOwnership.ReadRoles(candidate.Model);
@@ -305,7 +305,7 @@ public sealed class ModelConfigurationTests : IDisposable
         var prepared = await compiler.PrepareAsync(new(Calendar: new("full", 2024, 2024, "Dates")), snapshot, default);
         Assert.Empty(prepared.Configuration!.Assets);
         using var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(root, "project", "model", "model.bim")));
-        ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+        ModelMutation.Apply(database, prepared);
         var source = ((TOM.MPartitionSource)database.Model.Tables["Dates"].Partitions[0].Source).Expression;
         var function = database.Model.Expressions[ScaffoldCalendarWriter.FunctionBinding(database.Model.Tables["Dates"])!.FunctionName];
         Assert.Contains("List.Dates", function.Expression); Assert.DoesNotContain("File.Contents", function.Expression);
@@ -345,7 +345,7 @@ public sealed class ModelConfigurationTests : IDisposable
         var prepared = await compiler.PrepareAsync(new(Calendar: options), snapshot, default);
         var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
         using var unchanged = database.Clone();
-        ModelMutation.Apply(database, new(snapshot.ProjectPath, "memory", prepared.Operation, prepared.ObjectName, prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+        ModelMutation.Apply(database, prepared);
         var actual = database.Model.Tables["Dates"].Columns.OfType<TOM.DataColumn>().ToArray();
         Assert.Equal("Dates", output.TableName);
         Assert.Equal(actual.Select(column => column.Name), output.Columns.Select(column => column.Name));

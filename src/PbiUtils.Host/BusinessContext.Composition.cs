@@ -77,7 +77,7 @@ internal sealed partial class BusinessContext
                 powerBi: new PowerBiService(new LocalPowerBiReader(), TimeProvider.System, logs.CreateLogger<PowerBiService>()),
                 projects: new ProjectService(edits, logs.CreateLogger<ProjectService>()), selectProject: gui is null ? null : gui.SelectProjectAsync,
                 ownedWorkspace: workspace, recentProjects: new LocalRecentProjects(userData, logs.CreateLogger<LocalRecentProjects>()), connections: connections,
-                remoteForm: registration.Options.Kind is "gui" or "mcp" ? new RemoteConnectionForm(new LocalRemoteConnectionStore(userData, logs.CreateLogger<LocalRemoteConnectionStore>()), logs.CreateLogger<RemoteConnectionForm>()) : null,
+                remoteForm: new RemoteConnectionForm(new LocalRemoteConnectionStore(userData, logs.CreateLogger<LocalRemoteConnectionStore>()), logs.CreateLogger<RemoteConnectionForm>()),
                 cloudConnection: new PowerBiServiceConnection(cloud, logs.CreateLogger<PowerBiServiceConnection>(), new LocalPowerBiLoginStore(userData, logs.CreateLogger<LocalPowerBiLoginStore>()), new LocalPowerBiRecentModelStore(userData, logs.CreateLogger<LocalPowerBiRecentModelStore>())),
                 logging: new LoggingService(logging, logs.CreateLogger<LoggingService>()), openLogDirectory: token => OpenDirectoryAsync(logging.DirectoryPath, token),
                 logger: logs.CreateLogger<BridgeSession>(), edits: edits,

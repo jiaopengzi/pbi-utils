@@ -69,19 +69,19 @@ public sealed partial class BridgeSession
     }
 
     /// <summary>对当前宿主模型暂存真实变更并绑定 before/after, 自动签发精确一次授权并复核完整基线后提交.</summary>
-    /// <param name="parameters">同一 model.edit 六字段契约, 不接受路径、批准或任意代码执行字段.</param>
+    /// <param name="parameters">当前模型编辑字段与可选的删除确认, 不接受路径或客户端签发的授权.</param>
     /// <param name="id">一次运行与授权身份.</param>
     /// <param name="flight">提交回执、取消和排空仍由原请求拥有.</param>
     /// <returns>独立权威回读的模型与各保存阶段事实.</returns>
     private async Task<object> EditMcpModelAsync(JsonElement parameters, string id, Flight flight)
     {
         if (edits is null) throw new AppException("WRITE_AUTHORIZATION_UNAVAILABLE", "当前宿主未提供工具模型授权", 3);
-        var fields = Strings(parameters, ["operation", "objectName", "property", "value", "table"], 30000);
+        var edit = McpModelEdit.Parse(parameters);
         if (!await projectGate.WaitAsync(0, flight.Cancellation.Token)) throw new AppException("BUSY", "模型操作正在执行", 3);
         try
         {
             var selectedWorkspace = workspaceId ?? throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
-            var result = await edits.EditAuthorizedAndSaveAsync(new(fields["operation"], fields["objectName"], fields["property"], fields["value"], fields["table"]),
+            var result = await edits.EditAuthorizedAndSaveAsync(edit,
                 id, selectedWorkspace, toolWrites ?? ToolWritePolicy.AuthenticatedMcp, flight.Cancellation.Token, () => BeginModelCommit(id, flight));
             configuration?.ObserveSaved(result);
             return result;

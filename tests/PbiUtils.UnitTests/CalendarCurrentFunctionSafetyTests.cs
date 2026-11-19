@@ -144,8 +144,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
             Assert.Equal(source, TOM.JsonSerializer.SerializeDatabase(database));
             Assert.Equal(source, await File.ReadAllTextAsync(modelFile));
 
-            ModelMutation.Apply(database, new(baseline.ProjectPath, "memory", prepared.Operation, prepared.ObjectName,
-                prepared.Property, prepared.Value, Configuration: prepared.Configuration));
+            ModelMutation.Apply(database, prepared);
             Assert.Same(dateKey, table.Columns["Dates"]);
             Assert.False(table.Columns.ContainsName(LegacyHolidayColumn));
             Assert.Equal(["Dates", "Description", "Status", "YearShort"], table.Columns.Select(column => column.Name).Order(StringComparer.Ordinal));

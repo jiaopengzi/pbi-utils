@@ -4,7 +4,7 @@
 
 ## 连接与身份
 
-- 桌面连接页复用 Desktop、Service、SSAS/XMLA 三种来源. PBIP/PBIX 文件由官方 Desktop 打开并连接已就绪模型; 窗口启动不等于模型就绪. CLI 的 PBIP 离线读取及显式副本流程保持独立.
+- 桌面连接页复用 Desktop、Service、SSAS/XMLA 三种来源. PBIP/PBIX 文件由官方 Desktop 打开并连接已就绪模型; 窗口启动不等于模型就绪. CLI 的 PBIP 离线读取与当前连接模型的编辑分别处理.
 - Desktop 文件入口与最近文件重开共用 `ModelConnectionService.FileAsync`. 由官方 Bridge 复核完整文件状态、PBIP/PBIR 绑定、PID、启动时间和引擎; 同文件已开时复用. 不凭标题、文件同名、单个 PID 或随机数据库名认定身份.
 - Power BI 外部工具启动由 GUI 接收 `--server`/`--database`, 复用共享连接用例; 核验当前 Windows 会话中的 Desktop、回环端点及数据库后才连接, 无效目标不自动改连其他模型. 此启动只连接读取, 不修改或保存报表. 开发/安装登记分别维护, 见 [release-and-updates.md](release-and-updates.md).
 - 当前 Desktop 模型只按宿主返回的完整非空 `instanceId` 匹配. 扫描仅关联当前会话 PBIDesktop 与 msmdsrv 父子进程和 IPv4/IPv6 回环端口, 连接前后复核身份. 歧义、多模型、缺失身份或失效快照不得合成成功连接.

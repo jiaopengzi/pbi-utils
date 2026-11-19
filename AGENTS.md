@@ -27,7 +27,8 @@
 | `web/tests/<领域>` | 与原源码领域对应的前端行为测试, 工具测试集中在 `tooling` |
 | `scripts`、`tests` | 开发命令、发布检查、共享/CLI/桌面测试及机器契约 |
 
-- CLI、Desktop、MCP 复用共享用例, 不复制业务逻辑. Core/Application 不引用桌面类型; GUI 与 CLI 不互相引用. 以架构测试约束实际项目和程序集依赖.
+- 桌面端当前可达的用户业务功能是 CLI 与 MCP 的对齐基准. 每项功能必须同时提供可发现、可实际执行的 CLI 和 MCP 入口. 新增、修改或下线桌面业务时, 在同一变更中核对三端的操作、选项、默认值、覆盖与删除确认、权限、取消和结果; 同步补齐遗漏或移除过时的命令、工具、参数、帮助、机器契约与测试. 核对到实际页面调用与宿主用例, 仅有类型、潜在组件分支、工具名或历史测试不能证明功能可用.
+- CLI、Desktop、MCP 复用共享用例, 不复制业务逻辑. 连续操作须在同一客户端完成连接、观察基线、预览与提交. 为文件选择和浏览器导航提供明确路径或固定链接等非交互方式. 窗口布局、弹窗答复、凭据录入、全量数据重置、跨客户端管理等可信本机控制按第 4 节保持隔离. 协议握手、CLI 人工核销等入口按各自职责维护. Core/Application 不引用桌面类型; GUI 与 CLI 不互相引用.
 - 宿主拥有依赖注入与平台资源生命周期. Vue 只管理状态/显示并调用类型化 bridge, 不直接获得文件系统、shell 或模型连接能力.
 - 目标框架见 `Directory.Build.props`, 构建及打包的产品版本从根目录 `version` 的完整标签派生. 发版准备通过 `git savetag --prepare` 从 `CHANGELOG.md` 最新章节生成 `version`, 由用户审阅提交后发版. SDK 见 `global.json`, NuGet 见 `Directory.Packages.props`, Node/pnpm/前端包见 `web/package.json` 及锁文件. 不在说明中复制当前版本, 不顺带升级依赖.
 
@@ -182,10 +183,10 @@ WHERE WITH WORK WRITE WTD XOR YTD
 
 ### 本地 MCP
 
-- 产品不内嵌聊天、提供方目录、AI 密钥或会话管理. 新业务同时评估 CLI、Desktop 和 MCP 可用性; MCP 复用已有共享用例, 不复制官方 Power BI MCP 的通用能力.
+- 产品不内嵌聊天、提供方目录、AI 密钥或会话管理. 每项桌面业务按第 2 节同步交付 CLI 和 MCP. 工具目录、单次 CLI 命令及连续 CLI 会话必须复用同一业务契约, 验证发现、输入、真实结果与服务端拒绝路径.
 - 本地 `pbi-utils.exe mcp serve` 以官方 C# SDK 提供 stdio 服务, 随包含和不包含 .NET 运行时的发布包分发. 不自动注册客户端、开放网络端口或安装常驻服务; stdout 仅协议, 诊断走 stderr 与既有业务日志.
 - 所有 MCP 文件与模型工具及相关 CLI 共享资源操作经同用户、同安装副本的受限本机通道进入专用 Host, 核验真实 PID/启动时间. 每条连接固定 kind/allowWrite 并拥有独立目标、账号、草稿、计划与观察基线; 工具参数或 GUI 权限不能提升 MCP 权限. 不用通用反射、shell 或任意桥接代理扩大能力.
-- 所有现有业务能力保持可发现的 MCP 映射. UI 几何、弹窗回复、凭据输入、全量数据重置及跨客户端连接管理等内部控制不暴露. MCP 选择器入口返回 `MCP_INTERACTION_REQUIRED`, 有精确路径入口的用例使用其受限文件流程; GUI 选择器绑定不能传给另一个 MCP 上下文. 显式 Service 登录可打开微软系统浏览器. 只读标记是说明, 实际授权必须在服务端强制执行; 每个 MCP 初始独立未连接, 连接/切换/断开也需要启动写权限.
+- UI 几何、弹窗回复、凭据输入、全量数据重置及跨客户端连接管理等内部控制不暴露. CLI/MCP 以明确的本地路径打开工程、绑定示例或新建目录及选择导出目标; GUI 选择器绑定不能传给另一上下文. 显式 Service 登录可打开微软系统浏览器. 只读标记是说明, 实际授权必须在服务端强制执行; 每个 MCP 初始独立未连接, 连接/切换/断开也需要启动写权限.
 - GUI、多个 MCP 与相关 CLI 可同时连接按需启动的无 UI Host, 不共享当前模型或权限. Host 统一协调写入、可靠回执与未知结果阻断, 原文件锁、引擎事务、完整基线及回读继续执行. 客户端 EOF 仅排空其上下文, 最后连接与操作排空后 Host 退出; 旧连接及票据失效时不自动重放. 不按陈旧元数据或进程名授权, 不强杀在途提交.
 - MCP 启用启动写权限后静默执行, 目标身份、连接代际、精确授权、旧观察基线、取消和回执保持. SSAS 通过无秘密 server/database 参数使用当前 Windows 身份, 不复用 GUI 密码契约. 显式 Service 登录可打开微软系统浏览器, 不打开 pbi-utils 前台. GUI 普通草稿保护保持.
 - MCP 副作用保留独立可靠回执, 未知提交阻止新写和重置, 取消后排空提交. 本机通信不代表第三方 AI 不会外传工具结果; 设置说明须清楚表达边界.
@@ -226,7 +227,7 @@ WHERE WITH WORK WRITE WTD XOR YTD
 - `release` 执行完整 Release/All 和 NSIS 打包; `package` 仅打包同版本已验证 Release/All 产物, 均接受 DotNetMode, 默认 without-dotnet. `release` 在交付前等待测试期间, 从本轮已写清单的私有 staging 生成安装包并持有打包锁, 全部通道通过且发布目录交付后再交付安装包; 任一阶段失败或取消时丢弃未交付的安装包, 已有安装包保持不变. 使用本机 makensis, 输出 artifacts/release/win-x64/<模式>, 不自动签名/安装/上传. 用户运行安装器时由 Windows PowerShell 5.1 检测并按需安装官方 .NET Desktop Runtime/WebView2, 仅对必要前置组件及固定的 Power BI 外部工具注册步骤请求管理员授权. `verifyAndBuild -Scope All` 完成交付后注册开发入口, 安装器维护独立安装入口; Core/buildC#/buildAll/release/package 不修改开发登记. 注册失败明确返回非零, 卸载与回滚仅处理自有且未被并发修改的登记. 安装面向当前用户, 默认 `%LOCALAPPDATA%\Programs\pbi-utils`, 目录页可选择安全本机路径并回填已有安装登记; 在核实的安装根内升级/修复, 保持精确文件归属/占用/回滚, 不强杀进程或删除用户数据与共享运行时. 真实安装验收与编译/隔离测试分别报告.
 - 远端发布由 `.github/workflows/build.yaml` 的 build、push-github、push-gitee 分工, 复用同一已验证 ZIP. `main` 和 `vN` 版本分支均可发布 `vX.Y.Z-alphaN`、`vX.Y.Z-betaN`、`vX.Y.Z-rcN`. 正式标签 `vX.Y.Z` 从 `main` 发布. 版本分支编号和预发布轮次均为无前导零的正整数. 更新检查包含公开正式版和预发布版, 下载与安装由用户在所选来源发布页完成, 安装器不查询产品更新. 维护入口、归档内容和重试约束见 skill 的 [release-and-updates.md](.agents/skills/pbi-utils-development/references/release-and-updates.md), 不因文档或构建任务获得推送、打标签或发版授权.
 - 验收分别记录自动化、浏览器显式模拟、真实发布 WebView2、真实 Desktop 提交/计算/保存重开、真实云/网络和物理异机. 浏览器不能替代 Windows 实测; 文档起始采集 window.error/unhandledrejection, 同时检查 console/pageerror. 未实际执行的项目为 UNRUN, 保留原始 FAIL 及后续解释.
-- CLI JSON stdout 恰好一个完整文档, 进度/诊断到 stderr; 退出码 0/2/3/4/130 分别为成功/参数/前置/执行失败/取消. 元命令与取消规则保持, 不恢复已移除的开发包装动作. 保留 doctor 正式诊断, 不恢复已获准移除的 Hello/mock 演示命令和桥接.
+- 单次 CLI 的 JSON stdout 恰好一个完整文档; 显式 `desktop session --json` 每个请求一行 JSON, 回应后才执行下一项, 首次失败停止. 进度/诊断到 stderr; 退出码 0/2/3/4/130 分别为成功/参数/前置/执行失败/取消. 元命令与取消规则保持, 不恢复已移除的开发包装动作. 保留 doctor 正式诊断, 不恢复已获准移除的 Hello/mock 演示命令和桥接.
 - 交付前正常关闭并排空本任务窗口、服务、watch/测试宿主和自动化, 核实自有 PID/启动时间/命令行/路径、端口和文件锁. 不按进程名批量结束 node/dotnet/WebView2/Explorer/用户 Desktop, 不关闭归属不明句柄; 终端不得停留在发布目录.
 - 报告改动、实际命令及退出码、PASS/FAIL/UNRUN、证据、未完成原因和资源清理. 不宣称未取证的生产可用、完整替代或 Windows 验收通过; 不提交或推送, 除非用户明确要求.
 

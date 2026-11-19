@@ -57,7 +57,7 @@ public sealed class MemoryModelDraft(ProjectSnapshot baseline, TOM.Database data
         {
             var pages = Snapshot.Pages;
             var before = request.Operation == "configuration.apply" ? TOM.JsonSerializer.SerializeDatabase(model) : null;
-            ModelMutation.Apply(clone, new(baseline.ProjectPath, "memory", request.Operation, request.ObjectName, request.Property, request.Value, request.Table, Configuration: request.Configuration));
+            ModelMutation.Apply(clone, request);
             if (before is not null && before == TOM.JsonSerializer.SerializeDatabase(clone)
                 && request.Configuration!.Assets.All(asset => asset.BeforeHash == asset.AfterHash)) { clone.Dispose(); return; }
             var info = ModelSnapshotMapper.Map(clone, baseline.Model.Name);

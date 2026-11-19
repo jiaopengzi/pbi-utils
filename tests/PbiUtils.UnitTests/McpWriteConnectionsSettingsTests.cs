@@ -5,6 +5,8 @@
 // Description : 验证 MCP 设置、日志、学习及远端历史维护的真实隔离副作用和持久化边界.
 
 using PbiUtils.Infrastructure.Settings;
+using PbiUtils.Infrastructure.Updates;
+using PbiUtils.Application.Updates;
 using PbiUtils.Infrastructure.Logging;
 using PbiUtils.Infrastructure.Connections;
 using PbiUtils.Host.Bridge.Connections;
@@ -24,6 +26,21 @@ namespace PbiUtils.UnitTests;
 /// <summary>本地设置及 DPAPI 文件真实执行, 系统目录打开和浏览器只采用受控适配器.</summary>
 public sealed class McpWriteConnectionsSettingsTests
 {
+    /// <summary>通过写工具补丁切源, 保存后独立验证未提交的偏好、只读状态回读和一次提交回执.</summary>
+    [Fact]
+    public async Task UpdatePreferencesPersistExactPatchAndReceipt()
+    {
+        await using var fixture = new McpWriteConnectionsFixture();
+        var store = new LocalProductUpdateStore(fixture.Root);
+        store.Save(new(AutomaticCheck: false), default);
+        var saved = Assert.IsType<ProductUpdateState>(await fixture.Write("updates.save", new { source = "gitee" }, () =>
+            Assert.Equal(new ProductUpdateSettings(false, "github"), store.Read().Settings)));
+        Assert.Equal(new ProductUpdateSettings(false, "gitee"), saved.Settings);
+        Assert.Null(saved.LastCheck);
+        Assert.Equal(saved, new LocalProductUpdateStore(fixture.Root).Read());
+        Assert.Equal(saved, await fixture.Invoke("updates.status", new { }));
+    }
+
     /// <summary>保存全部界面偏好后从新存储实例回读, 调用之前保持默认设置和无设置文件.</summary>
     [Fact]
     public async Task UiSettingsPersistExactPatchWithoutConfirmation()

@@ -5,7 +5,6 @@
 // Description : PBIP 内存草稿创建和批量事务保存, 复用原子替换及失败恢复.
 
 using PbiUtils.Infrastructure.Models.Pbip;
-using PbiUtils.Application.Projects;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using PbiUtils.Application;
@@ -43,27 +42,9 @@ public sealed partial class ChangeWorkspace
     /// <exception cref="AppException">完整基线变化或事务发布失败.</exception>
     private Task<ProjectSnapshot> SaveDraftAsync(ProjectSnapshot baseline, IReadOnlyList<ModelEditRequest> edits, Action? committing, CancellationToken token) => Task.Run(async () =>
     {
-        await AssertBaselineAsync(baseline, token);
-        var first = edits[0];
-        var request = new ChangeRequest(baseline.ProjectPath, PbipProjectLayout.ProjectRoot(baseline.ProjectPath), first.Operation, first.ObjectName, first.Property, first.Value, first.Table, true, first.Configuration);
-        var plan = await PrepareCoreAsync(request, token, edits);
-        try
-        {
-            if (plan.BaselineId != baseline.BaselineId) throw new AppException("STALE_BASELINE", "工程在编辑期间发生变化, 未覆盖; 请放弃修改后重新读取", 3);
-            var preparedItem = prepared[plan.Id];
-            var expected = await projects.InspectAsync(Path.Combine(preparedItem.Staging, preparedItem.Entry), token);
-            var result = await PublishAsync(plan, token, committing);
-            // Publish 内部已经回读并复核全部文件, 失败会恢复; 提交后不再增加可能抛错的第二次读取.
-            return expected with
-            {
-                ProjectPath = baseline.ProjectPath,
-                ProjectId = baseline.ProjectId,
-                BaselineId = result.BaselineId,
-                Connection = baseline.Connection,
-                Warnings = [.. expected.Warnings, "当前 PBIP 文件已保存"]
-            };
-        }
-        finally { Discard(plan.Id); }
+        var transactionId = await PrepareAsync(baseline, edits, token);
+        var saved = await PublishAsync(transactionId, token, committing);
+        return saved with { Connection = baseline.Connection, Warnings = [.. saved.Warnings, "当前 PBIP 文件已保存"] };
     }, token);
 
     /// <summary>外部修改或未应用的 Power Query 更改不能被草稿覆盖.</summary>

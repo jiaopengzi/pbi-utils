@@ -1,0 +1,71 @@
+// FilePath    : pbi-utils\tests\PbiUtils.Cli.Tests\DesktopCommandsTests.cs
+// Author      : jiaopengzi
+// Blog        : https://jiaopengzi.com
+// Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+// Description : 通过正式 CLI 进程核对桌面业务目录、逐次返回、只读授权与首错停止.
+
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using Xunit;
+
+namespace PbiUtils.Cli.Tests;
+
+[Collection("CLI User Data")]
+public sealed class DesktopCommandsTests
+{
+    /// <summary>CLI 必须发现每项独立机器清单中的桌面和共享业务; MCP 的协议自省保留在 MCP.</summary>
+    [Fact]
+    public async Task CliDiscoversExactBusinessCatalog()
+    {
+        var (code, output, _) = await CliTests.Run(CliTests.Executable, "desktop", "list", "--json");
+        Assert.Equal(0, code);
+        using var document = JsonDocument.Parse(output);
+        var actual = document.RootElement.GetProperty("data").EnumerateArray().Select(item => item.GetString()).ToArray();
+        var expected = McpToolCoverageTests.ReadCases().Select(item => item.GetProperty("name").GetString())
+            .Where(name => name is not ("server_info" or "desktop_sessions")).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, actual);
+        Assert.DoesNotContain("desktop_project_open", actual);
+        Assert.DoesNotContain("change_apply", actual);
+    }
+
+    /// <summary>输入保持打开时即取得 Unit 预览, 写入未授权时保留错误与退出码并停止后续请求.</summary>
+    [Fact]
+    public async Task SessionReturnsBeforeEofAndStopsAtDeniedWrite()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var start = new ProcessStartInfo(CliTests.Executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false)
+        };
+        foreach (var argument in new[] { "desktop", "session", "--json" }) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        try
+        {
+            var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.StandardInput.WriteLineAsync("""{"name":"configuration_catalog","arguments":{"unitMarker":".amount"}}""");
+            var first = await process.StandardOutput.ReadLineAsync(timeout.Token);
+            using var preview = JsonDocument.Parse(first!);
+            var unit = preview.RootElement.GetProperty("data").GetProperty("templateQueries")
+                .EnumerateArray().Single(item => item.GetProperty("id").GetString() == "Unit");
+            Assert.Contains(".amount", unit.GetProperty("expression").GetString());
+            await process.StandardInput.WriteAsync("""
+                {"name":"desktop_project_connectLocal","arguments":{"parameters":{}}}
+                {"name":"doctor","arguments":{}}
+                """);
+            process.StandardInput.Close();
+            using var denied = JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+            Assert.Equal("MCP_WRITE_DISABLED", denied.RootElement.GetProperty("error").GetProperty("code").GetString());
+            Assert.Null(await process.StandardOutput.ReadLineAsync(timeout.Token));
+            await process.WaitForExitAsync(timeout.Token);
+            Assert.Equal(3, process.ExitCode);
+            Assert.Empty(await errors);
+        }
+        finally { if (!process.HasExited) process.Kill(); }
+    }
+}

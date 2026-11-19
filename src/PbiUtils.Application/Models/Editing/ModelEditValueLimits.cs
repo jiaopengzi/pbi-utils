@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 统一当前模型和显式副本的表说明应用输入上限, 不缩减代码容量.
+// Description : 当前模型的表说明输入上限, 不缩减代码容量.
 
 using PbiUtils.Core;
 

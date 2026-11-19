@@ -55,6 +55,58 @@ public sealed class McpWriteModelTests
         fixture.AssertReceipt("model.edit", true);
     }
 
+    /// <summary>每类模型删除均须精确确认, 并在同一观察基线消费授权、提交与权威回读.</summary>
+    /// <param name="operation">当前桌面支持的模型删除操作.</param>
+    [Theory]
+    [InlineData("measure.batch")]
+    [InlineData("table.deleteBatch")]
+    [InlineData("udf.deleteUnused")]
+    public async Task DeletionRequiresExplicitConfirmationAndPersistsExactChange(string operation)
+    {
+        await using var fixture = await ModelFixture.CreateAsync(withFunction: operation == "udf.deleteUnused");
+        var before = await fixture.InspectAsync();
+        var batch = operation switch
+        {
+            "measure.batch" => Json(new MeasureBatch(before.BaselineId, [new("delete", "销售", "销售额")])),
+            "table.deleteBatch" => Json(new TableDeleteBatch(before.ProjectId, before.BaselineId, ["销售"])),
+            _ => Json(new PbiUtils.Application.Udf.UdfDeleteBatch(before.ProjectId, before.BaselineId, ["Lib.Unused"]))
+        };
+        var value = batch.GetRawText();
+        var error = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Json(new { operation, objectName = "selection", property = "items", value, table = "" })));
+        Assert.Equal("CONFIRMATION_REQUIRED", error.Code);
+        Assert.Empty(fixture.Proposals);
+        Assert.Equal(before.BaselineId, (await fixture.Reader.ReadAsync(fixture.Entry, default)).BaselineId);
+
+        var saved = Assert.IsType<ProjectSnapshot>(await fixture.CallAsync("model.edit", Json(new { operation, objectName = "selection", property = "items", value, table = "", confirm = true })));
+        var proposal = Assert.Single(fixture.Proposals);
+        Assert.Equal(before.BaselineId, proposal.BaselineId);
+        Assert.Equal(value, proposal.Request.Value);
+        Assert.Contains(proposal.Changes, change => change.Before is not null && change.After is null);
+        var actual = await fixture.Reader.ReadAsync(fixture.Entry, default);
+        Assert.Equal(actual.BaselineId, saved.BaselineId);
+        Assert.NotEqual(before.BaselineId, saved.BaselineId);
+        if (operation == "measure.batch") Assert.Empty(actual.Model.Measures);
+        if (operation == "table.deleteBatch") Assert.Empty(actual.Model.Tables);
+        if (operation == "udf.deleteUnused") Assert.Empty(actual.Model.Functions);
+    }
+
+    /// <summary>现行桌面页没有对应入口的旧操作须在授权及文件写入前拒绝.</summary>
+    /// <param name="operation">不可通过外部模型编辑调用的旧操作.</param>
+    [Theory]
+    [InlineData("calendar.create")]
+    [InlineData("period.generate")]
+    [InlineData("measure.set")]
+    [InlineData("udf.set")]
+    public async Task UnmountedEditOperationsCannotBeInvoked(string operation)
+    {
+        await using var fixture = await ModelFixture.CreateAsync();
+        var before = await fixture.InspectAsync();
+        var error = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Json(new { operation, objectName = "unused", property = "config", value = "{}", table = "" })));
+        Assert.Equal("UNSUPPORTED_OPERATION", error.Code);
+        Assert.Empty(fixture.Proposals);
+        Assert.Equal(before.BaselineId, (await fixture.Reader.ReadAsync(fixture.Entry, default)).BaselineId);
+    }
+
     /// <summary>保存和放弃都处理真实未提交草稿; 保存写入文件, 放弃重新读取未修改的权威文件.</summary>
     [Theory]
     [InlineData(false)]
@@ -182,7 +234,7 @@ public sealed class McpWriteModelTests
         }
 
         /// <summary>建立真实临时工程, 经桥接文件连接选择并由 MCP inspect 观察当前代际.</summary>
-        internal static async Task<ModelFixture> CreateAsync(bool configuration = false, bool failFirstSave = false)
+        internal static async Task<ModelFixture> CreateAsync(bool configuration = false, bool failFirstSave = false, bool withFunction = false)
         {
             var fixture = new ModelFixture(failFirstSave);
             try
@@ -196,7 +248,18 @@ public sealed class McpWriteModelTests
                         new(1, template.Info.Id, template.Info.Baseline, "Project", "zh-cn", null, null, null, null, null), project, project, null, default);
                     fixture.Entry = Path.GetFullPath(Path.Combine(project, composition.EntryFile));
                 }
-                else fixture.Entry = PbipFixture.Create(project);
+                else
+                {
+                    fixture.Entry = PbipFixture.Create(project);
+                    if (withFunction)
+                    {
+                        var file = Path.Combine(project, "model", "model.bim");
+                        using var model = Microsoft.AnalysisServices.Tabular.JsonSerializer.DeserializeDatabase(File.ReadAllText(file));
+                        model.CompatibilityLevel = 1702;
+                        model.Model.Functions.Add(new Microsoft.AnalysisServices.Tabular.Function { Name = "Lib.Unused", Expression = "() => 1" });
+                        File.WriteAllText(file, Microsoft.AnalysisServices.Tabular.JsonSerializer.SerializeDatabase(model));
+                    }
+                }
                 fixture.Session = new(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test", projects: new(fixture.Edits), edits: fixture.Edits,
                     selectProject: _ => Task.FromResult<string?>(fixture.Entry), connections: new TestLocalFileConnection(fixture.Reader).Service(),
                     configuration: fixture.Configuration, mcpJournal: fixture.Journal, toolWrites: new((proposal, token) =>

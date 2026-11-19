@@ -309,6 +309,7 @@ public sealed partial class ModelTableExportBridgeTests
 
     /// <summary>额外目标、查询、未知格式与错误字段类型在任何文件操作前拒绝.</summary>
     [Theory]
+    [InlineData("""{"projectId":"p","baselineId":"b","tables":["Sales"],"format":"csv","includeLog":false,"locale":"zh-cn","rowLimit":null,"outputPath":"C:/export.csv","allowOverwrite":true}""")]
     [InlineData("{\"projectId\":\"p\",\"baselineId\":\"b\",\"tables\":[\"Sales\"],\"format\":\"csv\",\"includeLog\":false,\"locale\":\"zh-cn\",\"path\":\"C:/export.csv\"}")]
     [InlineData("{\"projectId\":\"p\",\"baselineId\":\"b\",\"tables\":[\"Sales\"],\"format\":\"csv\",\"includeLog\":false,\"locale\":\"zh-cn\",\"query\":\"EVALUATE Sales\"}")]
     [InlineData("{\"projectId\":\"p\",\"baselineId\":\"b\",\"tables\":[\"Sales\"],\"format\":\"exe\",\"includeLog\":false,\"locale\":\"zh-cn\"}")]
@@ -434,7 +435,7 @@ public sealed partial class ModelTableExportBridgeTests
             return consume(this, token);
         }
         /// <summary>记录创建请求, 不实际访问文件系统.</summary>
-        public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, CancellationToken token)
+        public Task<IModelTableExportFile> CreateAsync(string destination, ModelTableExportRequest request, bool allowOverwrite, CancellationToken token)
         { CreatedFiles++; writingRequest = request; return Task.FromResult<IModelTableExportFile>(new ExportFile(this, destination)); }
         /// <summary>消费零行表仍保留文件标题行为的委派边界.</summary>
         public long Write(string table, IModelTableRows rows, CancellationToken token)

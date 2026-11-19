@@ -15,6 +15,7 @@ public sealed record McpDesktopOperation(string Method, string Description, bool
 /// <summary>显式业务白名单, 不开放弹窗答复、凭据输入、页面几何或宿主销毁控制通道.</summary>
 public static class McpDesktopCatalog
 {
+    private static readonly string[] DirectoryFields = ["path"];
     private static readonly string[] RemoteAddressFields = ["server", "database"];
     private static readonly Dictionary<string, McpDesktopOperation> Operations = Load();
     public static IReadOnlyList<McpDesktopOperation> All { get; } = Operations.Values.OrderBy(item => item.Method, StringComparer.Ordinal).ToArray();
@@ -44,6 +45,8 @@ public static class McpDesktopCatalog
         Add("ui.settings", "Read language, editor and display preferences.");
         Add("ui.saveSettings", "Save application language, editor and display preferences.");
         Add("logging.settings", "Read business logging preferences.");
+        Add("updates.status", "Read saved product update preferences and the selected source's most recent check without network access.");
+        Add("updates.save", "Save the specified product update preferences. Provide automaticCheck, source (github or gitee), or both. Other preferences retain their current values.");
         Add("logging.save", "Save business logging level.");
         Add("logging.openDirectory", "Open the application log directory on this computer.");
         Add("learning.open", "Open the product learning website in the system browser.");
@@ -77,25 +80,40 @@ public static class McpDesktopCatalog
         Add("project.recent", "List recent local Power BI project records.");
         Add("project.openRecent", "Open a saved recent project using the normal Desktop connection workflow.");
         Add("project.deleteRecent", "Remove a recent project record without deleting its files.");
-        Add("project.open", "Ask the user to select a PBIP/PBIX file and open/connect it through Power BI Desktop.");
         Add("project.inspect", "Read the current connected project and authoritative model snapshot.");
         Add("dax.format", "Format DAX locally with the existing formatter, preserving tokens and calculation semantics.");
         Add("model.udfLint", "Validate the supported UDF structure without changing the model.");
         Add("model.tableStatistics", "Read available storage statistics and row counts for the current model. Power BI Service counts use exact queries under the current account's security context. Does not refresh data.");
         Add("model.exportLocation", "Read the latest successfully used model export directory.");
-        Add("model.exportTables", "Export selected tables to CSV/XLSX using the normal user-selected destination and cancellation flow.");
+        var export = System.Text.Json.Nodes.JsonNode.Parse(schemas["model.exportTables"].GetRawText())!;
+        export["required"]!.AsArray().Add("outputPath");
+        export["properties"]!["outputPath"] = JsonSerializer.SerializeToNode(new { type = "string", minLength = 1, maxLength = 2048 });
+        export["properties"]!["allowOverwrite"] = JsonSerializer.SerializeToNode(new { type = "boolean" });
+        export["allOf"]!.AsArray().Add(JsonSerializer.SerializeToNode(new
+        {
+            @if = new { properties = new { format = new { @const = "csv" }, tables = new { minItems = 2 } } },
+            then = new { properties = new { allowOverwrite = new { @const = false } } }
+        }));
+        Add("model.exportTables", "Export selected tables at the exact local absolute outputPath. For XLSX or one CSV, specify a file of that format. Replacing an existing file requires allowOverwrite=true. For multiple CSVs, specify a new directory in an existing parent. Existing directories cannot be replaced.", JsonSerializer.SerializeToElement(export));
         Add("model.openExportDirectory", "Open the existing verified model export directory.");
-        Add("model.edit", "Apply an exact model edit without an additional dialog. Startup write permission, source, exact grant, baseline and transaction checks remain mandatory.");
+        Add("model.edit", "Edit the current writable model. table.set changes description. For measure.batch set property=items and value to JSON with baselineId and items (action, table, name and changed fields). For table.deleteBatch or udf.deleteUnused supply property=items and JSON value with projectId, baselineId and tables or names. All deletions require confirm=true, including delete items inside measure.batch. Obtain identifiers from project.inspect; use configuration.apply for calendar, period and UDF installation.", McpModelEdit.Schema(schemas["model.edit"]));
         Add("model.save", "Complete an existing supported pending save without replaying model modifications.");
         Add("model.discard", "Discard only uncommitted application edits after rereading the authoritative model.");
         Add("sample.status", "Read sample output configuration and generated table statistics.");
-        Add("sample.chooseDirectory", "Ask the user to select a sample data directory.");
+        var directorySchema = JsonSerializer.SerializeToElement(new
+        {
+            type = "object",
+            additionalProperties = false,
+            required = DirectoryFields,
+            properties = new { path = new { type = "string", minLength = 3, maxLength = 2048 } }
+        });
+        Add("sample.chooseDirectory", "Bind an explicit local sample output directory to this client.", directorySchema);
         Add("sample.generate", "Generate or append the existing sample dataset; the explicit mode selects overwrite and atomic publication is preserved.");
         Add("sample.clear", "Clear only the application-owned sample outputs using the explicit clear operation and verified output ownership.");
         Add("sample.openDirectory", "Open the current verified sample directory.");
         Add("scaffold.templates", "List built-in and user PBIP templates.");
         Add("scaffold.templateDetails", "Read selected template fields, measures and available configuration.");
-        Add("scaffold.chooseOutput", "Ask the user to choose the new PBIP output directory.");
+        Add("scaffold.chooseOutput", "Bind an existing local parent directory for new PBIP projects to this client.", directorySchema);
         Add("scaffold.openTemplates", "Open the user template directory.");
         Add("scaffold.openDirectory", "Open the successfully created PBIP directory.");
         Add("scaffold.openDesktop", "Open the created PBIP through the existing Power BI Desktop workflow.");

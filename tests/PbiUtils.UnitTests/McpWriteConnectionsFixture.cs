@@ -5,6 +5,7 @@
 // Description : 为 MCP 连接正向测试提供独立用户目录、真实存储与受控外部适配边界.
 
 using PbiUtils.Infrastructure.Settings;
+using PbiUtils.Infrastructure.Updates;
 using PbiUtils.Infrastructure.Logging;
 using PbiUtils.Infrastructure.Diagnostics;
 using PbiUtils.Infrastructure.Connections.PowerBiService;
@@ -85,7 +86,7 @@ internal sealed class McpWriteConnectionsFixture : IAsyncDisposable
                 LearningOpens++;
                 return Task.CompletedTask;
             },
-            dialogs: Dialogs, mcpJournal: Journal);
+            dialogs: Dialogs, mcpJournal: Journal, productUpdates: ProductUpdateFactory.Create(Root));
     }
 
     /// <summary>只把真实宿主消息解析为可断言数据, 不合成产品回复.</summary>

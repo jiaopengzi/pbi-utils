@@ -83,7 +83,7 @@ public sealed class UpdatesCommandTests : IDisposable
         var tool = Assert.Single(runtime.Tools, tool => tool.Name == "updates_check");
         Assert.True(tool.Annotations!.ReadOnlyHint);
         Assert.True(tool.Annotations.OpenWorldHint);
-        Assert.DoesNotContain(runtime.Tools, tool => tool.Name is "updates_open" or "updates_install");
+        Assert.DoesNotContain(runtime.Tools, tool => tool.Name is "desktop_updates_open" or "updates_open" or "updates_install");
         var request = new CallToolRequestParams
         {
             Name = "updates_check",
@@ -98,6 +98,46 @@ public sealed class UpdatesCommandTests : IDisposable
         Assert.True(failed.IsError);
         Assert.Equal("UPDATE_NETWORK_FAILED", failed.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal("failed", failed.StructuredContent.Value.GetProperty("result").GetProperty("check").GetProperty("status").GetString());
+    }
+
+    /// <summary>禁用自动检查时不联网, 仍可按当前设置解析固定发布页并拒绝直接传入地址.</summary>
+    [Fact]
+    public async Task McpAutomaticCheckAndReleasePageRespectPreferences()
+    {
+        var source = new Releases();
+        var store = new LocalProductUpdateStore(root);
+        store.Save(new(false, "gitee"), default);
+        var service = new ProductUpdateService(store, source, "v0.1.0-rc1");
+        await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance, productUpdates: service);
+        var automatic = new CallToolRequestParams
+        {
+            Name = "updates_check",
+            Arguments = new Dictionary<string, JsonElement> { ["automatic"] = JsonSerializer.SerializeToElement(true) }
+        };
+        var skipped = await runtime.CallAsync(automatic, default);
+        Assert.False(skipped.IsError);
+        Assert.False(skipped.StructuredContent!.Value.GetProperty("checkedNow").GetBoolean());
+        Assert.Null(source.LastSource);
+        store.Save(new(AutomaticCheck: true), default);
+        var checkedNow = await runtime.CallAsync(automatic, default);
+        Assert.False(checkedNow.IsError);
+        Assert.True(checkedNow.StructuredContent!.Value.GetProperty("checkedNow").GetBoolean());
+        Assert.Equal("gitee", source.LastSource);
+        var cached = await runtime.CallAsync(automatic, default);
+        Assert.False(cached.StructuredContent!.Value.GetProperty("checkedNow").GetBoolean());
+        var page = await runtime.CallAsync(new() { Name = "updates_release_page" }, default);
+        Assert.False(page.IsError);
+        Assert.Equal("https://gitee.com/jiaopengzi/pbi-utils/releases", page.StructuredContent!.Value.GetProperty("url").GetString());
+        var invalid = await runtime.CallAsync(new()
+        {
+            Name = "updates_release_page",
+            Arguments = new Dictionary<string, JsonElement>
+            {
+                ["source"] = JsonSerializer.SerializeToElement("https://example.invalid")
+            }
+        }, default);
+        Assert.True(invalid.IsError);
+        Assert.Equal("INVALID_UPDATE_SOURCE", invalid.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
     }
 
     /// <summary>仅清理当前测试自己创建的唯一临时用户目录.</summary>

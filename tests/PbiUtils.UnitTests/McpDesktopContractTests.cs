@@ -21,9 +21,8 @@ public sealed class McpDesktopContractTests
     [Fact]
     public void CatalogCoversEveryBusinessMethodAndExcludesPrivateControls()
     {
-        string[] internalControls = ["ui.dialogRespond", "request.cancel", "app.resetUserData", "project.connectExternalTool", "learning.update", "learning.close", "mcp.connections", "mcp.disconnect", "mcp.setAdmission", "updates.status", "updates.save", "updates.open"];
-        // 更新查询由独立 updates_check 复用共享用例; 不重复暴露可打开浏览器或改变GUI偏好的桌面工具.
-        // UpdatesCommandTests 与全工具机器清单核验该独立入口的发现、只读权限、实际查询和失败分类.
+        string[] internalControls = ["project.open", "ui.dialogRespond", "request.cancel", "app.resetUserData", "project.connectExternalTool", "learning.update", "learning.close", "mcp.connections", "mcp.disconnect", "mcp.setAdmission", "updates.open"];
+        // 外部客户端可读取固定发布页链接; 系统浏览器打开留给 GUI, 联网检查由共享查询工具提供.
         string[] sharedQueries = ["updates.check"];
         Assert.Equal(BridgeMethods.All.Except(internalControls).Except(sharedQueries).Order(), McpDesktopCatalog.All.Select(item => item.Method).Order());
         Assert.All(internalControls.Concat(sharedQueries), method => Assert.False(McpDesktopCatalog.TryGet(method, out _)));
