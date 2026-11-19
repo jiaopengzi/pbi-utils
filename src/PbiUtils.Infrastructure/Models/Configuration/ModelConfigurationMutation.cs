@@ -19,6 +19,7 @@ using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 using PbiUtils.Infrastructure.Code.PowerQuery;
 using PbiUtils.Infrastructure.Models;
 using PbiUtils.Infrastructure.Scaffolding;
+using PbiUtils.Infrastructure.Scaffolding.Templates;
 
 using PbiUtils.Application.Models.Configuration;
 
@@ -38,6 +39,18 @@ internal static class ModelConfigurationMutation
     {
         var request = plan.Request;
         var model = database.Model;
+        if (request.TemplateQueries is { } selected)
+        {
+            token.ThrowIfCancellationRequested();
+            // 仅记录实际存在且获准整表覆盖的目标, 不按模板 ID 认领同名新表的旧角色.
+            var priorTables = selected.Where(id => request.AllowAuxiliaryReplacement && model.Tables.ContainsName(id))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            ScaffoldTemplateQueryWriter.Apply(model, selected, builtin: false, groups: request.TemplateQueryGroups,
+                allowOverwrite: request.AllowAuxiliaryReplacement, unitMarker: request.UnitMarker);
+            ModelConfigurationOwnership.RemoveReplacedAuxiliaryRoles(model, priorTables);
+            token.ThrowIfCancellationRequested();
+            return [];
+        }
         // 同批期间绑定只能跟随提交前实际存在的同一列对象, 不从旧名称或语义猜测其他目标.
         var periodDateBefore = request.Periods is { } requestedPeriods && request.Calendar?.TableName == requestedPeriods.DateTable
             ? model.Tables.Find(requestedPeriods.DateTable)?.Columns.Find(requestedPeriods.DateColumn) : null;

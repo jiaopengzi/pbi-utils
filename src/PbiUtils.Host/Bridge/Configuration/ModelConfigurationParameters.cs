@@ -37,7 +37,7 @@ internal static class ModelConfigurationParameters
             JsonInputValidation.RejectDuplicates(value);
             var input = value.Deserialize<ApplyInput>(Json) ?? throw Invalid();
             if (string.IsNullOrWhiteSpace(input.TargetId) || input.TargetId.Length > 64 || string.IsNullOrWhiteSpace(input.BaselineId)
-                || input.BaselineId.Length > 128 || input.Request is null || input.Section is not ("sample" or "measures" or "calendar" or "udfs")) throw Invalid();
+                || input.BaselineId.Length > 128 || input.Request is null || input.Section is not ("sample" or "measures" or "calendar" or "udfs" or "auxiliary")) throw Invalid();
             if (input.Request.MeasureConfigurationRevision is { } revision && revision != "missing" && !InputValidation.IsDigest(revision)) throw Invalid();
             return input;
         }
@@ -50,6 +50,13 @@ internal static class ModelConfigurationParameters
         var request = input.Request;
         if (input.Section != "measures" && request.MeasureConfigurationRevision is not null) throw Invalid();
         if (request.AllowCalendarReplacement && request.Calendar is null) throw Invalid();
+        if (input.Section == "auxiliary")
+        {
+            if (request.TemplateQueries is null) throw Invalid();
+            ModelConfigurationValidation.Validate(request);
+            return;
+        }
+        if (request.TemplateQueries is not null || request.TemplateQueryGroups is not null || request.AllowAuxiliaryReplacement || request.UnitMarker is not null) throw Invalid();
         if (input.Section == "measures" && (request.Measures is null || request.Sample is not null || request.Calendar is not null || request.Periods is not null || request.Udfs is not null)
             || input.Section == "sample" && (request.Sample is null || request.Measures is not null || request.Calendar is not null || request.Periods is not null || request.Udfs is not null)
             || input.Section == "calendar" && (request.Calendar is null && request.Periods is null || request.Measures is not null || request.Sample is not null || request.Udfs is not null)

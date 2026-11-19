@@ -237,7 +237,13 @@ onBeforeUnmount(() => {
                         }}</el-button>
                         <span class="muted">{{ t("configuration.templateCounts", templateCounts) }}</span>
                     </div>
-                    <TemplateQueries v-model="selectedTemplateQueries" v-model:groups="templateQueryGroups" :queries="templateQueries" :disabled="locked" />
+                    <TemplateQueries
+                        v-model="selectedTemplateQueries"
+                        v-model:groups="templateQueryGroups"
+                        v-model:unit-marker="draft.unitMarker"
+                        :queries="templateQueries"
+                        :disabled="locked"
+                    />
                 </section>
                 <ConfigurationFields
                     :draft="draft"

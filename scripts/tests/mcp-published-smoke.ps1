@@ -120,6 +120,12 @@ try {
     $invalidUpdate = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'updates_check'; arguments = @{ source = 'https://example.invalid' } }
     if (!$invalidUpdate.isError -or $invalidUpdate.structuredContent.error.code -cne 'INVALID_UPDATE_SOURCE') { throw 'MCP 更新工具没有拒绝任意来源' }
     $format = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_code'; arguments = @{ language = 'dax'; text = 'SUM(Sales[Amount])' } }
+    $catalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{} }
+    $unit = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
+    if ($catalog.isError -or $unit.Count -ne 1 -or $unit[0].kind -cne 'calculationGroup' -or $unit[0].expression -notmatch 'calculationItem KMB' -or
+        !$unit[0].expression.Contains('".unit"', [StringComparison]::Ordinal)) {
+        throw 'MCP 发布目录缺少默认使用 .unit 的计算组模板'
+    }
     if ($format.isError -or $format.structuredContent.text -cne 'SUM ( Sales[Amount] )') { throw 'MCP 正式业务调用失败' }
     $server = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'server_info'; arguments = @{} }
     if ($server.isError -or $server.structuredContent.version -cne $releaseTag) { throw 'MCP 服务信息的发布标签与清单不一致' }

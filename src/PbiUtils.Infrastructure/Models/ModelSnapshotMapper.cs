@@ -5,6 +5,7 @@
 // Description : 从只读 TOM 数据库映射模型摘要, 不依赖模型修改入口或执行保存.
 
 using PbiUtils.Application.Models;
+using PbiUtils.Application.Scaffolding;
 using PbiUtils.Application;
 using PbiUtils.Infrastructure.Calendar;
 using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
@@ -27,7 +28,9 @@ public static class ModelSnapshotMapper
             m.Tables.Select(MapTable).ToArray(),
             m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden))).ToArray(),
             m.Functions.Select(f => new FunctionInfo(f.Name, f.Expression, f.Description)).ToArray(), m.Relationships.Count, m.Roles.Count,
-            ScaffoldPeriodConfiguration.Read(m), TemplateMeasureConfigurationStorage.Display(m));
+            ScaffoldPeriodConfiguration.Read(m), TemplateMeasureConfigurationStorage.Display(m),
+            ScaffoldTemplateQueries.All.Where(item => m.Tables.ContainsName(item.Id) || m.Expressions.ContainsName(item.Id))
+                .Select(item => item.Id).ToArray());
     }
 
     /// <summary>已核验的生成日期表按持久显示顺序展示, 其他表沿用原列顺序.</summary>

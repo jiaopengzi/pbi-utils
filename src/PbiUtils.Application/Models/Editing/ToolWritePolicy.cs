@@ -13,6 +13,9 @@ namespace PbiUtils.Application.Models.Editing;
 /// <param name="grantTimeProvider">授权有效期时钟, 默认使用系统时间.</param>
 public sealed class ToolWritePolicy(Func<ToolWriteProposal, CancellationToken, Task<bool>>? confirmTool = null, TimeProvider? grantTimeProvider = null)
 {
+    /// <summary>仅供已验证本机客户端启动写权限的宿主入口使用. 每次 AuthorizeAsync 仍签发独立、精确、可取消的一次授权.</summary>
+    public static ToolWritePolicy AuthenticatedMcp { get; } = new((_, _) => Task.FromResult(true));
+
     /// <summary>确认精确提案并签发绑定本轮运行、工作区、来源和基线的一次授权.</summary>
     /// <param name="proposal">共享编辑用例根据真实暂存前后状态生成的提案.</param>
     /// <param name="token">确认前后的取消令牌, 取消时不签发授权.</param>

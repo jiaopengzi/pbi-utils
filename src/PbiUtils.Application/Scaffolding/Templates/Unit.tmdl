@@ -1,0 +1,124 @@
+table Unit
+	lineageTag: 9675f2f3-3015-4343-934b-5c258ed9eabc
+
+	calculationGroup
+
+		calculationItem 常规 =
+				SELECTEDMEASURE ()
+
+		calculationItem 万 = ```
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR ContainsUnit =
+				    SEARCH ( ".unit", MeasureName, 1, 0 )
+				VAR SelectedMeasureValue =
+				    SELECTEDMEASURE ()
+				VAR Result =
+				    SWITCH (
+				        TRUE (),
+				        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 10000, SelectedMeasureValue * 100,
+				        SelectedMeasureValue
+				    )
+				RETURN
+				    Result
+				```
+			ordinal: 1
+
+			formatStringDefinition =
+					VAR MeasureName =
+					    SELECTEDMEASURENAME ()
+					VAR ContainsUnit =
+					    SEARCH ( ".unit", MeasureName, 1, 0 )
+					VAR PercentPosition =
+					    SEARCH ( "%", MeasureName, 1, 0 )
+					VAR SelectedMeasureValue =
+					    SELECTEDMEASURE ()
+					VAR Result =
+					    SWITCH (
+					        TRUE (),
+					        PercentPosition > 0, "0.0%",
+					        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 1000000, "#,0,,.0万",
+					        ContainsUnit > 0, "#,0"
+					    )
+					RETURN
+					    Result
+
+		calculationItem 万亿 =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR ContainsUnit =
+				    SEARCH ( ".unit", MeasureName, 1, 0 )
+				VAR SelectedMeasureValue =
+				    SELECTEDMEASURE ()
+				VAR Result =
+				    SWITCH (
+				        TRUE (),
+				        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 100000000, SelectedMeasureValue * 10000,
+				        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 10000, SelectedMeasureValue * 100,
+				        SelectedMeasureValue
+				    )
+				RETURN
+				    Result
+			ordinal: 2
+
+			formatStringDefinition =
+					VAR MeasureName =
+					    SELECTEDMEASURENAME ()
+					VAR ContainsUnit =
+					    SEARCH ( ".unit", MeasureName, 1, 0 )
+					VAR PercentPosition =
+					    SEARCH ( "%", MeasureName, 1, 0 )
+					VAR SelectedMeasureValue =
+					    SELECTEDMEASURE ()
+					VAR Result =
+					    SWITCH (
+					        TRUE (),
+					        PercentPosition > 0, "0.0%",
+					        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 1000000000000, "#,0,,,,.00亿",
+					        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 1000000, "#,0,,.0万",
+					        ContainsUnit > 0 && ABS ( SelectedMeasureValue ) >= 0, "#,0"
+					    )
+					RETURN
+					    Result
+
+		calculationItem KMB =
+				SELECTEDMEASURE ()
+			ordinal: 3
+
+			formatStringDefinition =
+					VAR MeasureName =
+					    SELECTEDMEASURENAME ()
+					VAR ContainsUnit =
+					    SEARCH ( ".unit", MeasureName, 1, 0 )
+					VAR PercentPosition =
+					    SEARCH ( "%", MeasureName, 1, 0 )
+					VAR SelectedMeasureValue =
+					    SELECTEDMEASURE ()
+					VAR Result =
+					    SWITCH (
+					        TRUE (),
+					        PercentPosition > 0, "0.0%",
+					        ContainsUnit > 0 && SelectedMeasureValue >= 1000000000, "#,0,,,.00B",
+					        ContainsUnit > 0 && SelectedMeasureValue >= 1000000, "#,0,,.0M",
+					        ContainsUnit > 0 && SelectedMeasureValue >= 1000, "#,0,.0K",
+					        ContainsUnit > 0 && SelectedMeasureValue <= -1000000000, "#,0,,,.00B",
+					        ContainsUnit > 0 && SelectedMeasureValue <= -1000000, "#,0,,.0M",
+					        ContainsUnit > 0 && SelectedMeasureValue <= -1000, "#,0,.0K"
+					    )
+					RETURN
+					    Result
+
+	column 单位
+		dataType: string
+		lineageTag: 7440b7fe-e725-469a-9a2c-0dfc150c10df
+		sourceColumn: Name
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		lineageTag: c85287af-d1d7-412d-a9f2-b1d5cbfcf33a
+		sourceColumn: Ordinal
+
+	partition Unit = calculationGroup
+		mode: import

@@ -617,9 +617,15 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "modelId": { "type": "string", "minLength": 1, "maxLength": 64 }
+              "modelId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             },
-            "required": ["modelId"]
+            "required": [
+              "modelId"
+            ]
           }
         }
       }
@@ -1548,6 +1554,9 @@
                         },
                         "gitInitialize": {
                           "type": "boolean"
+                        },
+                        "unitMarker": {
+                          "$ref": "#/$defs/unitMarker"
                         }
                       },
                       "required": [
@@ -1576,14 +1585,15 @@
                         "array",
                         "null"
                       ],
-                      "maxItems": 4,
+                      "maxItems": 5,
                       "uniqueItems": true,
                       "items": {
                         "enum": [
                           "Hour24",
                           "MQHY",
                           "RefreshTime",
-                          "TypeDetails"
+                          "TypeDetails",
+                          "Unit"
                         ]
                       }
                     }
@@ -3075,7 +3085,8 @@
                   "sample",
                   "measures",
                   "calendar",
-                  "udfs"
+                  "udfs",
+                  "auxiliary"
                 ]
               },
               "request": {
@@ -3484,8 +3495,90 @@
                       "zh-cn",
                       "en-us"
                     ]
+                  },
+                  "templateQueries": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 5,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "Hour24",
+                        "MQHY",
+                        "RefreshTime",
+                        "TypeDetails",
+                        "Unit"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "templateQueryGroups": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "maxProperties": 4,
+                    "properties": {
+                      "Hour24": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                      },
+                      "MQHY": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                      },
+                      "RefreshTime": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                      },
+                      "TypeDetails": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                      }
+                    }
+                  },
+                  "allowAuxiliaryReplacement": {
+                    "type": "boolean",
+                    "description": "Explicit approval to overwrite the selected existing auxiliary objects for this target and baseline. The desktop UI obtains confirmation independently."
+                  },
+                  "unitMarker": {
+                    "$ref": "#/$defs/unitMarker"
                   }
-                }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "unitMarker": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "unitMarker"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "templateQueries": {
+                          "type": "array",
+                          "contains": {
+                            "const": "Unit"
+                          }
+                        }
+                      },
+                      "required": [
+                        "templateQueries"
+                      ]
+                    }
+                  }
+                ]
               }
             },
             "required": [
@@ -3493,6 +3586,78 @@
               "baselineId",
               "section",
               "request"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "section": {
+                      "const": "auxiliary"
+                    }
+                  },
+                  "required": [
+                    "section"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "request": {
+                      "required": [
+                        "templateQueries"
+                      ],
+                      "properties": {
+                        "templateQueries": {
+                          "type": "array"
+                        },
+                        "sample": {
+                          "type": "null"
+                        },
+                        "calendar": {
+                          "type": "null"
+                        },
+                        "periods": {
+                          "type": "null"
+                        },
+                        "udfs": {
+                          "type": "null"
+                        },
+                        "measures": {
+                          "type": "null"
+                        },
+                        "measureConfigurationRevision": {
+                          "type": "null"
+                        },
+                        "allowCompatibilityUpgrade": {
+                          "const": false
+                        },
+                        "allowCalendarReplacement": {
+                          "const": false
+                        }
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "request": {
+                      "properties": {
+                        "templateQueries": {
+                          "type": "null"
+                        },
+                        "templateQueryGroups": {
+                          "type": "null"
+                        },
+                        "allowAuxiliaryReplacement": {
+                          "const": false
+                        },
+                        "unitMarker": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         }
@@ -4350,6 +4515,15 @@
           }
         }
       }
+    },
+    "unitMarker": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Literal text matched in measure names by Unit. Defaults to .unit when omitted.",
+      "minLength": 1,
+      "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]+(?![\\s\\S])"
     }
   }
 }

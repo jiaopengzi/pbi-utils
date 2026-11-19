@@ -50,6 +50,16 @@
         min-width: 0;
     }
 }
+.configuration-panel details.template-queries {
+    margin-block: 0;
+    > summary {
+        padding-block: 0;
+        line-height: 24px;
+    }
+    > .template-query-toolbar {
+        margin-bottom: 12px;
+    }
+}
 .scaffold-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));

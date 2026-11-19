@@ -39,6 +39,7 @@ type Message =
     | "OverrideDescription"
     | "OverrideStatus"
     | "QueryGroup"
+    | "UnitMarker"
 export const controls = /\p{Cc}/u
 // 与 .NET Char.IsWhiteSpace 对齐, 不把 JavaScript 额外 trim 的 BOM 当成宿主禁止的空白.
 const whiteSpace = /^\p{White_Space}*$/u
@@ -73,6 +74,10 @@ export function objectName(value: unknown): value is string {
 /** 分组允许显式空串, 非空值按宿主200个UTF-16字符、无控制字符及非全空白边界校验, 不裁剪业务空格. */
 export function queryGroupName(value: unknown): value is string {
     return typeof value === "string" && value.length <= 200 && !controls.test(value) && (value === "" || !blank(value))
+}
+/** 与宿主共用单行标记边界, 禁止空白值、控制字符及 Unicode 行段分隔符, 保留其余输入. */
+export function validUnitMarker(value: unknown): value is string {
+    return typeof value === "string" && !blank(value) && !controls.test(value) && !/[\u2028\u2029]/u.test(value)
 }
 /** 按宿主 UTF-8 字节预算检查文本, 保留合法换行和制表符. */
 export function text(value: unknown, maximum: number): value is string {

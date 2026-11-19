@@ -15,11 +15,12 @@ using PbiUtils.Application.TemplateMeasures;
 namespace PbiUtils.Application.Models.Configuration;
 
 /// <summary>关闭段为 null, 表示本次不提交而非删除既有对象.</summary>
-/// <remarks>AllowCalendarReplacement 仅用于本次精确日期请求的替换确认, 不用于输出列选择或生成归属识别.</remarks>
+/// <remarks>替换确认仅用于本次冻结的日期或辅助表选择; 辅助表按固定目录 ID 解析, 不接受调用方传入表达式.</remarks>
 public sealed record ModelConfigurationRequest(TemplateMeasureDefinition[]? Measures = null, SampleDataOptions? Sample = null,
     ScaffoldCalendarOptions? Calendar = null, ScaffoldPeriodOptions? Periods = null, UdfSelection[]? Udfs = null,
     bool AllowCompatibilityUpgrade = false, string Locale = "zh-cn", string MeasuresMode = "tmdl", string? MeasureConfigurationRevision = null,
-    bool AllowCalendarReplacement = false);
+    bool AllowCalendarReplacement = false, string[]? TemplateQueries = null, Dictionary<string, string>? TemplateQueryGroups = null,
+    bool AllowAuxiliaryReplacement = false, string? UnitMarker = null);
 
 /// <summary>资产只来自受信编译器的私有目录, 路径不得通过网页参数构造.</summary>
 public sealed record ModelConfigurationAsset(string RelativePath, string? SourceFile, string? BeforeHash, string? AfterHash, long Bytes);

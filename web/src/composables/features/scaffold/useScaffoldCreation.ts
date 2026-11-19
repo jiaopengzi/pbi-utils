@@ -9,6 +9,7 @@ import { nextTick } from "vue"
 import type { BridgeClient } from "@/bridge/client"
 import { useFeedback } from "@/composables/ui/useFeedback"
 import { configurationSections } from "@/features/configuration/draft"
+import { auxiliaryTableRequest } from "@/features/scaffold/auxiliaryTables"
 import { saveDraft } from "@/features/scaffold/draft"
 import { validateScaffold } from "@/features/scaffold/validation"
 import type { ScaffoldOperations } from "@/composables/features/scaffold/useScaffoldOperations"
@@ -32,9 +33,7 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
         identity,
         projectName,
         draft,
-        selectedTemplateQueries,
         templateQueries,
-        templateQueryGroups,
         result,
         plan,
         publishedTargets,
@@ -62,18 +61,21 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
             gitCapability.value = capability.git ?? { available: false, reason: "GIT_PROBE_FAILED" }
             if (!capability.git?.available) git.value = false
             const current = template.value!
+            const { unitMarker, ...auxiliary } = auxiliaryTableRequest(templateQueries.value, draft)
             identity.value = await saveDraft(
                 { request: tracked } as BridgeClient,
                 identity.value,
-                { templateId: current.id, templateBaseline: current.baseline, projectName: projectName.value, locale: locale.value, gitInitialize: git.value },
+                {
+                    templateId: current.id,
+                    templateBaseline: current.baseline,
+                    projectName: projectName.value,
+                    locale: locale.value,
+                    gitInitialize: git.value,
+                    ...(unitMarker !== undefined ? { unitMarker } : {}),
+                },
                 {
                     ...configurationSections(draft, locale.value),
-                    templateQueries: [...selectedTemplateQueries.value],
-                    templateQueryGroups: Object.fromEntries(
-                        templateQueries.value
-                            .filter((query) => selectedTemplateQueries.value.includes(query.id))
-                            .map((query) => [query.id, templateQueryGroups.value[query.id] ?? query.queryGroup]),
-                    ),
+                    ...auxiliary,
                 },
                 (saved) => {
                     identity.value = saved

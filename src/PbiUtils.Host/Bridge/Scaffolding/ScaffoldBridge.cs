@@ -192,7 +192,8 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
         {
             if (input.Section != "base" || input.Revision is not null) throw Stale();
             var value = Read<BaseInput>(input.Value);
-            candidate = new(1, value.TemplateId, value.TemplateBaseline, value.ProjectName, value.Locale, null, null, null, null, null, value.GitInitialize);
+            candidate = new(1, value.TemplateId, value.TemplateBaseline, value.ProjectName, value.Locale, null, null, null, null, null,
+                value.GitInitialize, UnitMarker: value.UnitMarker);
         }
         else
         {

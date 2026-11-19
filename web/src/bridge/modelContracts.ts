@@ -17,6 +17,11 @@ import type {
 
 /** 两个入口共用的功能配置; 目标路径及一次确认只由宿主持有. */
 export interface ModelConfigurationRequest {
+    templateQueries?: string[] | null
+    templateQueryGroups?: Record<string, string> | null
+    unitMarker?: string | null
+    /** 后台客户端可按完整基线允许覆盖; GUI 的一次确认由宿主持有. */
+    allowAuxiliaryReplacement?: boolean
     measures?: TemplateMeasureDefinition[] | null
     measuresMode?: TemplateMeasureMode
     /** 当前模板草稿读取时的文件修订, 仅随模板度量值动作提交, 不采用提交前刷新的新修订. */
@@ -269,6 +274,8 @@ export interface ProjectSnapshot {
         periods?: ScaffoldPeriodOptions | null
         /** 宿主完整核验的模板参数和来源模式, 用于首次初始化当前目标草稿. */
         templateMeasureConfiguration?: { mode: TemplateMeasureMode; measures: TemplateMeasureDefinition[] } | null
+        /** 宿主核验的同名表和命名表达式, 只保留固定目录 ID. */
+        existingAuxiliaryIds?: string[] | null
         relationshipCount: number
         roleCount: number
     }

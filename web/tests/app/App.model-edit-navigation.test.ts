@@ -84,6 +84,26 @@ async function navigateLanguage(wrapper: ReturnType<typeof mount>) {
     await flushPromises()
 }
 
+it("表格页将辅助表置于当前模型编辑器之后, 页签往返保持相同的阅读和键盘顺序", async () => {
+    const { wrapper } = await setup()
+    try {
+        /** 核对真实渲染顺序, 覆盖首次访问和切换页签后的同一编辑器. */
+        function expectHelpersAfterEditor(): void {
+            const heading = wrapper.getComponent(ModelEditPanel).get("h2").element
+            expect(heading.compareDocumentPosition(wrapper.get(".template-queries").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        }
+        expectHelpersAfterEditor()
+        await wrapper.get("#tab-templates").trigger("click")
+        await flushPromises()
+        expect(wrapper.find(".template-queries").exists()).toBe(false)
+        await wrapper.get("#tab-tables").trigger("click")
+        await flushPromises()
+        expectHelpersAfterEditor()
+    } finally {
+        wrapper.unmount()
+    }
+})
+
 it("度量值、表格与模板页往返不重读模型, 同基线刷新及断开重连重新读取", async () => {
     const { wrapper, request, project } = await setup()
     try {

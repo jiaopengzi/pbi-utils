@@ -25,10 +25,11 @@ public sealed record TableInfo(string Name, string? Description, bool IsHidden, 
     ScaffoldCalendarCapability? CalendarCapability = null);
 /// <summary>DAX UDF 完整定义.</summary>
 public sealed record FunctionInfo(string Name, string Expression, string? Description);
-/// <summary>模型元数据快照, 不包含数据源字符串或角色表达式.</summary>
+/// <summary>模型元数据快照; 辅助表占用仅列出与固定目录同名的表和命名表达式, 不暴露查询或连接正文.</summary>
 public sealed record ModelInfo(string Name, int CompatibilityLevel, string Culture, IReadOnlyList<TableInfo> Tables,
     IReadOnlyList<MeasureInfo> Measures, IReadOnlyList<FunctionInfo> Functions, int RelationshipCount, int RoleCount,
-    ScaffoldPeriodOptions? Periods = null, TemplateMeasureConfiguration? TemplateMeasureConfiguration = null);
+    ScaffoldPeriodOptions? Periods = null, TemplateMeasureConfiguration? TemplateMeasureConfiguration = null,
+    IReadOnlyList<string>? ExistingAuxiliaryIds = null);
 /// <summary>报表视觉对象, 坐标缺失时保持 null.</summary>
 public sealed record VisualInfo(string Id, string Type, double? X, double? Y, double? Width, double? Height);
 /// <summary>PBIR 页面及对象清单.</summary>

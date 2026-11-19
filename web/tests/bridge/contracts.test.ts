@@ -7,9 +7,10 @@
  */
 
 import { expect, it } from "vitest"
+import { MockTransport } from "@/bridge/mock"
 import fixtures from "../../../tests/contracts/bridge.json"
 import { BridgeClient, BridgeError, type Methods, type Transport } from "@/bridge/client"
-import templateQueries from "@/features/scaffold/templateQueries.json"
+import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 
 /** 与 C# dispatcher 共用的实际结果和错误样例, 旧基线仍允许声明字段. */
 interface ContractFixture {
@@ -21,7 +22,7 @@ interface ContractFixture {
     error?: { code: string; message: string }
 }
 
-it("辅助表跨语言契约覆盖全部四项及 RefreshTime 独立分组", () => {
+it("辅助表跨语言契约覆盖 Unit 和四个 M 对象及 RefreshTime 独立分组", () => {
     const updates = fixtures.filter((fixture) => fixture.method === "scaffold.updateDraft")
     const selection = updates.find((fixture) => "section" in fixture.params && fixture.params.section === "templateQueries")
     const groups = updates.find((fixture) => "section" in fixture.params && fixture.params.section === "templateQueryGroups")
@@ -82,4 +83,39 @@ it("C# 和 TS 使用相同请求字段、协议版本与响应关联契约", asy
         }
     }
     bridge.dispose()
+})
+
+it("模拟宿主按原请求展示同名项, 取消保留基线, 确认后仅完成原请求", async () => {
+    const bridge = new BridgeClient(new MockTransport(true))
+    try {
+        const initial = await bridge.request("configuration.context", { target: "current" }).promise
+        const params: Methods["configuration.apply"]["params"] = {
+            targetId: initial.targetId,
+            baselineId: initial.project.baselineId,
+            section: "auxiliary",
+            request: { templateQueries: ["Unit", "TypeDetails"] },
+        }
+        const created = await bridge.request("configuration.apply", params).promise
+        expect(created.project.model.tables.filter((table) => table.name === "Unit")).toHaveLength(1)
+        expect(created.project.model.tables.some((table) => table.name === "TypeDetails")).toBe(false)
+        params.baselineId = created.project.baselineId
+        let id = ""
+        bridge.onDialog((dialog) => {
+            expect(dialog.titleKey).toBe("configuration.auxiliaryReplaceTitle")
+            expect(dialog.messageArgs?.names).toBe("Unit, TypeDetails")
+            id = dialog.id
+        })
+        const cancelled = bridge.request("configuration.apply", params)
+        await bridge.request("ui.dialogRespond", { dialogId: id, action: "cancel", values: {} }).promise
+        await expect(cancelled.promise).rejects.toMatchObject({ code: "CANCELLED" })
+        const current = await bridge.request("configuration.context", { target: "current" }).promise
+        expect(current.project.baselineId).toBe(created.project.baselineId)
+        const confirmed = bridge.request("configuration.apply", params)
+        await bridge.request("ui.dialogRespond", { dialogId: id, action: "confirm", values: {} }).promise
+        const applied = await confirmed.promise
+        expect(applied.project.model.tables.filter((table) => table.name === "Unit")).toHaveLength(1)
+        expect(applied.project.baselineId).not.toBe(created.project.baselineId)
+    } finally {
+        bridge.dispose()
+    }
 })

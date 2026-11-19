@@ -6,6 +6,7 @@
 
 using PbiUtils.Application.Calendar;
 using PbiUtils.Application.Calendar.TimeIntelligence;
+using PbiUtils.Application.Scaffolding;
 using PbiUtils.Application.TemplateMeasures;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
@@ -22,6 +23,17 @@ public static class ModelConfigurationValidation
     {
         if (request is null || request.Locale is not ("zh-cn" or "en-us") || request.AllowCalendarReplacement && request.Calendar is null)
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "脚手架参数无效, 请检查模板、名称、日期及选择内容");
+        if (request.TemplateQueries is { } selected)
+        {
+            if (selected.Length == 0 || request.Measures is not null || request.Calendar is not null || request.Periods is not null
+                || request.Sample is not null || request.Udfs is not null || request.AllowCompatibilityUpgrade
+                || request.MeasureConfigurationRevision is not null || request.UnitMarker is not null && !selected.Contains("Unit", StringComparer.Ordinal)
+                || request.TemplateQueryGroups?.Keys.Any(key => !selected.Contains(key, StringComparer.Ordinal)) == true)
+                throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助表请求只能包含本次选中的辅助表和分组");
+            ScaffoldTemplateQueries.ValidateSelection(selected, request.TemplateQueryGroups, request.UnitMarker);
+        }
+        else if (request.AllowAuxiliaryReplacement || request.TemplateQueryGroups is not null || request.UnitMarker is not null)
+            throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助表分组和替换确认需要明确选择辅助表");
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         TemplateMeasureValidation.Validate(request.Measures);
         request.Sample?.Validate();

@@ -108,7 +108,6 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             LocalizeExpressions(model, builtin, output, generated, templateMeasures: request.Measures is not null);
             warnings.Add("移动工程后需更新 PbiUtilsProjectRoot 参数为新的项目绝对目录");
         }
-        ScaffoldTemplateQueryWriter.Apply(model, request.TemplateQueries, builtin, request.TemplateQueryGroups);
         SampleCsvStorage? sample = null;
         if (request.Sample is { } sampleOptions)
         {
@@ -120,6 +119,7 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             ScaffoldCalendarWriter.Apply(model, request.Calendar, request.Sample, request.Locale, builtin, staging, results, warnings, cancellationToken, sample,
                 roles.FirstOrDefault(role => role.Value == "calendar" && (request.Calendar is null || role.Key == request.Calendar.TableName)).Key);
         if (request.Calendar is { } calendar) roles[calendar.TableName] = "calendar";
+        ScaffoldTemplateQueryWriter.Apply(model, request.TemplateQueries, builtin, request.TemplateQueryGroups, unitMarker: request.UnitMarker);
         if (sample is not null) ScaffoldSampleModel.ApplyDefinitions(model, roles, warnings);
         // 模板和样例先合并基础度量, 用户本次显式配置最后覆盖或隐藏同表对象.
         var measureDefinitions = request.Measures ?? (builtin && roles.Any(pair => pair.Value == "measure-config") ? TemplateMeasureValidation.DefaultMeasures() : null);

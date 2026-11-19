@@ -11,6 +11,7 @@ import type { ModelConfigurationRequest } from "@/bridge/client"
 import { defaultOptions } from "@/features/sample/presentation"
 import { effectiveFields, recommendedFields } from "../scaffold/calendarFields"
 import { calendarPreferenceDraftState } from "../scaffold/calendarPreferences"
+import { defaultUnitMarker } from "../scaffold/auxiliaryTables"
 import type {
     ScaffoldCalendarOptions,
     ScaffoldPeriodOptions,
@@ -19,9 +20,14 @@ import type {
     UdfSelection,
     ModelConfigurationCatalog,
 } from "../scaffold/contracts"
-export type ConfigurationSection = "sample" | "measures" | "calendar" | "udfs"
+export type ConfigurationSection = "auxiliary" | "sample" | "measures" | "calendar" | "udfs"
 export type ConfigurationOperation = ConfigurationSection | "periods"
 export interface ConfigurationDraft {
+    templateQueries: string[]
+    templateQueryGroups: Record<string, string>
+    unitMarker: string
+    /** 目标完整基线变化时撤销旧的辅助表选择. */
+    auxiliaryBaselineId?: string
     measuresEnabled: boolean
     measuresMode: TemplateMeasureMode
     /** 模型配置草稿绑定的文件修订; 新建草稿不持有宿主文件事实. */
@@ -40,6 +46,10 @@ const initializedPeriods = new WeakSet<ConfigurationDraft>()
 /** 创建独立配置草稿, 同目标刷新由调用方保留此对象, 目标切换不得复用其身份. */
 export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft {
     const draft = reactive({
+        templateQueries: [],
+        templateQueryGroups: {},
+        unitMarker: defaultUnitMarker,
+
         measuresEnabled: false,
         measuresMode: "tmdl" as TemplateMeasureMode,
         sampleEnabled: false,
@@ -120,6 +130,7 @@ export function initializeConfigurationCatalog(draft: ConfigurationDraft, catalo
 }
 /** 当前功能存在开启段才显示可执行动作; 关闭仅表示本次不提交. */
 export function sectionEnabled(draft: ConfigurationDraft, section: ConfigurationOperation): boolean {
+    if (section === "auxiliary") return draft.templateQueries.length > 0
     return section === "sample"
         ? draft.sampleEnabled
         : section === "measures"

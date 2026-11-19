@@ -95,7 +95,8 @@ public sealed class ModelConfigurationCompiler(UdfDependencyResolver? resolver =
             var assets = new List<ModelConfigurationAsset>();
             IReadOnlyList<ModelConfigurationCalendarChange> derivedCalendars = [];
             IReadOnlyList<ModelConfigurationCalendarOutput> calendarOutputs = [];
-            if (fileBased)
+            // 固定辅助表没有外部资产或派生映射. 文件目标仍绑定原工程根, 由共享编辑事务复核完整基线和原对象.
+            if (fileBased && frozen.TemplateQueries is null)
             {
                 UserDataStore.Check(snapshot.ProjectPath);
                 var reader = new ProjectReader();

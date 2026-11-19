@@ -24,8 +24,15 @@ import { configurationDrafts } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft, isTemplateMeasureDraftStale, selectTemplateMeasureMode } from "@/features/configuration/templateMeasureDraft"
 import { configurationRecoveryKey } from "@/features/configuration/saveStatus"
 import { scaffoldValidationKey, scaffoldValidationPrefixKey } from "@/features/scaffold/validationContext"
-import { validateConfiguration, type ScaffoldValidationIssue } from "@/features/scaffold/validation"
-import type { CalendarPreviewContext, ScaffoldPeriodTemplate, TemplateMeasureDefinition, TemplateMeasureMode } from "@/features/scaffold/contracts"
+import { auxiliaryTableRequest } from "@/features/scaffold/auxiliaryTables"
+import { auxiliaryTableIssue, validateConfiguration, type ScaffoldValidationIssue } from "@/features/scaffold/validation"
+import type {
+    CalendarPreviewContext,
+    ScaffoldPeriodTemplate,
+    TemplateMeasureDefinition,
+    TemplateMeasureMode,
+    TemplateQueryDefinition,
+} from "@/features/scaffold/contracts"
 import { sameModelTarget } from "@/features/model/operationFreshness"
 import { reconcileProjectSnapshot } from "@/app/reconcileProjectSnapshot"
 import { modelReadCache } from "@/features/model/modelReadCache"
@@ -59,6 +66,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     let contextRevision = cache.revision.value
     const draft = shallowRef(createConfigurationDraft(locale.value))
     const drafts = configurationDrafts(props.bridge)
+    const auxiliaryQueries = shallowRef<TemplateQueryDefinition[]>([])
     const definitions = ref<ScaffoldPeriodTemplate[]>([])
     const defaults = ref<TemplateMeasureDefinition[]>([])
     const visited = shallowRef(new Set<string>(props.active ? [props.section] : []))
@@ -114,6 +122,8 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             !locked.value &&
             canWrite.value &&
             sectionEnabled(draft.value, operation) &&
+            (operation !== "auxiliary" ||
+                (hasCurrentContext() && !auxiliaryTableIssue({ ...draft.value, templateQueryDefinitions: auxiliaryQueries.value }))) &&
             (operation !== "measures" || canApplyMeasureMode(context.value)) &&
             (operation !== "udfs" || !draft.value.udfs.some((item) => item.source !== "local") || udfValid.value) &&
             (operation !== "sample" || context.value?.canGenerateSample === true)
@@ -180,6 +190,10 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             initializeConfigurationCatalog(saved, value.details)
             drafts.set(value.targetId, saved)
         }
+        if (saved.auxiliaryBaselineId !== value.project.baselineId) {
+            saved.templateQueries = []
+            saved.auxiliaryBaselineId = value.project.baselineId
+        }
         bindTemplateMeasureDraft(saved, value, defaults.value, replaceMeasures, submittedMode)
         saved.measuresEnabled = true
         saved.calendarEnabled = true
@@ -209,6 +223,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             requestId.value = catalog.id
             const values = await catalog.promise
             if (disposed || own !== generation || cancelling.value) return
+            auxiliaryQueries.value = values.templateQueries
             definitions.value = values.periods
             defaults.value = values.defaultMeasures
             const pending = props.bridge.request("configuration.context", { target: "current" })
@@ -360,6 +375,11 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 throw new BridgeError("STALE_BASELINE", "模型已变化, 请重新读取配置目标")
             // 只在本地上下文更新目录与基线, 不先发布父级 props 触发另一次 load 打断本轮操作.
             bind(current)
+            if (operation === "auxiliary" && current.project.baselineId !== previous.project.baselineId) {
+                error.value = t("configuration.auxiliaryBaselineChanged")
+                emit("updated", current.project)
+                return
+            }
             if (
                 operation === "measures" &&
                 ((requestedMeasureMode === "config" && !current.canUseMeasureConfig) || measureRevision !== (current.measureConfigurationRevision ?? null))
@@ -373,6 +393,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 return
             }
             const request = configurationRequest(draft.value, locale.value, operation)
+            if (operation === "auxiliary") Object.assign(request, auxiliaryTableRequest(auxiliaryQueries.value, draft.value))
             const problem = validateConfiguration({
                 ...request,
                 sample: request.sample ?? null,
@@ -435,6 +456,10 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                         message: [refresh ? t("configuration.calendarAppliedRefreshDesktop") : applied, ...Array.from(warnings, hostText)].join("\n"),
                         type: warnings.size ? "warning" : "success",
                     })
+                } else if (operation === "auxiliary" && value.isSimulation) {
+                    showFeedback({ message: t(value.noChanges ? "configuration.noChanges" : "configuration.auxiliarySimulation"), type: "info" })
+                } else if (operation === "auxiliary" && desktop && !value.noChanges && request.templateQueries?.some((id) => id !== "TypeDetails")) {
+                    showFeedback({ message: t("configuration.auxiliaryRefreshDesktop"), type: "success" })
                 } else showFeedback({ message: value.noChanges ? t("configuration.noChanges") : applied, type: "success" })
                 if (operation === "measures") showMeasureWarnings(current, value)
             }
@@ -529,6 +554,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     })
     return {
         context,
+        auxiliaryQueries,
         draft,
         definitions,
         visited,

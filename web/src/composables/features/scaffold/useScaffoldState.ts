@@ -103,6 +103,7 @@ export function useScaffoldState(bridge: BridgeClient) {
         periodDefinitions: definitions.value,
         templateQueries: selectedTemplateQueries.value,
         templateQueryGroups: templateQueryGroups.value,
+        unitMarker: draft.unitMarker,
         templateQueryDefinitions: templateQueries.value,
     }))
     const baseIssue = computed(() => (result.value?.projectCreated ? undefined : validateScaffoldBase(validationInput.value)))

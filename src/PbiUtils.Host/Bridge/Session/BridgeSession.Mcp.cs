@@ -82,11 +82,7 @@ public sealed partial class BridgeSession
         {
             var selectedWorkspace = workspaceId ?? throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
             var result = await edits.EditAuthorizedAndSaveAsync(new(fields["operation"], fields["objectName"], fields["property"], fields["value"], fields["table"]),
-                id, selectedWorkspace, toolWrites ?? new ToolWritePolicy((_, token) =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    return Task.FromResult(true);
-                }), flight.Cancellation.Token, () => BeginModelCommit(id, flight));
+                id, selectedWorkspace, toolWrites ?? ToolWritePolicy.AuthenticatedMcp, flight.Cancellation.Token, () => BeginModelCommit(id, flight));
             configuration?.ObserveSaved(result);
             return result;
         }

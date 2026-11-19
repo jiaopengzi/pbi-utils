@@ -7,12 +7,16 @@
  */
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "./validationTypes"
 export type { ScaffoldValidationFields, ScaffoldValidationStep, ScaffoldValidationIssue, ScaffoldValidationInput } from "./validationTypes"
-import { blank, boundarySpace, controls, digest, issue, objectName, queryGroupName } from "./validationRules"
+import { blank, boundarySpace, controls, digest, issue, objectName, queryGroupName, validUnitMarker } from "./validationRules"
+import { defaultUnitMarker } from "./auxiliaryTables"
 import { calendarIssue, periodsIssue } from "./validationCalendar"
 import { sampleIssue, measuresIssue, udfIssue } from "./validationSections"
 /** 校验基础模板、单目录名称、宿主目录及已选辅助表分组, 不触碰文件系统或未选草稿. */
 export function validateScaffoldBase(
-    input: Pick<ScaffoldValidationInput, "template" | "projectName" | "output" | "templateQueries" | "templateQueryGroups" | "templateQueryDefinitions">,
+    input: Pick<
+        ScaffoldValidationInput,
+        "template" | "projectName" | "output" | "templateQueries" | "templateQueryGroups" | "templateQueryDefinitions" | "unitMarker"
+    >,
 ): Extract<ScaffoldValidationIssue, { step: "template" }> | undefined {
     const { template, projectName, output } = input
     if (!template || !objectName(template.id) || !digest(template.baseline)) return issue("template", "templateId", "Template")
@@ -29,14 +33,18 @@ export function validateScaffoldBase(
     )
         return issue("template", "projectName", "ProjectName")
     if (blank(output)) return issue("template", "output", "Output")
-    return templateQueryGroupsIssue(input)
+    return auxiliaryTableIssue(input)
 }
-/** 已选项才校验实际分组, 目录顺序对应真实字段行; 不修改覆盖map或宿主固定目录. */
-export function templateQueryGroupsIssue(
-    input: Pick<ScaffoldValidationInput, "templateQueries" | "templateQueryGroups" | "templateQueryDefinitions">,
+/** 按目录顺序校验已选项的实际分组或 Unit 标记, 让错误定位到可见输入, 未选项只保留草稿. */
+export function auxiliaryTableIssue(
+    input: Pick<ScaffoldValidationInput, "templateQueries" | "templateQueryGroups" | "templateQueryDefinitions" | "unitMarker">,
 ): Extract<ScaffoldValidationIssue, { step: "template" }> | undefined {
     for (const [index, query] of (input.templateQueryDefinitions ?? []).entries()) {
         if (!input.templateQueries?.includes(query.id)) continue
+        if (query.kind === "calculationGroup") {
+            if (query.id === "Unit" && !validUnitMarker(input.unitMarker ?? defaultUnitMarker)) return issue("template", "unitMarker", "UnitMarker", index + 1)
+            continue
+        }
         const value = input.templateQueryGroups && Object.hasOwn(input.templateQueryGroups, query.id) ? input.templateQueryGroups[query.id] : query.queryGroup
         if (!queryGroupName(value)) return issue("template", "templateQueryGroups", "QueryGroup", index + 1)
     }

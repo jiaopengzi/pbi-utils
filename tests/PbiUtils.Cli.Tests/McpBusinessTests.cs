@@ -17,11 +17,33 @@ namespace PbiUtils.Cli.Tests;
 [Collection("CLI User Data")]
 public sealed class McpBusinessTests : IDisposable
 {
+    private static readonly string[] UnitSelection = ["Unit"];
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-mcp-business-" + Guid.NewGuid().ToString("N"));
     private readonly List<string> scaffoldDigests = [];
 
     /// <summary>创建测试专属父目录.</summary>
     public McpBusinessTests() => Directory.CreateDirectory(root);
+
+    /// <summary>通过真实 stdio 在独占 PBIP 创建 Unit, 再授权覆盖其字面标记, 两次均从落盘定义核验五个表达式.</summary>
+    [Fact]
+    public async Task UnitMarkerFlowsThroughScaffoldAndConfigurationTools()
+    {
+        await using var client = new McpWireClient("--allow-write");
+        var created = await CreateProjectAsync(client, "UnitProject", ".amount");
+        var project = created.GetProperty("projectPath").GetString()!;
+        var tableFile = Directory.GetFiles(Path.GetDirectoryName(project)!, "Unit.tmdl", SearchOption.AllDirectories).Single();
+        var initial = await File.ReadAllTextAsync(tableFile);
+        Assert.Equal(5, initial.Split("\".amount\"", StringSplitOptions.None).Length - 1);
+        var snapshot = await ToolAsync(client, "project_inspect", new { project });
+        var baseline = snapshot.GetProperty("baselineId").GetString();
+        var request = new { templateQueries = UnitSelection, unitMarker = "[*]", allowAuxiliaryReplacement = true };
+        var plan = await ToolAsync(client, "configuration_plan", new { project, baseline, request });
+        Assert.Equal(initial, await File.ReadAllTextAsync(tableFile));
+        await ToolAsync(client, "configuration_apply", new { planId = plan.GetProperty("planId").GetString(), approve = plan.GetProperty("digest").GetString() });
+        var replaced = await File.ReadAllTextAsync(tableFile);
+        Assert.Equal(5, replaced.Split("\"[~*]\"", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
+    }
 
     /// <summary>同后台其他客户端即使取得摘要也不能采用或丢弃本客户端预览, 原客户端仍可正常发布.</summary>
     [Fact]
@@ -121,12 +143,21 @@ public sealed class McpBusinessTests : IDisposable
         Assert.Equal("PLAN_NOT_FOUND", await ToolErrorAsync(client, "configuration_apply", new { planId, approve }));
     }
 
-    /// <summary>通过同一协议发现模板、预览并创建一个无数据源访问的空白工程.</summary>
-    private async Task<JsonElement> CreateProjectAsync(McpWireClient client, string name)
+    /// <summary>通过同一协议发现模板、预览并创建一个无数据源访问的空白工程, 可显式包含 Unit 和标记.</summary>
+    private async Task<JsonElement> CreateProjectAsync(McpWireClient client, string name, string? unitMarker = null)
     {
         var templates = await ToolAsync(client, "scaffold_templates", new { });
         var template = templates.GetProperty("templates").EnumerateArray().Single(value => value.GetProperty("id").GetString() == "builtin:blank");
-        var request = new { schemaVersion = 1, templateId = "builtin:blank", templateBaseline = template.GetProperty("baseline").GetString(), projectName = name, locale = "zh-cn" };
+        var request = new
+        {
+            schemaVersion = 1,
+            templateId = "builtin:blank",
+            templateBaseline = template.GetProperty("baseline").GetString(),
+            projectName = name,
+            locale = "zh-cn",
+            templateQueries = unitMarker is null ? null : UnitSelection,
+            unitMarker
+        };
         var output = Path.Combine(root, name);
         var plan = await ToolAsync(client, "scaffold_plan", new { request, output });
         Assert.False(Directory.Exists(output));

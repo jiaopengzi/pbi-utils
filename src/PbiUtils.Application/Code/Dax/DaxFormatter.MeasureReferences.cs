@@ -10,6 +10,28 @@ namespace PbiUtils.Application.Code.Dax;
 
 public static partial class DaxFormatter
 {
+    /// <summary>判断 DAX 中的表标识符或该表与指定计算项文本是否共同出现. 跳过字符串内的表名、注释和函数调用.</summary>
+    /// <param name="expression">待保留对象的完整表达式.</param>
+    /// <param name="table">已核实的模型表名.</param>
+    /// <param name="itemNames">为空时检查表本身, 否则还要求出现相应计算项的文本值.</param>
+    public static bool MayReferenceTable(string expression, string table, IReadOnlySet<string>? itemNames = null)
+    {
+        var tokens = Lex(expression, default).Where(token => token.Kind is not (Kind.Comment or Kind.LineComment)).ToArray();
+        var tableFound = false;
+        var itemFound = itemNames is null;
+        for (var index = 0; index < tokens.Length; index++)
+        {
+            var token = tokens[index];
+            if (token.Kind == Kind.Word && (index + 1 == tokens.Length || tokens[index + 1].Text != "("))
+                tableFound |= token.Text.Equals(table, StringComparison.OrdinalIgnoreCase);
+            else if (token.Kind == Kind.Literal && token.Text.StartsWith('\''))
+                tableFound |= token.Text[1..^1].Replace("''", "'", StringComparison.Ordinal).Equals(table, StringComparison.OrdinalIgnoreCase);
+            else if (token.Kind == Kind.Literal && token.Text.StartsWith('"') && itemNames is not null)
+                itemFound |= itemNames.Contains(token.Text[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal));
+        }
+        return tableFound && itemFound;
+    }
+
     /// <summary>只读提取可能指向度量值的方括号引用, 列与度量值的消歧由完整模型调用方处理.</summary>
     /// <param name="expression">完整 DAX, 不执行或验证业务计算.</param>
     /// <param name="references">已解码的可选表名与对象名, 不包含字符串和注释内容.</param>

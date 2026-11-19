@@ -16,7 +16,7 @@ namespace PbiUtils.Application.Scaffolding;
 public sealed record ScaffoldRequest(int SchemaVersion, string TemplateId, string TemplateBaseline, string ProjectName, string Locale,
     TemplateMeasureDefinition[]? Measures, SampleDataOptions? Sample, ScaffoldCalendarOptions? Calendar,
     ScaffoldPeriodOptions? Periods, UdfSelection[]? Udfs, bool GitInitialize = false, string[]? TemplateQueries = null,
-    Dictionary<string, string>? TemplateQueryGroups = null, string MeasuresMode = "tmdl");
+    Dictionary<string, string>? TemplateQueryGroups = null, string MeasuresMode = "tmdl", string? UnitMarker = null);
 /// <summary>可显示模板信息, 不将任意路径授权交给网页.</summary>
 public sealed record PbipTemplateInfo(string Id, string Name, string Source, string Baseline, string Description, string[] Warnings);
 /// <summary>后台模板快照文件, RelativePath 必须位于模板根内.</summary>

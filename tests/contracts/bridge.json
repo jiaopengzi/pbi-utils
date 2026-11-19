@@ -173,7 +173,8 @@
         "Hour24",
         "MQHY",
         "RefreshTime",
-        "TypeDetails"
+        "TypeDetails",
+        "Unit"
       ]
     },
     "error": {
@@ -246,6 +247,30 @@
           "endYear": 2024
         },
         "allowCalendarReplacement": true
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供共享模型配置"
+    }
+  },
+  {
+    "id": "configuration-auxiliary-replacement-contract",
+    "method": "configuration.apply",
+    "params": {
+      "targetId": "contract-target",
+      "baselineId": "before",
+      "section": "auxiliary",
+      "request": {
+        "templateQueries": [
+          "Hour24",
+          "Unit"
+        ],
+        "templateQueryGroups": {
+          "Hour24": "model"
+        },
+        "allowAuxiliaryReplacement": true,
+        "unitMarker": "营业额.unit"
       }
     },
     "error": {

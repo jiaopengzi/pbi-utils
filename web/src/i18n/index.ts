@@ -112,6 +112,11 @@ export function hostText(value: string | null | undefined): string {
     const original = hostOriginals.get(value)
     if (original) return locale.value === "en-us" ? value : original
     if (locale.value === "en-us") {
+        const auxiliary = value.match(/^(Hour24|MQHY|RefreshTime|TypeDetails|Unit) 待更换的定义仍有模型引用(?: \((.*)\))?, 请先处理依赖后再覆盖$/s)
+        if (auxiliary) {
+            const owner = auxiliary[2]?.replace(/^关系 /, "relationship ")
+            return `The model still references ${auxiliary[1]}${owner ? ` (${owner})` : ""}. Resolve the dependency before replacing it.`
+        }
         const schema = value.match(/^(MDSCHEMA_[A-Z_]+) 未提供 \(([A-Za-z0-9_.]+), (0x[0-9A-Fa-f]{8})\); 此部分未读取, 不代表对象数量为零$/)
         if (schema) return `${schema[1]} is unavailable (${schema[2]}, ${schema[3]}). This part was not read; the object count is not confirmed to be zero.`
         const http = value.match(/^Power BI 服务请求失败 \(HTTP (\d{3})\), 请稍后重试$/)

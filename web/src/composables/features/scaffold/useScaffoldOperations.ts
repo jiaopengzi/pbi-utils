@@ -73,6 +73,7 @@ export function useScaffoldOperations(state: ScaffoldState, emitBusy: (value: bo
             udfs,
             selectedTemplateQueries,
             templateQueryGroups,
+            () => state.draft.unitMarker,
         ],
         invalidate,
         { deep: true, flush: "sync" },

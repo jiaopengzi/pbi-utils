@@ -29,6 +29,7 @@ namespace PbiUtils.UnitTests;
 public sealed class ConfigurationBridgeTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly string[] AuxiliarySelection = ["Hour24", "TypeDetails"];
 
     /// <summary>同一当前目标刷新保持身份, 来源变化会撤销旧身份.</summary>
     [Fact]
@@ -64,7 +65,8 @@ public sealed class ConfigurationBridgeTests
         var context = await bridge.ContextAsync("current", snapshot, default);
         var input = CalendarReplacementRequest(context, requestedApproval);
 
-        var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(input, snapshot, edits, default, silentMcp: silentMcp));
+        var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(input, snapshot, edits, default,
+            toolWrite: silentMcp ? ("test", ToolWritePolicy.AuthenticatedMcp) : null));
 
         Assert.Equal(expectedCode, error.Code);
         Assert.False(edits.HasPendingChanges);
@@ -93,6 +95,44 @@ public sealed class ConfigurationBridgeTests
         var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(input, snapshot, edits, default));
 
         Assert.Equal("STALE_CONFIGURATION_TARGET", error.Code);
+        Assert.False(edits.HasPendingChanges);
+    }
+
+    /// <summary>精确覆盖只确认本次选中的现有辅助对象, 网页批准字段无效, 静默客户端必须明示同意.</summary>
+    [Theory]
+    [InlineData(false, false, "CANCELLED")]
+    [InlineData(false, true, "STALE_CONFIGURATION_TARGET")]
+    [InlineData(true, false, "CONFIGURATION_AUXILIARY_REPLACEMENT_APPROVAL_REQUIRED")]
+    public async Task AuxiliaryOverwriteChecksConflictNamesAndTarget(bool mcp, bool switchTarget, string expectedCode)
+    {
+        var original = Snapshot("model://auxiliary", "auxiliary");
+        var snapshot = original with { Model = original.Model with { ExistingAuxiliaryIds = ["TypeDetails", "Unit"] } };
+        var reader = new Reader();
+        using var workspace = new ChangeWorkspace();
+        using var edits = new ModelEditService(reader, workspace);
+        using var compiler = new ModelConfigurationCompiler();
+        var confirmations = 0;
+        ModelConfigurationBridge? active = null;
+        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, confirmAuxiliaryReplacement: async (names, token) =>
+        {
+            confirmations++;
+            Assert.Equal(["TypeDetails"], names);
+            if (switchTarget) await active!.ContextAsync("current", Snapshot("model://other", "other"), token);
+            return switchTarget;
+        });
+        active = bridge;
+        var context = await bridge.ContextAsync("current", snapshot, default);
+        var request = JsonSerializer.SerializeToElement(new
+        {
+            context.TargetId,
+            snapshot.BaselineId,
+            section = "auxiliary",
+            request = new { templateQueries = AuxiliarySelection, allowAuxiliaryReplacement = !mcp }
+        }, Json);
+        var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(request, snapshot, edits, default,
+            toolWrite: mcp ? ("test", ToolWritePolicy.AuthenticatedMcp) : null));
+        Assert.Equal(expectedCode, error.Code);
+        Assert.Equal(mcp ? 0 : 1, confirmations);
         Assert.False(edits.HasPendingChanges);
     }
 

@@ -89,7 +89,14 @@ async function harness(operation: ConfigurationOperation = "measures", state = "
     mounted.push(wrapper)
     await flushPromises()
     if (operation === "periods") await wrapper.get('[role="tab"][id$="-periods"]').trigger("click")
-    const labels = { measures: "写入模板度量值", calendar: "应用日期表", periods: "应用时间智能", udfs: "导入所选 UDF", sample: "应用模拟数据" }
+    const labels = {
+        auxiliary: "应用所选辅助表",
+        measures: "写入模板度量值",
+        calendar: "应用日期表",
+        periods: "应用时间智能",
+        udfs: "导入所选 UDF",
+        sample: "应用模拟数据",
+    }
     const button = wrapper.findAll("button").find((item) => item.text() === labels[operation])!
     return { wrapper, draft, applications, button, bridge, context }
 }
@@ -128,10 +135,13 @@ it("新模型的模板度量直接启用, 每行启用开关仍保留", async ()
 })
 
 it.each(
-    (["measures", "calendar", "periods", "udfs"] as const).flatMap((operation) => ["readonly", "pending", "external"].map((state) => ({ operation, state }))),
+    (["auxiliary", "measures", "calendar", "periods", "udfs"] as const).flatMap((operation) =>
+        ["readonly", "pending", "external"].map((state) => ({ operation, state })),
+    ),
 )("模型 $operation 默认启用仍服从 $state 限制", async ({ operation, state }) => {
     const { wrapper, applications, button } = await harness(operation, state)
     const fields = {
+        auxiliary: "[data-template-select-all] input",
         measures: ".scaffold-measures tbody tr input",
         calendar: '[data-scaffold-field="tableName"] input',
         periods: '[data-scaffold-field="periodFolder"] input',
@@ -188,4 +198,61 @@ it("模型四段草稿在同目标刷新、页面重挂、换目标再切回时�
     expect(draft.calendar.overrides).toEqual([{ date: "2026-10-01", status: "假期" as const, description: "保留覆盖" }])
     expect(draft.periods).toMatchObject({ templates: [], folder: "保留期间目录" })
     expect(draft.udfs[0]).toMatchObject({ functions: ["Saved.Function"] })
+})
+
+it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖授权交给宿主", async () => {
+    const { wrapper, applications, button, context } = await harness("auxiliary")
+    expect(button.attributes("disabled")).toBeDefined()
+    await wrapper.get('[data-template-group="Hour24"] input').setValue("  ")
+    await wrapper.get("[data-template-select-all] input").setValue(true)
+    expect(button.attributes("disabled")).toBeDefined()
+    await wrapper.get('[data-template-group="Hour24"] input').setValue("")
+    const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
+    expect((marker.element as HTMLInputElement).value).toBe(".unit")
+    await marker.setValue("   ")
+    expect(button.attributes("disabled")).toBeDefined()
+    await marker.setValue(' 量"级 ')
+    expect(button.attributes("disabled")).toBeUndefined()
+    await button.trigger("click")
+    await flushPromises()
+    expect(applications).toHaveLength(1)
+    const [input] = applications
+    expect(input).toMatchObject({
+        targetId: context.targetId,
+        baselineId: context.project.baselineId,
+        section: "auxiliary",
+        request: {
+            templateQueries: ["Hour24", "MQHY", "RefreshTime", "TypeDetails", "Unit"],
+            templateQueryGroups: { Hour24: "", MQHY: "model", RefreshTime: "model", TypeDetails: "config" },
+            unitMarker: ' 量"级 ',
+            measures: null,
+            calendar: null,
+            periods: null,
+            udfs: null,
+            sample: null,
+        },
+    })
+    expect(input!.request.templateQueryGroups).not.toHaveProperty("Unit")
+    expect(input!.request).not.toHaveProperty("allowAuxiliaryReplacement")
+    await wrapper.get('[data-template-query="Unit"] input').setValue(false)
+    await button.trigger("click")
+    await flushPromises()
+    expect(applications).toHaveLength(2)
+    expect(applications[1]!.request).not.toHaveProperty("unitMarker")
+})
+
+it("应用前完整基线变化撤销辅助表选择并保留分组, 不重放到新基线", async () => {
+    const { wrapper, applications, button, context } = await harness("auxiliary")
+    await wrapper.get('[data-template-group="Hour24"] input').setValue("分析")
+    const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
+    await marker.setValue("标记")
+    await wrapper.get("[data-template-select-all] input").setValue(true)
+    context.project = { ...context.project, baselineId: "updated-independently" }
+    await button.trigger("click")
+    await flushPromises()
+    expect(applications).toHaveLength(0)
+    expect(wrapper.emitted("updated")?.at(-1)?.[0]).toMatchObject({ baselineId: "updated-independently" })
+    expect((wrapper.get("[data-template-select-all] input").element as HTMLInputElement).checked).toBe(false)
+    expect((wrapper.get('[data-template-group="Hour24"] input').element as HTMLInputElement).value).toBe("分析")
+    expect((marker.element as HTMLInputElement).value).toBe("标记")
 })

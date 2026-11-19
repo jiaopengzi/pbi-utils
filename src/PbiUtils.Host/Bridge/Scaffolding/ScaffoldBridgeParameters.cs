@@ -18,7 +18,7 @@ namespace PbiUtils.Host.Bridge.Scaffolding;
 /// <summary>解析错误使用原有固定错误码, 未知字段和类型继续拒绝.</summary>
 internal static class ScaffoldBridgeParameters
 {
-    internal sealed record BaseInput(string TemplateId, string TemplateBaseline, string ProjectName, string Locale, bool GitInitialize = false);
+    internal sealed record BaseInput(string TemplateId, string TemplateBaseline, string ProjectName, string Locale, bool GitInitialize = false, string? UnitMarker = null);
     internal sealed record DraftInput(string Section, JsonElement Value, string? DraftId = null, int? Revision = null);
     internal sealed record DraftIdentity(string DraftId, int Revision);
     internal sealed record CreateInput(string DraftId, int Revision, string Digest);

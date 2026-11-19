@@ -212,6 +212,9 @@ public sealed class ExecutionJournal
         /// <summary>真实提交边界是否已经可靠记录; 不代表模型或文件已提交成功.</summary>
         public bool HasCommitted => record.CommitStarted;
 
+        /// <summary>由宿主生成并已写入回执的运行身份, 用于绑定同一次模型写授权.</summary>
+        public string ExecutionId => record.ExecutionId;
+
         /// <summary>在业务副作用前同步可靠记录提交开始; 同次调用重复通知幂等.</summary>
         public void CommitStarted()
         {

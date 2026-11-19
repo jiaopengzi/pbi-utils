@@ -14,9 +14,9 @@ import { setLocale } from "@/i18n"
 import ScaffoldPanel from "@/features/scaffold/ScaffoldPanel.vue"
 import TemplateQueries from "@/features/scaffold/TemplateQueries.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
-import templateQueries from "@/features/scaffold/templateQueries.json"
+import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 import * as messageUi from "@/ui/message"
-import { validateScaffoldBase } from "@/features/scaffold/validation"
+import { auxiliaryTableIssue, validateScaffoldBase } from "@/features/scaffold/validation"
 
 const originalWriteText = navigator.clipboard.writeText
 afterEach(() => {
@@ -32,7 +32,7 @@ it("辅助表的默认及编辑分组跨步骤、语言和重新挂载保留, �
     let wrapper = mount(ScaffoldPanel, { props: { bridge } })
     try {
         await flushPromises()
-        expect(wrapper.findAll("[data-template-query] input")).toHaveLength(4)
+        expect(wrapper.findAll("[data-template-query] input")).toHaveLength(5)
         expect(wrapper.findAll("[data-template-group] input").map((item) => (item.element as HTMLInputElement).value)).toEqual([
             "model",
             "model",
@@ -86,6 +86,7 @@ it("辅助表的默认及编辑分组跨步骤、语言和重新挂载保留, �
             TypeDetails: "config",
             RefreshTime: "刷新分组",
         })
+        expect(updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value).not.toHaveProperty("unitMarker")
     } finally {
         wrapper.unmount()
         bridge.dispose()
@@ -127,6 +128,8 @@ it("临时操作锁阻止选择和复制, 解锁后原文与选择均保留", as
         expect((groupInput.element as HTMLInputElement).value).toBe("独立分组")
         await groupInput.setValue("不得修改")
         expect(wrapper.emitted("update:groups")).toBeUndefined()
+        await wrapper.get('[data-scaffold-field="unitMarker"] input').setValue("不得修改")
+        expect(wrapper.emitted("update:unitMarker")).toBeUndefined()
         await wrapper.get('[data-template-copy="Hour24"]').trigger("click")
         expect(writeText).not.toHaveBeenCalled()
         expect(wrapper.findAllComponents(CodeEditor).every((editor) => editor.props("readonly") === true)).toBe(true)
@@ -136,6 +139,60 @@ it("临时操作锁阻止选择和复制, 解锁后原文与选择均保留", as
         expect(wrapper.emitted("update:modelValue")).toBeUndefined()
     } finally {
         wrapper.unmount()
+    }
+})
+
+it("Unit 标记只在选中时校验, 错误可定位, 新建冻结原始值并在预览复制中按字面匹配", async () => {
+    const transport = new MockTransport()
+    const send = vi.spyOn(transport, "postMessage")
+    const bridge = markRaw(new BridgeClient(transport))
+    const wrapper = mount(ScaffoldPanel, { props: { bridge }, attachTo: document.body })
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+    try {
+        await flushPromises()
+        await wrapper
+            .findAll("button")
+            .find((item) => item.text() === "选择目录")!
+            .trigger("click")
+        await flushPromises()
+        const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
+        const create = wrapper.findAll("button").find((item) => item.text() === "创建项目")!
+        expect((marker.element as HTMLInputElement).value).toBe(".unit")
+        await marker.setValue("")
+        expect(create.attributes("disabled")).toBeUndefined()
+        await wrapper.get('[data-template-query="Unit"] input').setValue(true)
+        expect(create.attributes("disabled")).toBeDefined()
+        expect(marker.attributes("aria-invalid")).toBe("true")
+        expect(wrapper.get('[data-template-copy="Unit"]').attributes("disabled")).toBeDefined()
+        await wrapper.get(".scaffold-create-hint").trigger("click")
+        await flushPromises()
+        expect(document.activeElement).toBe(marker.element)
+        const value = ' ~$&*?"单位 '
+        await marker.setValue(value)
+        await wrapper.get('[data-template-query="Unit"] input').setValue(false)
+        await wrapper.get('[data-step="scaffold-measures"]').trigger("click")
+        await wrapper.get('[data-step="scaffold-template"]').trigger("click")
+        setLocale("en-us")
+        await flushPromises()
+        expect(wrapper.get(`label[for="${marker.attributes("id")}"]`).text()).toBe("Measure name marker")
+        expect((marker.element as HTMLInputElement).value).toBe(value)
+        await wrapper.get('[data-template-query="Unit"] input').setValue(true)
+        await wrapper.get('button[aria-label*="Unit"][aria-expanded]').trigger("click")
+        const code = String(wrapper.getComponent(CodeEditor).props("modelValue"))
+        expect(code.split('SEARCH ( " ~~$&~*~?""单位 ", MeasureName, 1, 0 )')).toHaveLength(6)
+        expect(code.split('SEARCH ( "%", MeasureName, 1, 0 )')).toHaveLength(4)
+        await wrapper.get('[data-template-copy="Unit"]').trigger("click")
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(code)
+        await create.trigger("click")
+        await flushPromises()
+        const updates = send.mock.calls.map(([item]) => item as { method: string; params: { section?: string; value?: unknown } })
+        expect(updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value).toHaveProperty(
+            "unitMarker",
+            value,
+        )
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
     }
 })
 
@@ -197,6 +254,12 @@ it("清空分组保持辅助表选择、宿主目录和完整 M 原文, 创建�
     }
 })
 
+it.each(["", "　", "a\u0085b", "a\u2028b", "a\u2029b"])("仅已选 Unit 的非法标记阻止创建: %j", (unitMarker) => {
+    const input = { templateQueryDefinitions: templateQueries, unitMarker }
+    expect(auxiliaryTableIssue({ ...input, templateQueries: ["Unit"] })?.field).toBe("unitMarker")
+    expect(auxiliaryTableIssue({ ...input, templateQueries: ["RefreshTime"] })).toBeUndefined()
+})
+
 it.each(["   ", "中".repeat(201), "组\u0000名", null])("仅已选辅助表的非法分组阻止创建: %j", (group) => {
     const input = {
         template: { id: "builtin:blank", name: "blank", source: "builtin", baseline: "a".repeat(64), description: "", warnings: [] },
@@ -237,6 +300,35 @@ it("选中项的分组错误关联真实输入并可通过创建提示定位, �
         await group.setValue("中文 分组")
         expect(group.attributes("aria-invalid")).toBeUndefined()
         expect((create.element as HTMLButtonElement).disabled).toBe(false)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
+it("展开后全选、部分选择及清除共享同一目录顺序, Unit 使用无分组的只读 TMDL", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const wrapper = mount(ScaffoldPanel, { props: { bridge } })
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+    try {
+        await flushPromises()
+        await wrapper.get(".template-queries summary").trigger("click")
+        expect(wrapper.find('[data-template-group="Unit"]').exists()).toBe(false)
+        const all = wrapper.get("[data-template-select-all] input")
+        await all.setValue(true)
+        expect(wrapper.getComponent(TemplateQueries).props("modelValue")).toEqual(templateQueries.map(({ id }) => id))
+        await wrapper.get('[data-template-query="Hour24"] input').setValue(false)
+        expect((all.element as HTMLInputElement).indeterminate).toBe(true)
+        await all.setValue(true)
+        await all.setValue(false)
+        expect(wrapper.getComponent(TemplateQueries).props("modelValue")).toEqual([])
+        await wrapper.get('[aria-label="预览 Unit 的 TMDL 代码"]').trigger("click")
+        const editor = wrapper.getComponent(CodeEditor)
+        expect(editor.props("language")).toBe("tmdl")
+        expect(editor.props("readonly")).toBe(true)
+        expect(editor.props("modelValue")).toContain("table Unit")
+        await wrapper.get('[data-template-copy="Unit"]').trigger("click")
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(editor.props("modelValue"))
     } finally {
         wrapper.unmount()
         bridge.dispose()

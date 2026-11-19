@@ -86,6 +86,7 @@ export function useScaffoldValidationFocus(state: ScaffoldState) {
             udfs,
             selectedTemplateQueries,
             templateQueryGroups,
+            () => state.draft.unitMarker,
         ],
         () => {
             validationIssue.value = undefined

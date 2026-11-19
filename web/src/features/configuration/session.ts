@@ -5,7 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 按文档桥接会话保留配置草稿和已创建目标展示, 不持久化路径授权或跨文档恢复.
  */
-import { ref, shallowRef } from "vue"
+import { ref, shallowRef, toRef } from "vue"
 import type { BridgeClient } from "@/bridge/client"
 import type { AppLocale } from "@/i18n"
 import type { DraftIdentity, PbipTemplateInfo, ScaffoldPeriodTemplate, ScaffoldResult, TemplateDetails, TemplateQueryDefinition } from "../scaffold/contracts"
@@ -14,6 +14,7 @@ const scaffoldSessions = new WeakMap<BridgeClient, ReturnType<typeof createScaff
 const currentDrafts = new WeakMap<BridgeClient, Map<string, ConfigurationDraft>>()
 /** 创建只含数据的会话状态, 不保留已卸载组件的 DOM, 请求或监听器. */
 function createScaffoldSession(locale: AppLocale) {
+    const draft = createConfigurationDraft(locale)
     return {
         step: ref("template"),
         projectName: ref("MyPowerBIProject"),
@@ -24,11 +25,11 @@ function createScaffoldSession(locale: AppLocale) {
         visited: shallowRef(new Set(["template"])),
         templates: ref<PbipTemplateInfo[]>([]),
         templateQueries: ref<TemplateQueryDefinition[]>([]),
-        selectedTemplateQueries: ref<string[]>([]),
-        templateQueryGroups: ref<Record<string, string>>({}),
+        selectedTemplateQueries: toRef(draft, "templateQueries"),
+        templateQueryGroups: toRef(draft, "templateQueryGroups"),
         definitions: ref<ScaffoldPeriodTemplate[]>([]),
         templateDirectory: ref(""),
-        draft: createConfigurationDraft(locale),
+        draft,
         measuresLoaded: ref(false),
         details: shallowRef<TemplateDetails>(),
         identity: shallowRef<DraftIdentity>(),

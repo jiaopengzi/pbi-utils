@@ -41,14 +41,14 @@ public sealed class DesktopUdfConfigurationTests
         var context = await fixture.Bridge.ContextAsync("current", current, default);
         if (allowUpgrade)
         {
-            var saved = await fixture.Bridge.ApplyAsync(Request(context, true), current, fixture.Edits, default, silentMcp: true);
+            var saved = await fixture.Bridge.ApplyAsync(Request(context, true), current, fixture.Edits, default, toolWrite: ("test", ToolWritePolicy.AuthenticatedMcp));
             Assert.Equal(1702, saved.Project.Model.CompatibilityLevel);
             Assert.Equal(1, fixture.Saves);
             Assert.True(fixture.SavedUpgradeApproval);
         }
         else
         {
-            var error = await Assert.ThrowsAsync<AppException>(() => fixture.Bridge.ApplyAsync(Request(context), current, fixture.Edits, default, silentMcp: true));
+            var error = await Assert.ThrowsAsync<AppException>(() => fixture.Bridge.ApplyAsync(Request(context), current, fixture.Edits, default, toolWrite: ("test", ToolWritePolicy.AuthenticatedMcp)));
             Assert.Equal("COMPATIBILITY_UPGRADE_REQUIRED", error.Code);
             Assert.Equal(0, fixture.Saves);
             Assert.Equal(0, fixture.SessionsOpened);

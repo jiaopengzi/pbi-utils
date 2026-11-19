@@ -26,12 +26,7 @@ public static class ScaffoldValidation
             || request.TemplateId.Any(char.IsControl) || !InputValidation.IsDigest(request.TemplateBaseline)) throw Invalid();
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         ProjectName(request.ProjectName);
-        if (request.TemplateQueries is { } queries && (queries.Length > ScaffoldTemplateQueries.All.Count
-            || queries.Distinct(StringComparer.Ordinal).Count() != queries.Length
-            || queries.Any(id => !ScaffoldTemplateQueries.All.Any(query => query.Id == id)))) throw Invalid();
-        if (request.TemplateQueryGroups is { } groups && (groups.Count > ScaffoldTemplateQueries.All.Count || groups.Any(pair =>
-            !ScaffoldTemplateQueries.All.Any(query => query.Id == pair.Key) || pair.Value is null || pair.Value.Length > 200
-            || pair.Value.Length > 0 && string.IsNullOrWhiteSpace(pair.Value) || pair.Value.Any(char.IsControl)))) throw Invalid();
+        ScaffoldTemplateQueries.ValidateSelection(request.TemplateQueries, request.TemplateQueryGroups, request.UnitMarker);
         TemplateMeasureValidation.Validate(request.Measures);
         request.Sample?.Validate();
         if (request.Calendar is { } calendar) CalendarValidation.Validate(calendar);

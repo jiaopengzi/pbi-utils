@@ -58,8 +58,9 @@ public sealed partial class McpBusinessRuntime
             using var workspace = new ChangeWorkspace(logger: logs.CreateLogger<ChangeWorkspace>());
             await using var edits = new ModelEditService(new ProjectReader(), workspace, logs.CreateLogger<ModelEditService>());
             edits.Select(plan.Snapshot);
+            var runId = currentExecution?.ExecutionId ?? throw new AppException("RECEIPT_REQUIRED", "缺少当前 MCP 写入回执, 未提交", 3);
             var saved = await edits.EditConfigurationAndSaveAsync(plan.Request, token, CommitLocalWrite,
-                beforeCommit: ct => scaffold.Configuration.VerifyAsync(plan.Request, ct));
+                beforeCommit: ct => scaffold.Configuration.VerifyAsync(plan.Request, ct), toolWrite: (runId, ToolWritePolicy.AuthenticatedMcp));
             return new McpToolValue(new { input.PlanId, saved.ProjectId, saved.BaselineId, saved.ProjectPath, saved.SaveResult, saved.Warnings }, BusinessOutcome.From(saved));
         }
         finally { plan.Request.Configuration.Dispose(); }

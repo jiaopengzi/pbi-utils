@@ -7,6 +7,7 @@
 using PbiUtils.Host.Bridge.Scaffolding;
 using PbiUtils.Host.Bridge.Calendar;
 using PbiUtils.Application.Models;
+using PbiUtils.Application.Models.Editing;
 using System.Text.Json;
 using PbiUtils.Application;
 using PbiUtils.Application.Logging;
@@ -173,7 +174,8 @@ public sealed partial class BridgeSession
                             && (!configuration.IsCreatedTargetId(targetId.GetString()!) || configuration.SharesCurrentPath(projectPath)))
                             currentConfiguration = await edits.ReadAsync(projectPath, flight.Cancellation.Token);
                         result = method == "configuration.apply"
-                            ? await configuration.ApplyAsync(parameters, currentConfiguration, edits, flight.Cancellation.Token, () => BeginModelCommit(id, flight), flight.IsMcp)
+                            ? await configuration.ApplyAsync(parameters, currentConfiguration, edits, flight.Cancellation.Token, () => BeginModelCommit(id, flight),
+                                flight.IsMcp ? (id, toolWrites ?? ToolWritePolicy.AuthenticatedMcp) : null)
                             : await configuration.RecoverAsync(parameters, method == "configuration.discard", currentConfiguration, edits,
                                 flight.Cancellation.Token, () => BeginModelCommit(id, flight));
                     }

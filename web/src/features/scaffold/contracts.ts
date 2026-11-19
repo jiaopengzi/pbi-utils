@@ -143,10 +143,12 @@ export interface ScaffoldRequest {
     udfs: UdfSelection[] | null
     templateQueries?: string[] | null
     templateQueryGroups?: Record<string, string> | null
+    unitMarker?: string | null
 }
 /** 宿主固定查询目录, 原文供预览复制与创建共用, 不接受网页编辑代码. */
 export interface TemplateQueryDefinition {
     id: string
+    kind: "table" | "query" | "calculationGroup"
     queryGroup: string
     expression: string
 }

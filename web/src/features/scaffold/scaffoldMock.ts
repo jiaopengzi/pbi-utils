@@ -10,7 +10,8 @@ import { calendarColumnName, calendarFields, recommendedFields } from "./calenda
 import { copy } from "./mockValue"
 import { CalendarMock } from "./calendarMock"
 import { UdfMock } from "./udfMock"
-import templateQueries from "./templateQueries.json"
+import { mockTemplateQueries as templateQueries } from "./mockTemplateQueries"
+import { absent, validUnitMarker } from "./validationRules"
 /** 提供显式模拟专用状态机, 不作为缺失宿主时的回退. */
 export class ScaffoldMock {
     private calendar = new CalendarMock()
@@ -107,8 +108,12 @@ export class ScaffoldMock {
             else if (params.draftId !== this.draft.id || params.revision !== this.draft.revision) throw new Error("SCAFFOLD_DRAFT_STALE")
             const section = String(params.section),
                 value = copy(params.value)
-            if (section === "base") Object.assign(this.draft.value, value)
-            else if (section === "measure") {
+            if (section === "base") {
+                const marker = (value as Partial<ScaffoldRequest>).unitMarker
+                if (!absent(marker) && !validUnitMarker(marker)) throw new Error("INVALID_SCAFFOLD_REQUEST")
+                delete this.draft.value.unitMarker
+                Object.assign(this.draft.value, value)
+            } else if (section === "measure") {
                 const item = value as { index: number; item: TemplateMeasureDefinition | null }
                 const items = this.draft.value.measures as TemplateMeasureDefinition[]
                 if (item.item) items[item.index] = item.item

@@ -57,7 +57,7 @@ export interface Methods extends ScaffoldMethods {
         result: ConfigurationContext
     }
     "configuration.apply": {
-        params: { targetId: string; baselineId: string; section: "sample" | "measures" | "calendar" | "udfs"; request: ModelConfigurationRequest }
+        params: { targetId: string; baselineId: string; section: "auxiliary" | "sample" | "measures" | "calendar" | "udfs"; request: ModelConfigurationRequest }
         result: ConfigurationContext
     }
     "configuration.complete": { params: { targetId: string; baselineId: string }; result: ConfigurationContext }

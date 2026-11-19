@@ -55,7 +55,11 @@ public sealed record ToolWriteProposal(string RunId, string WorkspaceId, string 
         foreach (var name in before.Model.Functions.Select(f => f.Name).Union(after.Model.Functions.Select(f => f.Name)))
             Add(name, "expression", before.Model.Functions.SingleOrDefault(f => f.Name == name)?.Expression, after.Model.Functions.SingleOrDefault(f => f.Name == name)?.Expression);
         // 模板配置同时展示, 保留日期范围等快照不包含的实际生成参数.
-        if (request.Property == "config") changes.Insert(0, new(request.ObjectName, "config", null, request.Value));
+        if (request.Property == "config")
+        {
+            changes.Insert(0, new(request.ObjectName, "config", null, request.Value));
+            Add(request.ObjectName, "definition", before.BaselineId, after.BaselineId);
+        }
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { runId, workspace, before.BaselineId, requestDigest = RequestDigest(request), changes }, JsonSerializerOptions.Web))));
         return new(runId, workspace, before.Connection?.Kind ?? "pbip", before.BaselineId, request, changes.AsReadOnly(), digest);
     }

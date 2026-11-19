@@ -7,6 +7,7 @@
 using PbiUtils.Infrastructure.Scaffolding.Templates;
 using System.Text;
 using System.Text.Json;
+using PbiUtils.Application.Models.Configuration;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Scaffolding;
@@ -20,7 +21,25 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-template-query-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>当前空白来源支持四项选择, 仅新增显式辅助表/查询并保持报表字节.</summary>
+    /// <summary>新建和模型配置共享标记的非空、单行文字约束, 在写入前拒绝.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("　 ")]
+    [InlineData("line\nbreak")]
+    [InlineData("tab\there")]
+    [InlineData("a\u0085b")]
+    [InlineData("a\u2028b")]
+    [InlineData("a\u2029b")]
+    public void InvalidUnitMarkerIsRejected(string marker)
+    {
+        var request = new ScaffoldRequest(1, "builtin:blank", new string('a', 64), "project", "zh-cn", null, null, null, null, null,
+            TemplateQueries: ["Unit"], UnitMarker: marker);
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => ScaffoldValidation.Validate(request)).Code);
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() =>
+            ModelConfigurationValidation.Validate(new(TemplateQueries: ["Unit"], UnitMarker: marker))).Code);
+    }
+
+    /// <summary>从空白来源创建全部五项, 回读四个计算项、排序列和 M 查询分组, 保持报表字节.</summary>
     [Theory]
     [InlineData("blank")]
     public async Task SelectedQueriesRoundTripThroughEveryBuiltin(string kind)
@@ -29,7 +48,7 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
         using var original = ReadSource(template);
         var stage = Path.Combine(root, "stage");
         Directory.CreateDirectory(stage);
-        var request = Request(template, "[\"Hour24\",\"MQHY\",\"RefreshTime\",\"TypeDetails\"]");
+        var request = Request(template, "[\"Hour24\",\"MQHY\",\"RefreshTime\",\"TypeDetails\",\"Unit\"]");
         await new ScaffoldModelWriter().ComposeAsync(template, request, stage, Path.Combine(root, "output"), null, default);
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Directory.GetDirectories(stage, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
         foreach (var name in new[] { "Hour24", "MQHY", "RefreshTime" })
@@ -52,7 +71,18 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
         Assert.Contains("{1 .. 19}", Assert.IsType<TOM.MPartitionSource>(database.Model.Tables["MQHY"].Partitions[0].Source).Expression, StringComparison.Ordinal);
         Assert.Contains("{11, \"二进制\", type binary}", database.Model.Expressions["TypeDetails"].Expression, StringComparison.Ordinal);
         Assert.Empty(original.Model.Expressions);
-        Assert.Equal(["Hour24", "MQHY", "RefreshTime"], database.Model.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Hour24", "MQHY", "RefreshTime", "Unit"], database.Model.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
+        var unit = database.Model.Tables["Unit"];
+        Assert.True(database.Model.DiscourageImplicitMeasures);
+        Assert.Same(unit.Columns["Ordinal"], unit.Columns["单位"].SortByColumn);
+        Assert.True(unit.Columns["Ordinal"].IsHidden);
+        Assert.IsType<TOM.CalculationGroupSource>(Assert.Single(unit.Partitions).Source);
+        var items = unit.CalculationGroup.CalculationItems.OrderBy(item => item.Ordinal).ToArray();
+        Assert.Equal(["常规", "万", "万亿", "KMB"], items.Select(item => item.Name));
+        Assert.All(items.Skip(1), item => Assert.Contains("\".unit\"", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
+        Assert.All(items.Skip(1).Take(2), item => Assert.Contains("\".unit\"", item.Expression, StringComparison.Ordinal));
+        Assert.All(items.Skip(1), item => Assert.Contains("SELECTEDMEASURENAME", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
+        Assert.DoesNotContain("Unit", database.Model.Annotations["PBI_QueryOrder"].Value, StringComparison.Ordinal);
         Assert.Equal(["PbiUtilsProjectRoot", "TypeDetails"], database.Model.Expressions.Select(expression => expression.Name).Order(StringComparer.Ordinal));
         foreach (var file in template.Files.Where(file => file.RelativePath.Contains(".Report/", StringComparison.Ordinal)
             && !file.RelativePath.EndsWith("/definition.pbir", StringComparison.Ordinal)))
@@ -188,6 +218,7 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
     [InlineData("{\"Hour24\":\"group\\nname\"}")]
     [InlineData("{\"Hour24\":\"group\\tname\"}")]
     [InlineData("{\"Hour24\":\"group\\u0000name\"}")]
+    [InlineData("{\"Unit\":\"group\"}")]
     [InlineData("{\"Hour24\":\"one\",\"MQHY\":\"two\",\"TypeDetails\":\"three\",\"Other\":\"four\"}")]
     public void InvalidGroupMapIsRejected(string groupsJson)
     {

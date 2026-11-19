@@ -31,6 +31,8 @@ const props = defineProps<{
     initialTab?: string
     editSession?: ModelEditSession
     externalEditor?: boolean
+    /** 应用持有编辑器时, 将辅助表放入其下方的实际 DOM 容器. */
+    auxiliaryOutlet?: HTMLElement | null
     editorBusy?: boolean
     externalLocked?: boolean
 }>()
@@ -44,7 +46,15 @@ const emit = defineEmits<{
 const readOnly = computed(() => isReadOnlyProject(props.project))
 const canGenerateSample = ref(false)
 const configurationSection = computed<ConfigurationSection>(() =>
-    tab.value === "templates" ? "measures" : tab.value === "time" ? "calendar" : tab.value === "sample" ? "sample" : "udfs",
+    tab.value === "tables"
+        ? "auxiliary"
+        : tab.value === "templates"
+          ? "measures"
+          : tab.value === "time"
+            ? "calendar"
+            : tab.value === "sample"
+              ? "sample"
+              : "udfs",
 )
 const tabs = computed(() => [
     ["measures", t("model.measures")],
@@ -54,10 +64,11 @@ const tabs = computed(() => [
         : []),
     ["udf", t("model.udf")],
 ])
+const configurationBusy = ref(false)
 const panelBusy = ref(false)
 const lintBusy = ref(false)
 const exportBusy = ref(false)
-const ownBusy = computed(() => panelBusy.value || lintBusy.value || exportBusy.value)
+const ownBusy = computed(() => configurationBusy.value || panelBusy.value || lintBusy.value || exportBusy.value)
 const busy = computed(() => ownBusy.value || !!props.editorBusy || !!props.externalLocked)
 const editor = useTemplateRef("editor")
 const functionsHeading = useTemplateRef<HTMLElement>("functionsHeading")
@@ -101,29 +112,44 @@ watch(
     <div v-if="tab === 'udf' && !readOnly" class="model-function-shortcut">
         <el-button text :disabled="busy" @click="showFunctions">{{ t("model.currentFunctions", { count: project.model.functions.length }) }}</el-button>
     </div>
-    <ConfigurationPanel
-        v-if="!readOnly"
-        v-show="['templates', 'time', 'udf', 'sample'].includes(tab)"
-        :project="project"
-        :bridge="bridge"
-        :section="configurationSection"
-        :active="['templates', 'time', 'udf', 'sample'].includes(tab)"
-        :external-locked="lintBusy || editorBusy || externalLocked"
-        @busy="onBusy"
-        @updated="emit('updated', $event)"
-        @capability="canGenerateSample = $event"
-    />
     <MeasuresPanel v-if="tab === 'measures'" :project="project" :bridge="bridge" :locked="externalLocked" @busy="onBusy" @updated="emit('updated', $event)" />
     <ModelTablesPanel
         v-else-if="tab === 'tables'"
         :project="project"
         :bridge="bridge"
-        :locked="panelBusy || editorBusy || externalLocked"
+        :locked="configurationBusy || panelBusy || editorBusy || externalLocked"
         @busy="exportBusy = $event"
         @edit="openEditor"
         @updated="emit('updated', $event)"
     />
-    <UiPanel v-else-if="tab === 'udf'"
+    <ModelEditPanel
+        ref="editor"
+        v-if="!externalEditor && !readOnly && tab === 'tables'"
+        :key="tab + '-editor'"
+        initial-operation="table.set"
+        :project="project"
+        :bridge="bridge"
+        :locked="configurationBusy || exportBusy || externalLocked"
+        :edit-session="editSession"
+        @busy="onBusy"
+        @updated="emit('updated', $event)"
+        @draft-change="emit('draft-change', $event)"
+    />
+    <Teleport :to="auxiliaryOutlet ?? 'body'" :disabled="tab !== 'tables' || !auxiliaryOutlet">
+        <ConfigurationPanel
+            v-if="!readOnly"
+            v-show="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
+            :project="project"
+            :bridge="bridge"
+            :section="configurationSection"
+            :active="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
+            :external-locked="exportBusy || panelBusy || lintBusy || editorBusy || externalLocked"
+            @busy="configurationBusy = $event"
+            @updated="emit('updated', $event)"
+            @capability="canGenerateSample = $event"
+        />
+    </Teleport>
+    <UiPanel v-if="tab === 'udf'"
         ><h2 ref="functionsHeading" tabindex="-1">{{ t("model.currentFunctions", { count: project.model.functions.length }) }}</h2>
         <el-empty v-if="project.connection?.isLimited" :description="t('model.udfUnavailable')" :image-size="64" />
         <template v-else>
@@ -133,7 +159,7 @@ watch(
                 v-if="!readOnly"
                 :project="project"
                 :bridge="bridge"
-                :locked="panelBusy || editorBusy || externalLocked"
+                :locked="configurationBusy || panelBusy || editorBusy || externalLocked"
                 @busy="lintBusy = $event"
                 @updated="emit('updated', $event)"
             />
@@ -144,19 +170,6 @@ watch(
             ><el-empty v-if="!project.model.functions.length" :description="t('model.udfEmpty')" :image-size="64" />
         </template>
     </UiPanel>
-    <ModelEditPanel
-        ref="editor"
-        v-if="!externalEditor && !readOnly && tab === 'tables'"
-        :key="tab + '-editor'"
-        initial-operation="table.set"
-        :project="project"
-        :bridge="bridge"
-        :locked="exportBusy || externalLocked"
-        :edit-session="editSession"
-        @busy="onBusy"
-        @updated="emit('updated', $event)"
-        @draft-change="emit('draft-change', $event)"
-    />
 </template>
 <style scoped lang="scss">
 .model-function-shortcut {

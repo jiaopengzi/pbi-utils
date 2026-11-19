@@ -9,7 +9,7 @@
 import type { Transport, HostDialogRequest, Methods } from "./client"
 import type { MockRequest } from "./mockRequest"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
-import { ConfigurationMock } from "./configurationMock"
+import { ConfigurationMock, MockAuxiliaryCollision } from "./configurationMock"
 import { MockWorkspace } from "./mockWorkspace"
 import { MockConnections } from "./mockConnections"
 import { MockSettings } from "./mockSettings"
@@ -52,13 +52,14 @@ export class MockTransport implements Transport {
         key: string,
         data: Record<string, unknown> = {},
         actions = ["confirm"],
+        messageArgs: Record<string, string | number> = { directory: this.settings.sampleState.outputPath },
     ) {
         const view: HostDialogRequest = {
             id: crypto.randomUUID(),
             kind,
-            titleKey: `hostDialog.${key}Title`,
-            messageKey: `hostDialog.${key}Message`,
-            messageArgs: { directory: this.settings.sampleState.outputPath },
+            titleKey: `${key}Title`,
+            messageKey: `${key}Message`,
+            messageArgs,
             data: { ...data, isSimulation: true },
             actions,
         }
@@ -79,7 +80,7 @@ export class MockTransport implements Transport {
             this.send({ protocolVersion: 1, uiDialogClosed: { id: pending.view.id } })
             if (pending.request.method === "app.resetUserData") {
                 if (action === "cancel") this.send({ protocolVersion: 1, id: pending.request.id, result: { scheduled: false, isSimulation: true } })
-                else if (pending.view.titleKey === "hostDialog.resetDataTitle") this.prompt(pending.request, "confirm", "resetDataFinal")
+                else if (pending.view.titleKey === "hostDialog.resetDataTitle") this.prompt(pending.request, "confirm", "hostDialog.resetDataFinal")
                 else this.send({ protocolVersion: 1, id: pending.request.id, result: { scheduled: true, isSimulation: true } })
             } else if (action === "cancel") {
                 this.send({ protocolVersion: 1, id: pending.request.id, error: { code: "CANCELLED", message: "已取消预览" } })
@@ -103,12 +104,13 @@ export class MockTransport implements Transport {
         if (method === "app.resetUserData") {
             if (Object.keys(params).length) this.send({ protocolVersion: 1, id, error: { code: "VALIDATION_ERROR", message: "VALIDATION_ERROR" } })
             else if (this.dialog) this.send({ protocolVersion: 1, id, error: { code: "BUSY", message: "BUSY" } })
-            else this.prompt(request, "confirm", "resetData")
+            else this.prompt(request, "confirm", "hostDialog.resetData")
             return true
         }
         if (!this.showDialogs || this.authorizedDialogs.delete(id)) return false
-        if (method === "sample.clear") this.prompt(request, "confirm", "sampleClear")
-        else if (method === "sample.generate" && this.settings.sampleState.hasData && params.mode === "full") this.prompt(request, "confirm", "sampleOverwrite")
+        if (method === "sample.clear") this.prompt(request, "confirm", "hostDialog.sampleClear")
+        else if (method === "sample.generate" && this.settings.sampleState.hasData && params.mode === "full")
+            this.prompt(request, "confirm", "hostDialog.sampleOverwrite")
         else return false
         return true
     }
@@ -135,6 +137,7 @@ export class MockTransport implements Transport {
                           ? this.configuration.apply(
                                 scaffoldRequest.params as unknown as Methods["configuration.apply"]["params"],
                                 this.workspace.currentProject,
+                                this.authorizedDialogs.delete(scaffoldRequest.id),
                             )
                           : this.configuration.recover(
                                 scaffoldRequest.params as unknown as Methods["configuration.complete"]["params"],
@@ -155,6 +158,10 @@ export class MockTransport implements Transport {
                 return
             }
         } catch (cause) {
+            if (this.showDialogs && cause instanceof MockAuxiliaryCollision && !this.dialog) {
+                this.prompt(scaffoldRequest, "confirm", "configuration.auxiliaryReplace", {}, ["confirm"], { names: cause.names.join(", ") })
+                return
+            }
             this.send({
                 protocolVersion: 1,
                 id: scaffoldRequest.id,

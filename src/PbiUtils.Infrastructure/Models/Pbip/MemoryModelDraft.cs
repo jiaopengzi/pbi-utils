@@ -17,6 +17,7 @@ using TOM = Microsoft.AnalysisServices.Tabular;
 using PbiUtils.Infrastructure.Calendar;
 
 using PbiUtils.Infrastructure.Models;
+using PbiUtils.Infrastructure.Models.Configuration;
 
 using PbiUtils.Application.Calendar;
 using PbiUtils.Application.Models.Configuration;
@@ -60,7 +61,9 @@ public sealed class MemoryModelDraft(ProjectSnapshot baseline, TOM.Database data
             if (before is not null && before == TOM.JsonSerializer.SerializeDatabase(clone)
                 && request.Configuration!.Assets.All(asset => asset.BeforeHash == asset.AfterHash)) { clone.Dispose(); return; }
             var info = ModelSnapshotMapper.Map(clone, baseline.Model.Name);
-            var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { info, pages })));
+            // 配置授权的候选摘要覆盖实际分区、命名查询与计算组等可写定义, 不以展示 DTO 代替.
+            var fingerprint = request.Configuration is not null ? ModelConfigurationReadback.Fingerprint(clone)
+                : Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { info, pages })));
             token.ThrowIfCancellationRequested();
             var old = model; model = clone; old.Dispose();
             edits.Add(request);

@@ -18,7 +18,7 @@ import type {
 } from "./contracts"
 
 export interface ScaffoldValidationFields {
-    template: "templateId" | "projectName" | "output" | "templateQueryGroups"
+    template: "templateId" | "projectName" | "output" | "templateQueryGroups" | "unitMarker"
     sample: "productCount" | "storeCount" | "inventoryCycle" | "startDate" | "endDate" | "seed"
     measures: "measures" | "name" | "value" | "dataCategory" | "description" | "displayFolder"
     calendar:
@@ -59,5 +59,6 @@ export interface ScaffoldValidationInput {
     periodDefinitions?: ScaffoldPeriodTemplate[]
     templateQueries?: string[] | null
     templateQueryGroups?: Record<string, string> | null
+    unitMarker?: string
     templateQueryDefinitions?: TemplateQueryDefinition[]
 }

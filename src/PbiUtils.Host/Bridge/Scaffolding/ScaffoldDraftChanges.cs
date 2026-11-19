@@ -53,6 +53,7 @@ internal static class ScaffoldDraftChanges
         ProjectName = value.ProjectName,
         Locale = value.Locale,
         GitInitialize = value.GitInitialize,
+        UnitMarker = value.UnitMarker,
         Sample = request.Sample is { } sample ? sample with { Locale = value.Locale } : null
     };
 

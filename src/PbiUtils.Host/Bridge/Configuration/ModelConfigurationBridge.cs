@@ -27,7 +27,8 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
     Func<ProjectSnapshot, CancellationToken, Task>? verifyCreatedWritable = null,
     Func<ProjectSnapshot, int, CancellationToken, Task<bool>>? confirmUpgrade = null,
     IModelEditWorkspace? currentWorkspace = null,
-    Func<string, CancellationToken, Task<bool>>? confirmCalendarReplacement = null) : IDisposable, IAsyncDisposable
+    Func<string, CancellationToken, Task<bool>>? confirmCalendarReplacement = null,
+    Func<string[], CancellationToken, Task<bool>>? confirmAuxiliaryReplacement = null) : IDisposable, IAsyncDisposable
 {
     private readonly Lock sync = new();
     /// <summary>本配置独占的编辑服务或只读预览会话及其最近一次清理结果, 不接受 borrowed alias.</summary>
@@ -195,13 +196,14 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
     /// <param name="currentEdits">当前模型共享编辑与保存服务.</param>
     /// <param name="token">提交前准备与确认的取消令牌.</param>
     /// <param name="committing">进入不可重放提交边界时的宿主回调.</param>
-    /// <param name="silentMcp">宿主核验的后台请求, 兼容升级及日期表替换由精确请求字段表达.</param>
+    /// <param name="toolWrite">宿主核验的 MCP 运行身份与一次授权策略. 覆盖和升级仍需本次精确请求同意.</param>
     /// <returns>保存后的真实目标配置上下文, 不将模型提交等同于文件已保存.</returns>
     /// <exception cref="AppException">目标、基线、权限、引擎能力或独立确认未通过, 或提交结果需核验.</exception>
     public async Task<ModelConfigurationContext> ApplyAsync(JsonElement parameters, ProjectSnapshot? current, ModelEditService? currentEdits,
-        CancellationToken token, Action? committing = null, bool silentMcp = false)
+        CancellationToken token, Action? committing = null, (string RunId, ToolWritePolicy Policy)? toolWrite = null)
     {
         var input = ModelConfigurationParameters.Parse(parameters);
+        var silentMcp = toolWrite.HasValue;
         ProjectSnapshot snapshot;
         bool isCreated;
         int epoch;
@@ -235,21 +237,40 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
         }
         if (targetEdits is null) throw new AppException("UNSUPPORTED", "当前宿主不支持模型配置写入", 3);
         lock (sync) EnsureEpoch(epoch);
-        var request = input.Request with { AllowCompatibilityUpgrade = false, AllowCalendarReplacement = false };
+        var request = input.Request with { AllowCompatibilityUpgrade = false, AllowCalendarReplacement = false, AllowAuxiliaryReplacement = false };
+        if (request.TemplateQueries is { Length: > 0 } selected)
+        {
+            var conflicts = selected.Intersect(snapshot.Model.ExistingAuxiliaryIds ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
+            if (conflicts.Length > 0)
+            {
+                if (silentMcp && !input.Request.AllowAuxiliaryReplacement)
+                    throw new AppException("CONFIGURATION_AUXILIARY_REPLACEMENT_APPROVAL_REQUIRED", "覆盖所选同名辅助对象需要明确设置 allowAuxiliaryReplacement", 3);
+                if (!silentMcp && (confirmAuxiliaryReplacement is null || !await confirmAuxiliaryReplacement(conflicts, token)))
+                    throw new AppException("CANCELLED", "已取消覆盖辅助表", 130);
+                VerifyConfirmationTarget();
+                request = request with { AllowAuxiliaryReplacement = true };
+            }
+        }
         if (request.Calendar is { } calendar && snapshot.Model.Tables.SingleOrDefault(table => table.Name == calendar.TableName)?.CalendarCapability?.Mode == "replace")
         {
             if (silentMcp && !input.Request.AllowCalendarReplacement)
                 throw new AppException("CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED", "替换现有日期表需要在本次请求中明确设置 allowCalendarReplacement", 3);
             if (!silentMcp && (confirmCalendarReplacement is null || !await confirmCalendarReplacement(calendar.TableName, token)))
                 throw new AppException("CANCELLED", "已取消替换日期表", 130);
+            VerifyConfirmationTarget();
+            // 确认只授权本次精确请求. 编辑服务会在暂存前再次核验权威目标和完整基线.
+            request = request with { AllowCalendarReplacement = true };
+        }
+
+        // 确认等待期间用户可能切换目标. 此处复核原句柄, 提交阶段继续独立复核完整权威基线.
+        void VerifyConfirmationTarget()
+        {
             token.ThrowIfCancellationRequested();
             lock (sync)
             {
                 EnsureEpoch(epoch);
                 if (isCreated ? input.TargetId != createdId || snapshot.BaselineId != created?.BaselineId : input.TargetId != currentId) throw Stale();
             }
-            // 确认只授权本次精确请求. 编辑服务会在暂存前再次核验权威目标和完整基线.
-            request = request with { AllowCalendarReplacement = true };
         }
         if (request.Udfs is { Length: > 0 } && snapshot.Connection?.Kind == "desktop" && snapshot.Model.CompatibilityLevel < 1702)
         {
@@ -295,7 +316,7 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
                 if (isCreated && createdFileIdentity is not null && ProjectFileIdentity.Read(snapshot.ProjectPath) != createdFileIdentity) throw Stale();
                 await compiler.VerifyAsync(prepared, ct);
                 if (isCreated && !sameCurrent && verifyCreatedWritable is not null) await verifyCreatedWritable(snapshot, ct);
-            });
+            }, toolWrite);
             // 只规范化配置 JSON 也会真实提交, 模型指纹可能不变; 以本轮提交边界而非指纹判断是否仍可取消.
             var noChanges = !commitStarted && saved.BaselineId == snapshot.BaselineId;
             lock (sync)

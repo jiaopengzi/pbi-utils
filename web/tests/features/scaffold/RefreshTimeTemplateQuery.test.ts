@@ -10,7 +10,7 @@ import { flushPromises, mount } from "@vue/test-utils"
 import { setLocale } from "@/i18n"
 import TemplateQueries from "@/features/scaffold/TemplateQueries.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
-import templateQueries from "@/features/scaffold/templateQueries.json"
+import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { validateScaffoldBase } from "@/features/scaffold/validation"
 
 const originalWriteText = navigator.clipboard.writeText

@@ -26,6 +26,7 @@ import RecentConnectionsPanel from "./RecentConnectionsPanel.vue"
 import { useApplicationWorkspace } from "@/composables/app/useApplicationWorkspace"
 import { useProductUpdates } from "@/composables/app/useProductUpdates"
 const modelTableEditor = useTemplateRef("modelTableEditor")
+const auxiliaryOutlet = useTemplateRef<HTMLElement>("auxiliaryOutlet")
 const {
     modules,
     page,
@@ -203,6 +204,7 @@ useMessageNotices("application-workspace", () => [
                         :project="project"
                         :bridge="bridge"
                         external-editor
+                        :auxiliary-outlet="auxiliaryOutlet"
                         :editor-busy="modelEditorBusy"
                         @busy="modelPanelBusy = $event"
                         @editor-state="acceptModelEditorState"
@@ -249,6 +251,7 @@ useMessageNotices("application-workspace", () => [
                         @updated="acceptEdit"
                         @draft-change="acceptModelEditSession"
                     />
+                    <div v-if="modelEditorActive" ref="auxiliaryOutlet" />
                 </section>
             </main>
         </div>

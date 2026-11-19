@@ -17,14 +17,14 @@ import TemplateQueries from "@/features/scaffold/TemplateQueries.vue"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import CalendarTableFields from "@/features/scaffold/CalendarTableFields.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
-import templateQueries from "@/features/scaffold/templateQueries.json"
+import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { createConfigurationDraft } from "@/features/configuration/draft"
 
 it("辅助表默认全部折叠, 独立展开与关闭且锁定时保持原状态", async () => {
     const wrapper = mount(TemplateQueries, { props: { queries: templateQueries, modelValue: [], groups: {}, disabled: false } })
     try {
         const toggles = wrapper.findAll("button[aria-expanded]")
-        expect(toggles).toHaveLength(4)
+        expect(toggles).toHaveLength(5)
         expect(toggles.every((button) => button.attributes("aria-expanded") === "false")).toBe(true)
         expect(wrapper.findAllComponents(CodeEditor)).toHaveLength(0)
         await toggles[0]!.trigger("click")

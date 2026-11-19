@@ -117,10 +117,12 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
     /// <param name="token">准备和提交开始前的取消令牌.</param>
     /// <param name="committing">宿主进入不可重放提交阶段的回调.</param>
     /// <param name="beforeCommit">提交前再次核验冻结来源的回调, 失败不提交.</param>
+    /// <param name="toolWrite">MCP 宿主核验的运行身份和一次授权策略; 普通应用保存无需提供.</param>
     /// <returns>实际保存并回读的模型快照, 无变化时返回当前基线.</returns>
     /// <exception cref="AppException">目标、基线、配置或恢复状态不允许写入.</exception>
     public Task<ProjectSnapshot> EditConfigurationAndSaveAsync(ModelEditRequest request, CancellationToken token,
-        Action? committing = null, Func<CancellationToken, Task>? beforeCommit = null) => RunAsync("ModelEdit.Configuration", async () =>
+        Action? committing = null, Func<CancellationToken, Task>? beforeCommit = null,
+        (string RunId, ToolWritePolicy Policy)? toolWrite = null) => RunAsync("ModelEdit.Configuration", async () =>
     {
         var baseline = RequireWritable();
         if (HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "上次保存未完成, 请先处理后继续配置", 3);
@@ -135,6 +137,8 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             // 同步适配工作完成后仍须观察取消, 无变化也不能跳过取消和本轮操作上下文排空.
             token.ThrowIfCancellationRequested();
             if (!candidate.Snapshot.HasPendingChanges) return baseline;
+            if (toolWrite is { } tool)
+                await AuthorizeCandidateAsync(tool.RunId, baseline.ProjectId, baseline, candidate.Snapshot, request, tool.Policy, token);
             configurationBeforeSave = beforeCommit;
             draft = candidate; candidate = null;
             return await SaveCoreAsync(committing, token);
@@ -192,13 +196,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             try
             {
                 await candidate.ApplyAsync(request, token);
-                var proposal = ToolWriteProposal.Create(runId, workspaceId, baseline, candidate.Snapshot, request);
-                if (proposal.Changes.Count == 0) throw new AppException("MODEL_NO_CHANGES", "提案没有实际属性变化, 未提交模型", 3);
-                phase?.Invoke("confirming");
-                var grant = await policy.AuthorizeAsync(proposal, token);
-                phase?.Invoke("preparing");
-                var fresh = await reader.ReadAsync(baseline.ProjectPath, token);
-                grant.Consume(runId, workspaceId, fresh, request);
+                await AuthorizeCandidateAsync(runId, workspaceId, baseline, candidate.Snapshot, request, policy, token, phase);
                 if (beforeCommit is not null) await beforeCommit(token);
                 token.ThrowIfCancellationRequested();
                 draft = candidate; candidate = null;
@@ -207,6 +205,29 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             catch (Exception error) { primary = error; throw; }
             finally { if (candidate is not null) await ReleaseDraftAsync(candidate, primary); }
         }, token);
+
+    /// <summary>使用实际暂存前后状态签发一次工具写授权, 独立读取原目标成功后才消费.</summary>
+    /// <param name="runId">宿主签发的当前运行身份.</param>
+    /// <param name="workspaceId">已绑定的目标工作区身份.</param>
+    /// <param name="baseline">暂存前权威快照.</param>
+    /// <param name="candidate">独占操作上下文产生的实际候选快照.</param>
+    /// <param name="request">本轮冻结的修改, 配置操作包含其完整参数指纹.</param>
+    /// <param name="policy">宿主提供的一次授权签发策略.</param>
+    /// <param name="token">确认及再次读取期间的取消令牌.</param>
+    /// <param name="phase">可选的原有模型编辑进度回调.</param>
+    /// <exception cref="AppException">提案无变化、授权被拒或目标基线改变.</exception>
+    private async Task AuthorizeCandidateAsync(string runId, string workspaceId, ProjectSnapshot baseline, ProjectSnapshot candidate,
+        ModelEditRequest request, ToolWritePolicy policy, CancellationToken token, Action<string>? phase = null)
+    {
+        var proposal = ToolWriteProposal.Create(runId, workspaceId, baseline, candidate, request);
+        if (proposal.Changes.Count == 0) throw new AppException("MODEL_NO_CHANGES", "提案没有实际属性变化, 未提交模型", 3);
+        phase?.Invoke("confirming");
+        var grant = await policy.AuthorizeAsync(proposal, token);
+        phase?.Invoke("preparing");
+        var fresh = await reader.ReadAsync(baseline.ProjectPath, token);
+        token.ThrowIfCancellationRequested();
+        grant.Consume(runId, workspaceId, fresh, request);
+    }
 
     /// <summary>当前来源由后端绑定, 远端即使伪造网页请求也不能编辑.</summary>
     private ProjectSnapshot RequireWritable()

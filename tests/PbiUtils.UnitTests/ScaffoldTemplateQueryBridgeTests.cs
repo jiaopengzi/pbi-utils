@@ -28,7 +28,67 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
     private ScaffoldBridge? bridge;
     private ScaffoldTemplateCatalog? catalog;
     private static readonly string[] Hour24Selection = ["Hour24"];
+    private static readonly string[] UnitSelection = ["Unit"];
     private string UserRoot => Path.Combine(root, "user");
+
+    /// <summary>从分段草稿冻结自定义 Unit 标记, 校验独立批准, 然后回读生成的全部匹配与百分比表达式.</summary>
+    [Fact]
+    public async Task UnitMarkerSurvivesDraftFreezeAndTmdlRoundTrip()
+    {
+        const string marker = " *?~\"金额 ";
+        var template = await catalog!.GetAsync("builtin:blank", default);
+        await CallAsync("scaffold.chooseOutput", new { });
+        var identity = await CallAsync("scaffold.updateDraft", new
+        {
+            section = "base",
+            value = new { templateId = template.Info.Id, templateBaseline = template.Info.Baseline, projectName = "queries", locale = "zh-cn", unitMarker = marker }
+        });
+        identity = await UpdateAsync(identity, UnitSelection);
+        var plan = await CallAsync("scaffold.preview", identity);
+        var request = plan.GetProperty("request").Deserialize<ScaffoldRequest>(ScaffoldInputJson.Create())!;
+        Assert.Equal(marker, request.UnitMarker);
+        using var second = new ScaffoldWorkspace(UserRoot, catalog, new ScaffoldModelWriter());
+        var output = plan.GetProperty("outputPath").GetString()!;
+        var mismatch = await Assert.ThrowsAsync<AppException>(() => second.CreateAsync(plan.GetProperty("digest").GetString()!,
+            request with { UnitMarker = ".unit" }, output, null, default));
+        Assert.Equal("SCAFFOLD_APPROVAL_MISMATCH", mismatch.Code);
+        Assert.True((await CreateAsync(identity, plan)).GetProperty("verified").GetBoolean());
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Directory.GetDirectories(output, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
+        var items = database.Model.Tables["Unit"].CalculationGroup.CalculationItems;
+        const string search = """SEARCH ( " ~*~?~~""金额 ", MeasureName, 1, 0 )""";
+        Assert.All(new[] { items["万"], items["万亿"] }, item => Assert.Contains(search, item.Expression, StringComparison.Ordinal));
+        Assert.All(new[] { items["万"], items["万亿"], items["KMB"] }, item =>
+        {
+            Assert.Contains(search, item.FormatStringDefinition.Expression, StringComparison.Ordinal);
+            Assert.Contains("""SEARCH ( "%", MeasureName, 1, 0 )""", item.FormatStringDefinition.Expression, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>替换基础步骤时省略旧标记会恢复模板默认值, 不会从上次预览继承.</summary>
+    [Fact]
+    public async Task ReplacingBaseClearsPriorUnitMarkerAndRevokesItsPlan()
+    {
+        var identity = await StartAsync();
+        identity = await UpdateAsync(identity, UnitSelection);
+        var template = await catalog!.GetAsync("builtin:blank", default);
+        var basic = new { templateId = template.Info.Id, templateBaseline = template.Info.Baseline, projectName = "queries", locale = "zh-cn" };
+        identity = await ChangeBaseAsync(new { basic.templateId, basic.templateBaseline, basic.projectName, basic.locale, unitMarker = ".temporary" });
+        var prior = await CallAsync("scaffold.preview", identity);
+        Assert.Equal(".temporary", prior.GetProperty("request").GetProperty("unitMarker").GetString());
+        identity = await ChangeBaseAsync(basic);
+        var next = await CallAsync("scaffold.preview", identity);
+        Assert.Null(next.GetProperty("request").Deserialize<ScaffoldRequest>(ScaffoldInputJson.Create())!.UnitMarker);
+        Assert.NotEqual(prior.GetProperty("digest").GetString(), next.GetProperty("digest").GetString());
+
+        // 每次编辑使用宿主返回的最新草稿身份和修订号.
+        Task<JsonElement> ChangeBaseAsync(object value) => CallAsync("scaffold.updateDraft", new
+        {
+            draftId = identity.GetProperty("draftId").GetString(),
+            revision = identity.GetProperty("revision").GetInt32(),
+            section = "base",
+            value
+        });
+    }
 
     /// <summary>模式经严格分段请求进入冻结摘要, 修改模式会撤销旧计划, 未知值不改变草稿.</summary>
     [Fact]

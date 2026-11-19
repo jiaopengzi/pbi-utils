@@ -89,7 +89,7 @@ internal sealed partial class BusinessContext
                     (path, identity, token) => OpenDirectoryAsync(HostPlatformActions.CreatedDirectory(path, identity), token),
                     (path, identity, token) => HostPlatformActions.OpenCreatedDesktopAsync(path, identity, connections, token)),
                 configuration: new ModelConfigurationBridge(new ProjectReader(), workspace, scaffold.Configuration,
-                    HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync),
+                    HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync, ConfirmAuxiliaryReplacementAsync),
                 tableExports: new ModelTableExportService(reader, reader, new ModelTableFileWriter()), chooseTableExportFile: gui is null ? null : gui.SelectExportAsync,
                 tableStatistics: reader, exportLocations: new LocalModelExportLocationStore(userData), openExportDirectory: OpenDirectoryAsync,
                 updateLearningView: gui is null ? null : gui.UpdateLearningAsync, closeLearningView: gui is null ? null : gui.CloseLearningAsync, openLearningSite: gui is null ? HostPlatformActions.OpenLearningSiteAsync : gui.OpenLearningAsync,
@@ -144,6 +144,18 @@ internal sealed partial class BusinessContext
     private async Task<bool> ConfirmCalendarReplacementAsync(string table, CancellationToken token)
     {
         var answer = await dialogs!.ShowAsync(new("confirm", "configuration.calendarReplaceTitle", "configuration.calendarReplaceMessage", new { table }), token);
+        token.ThrowIfCancellationRequested();
+        return answer.Action == "confirm";
+    }
+
+    /// <summary>向 GUI 列出本次覆盖的全部同名辅助对象. 仅接受当前确认, 取消请求时传播取消.</summary>
+    /// <param name="names">宿主从当前权威模型和精确选择中核实的冲突名称.</param>
+    /// <param name="token">当前请求取消令牌.</param>
+    /// <returns>用户明确确认覆盖时返回 true.</returns>
+    private async Task<bool> ConfirmAuxiliaryReplacementAsync(string[] names, CancellationToken token)
+    {
+        var answer = await dialogs!.ShowAsync(new("confirm", "configuration.auxiliaryReplaceTitle", "configuration.auxiliaryReplaceMessage",
+            new { names = string.Join(", ", names) }), token);
         token.ThrowIfCancellationRequested();
         return answer.Action == "confirm";
     }

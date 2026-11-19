@@ -167,6 +167,22 @@ internal static class ModelConfigurationOwnership
         { return new(1, new(StringComparer.Ordinal), false, new(StringComparer.Ordinal)); }
     }
 
+    /// <summary>整表覆写成功后撤销失效的旧表角色. 结果仍为加载的标准辅助表时保留 sample-helper.</summary>
+    /// <param name="model">已由模板写入器应用所选同名对象的本轮模型.</param>
+    /// <param name="priorTables">写入前真实存在且本次已确认整表覆写的表名, 忽略大小写.</param>
+    internal static void RemoveReplacedAuxiliaryRoles(TOM.Model model, IReadOnlySet<string> priorTables)
+    {
+        if (priorTables.Count == 0 || model.Annotations.Find(RolesStamp) is null) return;
+        // 损坏的旧映射不授予权限, 也不阻止本次明确覆写; 空映射不触发重写, 未选中记录保持原样.
+        var ownership = ReadForTemplate(model);
+        var obsolete = ownership.Roles.Where(pair => priorTables.Contains(pair.Key)
+            && !(pair.Value == "sample-helper" && model.Tables.Find(pair.Key) is { CalculationGroup: null }))
+            .Select(pair => pair.Key).ToArray();
+        if (obsolete.Length == 0) return;
+        foreach (var name in obsolete) ownership.Roles.Remove(name);
+        SetRoles(model, ownership);
+    }
+
     /// <summary>模板恢复例外只用于明确单独提交该段的请求, 不减弱同批其他功能的归属核验.</summary>
     internal static bool IsTemplateOnly(ModelConfigurationRequest request) => request.Measures is not null && request.Sample is null
         && request.Calendar is null && request.Periods is null && request.Udfs is not { Length: > 0 };

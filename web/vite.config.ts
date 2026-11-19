@@ -9,6 +9,7 @@
 import { defineConfig } from "vitest/config"
 import vue from "@vitejs/plugin-vue"
 import { fileURLToPath, URL } from "node:url"
+import { readFileSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { availableParallelism } from "node:os"
 import AutoImport from "unplugin-auto-import/vite"
@@ -131,6 +132,12 @@ export default defineConfig(({ command, mode }) => {
             },
         },
         define: {
+            // 模拟与测试在构建配置阶段读取后台模板; 不暴露仓库其他路径, 正式包从宿主获取真实目录.
+            "import.meta.env.MOCK_UNIT_TMDL": JSON.stringify(
+                command === "serve" && (mode === "mock" || mode === "test")
+                    ? readFileSync(new URL("../src/PbiUtils.Application/Scaffolding/Templates/Unit.tmdl", import.meta.url), "utf8")
+                    : "",
+            ),
             __MOCK_BRIDGE__: JSON.stringify(command === "serve" && mode === "mock"),
             __EDITOR_STYLE_NONCE__: JSON.stringify(editorStyleNonce),
         },

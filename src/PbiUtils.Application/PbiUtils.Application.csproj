@@ -11,4 +11,5 @@
   <ItemGroup><ProjectReference Include="../PbiUtils.Core/PbiUtils.Core.csproj" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Calendar/Resources/lunar-years-1999-2099-v1.bin"><LogicalName>PbiUtils.Scaffolding.Lunar.Years.v1</LogicalName></EmbeddedResource></ItemGroup>
   <ItemGroup><EmbeddedResource Include="../../web/src/features/scaffold/templateQueries.json"><LogicalName>PbiUtils.Scaffolding.TemplateQueries.v1</LogicalName></EmbeddedResource></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Scaffolding/Templates/Unit.tmdl" LogicalName="PbiUtils.Scaffolding.Unit.tmdl" /></ItemGroup>
 </Project>

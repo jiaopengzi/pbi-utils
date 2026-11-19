@@ -7,7 +7,16 @@
  */
 import type { ConfigurationContext, Methods, ProjectSnapshot } from "./client"
 import type { ScaffoldResult, TemplateMeasureDefinition } from "@/features/scaffold/contracts"
+import { mockTemplateQueries } from "@/features/scaffold/mockTemplateQueries"
+import { absent, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
 import { previewProject } from "./preview"
+
+/** 提交前冻结的模拟冲突清单, 供交互预览展示与宿主相同的一次性确认. */
+export class MockAuxiliaryCollision extends Error {
+    constructor(readonly names: string[]) {
+        super("CONFIGURATION_AUXILIARY_REPLACEMENT_APPROVAL_REQUIRED")
+    }
+}
 
 /** 仅在显式 MockTransport 内使用, 所有结果都标记模拟. */
 export class ConfigurationMock {
@@ -75,7 +84,7 @@ export class ConfigurationMock {
     }
 
     /** 按 input 的目标、基线、来源修订模拟修改 current 或新建目标, 返回模拟新上下文; 失效或只读输入抛错, 不执行公式或磁盘写入. */
-    apply(input: Methods["configuration.apply"]["params"], current: ProjectSnapshot): ConfigurationContext {
+    apply(input: Methods["configuration.apply"]["params"], current: ProjectSnapshot, confirmed = false): ConfigurationContext {
         const target = input.targetId === this.createdId ? "created" : "current"
         const context = this.context(target, current)
         if (context.targetId !== input.targetId) throw new Error("STALE_CONFIGURATION_TARGET")
@@ -87,6 +96,10 @@ export class ConfigurationMock {
             throw new Error("STALE_CONFIGURATION_SOURCE")
         const project = target === "created" ? this.created! : current
         const request = input.request
+        if (input.section === "auxiliary") {
+            if (request.measures || request.calendar || request.periods || request.udfs || request.sample) throw new Error("VALIDATION_ERROR")
+            this.applyAuxiliary(project, request, confirmed)
+        }
         if (request.measures) {
             if (request.measuresMode === "config")
                 this.measureFiles.set(context.targetId, {
@@ -114,6 +127,40 @@ export class ConfigurationMock {
         }
         project.baselineId = crypto.randomUUID()
         return this.context(target, current)
+    }
+
+    /** 按固定目录模拟所选辅助项, 冲突时在任何修改前返回所需确认. 不执行或推断后台模板的数据. */
+    private applyAuxiliary(project: ProjectSnapshot, request: Methods["configuration.apply"]["params"]["request"], confirmed: boolean): void {
+        const selected = request.templateQueries
+        const groups = request.templateQueryGroups ?? {}
+        const queries = mockTemplateQueries.filter((query) => selected?.includes(query.id))
+        if (
+            !selected?.length ||
+            selected.length !== queries.length ||
+            (!absent(request.unitMarker) && (!selected.includes("Unit") || !validUnitMarker(request.unitMarker))) ||
+            Object.entries(groups).some(
+                ([id, group]) => !queries.some((query) => query.id === id && query.kind !== "calculationGroup") || !queryGroupName(group),
+            )
+        )
+            throw new Error("VALIDATION_ERROR")
+        const existing = new Set(project.model.existingAuxiliaryIds ?? [])
+        const tables = new Map(project.model.tables.map((table) => [table.name.toLowerCase(), table]))
+        const conflicts = selected.filter((id) => tables.has(id.toLowerCase()) || existing.has(id))
+        if (conflicts.length && !confirmed) throw new MockAuxiliaryCollision(conflicts)
+        for (const query of queries) {
+            existing.add(query.id)
+            const previous = tables.get(query.id.toLowerCase())
+            const partition = query.kind === "calculationGroup" ? "CalculationGroupSource" : "MPartitionSource"
+            if (previous && (query.kind === "query" || !previous.partitionKinds.includes(partition))) {
+                // 明确跨类型覆盖时移除旧表的模拟元数据与度量值; 未建模的外部依赖仍由真实宿主裁决.
+                project.model.tables = project.model.tables.filter((table) => table !== previous)
+                project.model.measures = project.model.measures.filter((measure) => measure.table.toLowerCase() !== query.id.toLowerCase())
+            } else if (previous) continue
+            if (query.kind !== "query") {
+                project.model.tables.push({ name: query.id, description: null, isHidden: false, columns: [], partitionKinds: [partition] })
+            }
+        }
+        project.model.existingAuxiliaryIds = [...existing]
     }
 
     /** 仅模拟完成尾部保存, 不重新应用任何配置. */

@@ -138,14 +138,20 @@ internal static class ScaffoldSampleModel
     }
 
     /// <summary>辅助查询启用加载时复用正式表定义, 返回无跨模型分组引用的独立克隆.</summary>
-    /// <param name="name">仅由固定查询目录提供的标准辅助表名.</param>
-    /// <returns>调用者拥有的完整表定义; 内嵌资源缺失或表名未知时明确失败.</returns>
-    internal static TOM.Table CloneAuxiliary(string name)
+    /// <param name="names">仅由固定目录提供的辅助表名称.</param>
+    /// <returns>从同一内嵌样例读取的独立表定义. 未知表名或资源损坏时明确失败.</returns>
+    internal static Dictionary<string, TOM.Table> CloneAuxiliaries(string[] names)
     {
+        var tables = new Dictionary<string, TOM.Table>(StringComparer.Ordinal);
+        if (names.Length == 0) return tables;
         using var source = LoadSource();
-        var table = source.Model.Tables[name].Clone();
-        foreach (var partition in table.Partitions) partition.QueryGroup = null;
-        return table;
+        foreach (var name in names)
+        {
+            var table = source.Model.Tables[name].Clone();
+            foreach (var partition in table.Partitions) partition.QueryGroup = null;
+            tables.Add(name, table);
+        }
+        return tables;
     }
 
     /// <summary>辅助表仅新增固定内嵌定义; 已有同名对象须具备全部准确类型字段, 不替换用户数据源.</summary>

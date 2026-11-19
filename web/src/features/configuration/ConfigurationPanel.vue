@@ -10,6 +10,7 @@ import { useTemplateRef } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
+import TemplateQueries from "../scaffold/TemplateQueries.vue"
 import ConfigurationRecovery from "./ConfigurationRecovery.vue"
 import ConfigurationFields from "./ConfigurationFields.vue"
 import "../scaffold/scaffold.scss"
@@ -19,6 +20,7 @@ const props = defineProps<ConfigurationProps>()
 const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnapshot]; capability: [value: boolean] }>()
 const {
     context,
+    auxiliaryQueries,
     draft,
     definitions,
     visited,
@@ -52,6 +54,26 @@ const {
                 @dialog="dialog = $event"
             />
             <form class="scaffold-form" @submit.prevent.stop>
+                <TemplateQueries
+                    v-if="section === 'auxiliary'"
+                    v-model="draft.templateQueries"
+                    v-model:groups="draft.templateQueryGroups"
+                    v-model:unit-marker="draft.unitMarker"
+                    :queries="auxiliaryQueries"
+                    :disabled="locked || !canWrite"
+                >
+                    <template #hint><p class="muted">{{ t("configuration.auxiliaryApplyHint") }}</p></template>
+                    <template #actions>
+                        <el-button
+                            type="primary"
+                            :disabled="!canApply('auxiliary')"
+                            :class="{ 'operation-lock': locked && canWrite && draft.templateQueries.length > 0 }"
+                            @click="apply('auxiliary')"
+                        >
+                            {{ t("configuration.applyAuxiliary") }}
+                        </el-button>
+                    </template>
+                </TemplateQueries>
                 <ConfigurationFields
                     :draft="draft"
                     :bridge="bridge"
