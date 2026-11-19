@@ -112,11 +112,7 @@ public sealed class ModelConfigurationCompiler(UdfDependencyResolver? resolver =
                     context = TemplateMeasureConfigurationStorage.ReadAssetContext(database, assetRoot!, snapshot.ProjectPath, _ => Task.CompletedTask);
                     frozen = NormalizeMeasureMode(frozen, context);
                 }
-                var calendarNames = ownership.Roles.Where(pair => pair.Value == "calendar"
-                    && (frozen.Sample is not null || frozen.Calendar?.TableName == pair.Key)).Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
-                if (frozen.Calendar is { } selectedCalendar && database.Model.Tables.Find(selectedCalendar.TableName)?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
-                    calendarNames.Add(selectedCalendar.TableName);
-                foreach (var name in calendarNames)
+                foreach (var (name, _) in ownership.Roles.Where(pair => frozen.Sample is not null && pair.Value == "calendar"))
                 {
                     var calendar = database.Model.Tables.Find(name) ?? throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已生成日期表已删除", 3);
                     CalendarProgramPlanner.RequireCurrentStorage(calendar);
@@ -173,13 +169,14 @@ public sealed class ModelConfigurationCompiler(UdfDependencyResolver? resolver =
             if (!fileBased && frozen.Calendar is { } memoryCalendar)
             {
                 var existing = snapshot.Model.Tables.SingleOrDefault(table => table.Name == memoryCalendar.TableName);
-                // 有效能力只来自完整TOM快照, 不接受网页回传; 最终私有候选仍逐列核对这一冻结结果.
-                var prior = existing?.CalendarCapability?.OutputColumns;
-                if (existing is not null && prior is null)
-                    throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已有日期表没有可验证的生成归属, 未覆盖", 3);
+                // 快照由权威模型产生, 原 TOM 会话仍单独核实分区、绑定和实际列映射.
                 var capability = existing?.CalendarCapability;
+                var prior = capability?.OutputColumns;
+                if (existing is not null && prior is null)
+                    throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已有表不能保留日期键、列或导入分区, 未替换", 3);
+                if (capability?.Mode == "replace" && !frozen.AllowCalendarReplacement) throw CalendarTableReplacement.ApprovalRequired();
                 var columns = ScaffoldCalendarWriter.PlanColumns(memoryCalendar, prior ?? [], requiredFields:
-                    capability?.RequiredOutputFields ?? capability?.LockedFields.Select(field => field.Field).ToHashSet(StringComparer.Ordinal));
+                    capability?.Mode == "replace" ? null : capability?.RequiredOutputFields ?? capability?.LockedFields.Select(field => field.Field).ToHashSet(StringComparer.Ordinal));
                 var program = ScaffoldCalendarM.Compile(memoryCalendar,
                     columns.Select(column => new ScaffoldCalendarColumn(column.SourceColumn, column.Field)).ToArray(), frozen.Locale,
                     cancellationToken: token);

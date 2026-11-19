@@ -150,13 +150,11 @@ internal static class ModelConfigurationMutation
         {
             CalendarProgramPlanner.RequireTableName(model, calendar.TableName);
             var table = model.Tables.Find(calendar.TableName);
+            CalendarTableReplacement? replacement = null;
             if (table is not null)
-            {
-                ModelConfigurationOwnership.Require(table, table.Annotations);
-                CalendarProgramPlanner.RequireCurrentStorage(table);
-            }
+                replacement = CalendarProgramPlanner.PrepareExisting(table, request.AllowCalendarReplacement, token);
             else { table = new TOM.Table { Name = calendar.TableName, DataCategory = "Time" }; model.Tables.Add(table); }
-            ScaffoldCalendarWriter.Write(table, calendar, true, stage, [], warnings, token, request.Locale);
+            ScaffoldCalendarWriter.Write(table, calendar, true, stage, [], warnings, token, request.Locale, replacement);
             roles[table.Name] = "calendar"; changedTables.Add(table.Name);
         }
         // 父表指纹包含其度量值; 只延续变更前仍有效的归属, 不替人工修改重新背书.

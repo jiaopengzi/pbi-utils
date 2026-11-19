@@ -15,9 +15,11 @@ using PbiUtils.Application.TemplateMeasures;
 namespace PbiUtils.Application.Models.Configuration;
 
 /// <summary>关闭段为 null, 表示本次不提交而非删除既有对象.</summary>
+/// <remarks>AllowCalendarReplacement 仅用于本次精确日期请求的替换确认, 不用于输出列选择或生成归属识别.</remarks>
 public sealed record ModelConfigurationRequest(TemplateMeasureDefinition[]? Measures = null, SampleDataOptions? Sample = null,
     ScaffoldCalendarOptions? Calendar = null, ScaffoldPeriodOptions? Periods = null, UdfSelection[]? Udfs = null,
-    bool AllowCompatibilityUpgrade = false, string Locale = "zh-cn", string MeasuresMode = "tmdl", string? MeasureConfigurationRevision = null);
+    bool AllowCompatibilityUpgrade = false, string Locale = "zh-cn", string MeasuresMode = "tmdl", string? MeasureConfigurationRevision = null,
+    bool AllowCalendarReplacement = false);
 
 /// <summary>资产只来自受信编译器的私有目录, 路径不得通过网页参数构造.</summary>
 public sealed record ModelConfigurationAsset(string RelativePath, string? SourceFile, string? BeforeHash, string? AfterHash, long Bytes);
@@ -51,7 +53,7 @@ public sealed record ModelConfigurationCalendarFunction(string FunctionName, str
 /// <summary>受信私有模型草稿提供只读编译, 不创建目录、不应用模型或保存.</summary>
 public interface ICalendarProgramDraft
 {
-    /// <summary>从完整TOM定义核验已有函数与列映射后返回代码; 失效归属明确失败.</summary>
+    /// <summary>从完整 TOM 定义核验函数与列映射后返回代码; 当前模型允许预览可替换表, 不授予写入权.</summary>
     Task<ScaffoldCalendarProgram> PreviewCalendarAsync(ScaffoldCalendarOptions options, string locale, CancellationToken token);
 }
 

@@ -20,34 +20,49 @@ namespace PbiUtils.Infrastructure.Calendar;
 /// <summary>预览与实际写入共享列规划和函数名称空间规则.</summary>
 public static class CalendarProgramPlanner
 {
-    /// <summary>在原模型上只读规划精确列映射; 内置模板使用纯字段投影, 用户目标须通过完整归属.</summary>
+    /// <summary>只读规划精确列映射; 当前模型允许预览可替换的日期表, 模板预览仍核对原生成归属.</summary>
     public static ScaffoldCalendarProgram Preview(TOM.Database database, ScaffoldCalendarOptions options, string locale,
-        CancellationToken token, bool freshBuiltin = false, bool trustedTemplateRole = false)
+        CancellationToken token, bool freshBuiltin = false, bool trustedTemplateRole = false, bool previewReplacement = false)
     {
         token.ThrowIfCancellationRequested();
         var model = database.Model;
         RequireTableName(model, options.TableName);
         var table = model.Tables.Find(options.TableName);
-        if (table is not null)
+        CalendarTableReplacement? replacement = null;
+        if (table is not null && !(freshBuiltin && table.Name == "Calendar") && !trustedTemplateRole)
         {
-            if (!(freshBuiltin && table.Name == "Calendar") && !trustedTemplateRole)
-            {
-                ModelConfigurationOwnership.Require(table, table.Annotations);
-                RequireCurrentStorage(table);
-            }
+            if (previewReplacement) replacement = PrepareExisting(table, allowReplacement: true, token);
+            else RequireCurrentStorage(table);
         }
         var prior = table is null ? [] : freshBuiltin && table.Name == "Calendar" ? BuiltinColumns(table, options)
-            : ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
+            : replacement?.Columns ?? ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
         var mapping = ScaffoldCalendarWriter.PlanColumns(options, prior,
-            requiredFields: table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null ? CalendarColumnProtection.RequiredFields(table) : null);
-        if (table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
+            requiredFields: replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null
+                ? CalendarColumnProtection.RequiredFields(table) : null);
+        if (replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
             _ = CalendarColumnRename.Prepare(table, options, prior, mapping, token);
-        var binding = table is null ? null : ScaffoldCalendarWriter.FunctionBinding(table);
+        var binding = replacement is not null ? replacement.Binding : table is null ? null : ScaffoldCalendarWriter.FunctionBinding(table);
         var program = ScaffoldCalendarM.Compile(options, mapping.Select(value => new ScaffoldCalendarColumn(value.SourceColumn, value.Field)).ToArray(),
             locale, cancellationToken: token);
         RequireName(model, program.FunctionName, table, binding);
         RequireSingleBinding(model, table, binding, token);
         return program;
+    }
+
+    /// <summary>完整归属有效时沿用常规更新; 否则只允许精确替换受支持的日期表, 独立核实函数与其他查询的依赖.</summary>
+    internal static CalendarTableReplacement? PrepareExisting(TOM.Table table, bool allowReplacement, CancellationToken token)
+    {
+        try { RequireCurrentStorage(table); return null; }
+        catch (AppException)
+        {
+            var replacement = CalendarTableReplacement.Read(table);
+            if (replacement is null) throw;
+            RequireName(table.Model!, ScaffoldCalendarM.FunctionName, table, replacement.Binding);
+            RequireSingleBinding(table.Model!, table, replacement.Binding, token);
+            ScaffoldCalendarWriter.RequireIndependentReplacementFunction(table, replacement.Binding, token);
+            if (!allowReplacement) throw CalendarTableReplacement.ApprovalRequired();
+            return replacement;
+        }
     }
 
     /// <summary>只读推导内置模板首次裁剪后的输出, 保持原列、排序、镜像和业务元数据完整不变.</summary>
@@ -78,6 +93,11 @@ public static class CalendarProgramPlanner
     {
         _ = ScaffoldCalendarWriter.IsSelfContained(table);
     }
+
+    /// <summary>判断日期表是否使用单一 M 导入分区, 继承模式按真实模型默认值解释.</summary>
+    internal static bool HasSingleImportPartition(TOM.Table table) => table.Partitions.Count == 1
+        && table.Partitions[0].Source is TOM.MPartitionSource
+        && (table.Partitions[0].Mode == TOM.ModeType.Default ? table.Model?.DefaultMode : table.Partitions[0].Mode) == TOM.ModeType.Import;
 
     /// <summary>模型表与M查询共用大小写不敏感名称空间; 未知同名对象不自动改名或覆盖.</summary>
     internal static void RequireName(TOM.Model model, string name, TOM.Table? table, ModelConfigurationCalendarFunction? binding)

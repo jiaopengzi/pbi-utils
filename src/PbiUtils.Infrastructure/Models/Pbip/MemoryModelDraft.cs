@@ -42,7 +42,7 @@ public sealed class MemoryModelDraft(ProjectSnapshot baseline, TOM.Database data
     /// <summary>只读编译使用当前私有完整模型, 不改变草稿或追加任何编辑.</summary>
     public Task<PbiUtils.Application.Calendar.ScaffoldCalendarProgram> PreviewCalendarAsync(
         PbiUtils.Application.Calendar.ScaffoldCalendarOptions options, string locale, CancellationToken token) =>
-        Task.Run(() => CalendarProgramPlanner.Preview(model, options, locale, token), token);
+        Task.Run(() => CalendarProgramPlanner.Preview(model, options, locale, token, previewReplacement: true), token);
 
     /// <summary>克隆后原子暂存有效变更并清除历史成功回执; 失败、取消与无变化保留前态, 错误回执不清除.</summary>
     public Task ApplyAsync(ModelEditRequest request, CancellationToken token) => Task.Run(() =>

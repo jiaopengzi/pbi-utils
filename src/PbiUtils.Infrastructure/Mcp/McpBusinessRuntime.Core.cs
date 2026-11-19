@@ -63,7 +63,7 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => await CreateScaffoldAsync(input, token));
         Register<DigestInput>("scaffold_discard", "Discard this server's uncommitted scaffold preview and its temporary preparation files. Never deletes a created project.", false,
             async (input, token) => new { discarded = await DiscardScaffoldAsync(input.Digest, token) });
-        Register<ConfigurationInput>("configuration_plan", "Preview changes to an existing local PBIP: template measures, calendar, time intelligence, sample data or UDF installation. Requires the current baseline from project_inspect. No target writes occur. Review the returned planId and digest before configuration_apply.", false,
+        Register<ConfigurationInput>("configuration_plan", "Preview template measures, calendar, time intelligence, sample data or UDF installation in a local PBIP using the current baseline from project_inspect. To plan replacement of a date table whose generated origin cannot be verified, set request.allowCalendarReplacement to true for that calendar request. No target writes occur. Review the returned planId and digest before configuration_apply.", false,
             async (input, token) => await PrepareConfigurationAsync(input, token));
         Register<PlanApplyInput>("configuration_apply", "Apply one exact configuration plan once to its bound local PBIP. Requires startup --allow-write and approve equal to its digest. Rejects changed sources/baselines. Does not refresh external data or save a live Desktop engine.", true,
             async (input, token) => await ApplyConfigurationAsync(input, token));

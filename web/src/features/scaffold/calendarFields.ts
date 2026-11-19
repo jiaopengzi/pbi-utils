@@ -315,9 +315,14 @@ export function calendarNeedsLunar(fields: readonly string[]): boolean {
 export function selectedCalendarFields(options: ScaffoldCalendarOptions): string[] {
     return options.fields ?? (options.kind === "full" ? calendarFields.map((field) => field.id) : [...simpleFields])
 }
-/** 已有目标仅在明确指定编号方式时更新标准日期键, 其余名称保持; 新表使用当前默认命名. */
+/** 返回实际日期键名称; 首次替换保留原名, 已管理表按明确的编号设置转换标准名. */
 export function calendarDateColumn(options: ScaffoldCalendarOptions, capability?: CalendarCapability): string {
-    const existing = capability?.mode === "existing" ? capability.dateColumn || capability.columns.find((column) => column.field === "Dates")?.name : undefined
-    if (existing) return typeof options.numberedColumns === "boolean" ? calendarColumnOutputName("Dates", existing, options.numberedColumns) : existing
+    if (capability && capability.mode !== "new") {
+        const existing = capability.dateColumn || capability.columns.find((column) => column.field === "Dates")?.name
+        if (existing)
+            return capability.mode === "existing" && typeof options.numberedColumns === "boolean"
+                ? calendarColumnOutputName("Dates", existing, options.numberedColumns)
+                : existing
+    }
     return calendarColumnName("Dates", options.numberedColumns !== false)
 }

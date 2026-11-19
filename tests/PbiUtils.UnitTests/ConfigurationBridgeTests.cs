@@ -14,6 +14,7 @@ using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Application.Models.Configuration;
 using System.Text.Json;
 using PbiUtils.Application;
+using PbiUtils.Application.Calendar;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using PbiUtils.Host.Bridge;
@@ -46,6 +47,53 @@ public sealed class ConfigurationBridgeTests
         var parameters = JsonSerializer.SerializeToElement(new { targetId = first.TargetId, baselineId = "new", section = "measures", request = new { } }, Json);
         var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(parameters, original, null, default));
         Assert.Equal("STALE_CONFIGURATION_TARGET", error.Code);
+    }
+
+    /// <summary>网页许可字段不能跳过宿主确认; 后台请求缺少显式许可时拒绝, 两者均未进入模型编辑.</summary>
+    [Theory]
+    [InlineData(false, true, "CANCELLED")]
+    [InlineData(true, false, "CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED")]
+    public async Task CalendarReplacementNeedsApprovalFromItsOwnEntryPoint(bool silentMcp, bool requestedApproval, string expectedCode)
+    {
+        var snapshot = ReplacementCalendarSnapshot();
+        var reader = new Reader();
+        using var workspace = new ChangeWorkspace();
+        using var edits = new ModelEditService(reader, workspace);
+        using var compiler = new ModelConfigurationCompiler();
+        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler);
+        var context = await bridge.ContextAsync("current", snapshot, default);
+        var input = CalendarReplacementRequest(context, requestedApproval);
+
+        var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(input, snapshot, edits, default, silentMcp: silentMcp));
+
+        Assert.Equal(expectedCode, error.Code);
+        Assert.False(edits.HasPendingChanges);
+    }
+
+    /// <summary>确认作用于显示的原表; 回答期间切换模型后, 本次确认失效且不暂存模型.</summary>
+    [Fact]
+    public async Task CalendarReplacementApprovalCannotFollowAChangedTarget()
+    {
+        var snapshot = ReplacementCalendarSnapshot();
+        var reader = new Reader();
+        using var workspace = new ChangeWorkspace();
+        using var edits = new ModelEditService(reader, workspace);
+        using var compiler = new ModelConfigurationCompiler();
+        ModelConfigurationBridge? activeBridge = null;
+        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, confirmCalendarReplacement: async (table, token) =>
+        {
+            Assert.Equal("Calendar", table);
+            await activeBridge!.ContextAsync("current", Snapshot("model://other", "other"), token);
+            return true;
+        });
+        activeBridge = bridge;
+        var context = await bridge.ContextAsync("current", snapshot, default);
+        var input = CalendarReplacementRequest(context, false);
+
+        var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(input, snapshot, edits, default));
+
+        Assert.Equal("STALE_CONFIGURATION_TARGET", error.Code);
+        Assert.False(edits.HasPendingChanges);
     }
 
     /// <summary>只读模型可读目录信息, 但后端直接请求也不能修改.</summary>
@@ -317,6 +365,28 @@ public sealed class ConfigurationBridgeTests
     /// <summary>构造最小目录快照, 不把它当真实引擎回读.</summary>
     private static ProjectSnapshot Snapshot(string path, string id) => new(path, id, "base", "TMDL", "none", "4.2", null,
         new("Test", 1702, "en-US", [], [], [], 0, 0), [], [], [], new("desktop", "Test"));
+
+    /// <summary>仅提供给宿主授权用例的目标快照; 实际替换资格由共享准备与候选验证.</summary>
+    private static ProjectSnapshot ReplacementCalendarSnapshot()
+    {
+        var snapshot = Snapshot("model://calendar", "calendar");
+        return snapshot with
+        {
+            Model = snapshot.Model with
+            {
+                Tables = [new("Calendar", null, false, [], ["m"], CalendarCapability: new("Calendar", "replace", [], [], []))]
+            }
+        };
+    }
+
+    /// <summary>模拟来自网页或后台客户端的同一份精确日期配置请求.</summary>
+    private static JsonElement CalendarReplacementRequest(ModelConfigurationContext context, bool requestedApproval) => JsonSerializer.SerializeToElement(new
+    {
+        context.TargetId,
+        context.Project.BaselineId,
+        section = "calendar",
+        request = new { calendar = new ScaffoldCalendarOptions("simple", 2024, 2024), allowCalendarReplacement = requestedApproval }
+    }, Json);
 
     /// <summary>仅测试宿主身份, 禁止任何未声明的磁盘访问.</summary>
     private sealed class Reader : IProjectReader

@@ -53,7 +53,7 @@ public sealed class DesktopModelDraft(ProjectSnapshot baseline, TOM.Database ori
     /// <summary>在同一原对象只读规划日期映射, 不修改对象、模型或文件.</summary>
     public Task<ScaffoldCalendarProgram> PreviewCalendarAsync(ScaffoldCalendarOptions options, string locale, CancellationToken token) => RunOperationAsync(() => Task.Run(() =>
     {
-        return CalendarProgramPlanner.Preview(original, options, locale, token);
+        return CalendarProgramPlanner.Preview(original, options, locale, token, previewReplacement: true);
     }, token));
 
     /// <summary>首次修改前建立事务, 在原对象校验并暂存一次; 失败和取消丢弃整个专属会话.</summary>

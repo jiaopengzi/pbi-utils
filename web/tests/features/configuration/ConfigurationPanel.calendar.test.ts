@@ -21,7 +21,7 @@ import UiTabs from "@/ui/UiTabs.vue"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import { calendarColumnName, calendarFields, recommendedFields, simpleFields } from "@/features/scaffold/calendarFields"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
-import type { CalendarPreferences } from "@/features/scaffold/contracts"
+import type { CalendarCapability, CalendarPreferences } from "@/features/scaffold/contracts"
 
 type HostRequest = { id: string; method: keyof Methods; params: Record<string, unknown> }
 const fullFields = calendarFields.map((field) => field.id)
@@ -176,9 +176,12 @@ class CalendarTransport implements Transport {
 }
 
 /** 挂载真实模型页表单和品牌控件, 只替换与本任务无关的代码编辑器绘制. */
-async function harness(protectedFields = ["Dates"], initialFields = fullFields) {
+async function harness(protectedFields = ["Dates"], initialFields = fullFields, mode: CalendarCapability["mode"] = "existing") {
     vi.useFakeTimers()
     const transport = new CalendarTransport(protectedFields, initialFields)
+    const capability = transport.context.details.calendarCapabilities![0]!
+    capability.mode = mode
+    if (mode === "replace") capability.warning = "configuration.calendarReplaceWarning"
     const bridge = new BridgeClient(transport)
     const wrapper = mount(ConfigurationPanel, {
         props: { bridge: markRaw(bridge), project: transport.context.project, section: "calendar", active: true },
@@ -238,6 +241,20 @@ it("已有模板日期表映射为空时显示与草稿均保留日期键, 改�
     await apply(["Dates"])
     expect(transport.applications).toHaveLength(1)
     expect(transport.applications[0]!.request.calendar?.tableName).toBe("Audit_Calendar")
+})
+
+it("可替换的日期表保留已保存方案和现有日期键, 双语提示随目标变化", async () => {
+    const { wrapper, calendar, picker } = await harness(["Dates"], [], "replace")
+    expect(calendar.fields).toEqual(["Dates", "Status"])
+    expect(calendar.numberedColumns).toBe(false)
+    expect(picker.text()).toContain("原日期键")
+    expect(picker.get('[role="status"]').text()).toContain("替换已有日期表的数据来源")
+    setLocale("en-us")
+    await flushPromises()
+    expect(picker.get('[role="status"]').text()).toContain("replace the data source of the existing date table")
+    await wrapper.get('[data-scaffold-field="tableName"] input').setValue("Audit_Calendar")
+    expect(picker.find('[role="status"]').exists()).toBe(false)
+    expect(calendar.fields).toEqual(["Dates", "Status"])
 })
 
 it("完整年份与两位年份字段可同时勾选, 预览及应用发送独立字段", async () => {

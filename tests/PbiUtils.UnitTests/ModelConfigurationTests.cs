@@ -68,6 +68,86 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal("\n\"v2\"", snapshot.Model.Measures.Single(measure => measure.Name == "owned").Expression);
     }
 
+    /// <summary>离线工程显式替换日期表后, 重新读取实际文件核验日期源与原列身份; 普通事实和非导入分区不得覆盖.</summary>
+    [Theory]
+    [InlineData(TOM.ModeType.Import, false)]
+    [InlineData(TOM.ModeType.Import, true)]
+    [InlineData(TOM.ModeType.DirectQuery, false)]
+    public async Task OfflineCalendarReplacementRequiresApprovalAndPreservesExistingKeys(TOM.ModeType mode, bool hasFactColumn)
+    {
+        var entry = PbipFixture.Create(Path.Combine(root, "project"));
+        var modelFile = Path.Combine(root, "project", "model", "model.bim");
+        const string keyLineage = "a5452b35-b398-41dd-a715-a27a90800045";
+        const string partitionName = "Original date query";
+        using (var database = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile)))
+        {
+            var table = new TOM.Table { Name = "Calendar", Description = "业务日期表", DataCategory = hasFactColumn ? null : "Time" };
+            table.Columns.Add(new TOM.DataColumn { Name = "Date", SourceColumn = "Date", DataType = TOM.DataType.DateTime, IsKey = !hasFactColumn, LineageTag = keyLineage });
+            table.Columns.Add(new TOM.DataColumn { Name = "Year", SourceColumn = "Year", DataType = TOM.DataType.Int64 });
+            if (hasFactColumn) table.Columns.Add(new TOM.DataColumn { Name = "Amount", SourceColumn = "Amount", DataType = TOM.DataType.Double });
+            var expression = hasFactColumn ? """#table({"Date", "Year", "Amount"}, {{#date(2024, 1, 1), 2024, 100}})"""
+                : """#table({"Date", "Year"}, {{#date(2024, 1, 1), 2024}})""";
+            table.Partitions.Add(new TOM.Partition
+            {
+                Name = partitionName,
+                Mode = mode,
+                Source = new TOM.MPartitionSource { Expression = expression }
+            });
+            database.Model.Tables.Add(table);
+            await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(database));
+        }
+
+        var reader = new ProjectReader();
+        var snapshot = await reader.ReadAsync(entry, default);
+        var source = await File.ReadAllBytesAsync(modelFile);
+        var request = new ModelConfigurationRequest(Calendar: new("simple", 2025, 2025, Fields: ["Dates", "Year"], NumberedColumns: true));
+        using var compiler = new ModelConfigurationCompiler();
+        var capability = snapshot.Model.Tables.Single(table => table.Name == "Calendar").CalendarCapability;
+        if (hasFactColumn || mode != TOM.ModeType.Import)
+        {
+            Assert.Null(capability?.OutputColumns);
+            var conflict = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(request with { AllowCalendarReplacement = true }, snapshot, default));
+            Assert.Equal("CONFIGURATION_OBJECT_CONFLICT", conflict.Code);
+            Assert.Equal(source, await File.ReadAllBytesAsync(modelFile));
+            return;
+        }
+
+        Assert.Equal("replace", capability?.Mode);
+        var approval = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(request, snapshot, default));
+        Assert.Equal("CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED", approval.Code);
+        Assert.Equal(source, await File.ReadAllBytesAsync(modelFile));
+        var prepared = await compiler.PrepareAsync(request with { AllowCalendarReplacement = true }, snapshot, default);
+        var output = Assert.Single(prepared.Configuration!.CalendarOutputs);
+        Assert.Equal(source, await File.ReadAllBytesAsync(modelFile));
+
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var edits = new ModelEditService(reader, workspace);
+        edits.Select(snapshot);
+        var saved = await edits.EditConfigurationAndSaveAsync(prepared, default, beforeCommit: token => compiler.VerifyAsync(prepared, token));
+        Assert.False(saved.HasPendingChanges);
+        Assert.Null(saved.SaveResult);
+        Assert.Contains("当前 PBIP 文件已保存", saved.Warnings);
+        Assert.NotEqual(snapshot.BaselineId, saved.BaselineId);
+        var observed = await reader.ReadAsync(entry, default);
+        Assert.Equal(saved.BaselineId, observed.BaselineId);
+        Assert.Equal("existing", observed.Model.Tables.Single(table => table.Name == "Calendar").CalendarCapability?.Mode);
+
+        using var persisted = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
+        var calendar = persisted.Model.Tables["Calendar"];
+        Assert.Equal("业务日期表", calendar.Description);
+        Assert.Equal("Time", calendar.DataCategory);
+        Assert.True(calendar.Columns["Date"].IsKey);
+        Assert.Equal(keyLineage, calendar.Columns["Date"].LineageTag);
+        Assert.Equal(2025, ScaffoldCalendarWriter.ReadOptions(calendar).StartYear);
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(calendar));
+        var partition = Assert.Single(calendar.Partitions);
+        Assert.Equal(partitionName, partition.Name);
+        Assert.Equal(TOM.ModeType.Import, partition.Mode);
+        var invocation = Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression;
+        Assert.Equal(output.Function!.InvocationHash, CalendarProgramPlanner.CodeHash(invocation));
+        Assert.Equal(output.Function.DefinitionHash, CalendarProgramPlanner.CodeHash(persisted.Model.Expressions[output.Function.FunctionName].Expression));
+    }
+
     /// <summary>未知同名原始 CSV 不覆盖, 已归属 CSV 外部改写后也不覆盖.</summary>
     [Fact]
     public async Task UnknownAssetAndChangedFrozenAssetAreRejected()

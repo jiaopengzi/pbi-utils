@@ -104,7 +104,7 @@ public static class McpDesktopCatalog
         Add("scaffold.create", "Create the previously previewed PBIP, preserving baseline, ownership, file transaction and exact-plan validation.");
         Add("scaffold.discard", "Discard the application new-project draft, without deleting created projects.");
         Add("configuration.context", "Read the current model configuration including templates, calendar, time intelligence and UDF context.");
-        Add("configuration.apply", "Apply current-model configuration without a generic confirmation, preserving full baseline, generated ownership and compatibility-upgrade checks.");
+        Add("configuration.apply", "Apply configuration to the exact current model and baseline. To replace an existing date table whose generated origin cannot be verified, set request.allowCalendarReplacement to true for that calendar request. Startup write permission and compatibility-upgrade checks still apply.");
         Add("configuration.complete", "Complete supported pending configuration save stages without replaying model changes.");
         Add("configuration.discard", "Discard uncommitted model configuration after authoritative reread.");
         Add("calendar.preferences", "Read the saved calendar configuration preferences.");

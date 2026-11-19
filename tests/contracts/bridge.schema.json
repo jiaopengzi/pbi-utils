@@ -3461,6 +3461,10 @@
                   "allowCompatibilityUpgrade": {
                     "type": "boolean"
                   },
+                  "allowCalendarReplacement": {
+                    "type": "boolean",
+                    "description": "Explicit approval for replacing the selected existing date table in an MCP request. The desktop UI obtains confirmation independently."
+                  },
                   "measuresMode": {
                     "enum": [
                       "tmdl",

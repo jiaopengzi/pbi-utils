@@ -62,7 +62,7 @@ export interface CalendarFieldDefinition {
 /** 只展示宿主核验的原列映射和必需字段, 不根据列名前缀推断归属. */
 export interface CalendarCapability {
     tableName: string
-    mode: "new" | "existing"
+    mode: "new" | "existing" | "replace"
     fields: string[]
     columns: { field: string; name: string }[]
     lockedFields: { field: string; reason: string }[]

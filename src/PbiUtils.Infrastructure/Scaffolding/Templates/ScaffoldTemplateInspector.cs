@@ -109,7 +109,7 @@ public sealed class ScaffoldTemplateInspector(IPbipTemplateCatalog catalog, stri
                 ?? database.Model.Tables.FirstOrDefault(table => table.Measures.Count > 0)?.Name,
                 ScaffoldCalendarFields.All,
                 database.Model.Tables.Select(table => ScaffoldCalendarCapabilities.Describe(table,
-                    template.Info.Source == "builtin" && table.Name == "Calendar"))
+                    template.Info.Source == "builtin" && table.Name == "Calendar", allowReplacement: false))
                     .OfType<ScaffoldCalendarCapability>().ToArray());
         }
         finally { DeleteOwned(temporary); }

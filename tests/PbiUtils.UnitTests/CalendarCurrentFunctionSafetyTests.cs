@@ -26,6 +26,86 @@ public sealed class CalendarCurrentFunctionSafetyTests
 {
     private const string FixedName = "PbiUtilsCalendar";
     private const string LegacyHolidayColumn = "C56_Holiday";
+
+    /// <summary>连接模型允许显式替换无归属日期表, 保留原列和模型关系, 预览与冻结写入代码一致.</summary>
+    [Theory]
+    [InlineData(TOM.ModeType.Import)]
+    [InlineData(TOM.ModeType.Default)]
+    public async Task UnownedImportCalendarCanBeExplicitlyReplacedInPlace(TOM.ModeType mode)
+    {
+        using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model { DefaultMode = TOM.ModeType.Import } };
+        var table = new TOM.Table { Name = "Dates", DataCategory = "Time", LineageTag = "calendar-lineage" };
+        database.Model.Tables.Add(table);
+        var key = new TOM.DataColumn { Name = "Business Date", SourceColumn = "date_key", DataType = TOM.DataType.DateTime, IsKey = true, LineageTag = "column-lineage" };
+        table.Columns.Add(key);
+        table.Columns.Add(new TOM.DataColumn { Name = "Year", SourceColumn = "year", DataType = TOM.DataType.Int64 });
+        var partition = new TOM.Partition { Name = "Original query", Mode = mode, Source = new TOM.MPartitionSource { Expression = "#table({}, {})" } };
+        table.Partitions.Add(partition);
+        var fact = new TOM.Table { Name = "Facts" };
+        database.Model.Tables.Add(fact);
+        var factDate = new TOM.DataColumn { Name = "Date", SourceColumn = "Date", DataType = TOM.DataType.DateTime };
+        fact.Columns.Add(factDate);
+        var relationship = new TOM.SingleColumnRelationship { Name = "Calendar relationship", FromColumn = factDate, ToColumn = key };
+        database.Model.Relationships.Add(relationship);
+        var snapshot = new ProjectSnapshot("model://current", "project", "baseline", "TMDL", "PBIR", "1.0", null,
+            ModelSnapshotMapper.Map(database), [], [], [], Connection: new("desktop", "fixture"));
+        var options = new ScaffoldCalendarOptions("simple", 2025, 2025, "Dates", Fields: ["Dates", "Month"], NumberedColumns: true);
+        var capability = Assert.Single(snapshot.Model.Tables, value => value.Name == "Dates").CalendarCapability;
+        Assert.Equal("replace", capability!.Mode);
+        Assert.Equal(key.Name, capability.DateColumn);
+
+        using var compiler = new ModelConfigurationCompiler();
+        var error = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(new(Calendar: options), snapshot, default));
+        Assert.Equal("CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED", error.Code);
+        using var draft = new MemoryModelDraft(snapshot, database.Clone(), (_, _, _) => throw new InvalidOperationException("不得保存"));
+        var preview = await draft.PreviewCalendarAsync(options, "zh-cn", default);
+        using var prepared = (await compiler.PrepareAsync(new(Calendar: options, AllowCalendarReplacement: true), snapshot, default)).Configuration!;
+        ModelConfigurationMutation.Apply(database, prepared);
+
+        Assert.Same(table, database.Model.Tables[table.Name]);
+        Assert.Same(key, table.Columns[key.Name]);
+        Assert.Same(key, relationship.ToColumn);
+        Assert.Equal("column-lineage", key.LineageTag);
+        Assert.Equal("date_key", key.SourceColumn);
+        Assert.True(key.IsKey);
+        Assert.Same(partition, table.Partitions[partition.Name]);
+        Assert.Equal(mode, partition.Mode);
+        Assert.Equal(preview.InvocationExpression, Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression);
+        Assert.Equal(preview.FunctionExpression, database.Model.Expressions[FixedName].Expression);
+        Assert.Equal("existing", ScaffoldCalendarCapabilities.Describe(table)!.Mode);
+        Assert.Contains(table.Columns, column => column.Name == "Year");
+    }
+
+    /// <summary>原生成表的业务元数据变更后仍可显式替换, 复用独立核验的原函数和列对象.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditedCalendarCanBeExplicitlyReplacedWithoutOverwritingMetadata(bool wrapInvocation)
+    {
+        using var database = CurrentCalendar();
+        var table = database.Model.Tables["Dates"];
+        var function = database.Model.Expressions[FixedName];
+        table.Description = "用户说明";
+        if (wrapInvocation)
+        {
+            var source = Assert.IsType<TOM.MPartitionSource>(table.Partitions[0].Source);
+            source.Expression = $"""
+                // 用户在 Power Query 中调整过步骤
+                let Source = {source.Expression} in Source
+                """;
+        }
+        var snapshot = new ProjectSnapshot("model://current", "project", "baseline", "TMDL", "PBIR", "1.0", null,
+            ModelSnapshotMapper.Map(database), [], [], [], Connection: new("desktop", "fixture"));
+        var options = new ScaffoldCalendarOptions("simple", 2025, 2025, table.Name);
+        Assert.Equal("replace", snapshot.Model.Tables[0].CalendarCapability!.Mode);
+        using var compiler = new ModelConfigurationCompiler();
+        using var prepared = (await compiler.PrepareAsync(new(Calendar: options, AllowCalendarReplacement: true), snapshot, default)).Configuration!;
+        ModelConfigurationMutation.Apply(database, prepared);
+        Assert.Equal("用户说明", table.Description);
+        Assert.Same(function, database.Model.Expressions[FixedName]);
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+        Assert.Equal(2025, ScaffoldCalendarWriter.ReadOptions(table).StartYear);
+    }
     private const string LegacyStatusColumn = "C63_Status";
     private const string LegacyLunarYearColumn = "C62_LunarYear";
 

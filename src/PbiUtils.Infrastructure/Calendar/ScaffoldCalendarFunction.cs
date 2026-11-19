@@ -5,6 +5,7 @@
 // Description : 日期表与独立M函数的归属、绑定及代码指纹联合核验.
 
 using System.Text.Json;
+using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -25,6 +26,44 @@ internal static partial class ScaffoldCalendarWriter
     internal static ModelConfigurationCalendarFunction? FunctionBinding(TOM.Table table) =>
         table.Annotations.Find(OptionsAnnotation) is null ? null : ReadDocument(table).Function;
 
+    /// <summary>在显式替换前单独核实固定函数完整归属及实际调用, 旧表选项不授予覆盖任何查询的权限.</summary>
+    internal static ModelConfigurationCalendarFunction? ReadReplacementBinding(TOM.Table table)
+    {
+        if (table.Model?.Expressions.Find(ScaffoldCalendarM.FunctionName) is not { Kind: TOM.ExpressionKind.M } function
+            || function.Name != ScaffoldCalendarM.FunctionName || function.QueryGroup?.Name != "functions"
+            || function.Annotations.Find("PBI_ResultType")?.Value != "Function"
+            || function.Annotations.Find(FunctionAnnotation)?.Value is not { } ownerValue
+            || !ModelConfigurationOwnership.IsOwned(function, function.Annotations)
+            || table.Partitions[0].Source is not TOM.MPartitionSource partition
+            || !PowerQueryFormatter.HasNamedInvocation(partition.Expression, function.Name)) return null;
+        FunctionOwner? owner;
+        try { owner = JsonSerializer.Deserialize<FunctionOwner>(ownerValue); }
+        catch (JsonException) { return null; }
+        if (owner is not { SchemaVersion: 1, Locale: "zh-cn" or "en-us" } || owner.TableName != table.Name
+            || string.IsNullOrEmpty(owner.GeneratorVersion) || ownerValue != JsonSerializer.Serialize(owner)) return null;
+        return new(function.Name, CalendarProgramPlanner.CodeHash(function.Expression), CalendarProgramPlanner.CodeHash(partition.Expression),
+            owner.GeneratorVersion, ScaffoldCalendar.LunarResourceVersion, owner.Locale);
+    }
+
+    /// <summary>替换原数据源时, 如其他 M 查询仍依赖同一函数则保留原函数并拒绝整次替换.</summary>
+    internal static void RequireIndependentReplacementFunction(TOM.Table table, ModelConfigurationCalendarFunction? binding, CancellationToken token)
+    {
+        if (binding is null) return;
+        var model = table.Model!;
+        var queries = model.Expressions.Where(expression => expression.Kind == TOM.ExpressionKind.M && expression.Name != binding.FunctionName)
+            .Select(expression => expression.Expression)
+            .Concat(model.Tables.Where(other => other != table).SelectMany(other => other.Partitions)
+                .Select(partition => partition.Source).OfType<TOM.MPartitionSource>().Select(source => source.Expression));
+        if (queries.Any(ReferencesFunction)) throw FunctionConflict();
+        foreach (var other in model.Tables.Where(other => other != table && other.RefreshPolicy is not null))
+            if (other.RefreshPolicy is not TOM.BasicRefreshPolicy policy || ReferencesFunction(policy.SourceExpression)
+                || ReferencesFunction(policy.PollingExpression)) throw FunctionConflict();
+
+        // 空策略表达式不执行查询; 动态 M 或无法核实的引用仍阻止函数替换.
+        bool ReferencesFunction(string? expression) => !string.IsNullOrEmpty(expression)
+            && PowerQueryFormatter.MayReferenceQuery(expression, binding.FunctionName, token);
+    }
+
     /// <summary>表归属不覆盖独立函数; 必须同时核验代码、调用、Kind及唯一绑定.</summary>
     private static void VerifyFunction(TOM.Table table, CalendarDocument document)
     {
@@ -37,7 +76,7 @@ internal static partial class ScaffoldCalendarWriter
             || function.QueryGroup?.Name != "functions"
             || binding.Locale is not ("zh-cn" or "en-us") || function.Annotations.Find("PBI_ResultType")?.Value != "Function"
             || function.Annotations.Find(FunctionAnnotation)?.Value != JsonSerializer.Serialize(new FunctionOwner(1, table.Name, binding.GeneratorVersion, binding.Locale))
-            || table.Partitions.Count != 1 || table.Partitions[0].Mode != TOM.ModeType.Import || table.Partitions[0].Source is not TOM.MPartitionSource source
+            || !CalendarProgramPlanner.HasSingleImportPartition(table) || table.Partitions[0].Source is not TOM.MPartitionSource source
             || CalendarProgramPlanner.CodeHash(function.Expression) != binding.DefinitionHash || CalendarProgramPlanner.CodeHash(source.Expression) != binding.InvocationHash)
             throw FunctionConflict();
         ModelConfigurationOwnership.Require(function, function.Annotations);

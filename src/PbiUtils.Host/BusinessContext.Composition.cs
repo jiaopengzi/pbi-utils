@@ -89,7 +89,7 @@ internal sealed partial class BusinessContext
                     (path, identity, token) => OpenDirectoryAsync(HostPlatformActions.CreatedDirectory(path, identity), token),
                     (path, identity, token) => HostPlatformActions.OpenCreatedDesktopAsync(path, identity, connections, token)),
                 configuration: new ModelConfigurationBridge(new ProjectReader(), workspace, scaffold.Configuration,
-                    HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader),
+                    HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync),
                 tableExports: new ModelTableExportService(reader, reader, new ModelTableFileWriter()), chooseTableExportFile: gui is null ? null : gui.SelectExportAsync,
                 tableStatistics: reader, exportLocations: new LocalModelExportLocationStore(userData), openExportDirectory: OpenDirectoryAsync,
                 updateLearningView: gui is null ? null : gui.UpdateLearningAsync, closeLearningView: gui is null ? null : gui.CloseLearningAsync, openLearningSite: gui is null ? HostPlatformActions.OpenLearningSiteAsync : gui.OpenLearningAsync,
@@ -132,6 +132,18 @@ internal sealed partial class BusinessContext
     {
         var answer = await dialogs!.ShowAsync(new("confirm", "configuration.upgradeTitle", "configuration.upgradeMessage",
             new { from = project.Model.CompatibilityLevel, to = compatibility }), token);
+        token.ThrowIfCancellationRequested();
+        return answer.Action == "confirm";
+    }
+
+    /// <summary>显示替换现有日期数据来源的独立确认, 只允许回答当前弹窗.</summary>
+    /// <param name="table">宿主目标快照中的精确表名, 仅用于展示.</param>
+    /// <param name="token">本次应用请求的取消令牌.</param>
+    /// <returns>本次弹窗明确确认时为 true.</returns>
+    /// <exception cref="OperationCanceledException">等待确认期间原请求取消.</exception>
+    private async Task<bool> ConfirmCalendarReplacementAsync(string table, CancellationToken token)
+    {
+        var answer = await dialogs!.ShowAsync(new("confirm", "configuration.calendarReplaceTitle", "configuration.calendarReplaceMessage", new { table }), token);
         token.ThrowIfCancellationRequested();
         return answer.Action == "confirm";
     }

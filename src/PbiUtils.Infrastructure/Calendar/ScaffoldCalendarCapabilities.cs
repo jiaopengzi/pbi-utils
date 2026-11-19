@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 从完整模型定义核验日期编辑能力, 不以日期列或名称代替生成归属.
+// Description : 从完整模型定义区分已管理日期表与可显式替换的兼容日期表.
 
 using System.Text.Json;
 using PbiUtils.Application.Scaffolding;
@@ -16,11 +16,11 @@ using PbiUtils.Application.Models.Configuration;
 
 namespace PbiUtils.Infrastructure.Calendar;
 
-/// <summary>能力只供展示, 真正写入仍需完整身份、基线及对象归属检查.</summary>
+/// <summary>能力供展示和冻结映射, 写入前仍独立核实当前模型、分区、列及权限.</summary>
 public static class ScaffoldCalendarCapabilities
 {
-    /// <summary>精确内置模板允许首次转换, 已有表必须有有效的完整生成归属和日期选项.</summary>
-    public static ScaffoldCalendarCapability? Describe(TOM.Table table, bool freshBuiltin = false)
+    /// <summary>由完整 TOM 定义返回生成表、可替换日期表或结构不受支持的展示能力.</summary>
+    public static ScaffoldCalendarCapability? Describe(TOM.Table table, bool freshBuiltin = false, bool allowReplacement = true)
     {
         var annotation = table.Annotations.Find("PbiUtils.Configuration.Calendar.v1");
         if (!freshBuiltin && annotation is null && !table.Columns.Any(column => column.DataType == TOM.DataType.DateTime)) return null;
@@ -41,7 +41,14 @@ public static class ScaffoldCalendarCapabilities
         var known = mapping.All(column => ScaffoldCalendarFields.All.Any(field => field.Id == column.Field)
             || !freshBuiltin && column.Field == ScaffoldCalendarWriter.RetiredHoliday);
         if (!verified || !known)
-            return new(table.Name, "existing", [], [], [], Warning: "已有表没有可验证的日期生成归属, 请使用新的日期表名称");
+        {
+            if (allowReplacement && CalendarTableReplacement.Read(table) is { } replacement)
+                return new(table.Name, "replace", [], replacement.Columns.Select(column => new ScaffoldCalendarColumn(column.Name, column.Field)).ToArray(),
+                    replacement.Columns.Select(column => column.Field).Distinct(StringComparer.Ordinal)
+                        .Select(field => new ScaffoldCalendarLockedField(field, "existingReference")).ToArray(), replacement.DateColumn,
+                    OutputColumns: replacement.Columns);
+            return new(table.Name, "existing", [], [], [], Warning: "已有表的日期键、列或分区无法在替换时保留");
+        }
         var publicMapping = mapping.Where(column => column.Field != ScaffoldCalendarWriter.RetiredHoliday).ToArray();
         var required = freshBuiltin ? new HashSet<string>(StringComparer.Ordinal) { "Dates" } : CalendarColumnProtection.RequiredFields(table);
         var fields = publicMapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).ToList();

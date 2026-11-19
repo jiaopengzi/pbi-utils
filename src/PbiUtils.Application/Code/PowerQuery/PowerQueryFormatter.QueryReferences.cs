@@ -48,6 +48,26 @@ public static partial class PowerQueryFormatter
         catch (OverflowException) { return true; }
     }
 
+    /// <summary>在有界 M 文本中识别明确的同名调用词元, 忽略注释、字符串及单纯的动态引用.</summary>
+    /// <param name="expression">不执行的分区 M 源码.</param>
+    /// <param name="queryName">已由宿主独立核实的查询名称.</param>
+    /// <returns>存在同名标识符及紧随的左括号时为 true; 无法读取词元则为 false.</returns>
+    public static bool HasNamedInvocation(string expression, string queryName)
+    {
+        if (string.IsNullOrWhiteSpace(expression)) return false;
+        try
+        {
+            if (Utf8.GetByteCount(expression) > MaximumInputBytes) return false;
+            var tokens = Lex(expression, CancellationToken.None).Where(value => value.Kind is not (TokenKind.LineComment or TokenKind.BlockComment)).ToArray();
+            for (var index = 0; index + 1 < tokens.Length; index++)
+                if (tokens[index + 1].Text == "(" && QueryIdentifier(tokens[index], CancellationToken.None).Equals(queryName, StringComparison.Ordinal)) return true;
+            return false;
+        }
+        catch (AppException) { return false; }
+        catch (ArgumentException) { return false; }
+        catch (OverflowException) { return false; }
+    }
+
     /// <summary>解码词法已校验的引号标识符, 支持双引号及单次四位/八位字符转义; 普通字符串返回空名.</summary>
     private static string QueryIdentifier(Token token, CancellationToken cancellationToken)
     {

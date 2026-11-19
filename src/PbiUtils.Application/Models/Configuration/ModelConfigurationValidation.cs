@@ -20,7 +20,7 @@ public static class ModelConfigurationValidation
     /// <exception cref="AppException">配置入口或任一领域输入无效.</exception>
     public static void Validate(ModelConfigurationRequest request)
     {
-        if (request is null || request.Locale is not ("zh-cn" or "en-us"))
+        if (request is null || request.Locale is not ("zh-cn" or "en-us") || request.AllowCalendarReplacement && request.Calendar is null)
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "脚手架参数无效, 请检查模板、名称、日期及选择内容");
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         TemplateMeasureValidation.Validate(request.Measures);

@@ -26,7 +26,8 @@ namespace PbiUtils.Host.Bridge.Configuration;
 public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWorkspace workspace, ModelConfigurationCompiler compiler,
     Func<ProjectSnapshot, CancellationToken, Task>? verifyCreatedWritable = null,
     Func<ProjectSnapshot, int, CancellationToken, Task<bool>>? confirmUpgrade = null,
-    IModelEditWorkspace? currentWorkspace = null) : IDisposable, IAsyncDisposable
+    IModelEditWorkspace? currentWorkspace = null,
+    Func<string, CancellationToken, Task<bool>>? confirmCalendarReplacement = null) : IDisposable, IAsyncDisposable
 {
     private readonly Lock sync = new();
     /// <summary>本配置独占的编辑服务或只读预览会话及其最近一次清理结果, 不接受 borrowed alias.</summary>
@@ -189,12 +190,12 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
     }
 
     /// <summary>严格解析单个功能配置, 准备后只提交一次已冻结的变更, 取消与待核验遵守原保存边界.</summary>
-    /// <param name="parameters">当前宿主目标与基线绑定的单段配置, 网页升级许可不作为授权.</param>
+    /// <param name="parameters">当前宿主目标与基线绑定的单段配置, 网页的升级或替换字段不作为授权.</param>
     /// <param name="current">宿主拥有的当前权威模型快照.</param>
     /// <param name="currentEdits">当前模型共享编辑与保存服务.</param>
     /// <param name="token">提交前准备与确认的取消令牌.</param>
     /// <param name="committing">进入不可重放提交边界时的宿主回调.</param>
-    /// <param name="silentMcp">宿主核验的后台请求, 兼容升级由精确请求字段表达, 不打开页面确认.</param>
+    /// <param name="silentMcp">宿主核验的后台请求, 兼容升级及日期表替换由精确请求字段表达.</param>
     /// <returns>保存后的真实目标配置上下文, 不将模型提交等同于文件已保存.</returns>
     /// <exception cref="AppException">目标、基线、权限、引擎能力或独立确认未通过, 或提交结果需核验.</exception>
     public async Task<ModelConfigurationContext> ApplyAsync(JsonElement parameters, ProjectSnapshot? current, ModelEditService? currentEdits,
@@ -234,7 +235,22 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
         }
         if (targetEdits is null) throw new AppException("UNSUPPORTED", "当前宿主不支持模型配置写入", 3);
         lock (sync) EnsureEpoch(epoch);
-        var request = input.Request with { AllowCompatibilityUpgrade = false };
+        var request = input.Request with { AllowCompatibilityUpgrade = false, AllowCalendarReplacement = false };
+        if (request.Calendar is { } calendar && snapshot.Model.Tables.SingleOrDefault(table => table.Name == calendar.TableName)?.CalendarCapability?.Mode == "replace")
+        {
+            if (silentMcp && !input.Request.AllowCalendarReplacement)
+                throw new AppException("CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED", "替换现有日期表需要在本次请求中明确设置 allowCalendarReplacement", 3);
+            if (!silentMcp && (confirmCalendarReplacement is null || !await confirmCalendarReplacement(calendar.TableName, token)))
+                throw new AppException("CANCELLED", "已取消替换日期表", 130);
+            token.ThrowIfCancellationRequested();
+            lock (sync)
+            {
+                EnsureEpoch(epoch);
+                if (isCreated ? input.TargetId != createdId || snapshot.BaselineId != created?.BaselineId : input.TargetId != currentId) throw Stale();
+            }
+            // 确认只授权本次精确请求. 编辑服务会在暂存前再次核验权威目标和完整基线.
+            request = request with { AllowCalendarReplacement = true };
+        }
         if (request.Udfs is { Length: > 0 } && snapshot.Connection?.Kind == "desktop" && snapshot.Model.CompatibilityLevel < 1702)
         {
             // 已满足模型级别直接通过; 低模型才核实绑定 Desktop 的版本和本次升级能力.

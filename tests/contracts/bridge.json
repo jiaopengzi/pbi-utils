@@ -232,6 +232,28 @@
     }
   },
   {
+    "id": "configuration-calendar-replacement-contract",
+    "method": "configuration.apply",
+    "params": {
+      "targetId": "contract-target",
+      "baselineId": "before",
+      "section": "calendar",
+      "request": {
+        "calendar": {
+          "kind": "simple",
+          "tableName": "Calendar",
+          "startYear": 2024,
+          "endYear": 2024
+        },
+        "allowCalendarReplacement": true
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供共享模型配置"
+    }
+  },
+  {
     "id": "udf-catalog-contract",
     "method": "udf.catalog",
     "params": {

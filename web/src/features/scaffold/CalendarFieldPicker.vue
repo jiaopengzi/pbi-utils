@@ -52,11 +52,11 @@ const firstMatchingGroup = computed(() => groups.value.find((group) => matchingG
 const locked = computed(() => [{ field: "Dates", reason: t("scaffold.dateKeyRequired") }, ...(props.capability?.lockedFields ?? [])])
 const selected = computed(() => effectiveFields(selectedCalendarFields(props.calendar), locked.value))
 const numbered = computed(() => props.calendar.numberedColumns !== false)
-const capabilityWarning = computed(() =>
-    props.capability?.warning === "已有表没有可验证的日期生成归属, 请使用新的日期表名称"
-        ? t("scaffold.calendarOwnershipWarning")
-        : hostText(props.capability?.warning),
-)
+const capabilityWarning = computed(() => {
+    if (props.capability?.mode === "replace") return t("configuration.calendarReplaceWarning")
+    const warning = props.capability?.warning
+    return warning === "已有表的日期键、列或分区无法在替换时保留" ? t("scaffold.calendarReplacementUnavailable") : hostText(warning)
+})
 /** 宿主固定原因码使用共享字典, 其他诊断原文保留以免隐藏实际目标限制. */
 function lockedReason(reason: string): string {
     return reason === "templateReference"
@@ -65,11 +65,14 @@ function lockedReason(reason: string): string {
           ? t("scaffold.calendarExistingReference")
           : reason
 }
-/** 展示标准列按本次编号覆盖后的名称, 多个非标准人工别名逐项保留, 不合并同语义列. */
+/** 展示指定语义的实际输出名; 首次替换保留原名, 已管理列按本次编号转换. */
 function outputName(id: string): string {
+    const capability = props.capability
     const names =
-        props.capability?.mode === "existing"
-            ? props.capability.columns.filter((column) => column.field === id).map((column) => calendarColumnOutputName(id, column.name, numbered.value))
+        capability && capability.mode !== "new"
+            ? capability.columns
+                  .filter((column) => column.field === id)
+                  .map((column) => (capability.mode === "replace" ? column.name : calendarColumnOutputName(id, column.name, numbered.value)))
             : undefined
     return names?.length ? names.join(" / ") : calendarColumnName(id, numbered.value)
 }

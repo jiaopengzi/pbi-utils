@@ -49,6 +49,7 @@ internal static class ModelConfigurationParameters
     {
         var request = input.Request;
         if (input.Section != "measures" && request.MeasureConfigurationRevision is not null) throw Invalid();
+        if (request.AllowCalendarReplacement && request.Calendar is null) throw Invalid();
         if (input.Section == "measures" && (request.Measures is null || request.Sample is not null || request.Calendar is not null || request.Periods is not null || request.Udfs is not null)
             || input.Section == "sample" && (request.Sample is null || request.Measures is not null || request.Calendar is not null || request.Periods is not null || request.Udfs is not null)
             || input.Section == "calendar" && (request.Calendar is null && request.Periods is null || request.Measures is not null || request.Sample is not null || request.Udfs is not null)
