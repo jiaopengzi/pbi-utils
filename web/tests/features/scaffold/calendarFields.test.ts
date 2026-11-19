@@ -77,6 +77,13 @@ it("日期代码模拟明确标记simulation且沿用调用方上下文基线", 
     expect(program).toHaveProperty("functionExpression", expect.stringContaining("Browser simulation"))
 })
 
+it.each(["page", "retail"])("模板模拟不会因历史名称 %s 额外锁定日期字段", (templateId) => {
+    const details = new ScaffoldMock().handle("scaffold.templateDetails", { templateId })
+    expect(details).toMatchObject({
+        calendarCapabilities: [{ lockedFields: [{ field: "Dates", reason: "templateReference" }] }],
+    })
+})
+
 it("前端保留后端全部字段ID、快捷方案与上一目录的标准编号识别", () => {
     const backendDirectory = readFileSync(resolve("../src/PbiUtils.Application/Calendar/ScaffoldCalendarFields.cs"), "utf-8")
     const backendIds = [...backendDirectory.match(/string\[\] Ids\s*=\s*\[([\s\S]+?)\];/)![1]!.matchAll(/"([A-Za-z0-9]+)"/g)].map((match) => match[1]!)

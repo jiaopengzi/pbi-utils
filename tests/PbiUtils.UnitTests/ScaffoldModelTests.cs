@@ -400,28 +400,37 @@ public sealed class ScaffoldModelTests : IDisposable
         _ = await new ProjectReader().ReadAsync(Path.Combine(stage, result.EntryFile), default);
     }
 
-    /// <summary>产品输出经真实目录发现后可复用, 更新根参数并保持模型归属、源文件和自定义说明.</summary>
-    [Fact]
-    public async Task GeneratedProjectCanBeReusedAsUserTemplate()
+    /// <summary>曾被保留的目录名可以使用产品产物作为模板, 并经预览和创建更新根参数, 保持模型归属及源文件.</summary>
+    /// <param name="templateName">要验证的用户模板目录名.</param>
+    [Theory]
+    [InlineData("page")]
+    [InlineData("retail")]
+    public async Task GeneratedProjectCanBeReusedAsUserTemplate(string templateName)
     {
         var catalog = new ScaffoldTemplateCatalog(root);
         var builtin = await catalog.GetAsync("builtin:blank", default);
-        var source = Path.Combine(root, "templates", "pbip", "generated"); Directory.CreateDirectory(source);
+        var source = Path.Combine(root, "templates", "pbip", templateName); Directory.CreateDirectory(source);
         await new ScaffoldModelWriter().ComposeAsync(builtin, Request(builtin), source, Path.Combine(root, "first"), null, default);
         await File.WriteAllTextAsync(Path.Combine(source, "README.scaffold.txt"), "User preserved instructions");
-        var info = Assert.Single(await catalog.ListAsync(default), t => t.Name == "generated");
+        var info = Assert.Single(await catalog.ListAsync(default), t => t.Name == templateName);
+        Assert.Equal("user", info.Source);
         var template = await catalog.GetAsync(info.Id, default);
         var before = template.Files.ToDictionary(f => f.RelativePath, f => f.Content.ToArray());
-        var stage = Path.Combine(root, "stage"); Directory.CreateDirectory(stage);
-        var final = Path.Combine(root, "second");
-        var result = await new ScaffoldModelWriter().ComposeAsync(template, Request(template), stage, final, null, default);
-        using var database = ReadDatabase(stage);
+        var request = Request(template) with { ProjectName = "second" };
+        var final = Path.Combine(root, request.ProjectName);
+        using var service = new ScaffoldService(new ScaffoldWorkspace(root, catalog, new ScaffoldModelWriter()));
+        var plan = await service.PreviewAsync(request, final, null, default);
+        Assert.False(Directory.Exists(final));
+        var result = await service.CreateAsync(plan.Digest, request, final, null, default);
+        Assert.True(result.ProjectCreated);
+        Assert.True(result.Verified);
+        using var database = ReadDatabase(final);
         Assert.Contains(final, database.Model.Expressions["PbiUtilsProjectRoot"].Expression, StringComparison.Ordinal);
-        Assert.Equal("User preserved instructions", await File.ReadAllTextAsync(Path.Combine(stage, "README.scaffold.txt")));
+        Assert.Equal("User preserved instructions", await File.ReadAllTextAsync(Path.Combine(final, "README.scaffold.txt")));
         Assert.NotNull(database.Model.Annotations.Find(ModelConfigurationOwnership.RolesStamp));
-        Assert.False(File.Exists(Path.Combine(stage, "pbi-utils.scaffold.json")));
+        Assert.False(File.Exists(Path.Combine(final, "pbi-utils.scaffold.json")));
         foreach (var file in before) Assert.Equal(file.Value, await File.ReadAllBytesAsync(Path.Combine(source, file.Key)));
-        _ = await new ProjectReader().ReadAsync(Path.Combine(stage, result.EntryFile), default);
+        _ = await new ProjectReader().ReadAsync(result.ProjectPath, default);
     }
 
     /// <summary>模板内同名用户文件没有产品控制含义, 复制时保持原始字节且不覆盖.</summary>

@@ -19,7 +19,13 @@ export class ScaffoldMock {
     private plan?: ScaffoldPlan
     private output = ""
     private created = false
-    /** 仅处理已有命名空间, 其他方法仍返回undefined交还原模拟分发器. */
+    /**
+     * 分发脚手架、日历与 UDF 的模拟请求.
+     * @param method 模拟桥接方法名.
+     * @param params 该方法接收的请求参数.
+     * @returns 模拟结果, 或 undefined 以交还原分发器.
+     * @throws 脚手架方法未知、草稿过期或不满足操作前置条件时抛出对应错误.
+     */
     handle(method: string, params: Record<string, unknown>): unknown {
         if (method.startsWith("calendar.")) return this.calendar.handle(method, params)
         if (method.startsWith("udf.")) return this.udf.handle(method, params)
@@ -65,10 +71,7 @@ export class ScaffoldMock {
                         mode: "new",
                         fields: [...recommendedFields],
                         columns: [],
-                        lockedFields: (params.templateId === "retail" ? ["Dates", "StartOfMonth", "StartOfYear"] : ["Dates"]).map((field) => ({
-                            field,
-                            reason: "templateReference",
-                        })),
+                        lockedFields: [{ field: "Dates", reason: "templateReference" }],
                     },
                 ],
                 tables: [

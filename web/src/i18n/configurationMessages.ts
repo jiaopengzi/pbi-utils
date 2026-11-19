@@ -47,8 +47,7 @@ const zh = {
     available: "可用",
     invalid: "需处理",
     templateStructure: "每个直接子目录是一个模板, 目录名即显示名。复制完整 PBIP 工程后刷新。",
-    templateBinding:
-        "每个模板应只有一个 .pbip 入口, 报表与语义模型使用本地相对绑定。blank/page/retail 为保留名称。不跟随链接, 不执行或验证外部数据源及 M/DAX。",
+    templateBinding: "每个模板应只有一个 .pbip 入口, 报表与语义模型使用本地相对绑定。blank 为保留名称.",
     templateExample: "templates/pbip/自定义名称/工程.pbip",
     close: "关闭",
     upgradeTitle: "确认提升兼容级别",
@@ -96,8 +95,7 @@ const en = {
     available: "Available",
     invalid: "Needs attention",
     templateStructure: "Each direct subfolder is a template, named after its folder. Copy a complete PBIP project, then refresh.",
-    templateBinding:
-        "Use one .pbip entry with local relative report and semantic model bindings. blank/page/retail are reserved. Links are not followed; external sources and M/DAX are not executed or verified.",
+    templateBinding: "Use one .pbip entry with local relative report and semantic model bindings. blank is reserved.",
     templateExample: "templates/pbip/CustomName/Project.pbip",
     close: "Close",
     upgradeTitle: "Confirm compatibility upgrade",
