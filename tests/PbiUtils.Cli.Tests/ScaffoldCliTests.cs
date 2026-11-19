@@ -20,41 +20,18 @@ public sealed class ScaffoldCliTests : IDisposable
     /// <summary>准备实际输出父目录.</summary>
     public ScaffoldCliTests() => Directory.CreateDirectory(root);
 
-    /// <summary>内置模板来自发布资源, 新命令也保持帮助优先.</summary>
-    [Fact]
-    public async Task ListsCurrentBuiltInTemplateAndPreservesHelpPrecedence()
-    {
-        var (Code, Out, Error) = await Cli("new", "templates", "--json");
-        Assert.Equal(0, Code);
-        using var document = JsonDocument.Parse(Out);
-        var templates = document.RootElement.GetProperty("data").GetProperty("templates").EnumerateArray().ToArray();
-        Assert.Equal(["builtin:blank"], templates.Where(item => item.GetProperty("source").GetString() == "builtin")
-            .Select(item => item.GetProperty("id").GetString()));
-        var help = await Cli("new", "create", "--json", "--help");
-        Assert.Equal(0, help.Code);
-        Assert.Contains("pbi-utils new plan", help.Out);
-    }
-
-    /// <summary>真实子进程没有 Git 时仍返回可用模板和明确安装原因.</summary>
-    [Fact]
-    public async Task MissingGitIsExposedAlongsideReadOnlyTemplates()
-    {
-        var (Code, Out, Error) = await CliWithoutGit("new", "templates", "--json");
-        Assert.Equal(0, Code);
-        using var document = JsonDocument.Parse(Out);
-        var data = document.RootElement.GetProperty("data");
-        Assert.False(data.GetProperty("git").GetProperty("available").GetBoolean());
-        Assert.Equal("GIT_NOT_FOUND", data.GetProperty("git").GetProperty("reason").GetString());
-        Assert.Contains(data.GetProperty("templates").EnumerateArray(), entry => entry.GetProperty("id").GetString() == "builtin:blank");
-    }
-
-    /// <summary>CLI 显式 Git 请求原样冻结, 缺 Git 仍创建一次且回执提供手动处理提示.</summary>
+    /// <summary>缺 Git 时目录仍返回模板和缺失原因, 显式 Git 请求仍创建一次并提供手动处理提示.</summary>
     [Fact]
     public async Task MissingGitPreservesExplicitIntentAndCreatesProjectOnce()
     {
-        var (Code, Out, Error) = await CliWithoutGit("new", "templates", "--json");
+        var (Code, Out, _) = await CliWithoutGit("new", "templates", "--json");
+        Assert.Equal(0, Code);
         using var catalog = JsonDocument.Parse(Out);
-        var template = catalog.RootElement.GetProperty("data").GetProperty("templates").EnumerateArray().Single(entry => entry.GetProperty("id").GetString() == "builtin:blank");
+        var catalogData = catalog.RootElement.GetProperty("data");
+        var git = catalogData.GetProperty("git");
+        Assert.False(git.GetProperty("available").GetBoolean());
+        Assert.Equal("GIT_NOT_FOUND", git.GetProperty("reason").GetString());
+        var template = Assert.Single(catalogData.GetProperty("templates").EnumerateArray(), entry => entry.GetProperty("id").GetString() == "builtin:blank");
         var request = Path.Combine(root, "git-request.json");
         await File.WriteAllTextAsync(request, JsonSerializer.Serialize(new
         {
@@ -94,14 +71,16 @@ public sealed class ScaffoldCliTests : IDisposable
         Assert.Equal("**/.pbi/localSettings.json\n**/.pbi/cache.abf\n", await File.ReadAllTextAsync(Path.Combine(output, "pbip", ".gitignore")));
     }
 
-    /// <summary>未批准只准备 staging, 下个进程匹配摘要才发布, 重复调用不重放模型组合.</summary>
+    /// <summary>目录发现内置模板后, 无批准只准备 staging, 下个进程匹配摘要才发布且重复调用不重放.</summary>
     [Fact]
     public async Task PlansAndCreatesAcrossProcessesWithExactApproval()
     {
-        var (Code, Out, Error) = await Cli("new", "templates", "--json");
+        var (Code, Out, _) = await Cli("new", "templates", "--json");
         Assert.Equal(0, Code);
         using var catalog = JsonDocument.Parse(Out);
-        var template = catalog.RootElement.GetProperty("data").GetProperty("templates").EnumerateArray().Single(item => item.GetProperty("id").GetString() == "builtin:blank");
+        var templates = catalog.RootElement.GetProperty("data").GetProperty("templates").EnumerateArray();
+        var template = Assert.Single(templates, item => item.GetProperty("source").GetString() == "builtin");
+        Assert.Equal("builtin:blank", template.GetProperty("id").GetString());
         var request = Path.Combine(root, "request.json");
         await File.WriteAllTextAsync(request, JsonSerializer.Serialize(new
         {

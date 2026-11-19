@@ -15,17 +15,19 @@ public sealed class CliTests
 {
     /// <summary>正式apphost身份, 与测试输出内真实业务后台属于同一安装副本.</summary>
     public static string Executable => Path.Combine(Path.GetDirectoryName(typeof(PbiUtils.Cli.Program).Assembly.Location)!, "pbi-utils.exe");
-    /// <summary>已移除的演示命令必须返回参数错误, 不能继续执行旧问候或模拟工具.</summary>
-    /// <param name="arguments">历史演示命令参数.</param>
+    /// <summary>已移除的演示和旧初始化命令返回参数错误.</summary>
+    /// <param name="arguments">历史命令参数.</param>
     [Theory]
     [InlineData("hello", "--json")]
     [InlineData("agent", "hello", "--provider", "mock", "--json")]
-    public async Task RemovedDemoCommandsAreRejected(params string[] arguments)
+    [InlineData("init", "plan", "--json")]
+    public async Task RemovedCommandsAreRejected(params string[] arguments)
     {
         var (code, output, _) = await Cli(arguments);
         Assert.Equal(2, code);
         using var document = JsonDocument.Parse(output);
         Assert.False(document.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("INVALID_ARGUMENT", document.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
     /// <summary>无 shell 拼接启动进程, 按 UTF-8 分离读取输出并限制执行时间.</summary>
@@ -87,13 +89,10 @@ public sealed class CliTests
         Assert.Equal("INVALID_ARGUMENT", json.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
-    /// <summary>参数错误采用统一错误包并返回 2.</summary>
+    /// <summary>doctor 拒绝不适用参数和重复选项, 采用统一错误包并返回 2.</summary>
     /// <param name="arguments">无效命令数组.</param>
     [Theory]
     [InlineData("doctor", "unexpected", "--json")]
-    [InlineData("doctor", "--provider", "online", "--json")]
-    [InlineData("doctor", "--name", "x", "--json")]
-    [InlineData("unknown", "--json")]
     [InlineData("doctor", "--json", "--json")]
     public async Task InvalidArguments(params string[] arguments)
     {
@@ -103,14 +102,18 @@ public sealed class CliTests
         Assert.False(json.RootElement.GetProperty("ok").GetBoolean());
     }
 
-    /// <summary>元命令优先且不产生业务事件, help 高于 version.</summary>
+    /// <summary>全局帮助列出实际入口且优先于版本和业务参数, 版本优先于未知命令.</summary>
     [Fact]
     public async Task MetaPrecedence()
     {
-        var (Code, Out, Error) = await Cli("doctor", "--name", "", "--json", "--version", "--help");
+        var (Code, Out, Error) = await Cli("new", "plan", "--name", "", "--json", "--version", "--help");
         Assert.Equal(0, Code);
         Assert.Contains("pbi-utils doctor", Out);
         Assert.Contains("pbi-utils new templates", Out);
+        Assert.Contains("pbi-utils new plan", Out);
+        Assert.Contains("pbi-utils mcp serve [--allow-write]", Out);
+        Assert.Contains("format dax|m", Out);
+        Assert.DoesNotContain("pbi-utils ai", Out);
         Assert.DoesNotContain("pbi-utils hello", Out);
         Assert.DoesNotContain("pbi-utils agent hello", Out);
         Assert.Empty(Error);

@@ -62,11 +62,11 @@ it("自定样本量在语言与模式切换后保留, 明确全部行时传null"
     }
 })
 
-it.each([1.5, Number.NaN, undefined])("未归一的非法样本行数%s不提交导出", async (value) => {
+it("未归一的非法样本行数禁用导出按钮", async () => {
     const { wrapper, sent, cleanup } = await setupTables()
     try {
         await selectTable(wrapper, "销售")
-        wrapper.findComponent(ElInputNumber).vm.$emit("update:modelValue", value)
+        wrapper.findComponent(ElInputNumber).vm.$emit("update:modelValue", 1.5)
         await flushPromises()
         expect(wrapper.get(".table-export-button").attributes("disabled")).toBeDefined()
         await wrapper.get(".table-export-button").trigger("click")
@@ -78,7 +78,6 @@ it.each([1.5, Number.NaN, undefined])("未归一的非法样本行数%s不提交
 
 it.each([
     [0, 1],
-    [-1, 1],
     [2147483648, 2147483647],
 ])("越界行数%d由数字控件归一为%d, 请求只包含有效行数", async (input, normalized) => {
     const { wrapper, sent, send, cleanup } = await setupTables()

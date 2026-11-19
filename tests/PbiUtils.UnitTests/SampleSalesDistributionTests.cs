@@ -24,8 +24,10 @@ public sealed class SampleSalesDistributionTests
         (double Min, double Max)[] shares = [(0.42, 0.58), (0.16, 0.30), (0.10, 0.19), (0.06, 0.13), (0.015, 0.048)];
         int[] inversionsAllowed = [30, 8, 17, 9];
         var dataset = SampleResources.Load();
-        var headInversions = 0;
-        for (var seed = 1; seed <= 10; seed++)
+        var headInversions = new int[10];
+        // 每个种子持有独立生成和聚合状态, 限制并发避免小型 CI 机器上的资源争用.
+        var parallelism = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(2, Environment.ProcessorCount) };
+        Parallel.For(1, headInversions.Length + 1, parallelism, seed =>
         {
             var output = new ProvinceAggregateStorage(dataset);
             var generator = new SampleDataGenerator(new("zh-cn", 120, 55, 14, "2023-08-07", "2026-08-31", seed), dataset);
@@ -44,7 +46,7 @@ public sealed class SampleSalesDistributionTests
                 {
                     var bad = model.Blocks[b].Where(output.Sales.ContainsKey).Sum(pid => model.Blocks[b + 1].Count(next => output.Sales.ContainsKey(next) && output.Sales[pid] < output.Sales[next]));
                     Assert.True(bad <= inversionsAllowed[b], $"种子 {seed}, 梯队 {b}, 逆序 {bad}");
-                    if (b == 0) headInversions += bad;
+                    if (b == 0) headInversions[seed - 1] = bad;
                 }
                 if (b + 2 < model.Blocks.Count)
                 {
@@ -52,8 +54,8 @@ public sealed class SampleSalesDistributionTests
                     Assert.True(bad <= (b == 0 ? 6 : 0), $"种子 {seed}, 梯队 {b}/{b + 2}, 相隔逆序 {bad}");
                 }
             }
-        }
-        Assert.True(headInversions / 10.0 < 20);
+        });
+        Assert.True(headInversions.Average() < 20);
     }
 
     /// <summary>大规模分布测试只保留订单到省的关联和销售聚合, 不缓存明细表.</summary>

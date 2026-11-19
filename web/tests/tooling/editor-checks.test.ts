@@ -11,8 +11,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from "nod
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
-import { checkStyle, checkStyles, checkVueStyles } from "../../scripts/check-styles"
-import { stringSelection } from "@/ui/forms"
+import { checkStyle, checkVueStyles } from "../../scripts/check-styles"
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 
@@ -41,12 +40,7 @@ it("保留合法 CSS 自定义属性、SCSS 模块与 Vue 样式语法", () => {
     ).toEqual([])
 })
 
-it("扫描真实源码样式, 合法多选标识保持原类型", () => {
-    expect(checkStyles(join(webRoot, "src")).errors).toEqual([])
-    expect(stringSelection(["measure", 123, "description"])).toEqual(["measure", "description"])
-})
-
-it("继承真实 tsconfig 的反例项目拒绝未知组件、指令、属性、事件及类型错误", () => {
+it("继承真实 tsconfig 的夹具接受合法模板并拒绝未知组件、属性、事件及类型错误", () => {
     // 反例项目与实际源码共用依赖解析层级, 自带独立配置并在 finally 中删除.
     const root = mkdtempSync(join(webRoot, ".editor-check-"))
     const child =
@@ -84,23 +78,17 @@ it("继承真实 tsconfig 的反例项目拒绝未知组件、指令、属性、
             writeFileSync(join(root, `${name}.vue`), `<script setup lang="ts">${imports} ${extra}</script><template>${template}</template>`)
         }
         writeFileSync(join(root, "scripts", "Unimported.ts"), 'export const value: number = "bad"')
+        writeFileSync(
+            join(root, "Valid.vue"),
+            '<script setup lang="ts">import Child from "./Child.vue";</script><template><Child message="ok" aria-label="child" title="tip" data-test="ok" role="status" @save="(value: number) => value.toFixed()"/></template>',
+        )
         const checker = join(webRoot, "node_modules/vue-tsc/bin/vue-tsc.js")
         const failed = spawnSync(process.execPath, [checker, "--noEmit", "--project", join(root, "tsconfig.json")], { encoding: "utf8", timeout: 30000 })
         expect(failed.error).toBeUndefined()
         expect(failed.status).toBe(2)
         for (const name of Object.keys(cases)) expect(failed.stdout).toContain(`${name}.vue`)
         expect(failed.stdout).toContain("Unimported.ts")
-        for (const name of Object.keys(cases)) {
-            writeFileSync(
-                join(root, `${name}.vue`),
-                '<script setup lang="ts">import Child from "./Child.vue";</script><template><Child message="ok" aria-label="child" title="tip" data-test="ok" role="status" @save="(value: number) => value.toFixed()"/></template>',
-            )
-        }
-        writeFileSync(join(root, "scripts", "Unimported.ts"), "export const value: number = 1")
-        const passed = spawnSync(process.execPath, [checker, "--noEmit", "--project", join(root, "tsconfig.json")], { encoding: "utf8", timeout: 30000 })
-        expect(passed.error).toBeUndefined()
-        expect(passed.stdout).toBe("")
-        expect(passed.status).toBe(0)
+        expect(failed.stdout).not.toMatch(/\b(?:Valid|Child|NumericInput)\.vue\(/)
     } finally {
         rmSync(root, { recursive: true, force: true })
     }

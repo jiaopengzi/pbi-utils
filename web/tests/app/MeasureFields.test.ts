@@ -8,7 +8,7 @@
 import { afterEach, expect, it } from "vitest"
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { reactive } from "vue"
-import { ElAutocomplete } from "element-plus"
+import { ElAutocomplete, ElCheckboxGroup } from "element-plus"
 import type { MeasureChange } from "@/bridge/client"
 import MeasureFields from "@/app/MeasureFields.vue"
 import { setLocale } from "@/i18n"
@@ -179,6 +179,8 @@ it("批量只修改勾选字段, 锁定或超长的迟到选择不改草稿", as
         expect(folder.get<HTMLInputElement>("input").element.disabled).toBe(true)
         folder.vm.$emit("update:modelValue", "迟到目录")
         expect(fields.displayFolder).toBe("财务\\收入")
+        wrapper.getComponent(ElCheckboxGroup).vm.$emit("update:modelValue", ["formatString", 123])
+        expect(wrapper.emitted("update:enabled")?.at(-1)).toEqual([["formatString"]])
         await wrapper.setProps({ enabled: ["formatString"] })
         expect(format.get<HTMLInputElement>("input").element.disabled).toBe(false)
         await format.get("input").setValue("0.0000")

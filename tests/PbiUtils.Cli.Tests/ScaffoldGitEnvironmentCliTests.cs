@@ -7,6 +7,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using PbiUtils.Infrastructure.Scaffolding.Templates;
 using Xunit;
 
 namespace PbiUtils.Cli.Tests;
@@ -34,19 +35,15 @@ public sealed class ScaffoldGitEnvironmentCliTests : IDisposable
         var sentinel = Path.Combine(external, "sentinel.txt");
         await File.WriteAllTextAsync(sentinel, "keep external directory unchanged\n");
         var before = Inventory(external);
-        var (catalogCode, catalogJson, _) = await CliAsync(variable, external, "new", "templates", "--json");
-        Assert.Equal(0, catalogCode);
-        using var catalog = JsonDocument.Parse(catalogJson);
-        Assert.True(catalog.RootElement.GetProperty("data").GetProperty("git").GetProperty("available").GetBoolean());
-        var template = Assert.Single(catalog.RootElement.GetProperty("data").GetProperty("templates").EnumerateArray(),
-            item => item.GetProperty("id").GetString() == "builtin:blank");
+        // 直接读取构造请求需要的内置基线. CLI 目录发现由 ScaffoldCliTests 单独覆盖.
+        var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         const string projectName = "GitEnvironment";
         var request = Path.Combine(root, "request.json");
         await File.WriteAllTextAsync(request, JsonSerializer.Serialize(new
         {
             schemaVersion = 1,
             templateId = "builtin:blank",
-            templateBaseline = template.GetProperty("baseline").GetString(),
+            templateBaseline = template.Info.Baseline,
             projectName,
             locale = "zh-cn"
         }));

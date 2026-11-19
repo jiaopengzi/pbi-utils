@@ -12,15 +12,11 @@ namespace PbiUtils.Cli.Tests;
 /// <summary>保留共享本地格式化行为, 旧 AI 命令不得触发凭据或网络访问.</summary>
 public sealed class FormatCliTests
 {
-    /// <summary>已移除 AI 子命令统一返回参数错误, 不加载提供方或密钥.</summary>
-    [Theory]
-    [InlineData("providers")]
-    [InlineData("settings")]
-    [InlineData("chat")]
-    [InlineData("credential")]
-    public async Task RemovedAiCommandsAreRejected(string action)
+    /// <summary>已移除的 AI 命令返回参数错误, 不加载提供方或密钥.</summary>
+    [Fact]
+    public async Task RemovedAiCommandIsRejected()
     {
-        var (code, output, error) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "ai", action, "--json");
+        var (code, output, error) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "ai", "chat", "--json");
         Assert.Equal(2, code);
         Assert.Empty(error);
         using var document = JsonDocument.Parse(output);
@@ -38,17 +34,6 @@ public sealed class FormatCliTests
         using var document = JsonDocument.Parse(output);
         Assert.Equal(expected, document.RootElement.GetProperty("data").GetProperty("text").GetString());
         Assert.False(document.RootElement.GetProperty("data").GetProperty("executed").GetBoolean());
-    }
-
-    /// <summary>帮助展示当前 MCP 和格式化入口, 不包含旧 AI 配置/聊天入口.</summary>
-    [Fact]
-    public async Task HelpDocumentsMcpAndLocalFormatting()
-    {
-        var (code, output, _) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "--help");
-        Assert.Equal(0, code);
-        Assert.Contains("pbi-utils mcp serve [--allow-write]", output);
-        Assert.Contains("format dax|m", output);
-        Assert.DoesNotContain("pbi-utils ai", output);
     }
 
     /// <summary>格式化的未知语言、未知选项和缺值按参数错误拒绝.</summary>

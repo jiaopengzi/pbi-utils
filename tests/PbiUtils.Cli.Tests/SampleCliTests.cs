@@ -56,12 +56,13 @@ public sealed class SampleCliTests : IDisposable
         Assert.Equal("保留", File.ReadAllText(Path.Combine(output, "keep.txt")));
     }
 
-    /// <summary>参数重复、未知字段、旧初始化命令和未授权目录都返回单个失败文档.</summary>
+    /// <summary>重复、未知或大小写不匹配的字段返回单个失败文档且不创建输出目录.</summary>
+    /// <param name="invalid">故意违反示例数据参数契约的 JSON 对象.</param>
     [Theory]
     [InlineData("{\"locale\":\"zh-cn\",\"locale\":\"en-us\"}")]
     [InlineData("{\"path\":\"unexpected\"}")]
     [InlineData("{\"Locale\":\"zh-cn\"}")]
-    public async Task RejectsMalformedOptionsAndRemovedInitialization(string invalid)
+    public async Task RejectsMalformedOptionsWithoutPublishingFiles(string invalid)
     {
         var request = Path.Combine(root, "invalid.json");
         File.WriteAllText(request, invalid);
@@ -69,8 +70,6 @@ public sealed class SampleCliTests : IDisposable
         Assert.Equal(2, Code);
         using var failed = JsonDocument.Parse(Out);
         Assert.False(failed.RootElement.GetProperty("ok").GetBoolean());
-        var old = await Cli("init", "plan", "--request", request, "--json");
-        Assert.Equal(2, old.Code); Assert.Contains("INVALID_ARGUMENT", old.Out);
         Assert.False(Directory.Exists(Path.Combine(root, "out")));
     }
 

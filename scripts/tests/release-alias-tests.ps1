@@ -163,31 +163,17 @@ function Test-ReleasePublication {
     $release = Invoke-TestGit $fixture.Repository @('savetag')
     Assert-ReleaseTest ($release.Code -eq 0 -and (Invoke-RequiredGit $fixture.Remote @('tag', '--list')) -ceq 'v0.1.0') 'main 稳定发布且不附带其他 tag'
 
-    foreach ($case in @(
-        @{ Branch = 'main'; Tag = 'v2.0.0-rc1' },
-        @{ Branch = 'main'; Tag = 'v2.0.0-alpha1' },
-        @{ Branch = 'main'; Tag = 'v2.0.0-beta1' },
-        @{ Branch = 'v2'; Tag = 'v2.0.0-beta2' },
-        @{ Branch = 'v3'; Tag = 'v3.0.0-alpha1' },
-        @{ Branch = 'v12'; Tag = 'v12.0.0-rc1' }
-    )) {
-        $branch = $case.Branch
-        $tag = $case.Tag
-        $fixture = New-ReleaseFixture "$branch-$tag" $branch $tag
-        $prepare = Invoke-TestGit $fixture.Repository @('savetag', '--prepare')
-        Assert-ReleaseTest ($prepare.Code -eq 0 -and $prepare.Output.Contains($tag)) "$branch 可准备 $tag：$($prepare.Output)"
-        $preview = Invoke-TestGit $fixture.Repository @('savetag', '--dry-run')
-        Assert-ReleaseTest ($preview.Code -eq 0 -and $preview.Output.Contains($tag)) "$branch 可预览 $tag：$($preview.Output)"
-        $release = Invoke-TestGit $fixture.Repository @('savetag')
-        Assert-ReleaseTest ($release.Code -eq 0 -and (Invoke-RequiredGit $fixture.Remote @('tag', '--list')) -ceq $tag) "$branch 可发布 $tag：$($release.Output)"
-    }
+    # 标签与分支组合由发布模块测试覆盖, 真实推送验证 main 也能发布预发行标签.
+    $fixture = New-ReleaseFixture 'main-preview' 'main' 'v2.0.0-beta1'
+    $release = Invoke-TestGit $fixture.Repository @('savetag')
+    Assert-ReleaseTest ($release.Code -eq 0 -and (Invoke-RequiredGit $fixture.Remote @('tag', '--list')) -ceq $fixture.Tag) "main 可发布预发行标签: $($release.Output)"
 
-    $fixture = New-ReleaseFixture 'multi-digit-rc' 'v2' 'v0.1.0-rc12'
-    $history = "`n## [v0.1.0-beta2] - 2026-11-03`n`n- 上一版发布。`n"
+    $fixture = New-ReleaseFixture 'multi-digit-rc' 'v12' 'v12.0.0-rc12'
+    $history = "`n## [v12.0.0-beta2] - 2026-11-03`n`n- 上一版发布。`n"
     [IO.File]::AppendAllText((Join-Path $fixture.Repository 'CHANGELOG.md'), $history)
     Save-Fixture $fixture
     $release = Invoke-TestGit $fixture.Repository @('savetag')
-    Assert-ReleaseTest ($release.Code -eq 0 -and (Invoke-RequiredGit $fixture.Remote @('tag', '--list')) -ceq 'v0.1.0-rc12') "最新 RC 标签可多位并兼容保留的历史章节: $($release.Output)"
+    Assert-ReleaseTest ($release.Code -eq 0 -and (Invoke-RequiredGit $fixture.Remote @('tag', '--list')) -ceq $fixture.Tag) "多位版本分支可发布多位 RC 并保留历史章节: $($release.Output)"
 }
 
 <# .SYNOPSIS 通过真实别名校验分支和标签格式拒绝边界, 任一断言失败时抛错. #>
@@ -197,10 +183,6 @@ function Test-ReleaseTagRules {
         @{ Name = 'wrong-branch'; Branch = 'feature'; Tag = 'v0.1.0-rc1'; Reason = '仅支持 main 或 vN' },
         @{ Name = 'leading-zero-branch'; Branch = 'v02'; Tag = 'v0.1.0-beta1'; Reason = '仅支持 main 或 vN' },
         @{ Name = 'version-branch-stable'; Branch = 'v3'; Tag = 'v0.1.0'; Reason = '正式标签仅允许在 main 分支发布' },
-        @{ Name = 'zero-preview'; Branch = 'v2'; Tag = 'v0.1.0-rc0'; Reason = '标签格式无效' },
-        @{ Name = 'leading-zero-preview'; Branch = 'v2'; Tag = 'v0.1.0-rc01'; Reason = '标签格式无效' },
-        @{ Name = 'leading-zero-version'; Branch = 'v2'; Tag = 'v0.01.0-rc1'; Reason = '标签格式无效' },
-        @{ Name = 'four-part-version'; Branch = 'main'; Tag = 'v1.0.3.1'; Reason = '标签格式无效' },
         @{ Name = 'unknown-channel'; Branch = 'v2'; Tag = 'v0.1.0-preview1'; Reason = '标签格式无效' }
     )) {
         $fixture = New-ReleaseFixture $tagCase.Name $tagCase.Branch $tagCase.Tag

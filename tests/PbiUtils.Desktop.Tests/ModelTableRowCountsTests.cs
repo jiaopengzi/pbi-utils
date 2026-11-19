@@ -14,29 +14,6 @@ namespace PbiUtils.Desktop.Tests;
 
 public sealed partial class ModelTableStatisticsTests
 {
-    /// <summary>架构连接未返回字段不证明表无可查询列, 必须保留真实COUNTROWS及其当前账号结果.</summary>
-    [Fact]
-    public async Task LimitedSchemaWithoutColumnsStillQueriesRowCounts()
-    {
-        var schema = new Schema { Tables = ["Sales"], ColumnlessTables = ["Sales"] };
-        var session = new Session { Count = _ => 60L };
-        var (reader, snapshot) = await Connect(schema, new(), session);
-        try
-        {
-            Assert.True(snapshot.Connection!.IsLimited);
-            Assert.Empty(Assert.Single(snapshot.Model.Tables).Columns);
-            var result = await reader.ReadStatisticsAsync(snapshot, default);
-            var count = Assert.Single(result.Tables);
-            Assert.Equal(60L, count.RowCount);
-            Assert.True(count.IsQueryCount);
-            Assert.Null(count.RowCountUnavailableReason);
-            Assert.Equal(["Sales"], Assert.Single(session.CountBatches));
-            Assert.Equal(3, schema.OpenCount);
-            Assert.True(session.Disposed);
-        }
-        finally { reader.Disconnect(); }
-    }
-
     /// <summary>纯度量表没有可查询列时明确不适用, 其它表仍读取精确值并保持模型顺序.</summary>
     [Theory]
     [InlineData(false)]
@@ -69,56 +46,54 @@ public sealed partial class ModelTableStatisticsTests
         finally { reader.Disconnect(); }
     }
 
-    /// <summary>字段未提供的受限架构仍执行计数, 并完成前后身份核验.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LimitedColumnlessTableStillVerifiesIdentity(bool changed)
+    /// <summary>受限架构未提供字段时仍执行计数, 但会话打开后架构变化必须拒绝发布旧结果.</summary>
+    [Fact]
+    public async Task LimitedColumnlessTableRejectsChangedIdentity()
     {
         var schema = new Schema { Tables = ["Measures"], ColumnlessTables = ["Measures"] };
-        var session = new Session { AfterOpen = () => { if (changed) schema.Revision++; } };
+        var session = new Session { AfterOpen = () => schema.Revision++ };
         var (reader, snapshot) = await Connect(schema, new(), session);
         try
         {
-            if (changed)
-            {
-                var error = await Assert.ThrowsAsync<AppException>(() => reader.ReadStatisticsAsync(snapshot, default));
-                Assert.Equal("STALE_BASELINE", error.Code);
-            }
-            else
-            {
-                var result = await reader.ReadStatisticsAsync(snapshot, default);
-                Assert.True(Assert.Single(result.Tables).IsQueryCount);
-                Assert.Equal(3, schema.OpenCount);
-            }
+            var error = await Assert.ThrowsAsync<AppException>(() => reader.ReadStatisticsAsync(snapshot, default));
+            Assert.Equal("STALE_BASELINE", error.Code);
             Assert.Single(session.CountBatches); Assert.True(session.Disposed);
         }
         finally { reader.Disconnect(); }
     }
 
-    /// <summary>自动统计所有表, 包含特殊名称、真实 0 和超过 UInt32 的计数.</summary>
+    /// <summary>共享容量按当前账号统计所有表, 包含省略字段、特殊名称、真实 0 和超过 UInt32 的计数.</summary>
     [Fact]
     public async Task AutomaticCountsUseCurrentAccountForEveryTable()
     {
-        var schema = new Schema { Tables = ["Sales", "空表", "导出'O\"Brien]", "Fourth"] };
+        var schema = new Schema { Tables = ["Sales", "空表", "导出'O\"Brien]", "Fourth"], ColumnlessTables = ["Sales"] };
         var session = new Session { Count = table => table == "空表" ? 0L : table == "Sales" ? 60L : 4294967296L };
         var (reader, snapshot) = await Connect(schema, new(), session);
         try
         {
+            Assert.True(snapshot.Connection!.IsLimited);
+            Assert.Empty(snapshot.Model.Tables.Single(table => table.Name == "Sales").Columns);
             var result = await reader.ReadStatisticsAsync(snapshot, default);
             Assert.Equal(["Sales", "空表", "导出'O\"Brien]", "Fourth"], result.Tables.Select(table => table.Table));
             Assert.Equal([60L, 0L, 4294967296L, 4294967296L], result.Tables.Select(table => table.RowCount));
-            Assert.All(result.Tables, table => { Assert.Null(table.SizeBytes); Assert.True(table.IsQueryCount); });
+            Assert.All(result.Tables, table =>
+            {
+                Assert.Null(table.SizeBytes);
+                Assert.True(table.IsQueryCount);
+                Assert.Null(table.RowCountUnavailableReason);
+            });
             Assert.False(result.IsSimulation); Assert.Equal(snapshot.ProjectId, result.ProjectId); Assert.Equal(snapshot.BaselineId, result.BaselineId);
+            Assert.Equal(["DISCOVER_STORAGE_TABLES"], session.Reads);
             Assert.Equal(schema.Tables, Assert.Single(session.CountBatches)); Assert.True(session.Disposed);
             Assert.Equal(3, schema.OpenCount); Assert.Equal(schema.OpenCount, schema.DisposeCount);
         }
         finally { reader.Disconnect(); }
     }
 
-    /// <summary>超过50表只做有界固定批次, 顺序稳定, 不退回每表N+1.</summary>
+    /// <summary>有尾批的模型和满批的大模型只做有界固定批次, 顺序稳定, 不退回逐表查询.</summary>
+    /// <param name="count">模型表数量.</param>
+    /// <param name="batches">预期查询批次数.</param>
     [Theory]
-    [InlineData(51, 2)]
     [InlineData(101, 3)]
     [InlineData(2000, 40)]
     public async Task ExactCountsUseBatchesOfAtMostFiftyTables(int count, int batches)

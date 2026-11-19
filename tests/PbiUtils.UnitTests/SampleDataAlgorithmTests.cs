@@ -129,11 +129,11 @@ public sealed class SampleDataAlgorithmTests
         }
         foreach (var row in storage.Tables[SampleTables.FileOrderItem])
         {
-            Assert.Contains(row[1], orders.Keys);
-            Assert.Contains(row[2], products.Keys);
-            Assert.Equal(Number(products[row[2]][4]), Number(row[3]));
+            var order = Assert.Contains(row[1], orders);
+            var product = Assert.Contains(row[2], products);
+            Assert.Equal(Number(product[4]), Number(row[3]));
             Assert.True(Integer(row[5]) >= 1);
-            var key = (orders[row[1]][2], row[2]);
+            var key = (order[2], row[2]);
             sold[key] = sold.GetValueOrDefault(key) + Integer(row[5]);
         }
         var received = storage.Tables[SampleTables.FileInventory].GroupBy(r => (Store: r[3], Product: r[1])).ToDictionary(g => g.Key, g => g.Sum(r => Integer(r[2])));
@@ -233,17 +233,26 @@ public sealed class SampleDataAlgorithmTests
         Assert.True(prior.Orders > 0);
     }
 
-    /// <summary>增量自动编号与业务编号均续接最大值, 无关维度不重生成.</summary>
+    /// <summary>重叠窗口在写入前拒绝, 合法追加续接编号并保持无关维度和历史目标.</summary>
     [Fact]
-    public void IncrementalContinuesIdsAndDoesNotModifyEarlierFactTargets()
+    public void IncrementalRejectsOverlapThenPreservesFactHistoryAndContinuesIds()
     {
         var storage = new MemoryStorage();
         new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
+        var orders = storage.Tables[SampleTables.FileOrder];
+        var count = orders.Count;
+        Assert.Throws<SampleDateConflictException>(() => new SampleDataGenerator(Options, Dataset).AppendIncremental(storage));
+        Assert.Equal(count, orders.Count);
+        Assert.Equal(0, storage.AppendCount);
+        var maxOrder = orders.Max(r => Integer(r[1][3..]));
+        var maxId = orders.Max(r => Integer(r[0]));
         var before = storage.Tables[SampleTables.FileSaleTarget].ToDictionary(r => (r[1], r[3]), r => r[4]);
-        var priorMaxYm = storage.Tables[SampleTables.FileOrder].Max(r => Ym(Date(r[3])));
+        var priorMaxYm = orders.Max(r => Ym(Date(r[3])));
         var dimensions = storage.Tables.Where(p => p.Key is not (SampleTables.FileInventory or SampleTables.FileOrder or SampleTables.FileOrderItem or SampleTables.FileSaleTarget)).ToDictionary(p => p.Key, p => p.Value.Select(r => string.Join('|', r)).ToArray());
         var result = new SampleDataGenerator(Options with { StartDate = "2025-06-02", EndDate = "2025-12-01" }, Dataset).AppendIncremental(storage);
         Assert.True(result.Orders > 0);
+        Assert.Equal("OC_" + (maxOrder + 1).ToString("D7", CultureInfo.InvariantCulture), orders[count][1]);
+        Assert.Equal((maxId + 1).ToString(CultureInfo.InvariantCulture), orders[count][0]);
         foreach (var file in new[] { SampleTables.FileInventory, SampleTables.FileOrder, SampleTables.FileOrderItem })
             Assert.Equal(Enumerable.Range(1, storage.Tables[file].Count), storage.Tables[file].Select(r => Integer(r[0])));
         Assert.Equal(storage.Tables[SampleTables.FileOrder].Count, storage.Tables[SampleTables.FileOrder].Select(r => r[1]).Distinct().Count());
@@ -253,23 +262,6 @@ public sealed class SampleDataAlgorithmTests
         storage.Tables.Remove(SampleTables.FileSaleTarget);
         new SampleDataGenerator(Options with { StartDate = "2026-01-01", EndDate = "2026-04-01" }, Dataset).AppendIncremental(storage);
         Assert.False(storage.Exists(SampleTables.FileSaleTarget));
-    }
-
-    /// <summary>冲突必须在追加写入器之前失败, 当前订单业务编号和自动编号均从最大值续接.</summary>
-    [Fact]
-    public void IncrementalRejectsOverlapBeforeAppendAndContinuesCurrentFactIds()
-    {
-        var storage = new MemoryStorage();
-        new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
-        var count = storage.Tables[SampleTables.FileOrder].Count;
-        Assert.Throws<SampleDateConflictException>(() => new SampleDataGenerator(Options, Dataset).AppendIncremental(storage));
-        Assert.Equal(count, storage.Tables[SampleTables.FileOrder].Count);
-        Assert.Equal(0, storage.AppendCount);
-        var maxOrder = storage.Tables[SampleTables.FileOrder].Max(r => Integer(r[1][3..]));
-        var maxId = storage.Tables[SampleTables.FileOrder].Max(r => Integer(r[0]));
-        new SampleDataGenerator(Options with { StartDate = "2025-06-02", EndDate = "2025-09-01" }, Dataset).AppendIncremental(storage);
-        Assert.Equal("OC_" + (maxOrder + 1).ToString("D7", CultureInfo.InvariantCulture), storage.Tables[SampleTables.FileOrder][count][1]);
-        Assert.Equal((maxId + 1).ToString(CultureInfo.InvariantCulture), storage.Tables[SampleTables.FileOrder][count][0]);
     }
 
     /// <summary>任一事实表缺少自动编号时在追加前拒绝, 不按业务编号或行宽推测旧格式.</summary>

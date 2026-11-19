@@ -210,8 +210,10 @@ const button = (label: string) =>
 it("初始按包读取摘要, 选择读取整包, 更改分页大小不清除整包选择", async () => {
     const { wrapper, transport, close } = await fixture()
     expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(2)
+    expect(wrapper.getComponent(ElSelect).props("modelValue")).toBe("daxlib")
+    expect(transport.requests.some((item) => item.method === "udf.catalogRefresh")).toBe(false)
     expect(transport.requests.filter((item) => item.params.action === "packages").map((item) => item.params.offset)).toEqual([0])
-    expect(transport.requests.some((item) => ["versions", "package"].includes(String(item.params.action)))).toBe(false)
+    expect(transport.requests.some((item) => ["versions", "package", "function"].includes(String(item.params.action)))).toBe(false)
     await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
     await flushPromises()
     expect(wrapper.props("modelValue")[0]?.functions).toEqual(transport.pkg("SVG", "1.0.0").functions.map((fn) => fn.name))

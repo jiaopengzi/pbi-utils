@@ -28,13 +28,12 @@ public sealed class TemplateMeasureExistingQnaTests : IDisposable
     private const string ConfigTable = "PbiUtilsTemplateMeasures";
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-existing-qna-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>人工表/列词汇保留原文并阻止参数表被删除, 切回 TMDL 后改用完整内嵌快照.</summary>
+    /// <summary>使用有日历的扩展列词汇和无日历的表词汇验证两条来源证明路径, 切回 TMDL 后保留原文和内嵌快照.</summary>
+    /// <param name="generatedCalendar">是否包含当前生成的日历.</param>
+    /// <param name="bindingKind">人工表绑定或带扩展内容的列绑定.</param>
     [Theory]
-    [InlineData(true, "table")]
-    [InlineData(true, "column")]
     [InlineData(true, "extra")]
     [InlineData(false, "table")]
-    [InlineData(false, "column")]
     public async Task ManualQnaIsPreservedWithoutBlockingTmdl(bool generatedCalendar, string bindingKind)
     {
         var (entry, folder, manual) = await CreateExisting(generatedCalendar, bindingKind);

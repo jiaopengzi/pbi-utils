@@ -114,22 +114,23 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
     return { wrapper, udf, transport, bridge, local, dialog: localDialog, close }
 }
 
-it.each((["scaffold", "configuration"] as const).flatMap((parent) => (["daxlib", "local", "custom"] as const).map((source) => ({ parent, source }))))(
-    "$parent 的 $source 入口关闭本地详情后重新读取当前基线并打开编辑器",
-    async ({ parent, source }) => {
-        const { udf, transport, local, dialog } = await fixture(parent, source)
-        await dialog()
-            .findAll("button")
-            .find((button) => button.text() === "编辑")!
-            .trigger("click")
-        await flushPromises()
-        expect(transport.requests.filter((request) => request.method === "udf.localGet").map((request) => request.params)).toEqual([{ id: local.id }])
-        const editor = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="编辑"]')!)
-        expect(editor.exists()).toBe(true)
-        expect(editor.find<HTMLInputElement>("input").element.value).toBe("Local.Handoff")
-        expect(udf.props("disabled")).toBe(true)
-    },
-)
+it.each([
+    { parent: "scaffold", source: "daxlib" },
+    { parent: "configuration", source: "local" },
+    { parent: "configuration", source: "custom" },
+] as const)("$parent 的 $source 入口关闭本地详情后重新读取当前基线并打开编辑器", async ({ parent, source }) => {
+    const { udf, transport, local, dialog } = await fixture(parent, source)
+    await dialog()
+        .findAll("button")
+        .find((button) => button.text() === "编辑")!
+        .trigger("click")
+    await flushPromises()
+    expect(transport.requests.filter((request) => request.method === "udf.localGet").map((request) => request.params)).toEqual([{ id: local.id }])
+    const editor = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="编辑"]')!)
+    expect(editor.exists()).toBe(true)
+    expect(editor.find<HTMLInputElement>("input").element.value).toBe("Local.Handoff")
+    expect(udf.props("disabled")).toBe(true)
+})
 
 it("父级真实外部锁在详情交接时保持, 不读取或打开编辑器", async () => {
     const { wrapper, transport, dialog } = await fixture("configuration", "daxlib")

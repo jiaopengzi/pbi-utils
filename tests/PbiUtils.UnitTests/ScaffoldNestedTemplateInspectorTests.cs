@@ -19,33 +19,27 @@ public sealed class ScaffoldNestedTemplateInspectorTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-nested-template-inspector-" + Guid.NewGuid().ToString("N"));
     private string UserRoot => Path.Combine(root, "user");
 
-    /// <summary>目录接受的生成工程必须也能读取模型字段, 不能把 PBIP 内相对报表路径解释为模板根路径.</summary>
+    /// <summary>同一嵌套生成模板支持纯内存日期预览及模型字段检查, 相对绑定与源基线正确.</summary>
     [Fact]
-    public async Task InspectGeneratedUserTemplateResolvesReportFromNestedEntry()
+    public async Task GeneratedUserTemplateSupportsReadOnlyPreviewAndInspectionFromNestedEntry()
     {
         var (catalog, template) = await CreateGeneratedUserTemplateAsync();
         var inspector = new ScaffoldTemplateInspector(catalog, UserRoot);
+        var inspectionRoot = Path.Combine(UserRoot, "scaffold", "inspect");
+        var preview = await inspector.PreviewCalendarAsync(template.Info.Id, template.Info.Baseline, Options(), "zh-cn", default);
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(UserRoot, "templates", "pbip", "Generated", "pbip", "Generated.SemanticModel", "definition"));
+        Assert.Equal(database.Model.Expressions["PbiUtilsCalendar"].Expression, preview.FunctionExpression);
+        Assert.Equal(Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables["Calendar"].Partitions).Source).Expression, preview.InvocationExpression);
+        Assert.False(Directory.Exists(inspectionRoot));
+        Assert.Equal(template.Info.Baseline, (await catalog.GetAsync(template.Info.Id, default)).Info.Baseline);
+
         var details = await inspector.InspectAsync(template.Info.Id, template.Info.Baseline, default);
         Assert.Equal("Calendar", details.DefaultDateTable);
         Assert.Equal("Dates", details.DefaultDateColumn);
         var table = Assert.Single(details.Tables);
         Assert.Equal("Calendar", table.Name);
         Assert.Equal(["Dates", "Year"], table.Columns.Select(column => column.Name));
-        Assert.Empty(Directory.GetDirectories(Path.Combine(UserRoot, "scaffold", "inspect")));
-        Assert.Equal(template.Info.Baseline, (await catalog.GetAsync(template.Info.Id, default)).Info.Baseline);
-    }
-
-    /// <summary>嵌套用户模板的纯内存预览读取同一真实模型, 不产生检查目录或修改源文件.</summary>
-    [Fact]
-    public async Task PreviewGeneratedUserTemplateReadsNestedFrozenModelWithoutWritingFiles()
-    {
-        var (catalog, template) = await CreateGeneratedUserTemplateAsync();
-        var inspector = new ScaffoldTemplateInspector(catalog, UserRoot);
-        var preview = await inspector.PreviewCalendarAsync(template.Info.Id, template.Info.Baseline, Options(), "zh-cn", default);
-        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(UserRoot, "templates", "pbip", "Generated", "pbip", "Generated.SemanticModel", "definition"));
-        Assert.Equal(database.Model.Expressions["PbiUtilsCalendar"].Expression, preview.FunctionExpression);
-        Assert.Equal(Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables["Calendar"].Partitions).Source).Expression, preview.InvocationExpression);
-        Assert.False(Directory.Exists(Path.Combine(UserRoot, "scaffold", "inspect")));
+        Assert.Empty(Directory.GetDirectories(inspectionRoot));
         Assert.Equal(template.Info.Baseline, (await catalog.GetAsync(template.Info.Id, default)).Info.Baseline);
     }
 

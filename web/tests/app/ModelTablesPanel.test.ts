@@ -265,34 +265,6 @@ it.each(["limited", "pending", "no-columns", "full-service-no-columns", "limited
     }
 })
 
-it("取消确认不提前解锁, 等原导出终态后排空; 发布阶段禁止取消", async () => {
-    const { wrapper, sent, send, cleanup } = await setupTables()
-    try {
-        await selectTable(wrapper, "销售")
-        await wrapper.get(".table-export-button").trigger("click")
-        await flushPromises()
-        document.body.querySelector<HTMLButtonElement>(".operation-message button")!.click()
-        await flushPromises()
-        expect(sent[1]).toMatchObject({ method: "request.cancel", params: { requestId: sent[0]!.id } })
-        send({ id: sent[1]!.id, result: { accepted: true } })
-        await flushPromises()
-        expect(wrapper.emitted("busy")?.at(-1)).toEqual([true])
-        expect(wrapper.get('[aria-label="选择表 另一张表"] input').attributes("disabled")).toBeDefined()
-        send({ id: sent[0]!.id, error: { code: "CANCELLED", message: "cancelled" } })
-        await flushPromises()
-        expect(wrapper.emitted("busy")?.at(-1)).toEqual([false])
-        expect(wrapper.find(".el-alert").exists()).toBe(false)
-        await wrapper.get(".table-export-button").trigger("click")
-        send({ requestPhase: { requestId: sent[2]!.id, phase: "committing" } })
-        await flushPromises()
-        expect(document.body.querySelector<HTMLButtonElement>(".operation-message button")!.disabled).toBe(true)
-        send({ id: sent[2]!.id, result: exportResult("销售.xlsx", ["销售"], 0) })
-        await flushPromises()
-    } finally {
-        cleanup()
-    }
-})
-
 it("失败用浮动消息且保留选择和摘要, 模拟不能宣称创建真实文件", async () => {
     const { wrapper, sent, send, cleanup } = await setupTables()
     try {

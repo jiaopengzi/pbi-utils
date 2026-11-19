@@ -78,7 +78,7 @@ async function prepare(source: "file" | "instance" | "service" | "remote") {
     return { wrapper, bridge, original, method, action }
 }
 
-it.each(["file", "instance", "service", "remote"] as const)("%s 连接成功后自动进入模型并释放导航锁", async (source) => {
+it.each(["file", "instance", "service"] as const)("%s 连接成功后自动进入模型并释放导航锁", async (source) => {
     const { wrapper, bridge, method, action } = await prepare(source)
     try {
         const result = pendingResult<ProjectSnapshot>()
@@ -92,7 +92,7 @@ it.each(["file", "instance", "service", "remote"] as const)("%s 连接成功后�
             ...structuredClone(previewProject),
             projectId: `connected-${source}`,
             projectPath: `model://${source}`,
-            connection: { kind: source === "service" ? "powerbi-service" : source === "remote" ? "ssas-xmla" : "desktop", label: source },
+            connection: { kind: source === "service" ? "powerbi-service" : "desktop", label: source },
         }
         result.resolve(snapshot)
         await flushPromises()
@@ -122,7 +122,7 @@ it.each(["CONNECTION_FAILED", "CANCELLED"])("连接 %s 保留原页面和模型,
 })
 
 it("远端连接成功仍等待一次性上下文排空, 再进入模型且不遗留 busy", async () => {
-    const { wrapper, bridge, action } = await prepare("remote")
+    const { wrapper, bridge, method, action } = await prepare("remote")
     try {
         const connection = pendingResult<ProjectSnapshot>()
         const context = pendingResult<{ formId: string; recent: [] }>()
@@ -130,12 +130,13 @@ it("远端连接成功仍等待一次性上下文排空, 再进入模型且不�
         request.mockReturnValueOnce({ id: "connect-remote", promise: connection.promise })
         request.mockReturnValueOnce({ id: "renew-context", promise: context.promise })
         await action()
-        connection.resolve({
+        const snapshot: ProjectSnapshot = {
             ...structuredClone(previewProject),
             projectId: "remote-complete",
             projectPath: "model://remote",
             connection: { kind: "ssas-xmla", label: "SSAS / XMLA" },
-        })
+        }
+        connection.resolve(snapshot)
         await flushPromises()
         expect(request).toHaveBeenLastCalledWith("remote.form", {})
         expect(wrapper.get('nav button[aria-label="连接"]').attributes("aria-current")).toBe("page")
@@ -143,7 +144,10 @@ it("远端连接成功仍等待一次性上下文排空, 再进入模型且不�
         context.resolve({ formId: "next-context", recent: [] })
         await flushPromises()
         expect(wrapper.get('nav button[aria-label="模型"]').attributes("aria-current")).toBe("page")
+        expect(wrapper.getComponent(ModelPanel).props("project")).toEqual(snapshot)
         expect(wrapper.get(".content").attributes("aria-busy")).toBe("false")
+        expect(wrapper.findAll("nav button").every((button) => button.attributes("disabled") === undefined)).toBe(true)
+        expect(request.mock.calls.filter(([name]) => name === method)).toHaveLength(1)
         expect(request.mock.calls.filter(([name]) => name === "request.cancel")).toHaveLength(0)
     } finally {
         wrapper.unmount()

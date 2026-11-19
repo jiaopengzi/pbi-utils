@@ -87,6 +87,20 @@ try {
     Assert ($stable.Version -ceq '0.2.0' -and !$stable.Prerelease) 'main 的发布准备从 CHANGELOG 生成正式版本'
     $stableBuild = Get-PbiReleaseContext -RepositoryRoot $sandbox -Ref 'refs/heads/main'
     Assert ($stableBuild.ArchiveName -ceq 'pbi-utils-v0.2.0-win-x64-without-dotnet.zip') '正式版文件名必须带精确发布标签'
+    # 分支与标签组合复用同一个发布规则. 各入口的 Git 读写由 release-alias-tests.ps1 验证.
+    foreach ($case in @(
+        @{ Branch = 'main'; Tag = 'v2.0.0-rc1' },
+        @{ Branch = 'main'; Tag = 'v2.0.0-alpha1' },
+        @{ Branch = 'main'; Tag = 'v2.0.0-beta1' },
+        @{ Branch = 'v2'; Tag = 'v2.0.0-beta2' },
+        @{ Branch = 'v3'; Tag = 'v3.0.0-alpha1' },
+        @{ Branch = 'v12'; Tag = 'v12.0.0-rc1' }
+    )) {
+        $tag = $case.Tag
+        "## [$tag] - 2026-11-14`n- 内容。`n$validChangelog" | Set-Content -LiteralPath $changelogPath
+        $prepared = Initialize-PbiReleaseVersion -RepositoryRoot $sandbox -Branch $case.Branch
+        Assert ($prepared.Tag -ceq $tag -and $prepared.Prerelease -and [IO.File]::ReadAllText($versionPath) -ceq "$tag`n") "$($case.Branch) 必须按完整标签准备预发行版本 $tag"
+    }
     $validChangelog | Set-Content -LiteralPath (Join-Path $sandbox 'CHANGELOG.md')
     $preview = Initialize-PbiReleaseVersion -RepositoryRoot $sandbox -Branch v2
     foreach ($ref in @('refs/tags/v0.2.0', 'refs/tags/v0.1.0', 'refs/tags/v0.1.0-rc0', 'refs/tags/v0.1.0-rc.1', 'refs/heads/other', 'refs/heads/v02')) {

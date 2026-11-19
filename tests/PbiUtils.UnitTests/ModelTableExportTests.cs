@@ -281,19 +281,25 @@ public sealed class ModelTableExportTests : IDisposable
     }
 
     /// <summary>Excel 行列硬上限必须整批失败并保留原目标, 不静默截断为成功文件.</summary>
+    /// <param name="rows">为 true 时验证首个越界行, 否则验证列数越界在读取前失败.</param>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ExcelRowAndColumnLimitsKeepOriginalFile(bool rows)
     {
+        const int firstOverflowRow = 1048576;
+        var reads = 0;
         File.WriteAllText(Destination("xlsx"), "original");
-        var source = new Source([["x"]])
+        // 行数检查与具体单元格内容无关, 空值省去每行的文本转义, 仍写真实工作簿.
+        var source = new Source([[null]])
         {
             ColumnNames = rows ? ["Col"] : Enumerable.Range(0, 16385).Select(i => "C" + i).ToArray(),
-            GeneratedRows = rows ? 1048576 : 0
+            GeneratedRows = rows ? firstOverflowRow : 0,
+            BeforeRow = () => reads++
         };
         var error = await Assert.ThrowsAsync<AppException>(() => Export(source, "xlsx"));
         Assert.Equal("EXPORT_EXCEL_LIMIT", error.Code);
+        Assert.Equal(rows ? firstOverflowRow : 0, reads);
         Assert.Equal("original", File.ReadAllText(Destination("xlsx")));
         Assert.Single(Directory.GetFiles(root));
     }

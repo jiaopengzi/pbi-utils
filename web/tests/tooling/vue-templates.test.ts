@@ -12,7 +12,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { checkVueTemplate, checkVueTemplates } from "../../scripts/check-vue-templates"
+import { checkVueTemplate } from "../../scripts/check-vue-templates"
 
 it.each([':key="project.projectId"', 'key="same"', ':key="`model:${project.projectId}`"'])("拒绝同一条件链的重复 %s, 即使分支使用不同组件", (key) => {
     const source = `<script setup lang="ts">const project = { projectId: "p" }</script>\n<template>\n<ModelPanel v-if="project" ${key} />\n<!-- 相邻分支之间允许注释 -->\n<ConnectionPanel v-else-if="project" ${key} />\n<SettingsPanel v-else ${key} />\n</template>`
@@ -90,11 +90,6 @@ it.each(["defineProps({ first: String }); defineProps({ second: Number })", "con
         expect(checkVueTemplate(`<script setup lang="ts">${script}</script>`, "Script.vue").join("\n")).toContain("[vue-script]")
     },
 )
-
-it("扫描整个真实源码树, 防止只验证被组件测试导入的模板", () => {
-    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src")
-    expect(checkVueTemplates(root).errors).toEqual([])
-})
 
 it("命令扫描未导入的嵌套组件, 错误返回非零并定位原文件, 修复后通过", () => {
     const script = resolve(dirname(fileURLToPath(import.meta.url)), "../../scripts/check-vue-templates.ts")

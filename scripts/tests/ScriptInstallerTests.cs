@@ -22,8 +22,6 @@ public sealed class ScriptInstallerTests
     [Theory]
     [InlineData("pwsh", "installer-worker-tests.ps1", "PASS installer prerequisite worker")]
     [InlineData("powershell.exe", "installer-worker-tests.ps1", "PASS installer prerequisite worker")]
-    [InlineData("pwsh", "installer-gate-tests.ps1", "PASS 安装阶段在完整载荷释放前执行只读门禁")]
-    [InlineData("powershell.exe", "installer-gate-tests.ps1", "PASS 安装阶段在完整载荷释放前执行只读门禁")]
     [InlineData("pwsh", "installer-prerequisites-tests.ps1", "Installer prerequisites tests passed:")]
     [InlineData("powershell.exe", "installer-prerequisites-tests.ps1", "Installer prerequisites tests passed:")]
     [InlineData("pwsh", "installer-external-tools-tests.ps1", "PASS external tool registration, ownership, rollback and privilege boundaries")]

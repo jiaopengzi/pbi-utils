@@ -29,7 +29,7 @@ async function cleanup(root: string, tempRoot: string): Promise<void> {
  * @param characters 必须保留在最终JS中的字符串字符数; 实际UTF8体积由OutputChunk独立记录.
  * @param late 是否在原生写盘回调产生独立告警, 不以超限块代替该边界.
  * @param swallowed 是否受控吞掉logger抛错, 验证原生吞异常后进程仍失败.
- * @param dynamic 是否使用实际动态导入生成非entry块.
+ * @param dynamic 是否同时生成超限 ASCII 入口和实际动态导入块.
  * @param character 固定负载字符, 中文用于验证UTF8字节与字符数的区别.
  * @param failure 独立写盘或解析主错误, 验证原始原因不会被通用日志覆盖.
  * @returns 已结束CLI的状态和原始输出; 超时、启动或清理身份异常直接失败.
@@ -61,11 +61,15 @@ export default env => {
             resolveId(id) { if (id.startsWith('virtual:chunk-')) return '\\0' + id.slice(8); },
             load(id) {
                 if (id === '\\0chunk-boundary' && ${failure === "parse"}) return 'export const broken = ;';
-                if (id === '\\0chunk-boundary' && ${dynamic}) return 'import("virtual:chunk-payload").then(m=>globalThis.__pbiChunkBoundary=m.default)';
+                if (id === '\\0chunk-boundary' && ${dynamic}) return 'globalThis.__pbiChunkEntry=' + JSON.stringify('x'.repeat(510000)) + ';import("virtual:chunk-payload").then(m=>globalThis.__pbiChunkBoundary=m.default)';
                 if (id === '\\0chunk-boundary' || id === '\\0chunk-payload') return (id.endsWith('payload') ? 'export default ' : 'globalThis.__pbiChunkBoundary=') + JSON.stringify(${JSON.stringify(character)}.repeat(${characters}));
             },
-            generateBundle(_options, bundle) {
-                writeFileSync(${JSON.stringify(path.join(root, "chunks.json"))}, JSON.stringify(Object.values(bundle).filter(chunk => chunk.type === 'chunk').map(chunk => ({ file: chunk.fileName, bytes: Buffer.byteLength(chunk.code, 'utf8'), characters: chunk.code.length, isEntry: chunk.isEntry }))));
+            generateBundle: {
+                // 与体积门禁一样, 在 Vite 展开动态导入的预加载标记后读取最终块.
+                order: 'post',
+                handler(_options, bundle) {
+                    writeFileSync(${JSON.stringify(path.join(root, "chunks.json"))}, JSON.stringify(Object.values(bundle).filter(chunk => chunk.type === 'chunk').map(chunk => ({ file: chunk.fileName, bytes: Buffer.byteLength(chunk.code, 'utf8'), characters: chunk.code.length, isEntry: chunk.isEntry }))));
+                }
             },
             writeBundle() {
                 if (${failure === "write"}) throw new Error('controlled primary write error');
@@ -110,7 +114,7 @@ export default env => {
 }
 
 /** 按fixture观测到的真实最终块核对失败原因, 不让其它非零错误冒充正确的体积门禁. */
-function expectSizeFailure(result: ProbeResult, select: (chunk: ChunkFact) => boolean = () => true): void {
+function expectSizeFailure(result: ProbeResult, select: (chunk: ChunkFact) => boolean): void {
     const chunk = result.chunks.find((item) => item.bytes > 500000 && select(item))
     expect(chunk, JSON.stringify(result.chunks)).toBeDefined()
     expect(result.code, result.output).not.toBe(0)
@@ -123,17 +127,10 @@ it("真实Vite CLI允许正常小块, 不把所有构建都无条件拒绝", asy
     expect(result.code, result.output).toBe(0)
 }, 35000)
 
-it("真实Vite CLI必须拒绝超过500000B的最终JS块", async () => {
-    const result = await buildProbe(510000)
-    expectSizeFailure(result)
-}, 35000)
-
-it("真实Vite CLI对动态import的非entry超限块也必须拒绝", async () => {
-    expectSizeFailure(await buildProbe(510000, false, false, true), (chunk) => !chunk.isEntry)
-}, 35000)
-
-it("真实Vite CLI按最终UTF8字节拒绝中文超限块, 不使用字符数或gzip", async () => {
-    expectSizeFailure(await buildProbe(180000, false, false, false, "中"), (chunk) => chunk.characters < 500000)
+it("真实Vite CLI同时报告超限的 ASCII 入口与 UTF-8 动态导入块", async () => {
+    const result = await buildProbe(180000, false, false, true, "中")
+    expectSizeFailure(result, (chunk) => chunk.isEntry && chunk.characters > 500000)
+    expectSizeFailure(result, (chunk) => !chunk.isEntry && chunk.characters < 500000)
 }, 35000)
 
 it("真实Vite CLI必须保留并拒绝独立的小块writeBundle告警", async () => {

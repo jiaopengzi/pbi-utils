@@ -118,54 +118,6 @@ class CatalogTransport implements Transport {
         for (const listener of this.listeners) listener(new MessageEvent("message", { data: { protocolVersion: 1, ...value } }))
     }
 }
-it("初始仅查询函数摘要, 单选和多选均保留明确历史tag, 查看才读取详情", async () => {
-    const bridge = new BridgeClient(new CachedMockTransport())
-    const request = vi.spyOn(bridge, "request")
-    const wrapper = mount(UdfStep, {
-        props: {
-            bridge: markRaw(bridge),
-            disabled: false,
-            modelValue: [] as UdfSelection[],
-            "onUpdate:modelValue": (value: UdfSelection[]) => {
-                void wrapper.setProps({ modelValue: value })
-            },
-        },
-    })
-    await flushPromises()
-    expect(request.mock.calls.some(([method]) => method === "udf.catalogRefresh")).toBe(false)
-    expect(wrapper.findComponent(ElSelect).props("modelValue")).toBe("daxlib")
-    expect(wrapper.find(".udf-source-picker").exists()).toBe(true)
-    expect(wrapper.text()).not.toContain("函数前缀")
-    expect(wrapper.text()).toContain("mock.sample")
-    expect(request.mock.calls.filter(([, params]) => "action" in params && ["package", "versions", "function"].includes(String(params.action)))).toHaveLength(0)
-    await button(wrapper, "搜索").trigger("click")
-    await flushPromises()
-    const sourceSelect = wrapper.findComponent(ElSelect)
-    await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
-    await flushPromises()
-    await chooseTag(wrapper, "0.9.0")
-    await flushPromises()
-    expect(wrapper.props("modelValue")[0]!.version).toBe("0.9.0")
-    expect(wrapper.props("modelValue")[0]?.functions).toEqual(["Mock.Sample.First", "Mock.Sample.Second"])
-    expect(wrapper.props("modelValue")[0]!.version).toBe("0.9.0")
-    expect(wrapper.props("modelValue")[0]!.baseline).toBe("c".repeat(64))
-    const catalogCalls = request.mock.calls.filter(([method]) => method === "udf.catalog")
-    expect(catalogCalls.find(([, params]) => "action" in params && params.action === "package")![1]).toMatchObject({
-        action: "package",
-        source: "daxlib",
-        version: "1.10.0",
-    })
-    await sourceSelect.setValue("local")
-    sourceSelect.vm.$emit("change", "local")
-    await flushPromises()
-    expect(wrapper.props("modelValue")).toHaveLength(1)
-    await sourceSelect.setValue("daxlib")
-    sourceSelect.vm.$emit("change", "daxlib")
-    await flushPromises()
-    expect(wrapper.find(".udf-library-card").exists()).toBe(true)
-    wrapper.unmount()
-    bridge.dispose()
-})
 it("本地新增, 基线更新和取消删除不会删除条目, 明确确认后删除", async () => {
     const bridge = new BridgeClient(new CachedMockTransport())
     const wrapper = mount(UdfStep, { attachTo: document.body, props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })

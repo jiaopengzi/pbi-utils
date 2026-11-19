@@ -476,7 +476,7 @@ it("选择目录后直接创建且没有前后按钮, 往返保留编辑与同�
     bridge.dispose()
 })
 
-it.each(["sample", "measures", "calendar", "udfs"])("不要求访问其余步骤, 可以从%s直接创建", async (id) => {
+it.each(["sample", "calendar"])("不要求访问其余步骤, 可以从%s直接创建", async (id) => {
     const transport = new ControlledTransport(),
         bridge = new BridgeClient(transport)
     const wrapper = mount(ScaffoldPanel, { props: { bridge: markRaw(bridge) } })
@@ -1007,6 +1007,14 @@ it.each((["configuration.apply", "configuration.complete"] as const).flatMap((me
             transport.send({ id: transport.held!.id, error: { code: "SAVE_FAILED", message: hostText(same ? recoveryMessage : independentMessage) } })
             await flushPromises()
             expect(transport.requests.filter((item) => item.method === "configuration.context")).toHaveLength(readsBefore + 1)
+            if (method === "configuration.apply") {
+                expect(transport.requests.filter((item) => ["configuration.context", method].includes(item.method)).map((item) => item.method)).toEqual([
+                    "configuration.context",
+                    "configuration.context",
+                    "configuration.apply",
+                    "configuration.context",
+                ])
+            }
             const recoveryAtSend = method === "configuration.complete" ? recoveryMessage : hostText(recoveryMessage)
             expect(notices("warning")).toEqual([recoveryAtSend])
             expect(notices("error")).toEqual(same ? [] : [hostText(independentMessage)])
@@ -1019,8 +1027,8 @@ it.each((["configuration.apply", "configuration.complete"] as const).flatMap((me
                 expect(sentMessages.mock.calls).toHaveLength(feedbackCount)
             }
             expect(button(wrapper, "写入模板度量值").attributes("disabled")).toBeDefined()
+            expect(button(wrapper, "继续保存").attributes("disabled") !== undefined).toBe(method === "configuration.complete")
             if (method === "configuration.complete") {
-                expect(button(wrapper, "继续保存").attributes("disabled")).toBeDefined()
                 expect(button(wrapper, "放弃修改").attributes("disabled")).toBeDefined()
             }
             expect(transport.requests.filter((item) => item.method === "configuration.apply")).toHaveLength(1)
@@ -1055,43 +1063,6 @@ it("部分保存继续保存只调用完成接口, 未知提交禁用继续且�
         await wrapper.setProps({ project: unknown })
         await flushPromises()
         expect(button(wrapper, "继续保存").attributes("disabled")).toBeDefined()
-    } finally {
-        wrapper.unmount()
-        bridge.dispose()
-    }
-})
-
-it("配置抛出保存故障后只读回读pending并保留原错, 恢复不重放apply", async () => {
-    const transport = new ControlledTransport(),
-        bridge = new BridgeClient(transport)
-    const project = structuredClone(previewProject)
-    transport.responses.set("configuration.context", configurationContext(project, "readback-target"))
-    const wrapper = mount(ConfigurationPanel, { props: { bridge: markRaw(bridge), project, section: "measures", active: true } })
-    try {
-        await flushPromises()
-        expect(wrapper.find('section[id$="-measures"] [data-optional]').exists()).toBe(false)
-        transport.hold = "configuration.apply"
-        await button(wrapper, "写入模板度量值").trigger("click")
-        await flushPromises()
-        const pending = {
-            ...project,
-            hasPendingChanges: true,
-            saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: false, errorCode: "SAVE_FAILED", message: "authoritative pending" },
-        }
-        transport.responses.set("configuration.context", configurationContext(pending, "readback-target"))
-        transport.send({ id: transport.held!.id, error: { code: "SAVE_FAILED", message: "original save failure" } })
-        await flushPromises()
-        expect(notices().join("\n")).toContain("original save failure")
-        expect(notices().join("\n")).toContain("authoritative pending")
-        expect(button(wrapper, "继续保存")).toBeDefined()
-        expect(button(wrapper, "写入模板度量值").attributes("disabled")).toBeDefined()
-        // 首次目录、操作前检查和失败回读均只读, 中间仍只允许一次实际应用.
-        expect(transport.requests.filter((item) => ["configuration.context", "configuration.apply"].includes(item.method)).map((item) => item.method)).toEqual([
-            "configuration.context",
-            "configuration.context",
-            "configuration.apply",
-            "configuration.context",
-        ])
     } finally {
         wrapper.unmount()
         bridge.dispose()

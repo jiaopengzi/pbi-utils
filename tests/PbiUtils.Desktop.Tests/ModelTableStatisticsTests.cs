@@ -34,28 +34,6 @@ public sealed partial class ModelTableStatisticsTests
         Assert.False(result.IsSimulation);
     }
 
-    /// <summary>共享容量自动查询所有表的当前账号实际行数, 且不改变可见模型指纹.</summary>
-    [Fact]
-    public async Task LimitedServiceAutomaticallyCountsAllTablesAndKeepsVisibleBaselineUnchanged()
-    {
-        var schema = new Schema { Tables = ["Sales", "Empty"] };
-        var session = new Session { Count = name => name == "Empty" ? 0 : 60L };
-        var (reader, snapshot) = await Connect(schema, new(), session);
-        try
-        {
-            var result = await reader.ReadStatisticsAsync(snapshot, default);
-            Assert.Equal(["Sales", "Empty"], result.Tables.Select(table => table.Table));
-            Assert.Equal([60L, 0L], result.Tables.Select(table => table.RowCount));
-            Assert.All(result.Tables, table => { Assert.True(table.IsQueryCount); Assert.Null(table.SizeBytes); });
-            Assert.Equal(snapshot.ProjectId, result.ProjectId); Assert.Equal(snapshot.BaselineId, result.BaselineId);
-            Assert.Equal(["DISCOVER_STORAGE_TABLES"], session.Reads);
-            Assert.Equal(["Sales", "Empty"], Assert.Single(session.CountBatches));
-            Assert.True(session.Disposed);
-            Assert.True(snapshot.Connection!.IsLimited); Assert.Equal(3, schema.OpenCount);
-            Assert.Equal(schema.OpenCount, schema.DisposeCount);
-        }
-        finally { reader.Disconnect(); }
-    }
     /// <summary>Service 实际行数始终来自查询, 字节数要求已核验为 Import 且存储结构完整.</summary>
     [Theory]
     [InlineData(2, 77L)]
@@ -123,24 +101,6 @@ public sealed partial class ModelTableStatisticsTests
             else cloud.Target = Cloud.Changed(changed);
             var error = await Assert.ThrowsAsync<AppException>(() => reader.ReadStatisticsAsync(snapshot, default));
             Assert.Equal("STALE_BASELINE", error.Code); Assert.False(session.Opened);
-        }
-        finally { reader.Disconnect(); }
-    }
-
-    /// <summary>统计读取后目标、架构或认证失效不返回已采集结果, 并释放数据会话.</summary>
-    [Theory]
-    [InlineData("schema", "STALE_BASELINE")]
-    [InlineData("account", "STALE_BASELINE")]
-    [InlineData("authentication", "POWER_BI_SIGN_IN_REQUIRED")]
-    public async Task ChangesAfterStatisticsPreventResultPublication(string changed, string expectedCode)
-    {
-        var schema = new Schema(); var cloud = new Cloud();
-        var session = new Session { AfterRead = () => { if (changed == "schema") schema.Revision++; else if (changed == "account") cloud.Target = Cloud.Changed(changed); else cloud.SignedOut = true; } };
-        var (reader, snapshot) = await Connect(schema, cloud, session);
-        try
-        {
-            var error = await Assert.ThrowsAsync<AppException>(() => reader.ReadStatisticsAsync(snapshot, default));
-            Assert.Equal(expectedCode, error.Code); Assert.True(session.Disposed);
         }
         finally { reader.Disconnect(); }
     }

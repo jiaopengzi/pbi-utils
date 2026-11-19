@@ -400,13 +400,11 @@ public sealed class ScaffoldModelTests : IDisposable
         _ = await new ProjectReader().ReadAsync(Path.Combine(stage, result.EntryFile), default);
     }
 
-    /// <summary>曾被保留的目录名可以使用产品产物作为模板, 并经预览和创建更新根参数, 保持模型归属及源文件.</summary>
-    /// <param name="templateName">要验证的用户模板目录名.</param>
-    [Theory]
-    [InlineData("page")]
-    [InlineData("retail")]
-    public async Task GeneratedProjectCanBeReusedAsUserTemplate(string templateName)
+    /// <summary>复用实际产物经预览和创建更新根参数, 保持模型归属及源文件.</summary>
+    [Fact]
+    public async Task GeneratedProjectCanBeReusedAsUserTemplate()
     {
+        const string templateName = "page";
         var catalog = new ScaffoldTemplateCatalog(root);
         var builtin = await catalog.GetAsync("builtin:blank", default);
         var source = Path.Combine(root, "templates", "pbip", templateName); Directory.CreateDirectory(source);
