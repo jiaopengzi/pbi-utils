@@ -68,7 +68,7 @@ try {
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts') -Force
     $null = New-Item -ItemType Directory -Path $gate -Force
     Copy-Item -LiteralPath (Join-Path $sourceRoot 'run.ps1') -Destination $sandbox
-    foreach ($name in @($lowerEntries.Keys) + 'lane') { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$name.ps1") -Destination (Join-Path $sandbox 'scripts') }
+    foreach ($name in @($lowerEntries.Keys) + @('lane', 'VerificationGate', 'NativeCommands')) { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$name.ps1") -Destination (Join-Path $sandbox 'scripts') }
     $registry = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/CommandRegistry.psm1') -Raw
     [IO.File]::WriteAllText((Join-Path $sandbox 'scripts/CommandRegistry.psm1'), $registry.Replace('Export-ModuleMember -Function *-Pbi*', $boundary + "`nExport-ModuleMember -Function *-Pbi*"))
     $consoleEncoding = [Console]::OutputEncoding.WebName

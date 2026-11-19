@@ -137,7 +137,7 @@ function Remove-TestPackageTemporaries([string]$Root) {
 
 try {
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts/installer') -Force
-    foreach ($sourceFile in @('CommandRegistry.psm1', 'package.ps1', 'PublishArtifacts.psm1', 'PublishRuntime.psm1', 'ReleaseAutomation.psm1', 'ThirdPartyLicenses.psm1', 'ThirdPartyLicenseSources.psm1', 'LicenseNpmDependencies.mjs')) {
+    foreach ($sourceFile in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'package.ps1', 'PublishArtifacts.psm1', 'PublishRuntime.psm1', 'ReleaseAutomation.psm1', 'ThirdPartyLicenses.psm1', 'ThirdPartyLicenseSources.psm1', 'LicenseNpmDependencies.mjs')) {
         Copy-Item -LiteralPath (Join-Path $repositoryRoot "scripts/$sourceFile") -Destination (Join-Path $sandbox 'scripts')
     }
     # 元数据生成已由独立行为测试覆盖; 此替身禁止联网, 保留维护清单的文件写入边界.

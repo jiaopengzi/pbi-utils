@@ -1,4 +1,4 @@
-// FilePath    : pbi-utils\tests\PbiUtils.UnitTests\GuiBusinessClientTests.cs
+// FilePath    : pbi-utils\tests\PbiUtils.Desktop.Tests\GuiBusinessClientTests.cs
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
@@ -14,7 +14,7 @@ using PbiUtils.Infrastructure.Gui;
 using PbiUtils.Infrastructure.Hosting;
 using Xunit;
 
-namespace PbiUtils.UnitTests;
+namespace PbiUtils.Desktop.Tests;
 
 /// <summary>使用测试进程自身身份和独占临时根, 不启动产品或连接任何模型.</summary>
 public sealed class GuiBusinessClientTests : IAsyncLifetime

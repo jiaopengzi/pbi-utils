@@ -8,7 +8,8 @@
 import { stringSelection } from "@/ui/forms"
 import { hostText } from "@/i18n"
 import { useModelEditDraft } from "./useModelEditDraft"
-import { modelEditTargetIdentity, type ModelEditSelection, type ModelEditSession } from "@/features/model/modelEditSession"
+import type { ModelEditSelection, ModelEditSession } from "@/features/model/modelEditSession"
+import { modelTargetKey } from "@/features/model/modelTarget"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch, type TemplateRef } from "vue"
@@ -41,7 +42,7 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
     // 只在同一精确目标和操作下恢复工作区会话; 请求、busy和保存回执继续由本次挂载拥有.
     const restored =
         !props.template &&
-        props.editSession?.targetIdentity === modelEditTargetIdentity(props.project) &&
+        props.editSession?.targetIdentity === modelTargetKey(props.project) &&
         props.editSession.operation === (props.initialOperation || "measure.set")
             ? props.editSession
             : undefined
@@ -136,9 +137,7 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
         },
         restored,
     )
-    const selectionIdentity = computed(() =>
-        JSON.stringify([modelEditTargetIdentity(props.project), operation.value, table.value, objectName.value, property.value]),
-    )
+    const selectionIdentity = computed(() => JSON.stringify([modelTargetKey(props.project), operation.value, table.value, objectName.value, property.value]))
     const selection = shallowRef<ModelEditSelection | undefined>(restored?.selection)
     let disposed = false
     let renderedField = selectionIdentity.value

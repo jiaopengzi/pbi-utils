@@ -152,11 +152,18 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
-          "PbiUtils.Core": "[0.1.0, )"
+          "PbiUtils.Core": "[2.0.0, )"
         }
       },
       "pbiutils.core": {
         "type": "Project"
+      },
+      "pbiutils.host": {
+        "type": "Project",
+        "dependencies": {
+          "PbiUtils.Infrastructure": "[2.0.0, )",
+          "PbiUtils.Windows": "[2.0.0, )"
+        }
       },
       "pbiutils.infrastructure": {
         "type": "Project",
@@ -164,7 +171,7 @@
           "Microsoft.AnalysisServices": "[19.118.3, )",
           "Microsoft.Identity.Client": "[4.90.1, )",
           "ModelContextProtocol.Core": "[2.3.0, )",
-          "PbiUtils.Application": "[0.1.0, )",
+          "PbiUtils.Application": "[2.0.0, )",
           "Serilog": "[4.4.0, )",
           "Serilog.Extensions.Logging": "[10.0.0, )",
           "Serilog.Formatting.Compact": "[3.0.0, )",
@@ -172,11 +179,30 @@
           "System.Security.Cryptography.ProtectedData": "[10.0.12, )"
         }
       },
+      "pbiutils.windows": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.AnalysisServices": "[19.118.3, )",
+          "Microsoft.AnalysisServices.AdomdClient": "[19.118.3, )",
+          "PbiUtils.Application": "[2.0.0, )",
+          "PbiUtils.Infrastructure": "[2.0.0, )"
+        }
+      },
       "Microsoft.AnalysisServices": {
         "type": "CentralTransitive",
         "requested": "[19.118.3, )",
         "resolved": "19.118.3",
         "contentHash": "W4Z2uowmV+LaDC0ApUgT5uAa+CyDmCF1FCj47CxE1vUBLTBDXy4gp639r1OrJdbf90FuIFdXKDDWxa2cTk7jLQ==",
+        "dependencies": {
+          "Microsoft.Identity.Client": "4.83.3",
+          "Microsoft.Identity.Client.Broker": "4.83.3"
+        }
+      },
+      "Microsoft.AnalysisServices.AdomdClient": {
+        "type": "CentralTransitive",
+        "requested": "[19.118.3, )",
+        "resolved": "19.118.3",
+        "contentHash": "uEWP6OLNtwSqnCFNVj1QDCziosBxM6PkZIhMLmnq4uW5VH009Mz7xRM0hVaSLJshQt67ye4qd1s93mETZ5QoXw==",
         "dependencies": {
           "Microsoft.Identity.Client": "4.83.3",
           "Microsoft.Identity.Client.Broker": "4.83.3"
@@ -256,6 +282,16 @@
         "type": "Transitive",
         "resolved": "0.20.4",
         "contentHash": "JHlfJ8oolxj20sNlwdIh8H8MZtzVQ55MyOjrIrQCtD/KJL5x8EOjQxafYu8AEYZOCSW+09DQnRogGk+J37BURA=="
+      },
+      "Microsoft.AnalysisServices.AdomdClient": {
+        "type": "CentralTransitive",
+        "requested": "[19.118.3, )",
+        "resolved": "19.118.3",
+        "contentHash": "uEWP6OLNtwSqnCFNVj1QDCziosBxM6PkZIhMLmnq4uW5VH009Mz7xRM0hVaSLJshQt67ye4qd1s93mETZ5QoXw==",
+        "dependencies": {
+          "Microsoft.Identity.Client": "4.83.3",
+          "Microsoft.Identity.Client.Broker": "4.83.3"
+        }
       }
     }
   }

@@ -8,8 +8,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue"
 import { BridgeError, type ModelTableStatisticsResult, type ProjectSnapshot } from "@/bridge/client"
 import { hasPendingModelUpdate, isConnectedDesktopProject } from "@/bridge/modelAccess"
-import { sameModelTarget } from "@/features/model/operationFreshness"
-import { modelReadCache, modelReadIdentity } from "@/features/model/modelReadCache"
+import { modelReadIdentity, sameModelTarget } from "@/features/model/modelTarget"
+import { modelReadCache } from "@/features/model/modelReadCache"
 import type { ModelTableExportProps } from "./useModelTableExport"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
@@ -55,8 +55,7 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
             active = { id: request.id, bridge: props.bridge }
             const fresh = await request.promise
             if (disposed || epoch !== generation || cancelling.value || target !== identity() || hasPendingModelUpdate(props.project)) return
-            if (!sameModelTarget(project, fresh) || project.connection?.modelId !== fresh.connection?.modelId)
-                throw new BridgeError("STALE_CONFIGURATION_TARGET", "配置目标已失效, 请重新读取")
+            if (!sameModelTarget(project, fresh)) throw new BridgeError("STALE_CONFIGURATION_TARGET", "配置目标已失效, 请重新读取")
             if (hasPendingModelUpdate(fresh)) throw new BridgeError("UNSAVED_CHANGES", "上次保存未完成, 请先完成保存或核验")
             recoveryTarget = identity(fresh)
             attempted = ""

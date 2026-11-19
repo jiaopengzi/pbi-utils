@@ -339,7 +339,7 @@ it("基线变化立即撤销已展示候选, 不能提交旧删除集合", async
     }
 })
 
-it("Desktop 实例切换即使展示基线相同也撤销旧删除确认", async () => {
+it.each(["instanceId", "modelId"] as const)("Desktop 的 %s 切换即使展示基线相同也撤销旧删除确认", async (field) => {
     const { project, wrapper, request, result, cleanup } = setup(true)
     try {
         request.mockImplementation(
@@ -348,10 +348,34 @@ it("Desktop 实例切换即使展示基线相同也撤销旧删除确认", async
         await wrapper.get("button").trigger("click")
         await flushPromises()
         expect(wrapper.findAll("li")).toHaveLength(2)
-        await wrapper.setProps({ project: { ...project, connection: { ...project.connection!, instanceId: "different-instance" } } })
+        await wrapper.setProps({ project: { ...project, connection: { ...project.connection!, [field]: "different-target" } } })
         await flushPromises()
         expect(wrapper.findAll("li")).toHaveLength(0)
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
+    } finally {
+        cleanup()
+    }
+})
+
+it("删除失败后回读到同工程的其他模型时保留当前目标和原错误", async () => {
+    const { project, wrapper, request, result, cleanup } = setup(true)
+    try {
+        const other = { ...project, connection: { ...project.connection!, modelId: "other-model" } }
+        request.mockImplementation((method) => {
+            if (method === "model.edit") return { id: "edit", promise: Promise.reject(new Error("删除失败")) } as ReturnType<BridgeClient["request"]>
+            const value = method === "model.udfLint" ? result : request.mock.calls.some(([name]) => name === "model.edit") ? other : project
+            return { id: method, promise: Promise.resolve(value) } as ReturnType<BridgeClient["request"]>
+        })
+        await wrapper.get("button").trigger("click")
+        await flushPromises()
+        await wrapper
+            .findAll("button")
+            .find((button) => button.text() === "确认删除并保存")!
+            .trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.map(([name]) => name)).toEqual(["project.inspect", "model.udfLint", "project.inspect", "model.edit", "project.inspect"])
+        expect(wrapper.emitted("updated")).toEqual([[project]])
+        expect(document.querySelector(".el-message--error")?.textContent).toContain("删除失败")
     } finally {
         cleanup()
     }

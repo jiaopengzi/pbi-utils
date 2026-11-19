@@ -4,19 +4,15 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 组合共享服务并处理产品命令, JSON 输出, 取消与退出码.
 
-using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Logging;
 using PbiUtils.Infrastructure.Diagnostics;
 using PbiUtils.Infrastructure.Storage;
-using PbiUtils.Application.Models;
 using PbiUtils.Application.Logging;
 using PbiUtils.Application.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using PbiUtils.Application;
 using PbiUtils.Core;
-using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Udf;
 using PbiUtils.Cli.Mcp;
 using PbiUtils.Infrastructure.Commands;
@@ -56,7 +52,6 @@ public static class Program
                 Console.WriteLine(DesktopCommands.HelpText);
                 Console.WriteLine(McpJournalCommands.HelpText);
                 Console.WriteLine("pbi-utils updates check [--source github|gitee] [--json]");
-                operation?.Complete();
                 return 0;
             }
             // 函数包查询的版本是业务输入, 其余命令仍保留既有产品版本元命令优先级.
@@ -80,87 +75,38 @@ public static class Program
                 else operation.Reject("BUSINESS_OPERATION_FAILED");
                 return exitCode;
             }
-            if (command == "mcp")
+            // stdio 直接拥有协议流; 其余一次性命令共用下方的 CLI 成功响应.
+            if (command == "mcp" && args.ElementAtOrDefault(1) is not ("executions" or "resolve"))
             {
-                if (args.ElementAtOrDefault(1) is "executions" or "resolve")
-                {
-                    command = "mcp " + args[1];
-                    var data = await CliHostCommand.RunAsync(args, cancellation.Token);
-                    Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
-                    operation.Complete();
-                    return 0;
-                }
                 var exitCode = await McpServerCommand.RunAsync(args, cancellation.Token);
                 operation.Complete();
                 return exitCode;
             }
-            if (command == "new" || command == "udf" && args.ElementAtOrDefault(1) is "catalog" or "local")
+
+            object data;
+            if (CliHostCommand.CommandName(args) is { } hostedCommand)
             {
-                command = string.Join(' ', args.Take(args[0] == "new" ? 2 : 3));
-                var data = await CliHostCommand.RunAsync(args, cancellation.Token);
-                Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
-                operation.Complete();
-                return 0;
+                command = hostedCommand;
+                data = await CliHostCommand.RunAsync(args, cancellation.Token);
             }
-            if (command is "sample" or "updates")
-            {
-                command += " " + (args.ElementAtOrDefault(1) ?? "unknown");
-                var data = await CliHostCommand.RunAsync(args, cancellation.Token);
-                Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
-                operation.Complete();
-                return 0;
-            }
-            if (command == "format")
+            else if (command == "format")
             {
                 command = "format " + (args.ElementAtOrDefault(1) ?? "unknown");
-                var data = FormatCommands.Run(args, cancellation.Token);
-                Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
-                operation.Complete();
-                return 0;
+                data = FormatCommands.Run(args, cancellation.Token);
             }
-            if (command is "inspect" or "measure" or "model" or "udf" or "report")
+            else if (command is "inspect" or "measure" or "model" or "udf" or "report")
             {
-                var readOffset = command == "inspect" ? 1 : 2;
-                if (readOffset == 2 && (args.Length < 2 || args[1] != (command is "measure" or "udf" ? "list" : "inspect")))
-                    throw new AppException("INVALID_ARGUMENT", "未知工程读取命令");
-                command = string.Join(' ', args.Take(readOffset));
-                var values = new Dictionary<string, string>();
-                var jsonSeen = false;
-                for (var i = readOffset; i < args.Length; i++)
-                {
-                    if (args[i] == "--json" && !jsonSeen) { jsonSeen = true; continue; }
-                    if (args[i] != "--project" || values.ContainsKey("project") || ++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal))
-                        throw new AppException("INVALID_ARGUMENT", "仅接受唯一的 --project <路径> 和 --json");
-                    values.Add("project", args[i]);
-                }
-                if (!values.TryGetValue("project", out var path)) throw new AppException("INVALID_ARGUMENT", "需要 --project <路径>");
-                var snapshot = await new ProjectService(new ProjectReader(), logs.CreateLogger<ProjectService>()).InspectAsync(path, cancellation.Token);
-                object data = command switch
-                {
-                    "measure list" => new { snapshot.ProjectId, snapshot.BaselineId, snapshot.Model.Measures, snapshot.Warnings },
-                    "udf list" => new { snapshot.ProjectId, snapshot.BaselineId, snapshot.Model.CompatibilityLevel, snapshot.Model.Functions, snapshot.Warnings },
-                    "model inspect" => new { snapshot.ProjectId, snapshot.BaselineId, snapshot.Model, snapshot.Warnings },
-                    "report inspect" => new { snapshot.ProjectId, snapshot.BaselineId, snapshot.ReportFormat, snapshot.Pages, snapshot.Warnings },
-                    _ => snapshot
-                };
-                Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
-                operation?.Complete();
-                return 0;
+                command = ProjectReadCommands.ParseName(args);
+                data = await ProjectReadCommands.RunAsync(command, args, logs, cancellation.Token);
             }
-            if (command != "doctor")
-                throw new AppException("INVALID_ARGUMENT", "未知命令, 请使用 --help");
-            HashSet<string> seen = [];
-            for (var i = 1; i < args.Length; i++)
+            else if (command == "doctor")
             {
-                var option = args[i];
-                if (!seen.Add(option)) throw new AppException("INVALID_ARGUMENT", "选项不能重复");
-                if (option == "--json") continue;
-                throw new AppException("INVALID_ARGUMENT", "未知或不适用的选项");
+                data = Diagnose(args, logs, cancellation.Token);
             }
-            var result = new DoctorService(new RuntimeEnvironment(), logs.CreateLogger<DoctorService>()).Execute(cancellation.Token);
-            if (json) Console.WriteLine(JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data = result }, Json));
-            else Console.WriteLine(JsonSerializer.Serialize(result, Json));
-            operation?.Complete();
+            else throw new AppException("INVALID_ARGUMENT", "未知命令, 请使用 --help");
+
+            Console.WriteLine(json ? JsonSerializer.Serialize(new { schemaVersion = 1, ok = true, command, data }, Json) : JsonSerializer.Serialize(data, Json));
+            operation.Complete();
             return 0;
         }
         catch (Exception ex)
@@ -178,5 +124,23 @@ public static class Program
             return exitCode;
         }
         finally { Console.CancelKeyPress -= Cancel; operation?.Dispose(); logging?.Dispose(); }
+    }
+
+    /// <summary>校验诊断命令的可选 JSON 标志, 并读取本机运行环境.</summary>
+    /// <param name="args">含命令名的原始参数.</param>
+    /// <param name="logs">当前 CLI 的日志工厂.</param>
+    /// <param name="token">诊断取消信号.</param>
+    /// <returns>共享诊断服务的结果.</returns>
+    /// <exception cref="AppException">遇到未知或重复选项.</exception>
+    private static DoctorResult Diagnose(string[] args, ILoggerFactory logs, CancellationToken token)
+    {
+        HashSet<string> seen = [];
+        for (var i = 1; i < args.Length; i++)
+        {
+            var option = args[i];
+            if (!seen.Add(option)) throw new AppException("INVALID_ARGUMENT", "选项不能重复");
+            if (option != "--json") throw new AppException("INVALID_ARGUMENT", "未知或不适用的选项");
+        }
+        return new DoctorService(new RuntimeEnvironment(), logs.CreateLogger<DoctorService>()).Execute(token);
     }
 }

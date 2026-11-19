@@ -11,7 +11,7 @@ import { BridgeClient, hostTransport, type OperationEvent } from "@/bridge/clien
 import { MockTransport } from "@/bridge/mock"
 import { hostText, setLocale } from "@/i18n"
 import contractFixtures from "../../../tests/contracts/bridge.json"
-import requestSchema from "../../../tests/contracts/bridge.schema.json"
+import requestSchema from "../../../contracts/bridge.schema.json"
 import { previewProject } from "@/bridge/preview"
 
 /** 按实际接收顺序投递宿主对话框消息, 不创建业务请求或真实授权. */

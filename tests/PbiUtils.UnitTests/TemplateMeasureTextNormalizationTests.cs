@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证模板度量常量的 LF 输出与 Config 查值边界, 保留草稿和 JSON 原文.
 
+using PbiUtils.Application.Code.Dax;
 using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Application.TemplateMeasures;
 using System.Text.Json;
@@ -25,7 +26,7 @@ public sealed class TemplateMeasureTextNormalizationTests
     [InlineData("\r\n\t\u3000<svg/>", "\"\n\t\u3000<svg/>\"")]
     [InlineData("", "\"\"")]
     [InlineData("中文\"引号\"\r\nnext\rlast", "\"中文\"\"引号\"\"\nnext\nlast\"")]
-    public void LiteralUsesCanonicalLineFeeds(string value, string expected) => Assert.Equal(expected, ScaffoldTemplateMeasures.Literal(value));
+    public void LiteralUsesCanonicalLineFeeds(string value, string expected) => Assert.Equal(expected, DaxLiterals.Text(value));
 
     /// <summary>Config 通过完整参数行拼接原值, 不给生成表达式或业务 JSON 追加换行替换规则.</summary>
     [Theory]

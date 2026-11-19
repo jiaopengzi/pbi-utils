@@ -14,7 +14,8 @@ import UiTabs from "@/ui/UiTabs.vue"
 import { computed, ref, useTemplateRef, watch } from "vue"
 import { scrollToWorkspaceSection } from "@/ui/scrollToWorkspaceSection"
 import type { ProjectSnapshot, BridgeClient } from "../bridge/client"
-import { modelEditTargetIdentity, type ModelEditorState, type ModelEditSession } from "@/features/model/modelEditSession"
+import type { ModelEditorState, ModelEditSession } from "@/features/model/modelEditSession"
+import { modelTargetKey } from "@/features/model/modelTarget"
 import CodeBlock from "../features/code/CodeBlock.vue"
 import ModelEditPanel from "./ModelEditPanel.vue"
 import ModelUdfLint from "./ModelUdfLint.vue"
@@ -90,7 +91,7 @@ function onBusy(value: boolean): void {
 watch(ownBusy, (value) => emit("busy", value), { flush: "sync" })
 const tab = ref(tabs.value.some(([key]) => key === props.initialTab) ? props.initialTab! : "measures")
 watch(
-    () => ({ targetIdentity: modelEditTargetIdentity(props.project), active: !readOnly.value && tab.value === "tables", locked: ownBusy.value }),
+    () => ({ targetIdentity: modelTargetKey(props.project), active: !readOnly.value && tab.value === "tables", locked: ownBusy.value }),
     (state) => emit("editor-state", state),
     { immediate: true, flush: "sync" },
 )

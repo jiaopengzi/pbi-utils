@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, onScopeDispose, shallowRef, ref, watch } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
-import { sameModelTarget } from "@/features/model/operationFreshness"
+import { sameModelTarget } from "@/features/model/modelTarget"
 
 export type MeasureNavigation = { kind: "selection"; keys: string[] } | { kind: "create" } | { kind: "edit" }
 

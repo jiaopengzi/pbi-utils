@@ -176,7 +176,7 @@ public sealed class ModelConfigurationCompiler(UdfDependencyResolver? resolver =
                 if (existing is not null && prior is null)
                     throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已有表不能保留日期键、列或导入分区, 未替换", 3);
                 if (capability?.Mode == "replace" && !frozen.AllowCalendarReplacement) throw CalendarTableReplacement.ApprovalRequired();
-                var columns = ScaffoldCalendarWriter.PlanColumns(memoryCalendar, prior ?? [], requiredFields:
+                var columns = CalendarColumnPlanner.PlanColumns(memoryCalendar, prior ?? [], requiredFields:
                     capability?.Mode == "replace" ? null : capability?.RequiredOutputFields ?? capability?.LockedFields.Select(field => field.Field).ToHashSet(StringComparer.Ordinal));
                 var program = ScaffoldCalendarM.Compile(memoryCalendar,
                     columns.Select(column => new ScaffoldCalendarColumn(column.SourceColumn, column.Field)).ToArray(), frozen.Locale,

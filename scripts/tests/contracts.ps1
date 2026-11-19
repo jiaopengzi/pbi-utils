@@ -21,7 +21,7 @@ try {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts')
     Copy-Item -LiteralPath (Join-Path $sourceRoot 'run.ps1') -Destination $sandbox
-    foreach ($file in @('CommandRegistry.psm1', 'GateWatchdog.psm1', 'TestResults.psm1', 'InstallerMetadata.psm1', 'clean.ps1', 'setup.ps1', 'build.ps1', 'test.ps1', 'format.ps1', 'check.ps1')) { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$file") -Destination (Join-Path $sandbox 'scripts') }
+    foreach ($file in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'GateWatchdog.psm1', 'TestResults.psm1', 'InstallerMetadata.psm1', 'clean.ps1', 'setup.ps1', 'build.ps1', 'test.ps1', 'format.ps1', 'check.ps1')) { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$file") -Destination (Join-Path $sandbox 'scripts') }
     foreach ($file in @('AGENTS.md', 'pbi-utils.slnx', 'Directory.Build.props')) { Set-Content -LiteralPath (Join-Path $sandbox $file) -Value 'sentinel' }
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'artifacts')
     Set-Content -LiteralPath (Join-Path $sandbox 'artifacts/generated.txt') -Value 'generated'

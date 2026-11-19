@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PbiUtils.Desktop.Tests" />
+    <InternalsVisibleTo Include="PbiUtils.UnitTests" />
     <ProjectReference Include="../PbiUtils.Windows/PbiUtils.Windows.csproj" />
     <ProjectReference Include="../PbiUtils.Infrastructure/PbiUtils.Infrastructure.csproj" />
   </ItemGroup>

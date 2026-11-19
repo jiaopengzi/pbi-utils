@@ -227,7 +227,7 @@ function Invoke-GateFailure([string]$Mode, [string]$DotNetMode, [string]$Action 
     $root = Join-Path $sandbox ($Mode + '-' + $DotNetMode)
     $null = New-Item -ItemType Directory -Path (Join-Path $root 'scripts') -Force
     Copy-Item -LiteralPath (Join-Path $sourceRoot 'run.ps1') -Destination $root
-    foreach ($scriptName in @('build.ps1', 'check.ps1', 'test.ps1', 'lane.ps1', 'GateWatchdog.psm1', 'TestResults.psm1', 'SharedPublish.psm1', 'PublishRuntime.psm1', 'ReleaseAutomation.psm1')) {
+    foreach ($scriptName in @('VerificationGate.ps1', 'NativeCommands.ps1', 'build.ps1', 'check.ps1', 'test.ps1', 'lane.ps1', 'GateWatchdog.psm1', 'TestResults.psm1', 'SharedPublish.psm1', 'PublishRuntime.psm1', 'ReleaseAutomation.psm1')) {
         if (Test-Path -LiteralPath (Join-Path $sourceRoot "scripts/$scriptName")) { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$scriptName") -Destination (Join-Path $root 'scripts') }
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LicenseBundleStub.psm1') -Destination (Join-Path $root 'scripts/ThirdPartyLicenses.psm1')

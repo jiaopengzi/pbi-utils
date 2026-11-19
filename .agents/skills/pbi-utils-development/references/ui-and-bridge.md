@@ -28,7 +28,7 @@
 - `src/PbiUtils.Desktop/Shell/MainForm.cs` 的 WebMessage 回调只复制真实来源和 JSON，回调返回后经 UI 队列处理；执行前重验窗口、句柄、桥接和当前文档来源。阻止未允许导航、子框架导航、新窗口、下载和非必要权限；外部文档只按现有明确地址白名单及真实用户点击交给系统浏览器。
 - `web/vite.config.ts` 管理 CSP：生产脚本仅本地、禁止远程连接与 `unsafe-eval`；编辑器样式使用构建 nonce，现有属性样式例外不扩展到脚本。HMR 的回环 WebSocket 例外只用于开发。UDF 文档复用 `web/src/features/markdown/` 的 Marked 与 DOMPurify 白名单管线, 禁原始 HTML、远程媒体和危险协议; 不直接注入未净化内容, 不恢复内嵌助手输出通道.
 - 请求使用 `protocolVersion/id/method/params`，响应使用匹配 ID 的 `result` 或 `error`，事件保留 `requestId/sequence/type`。仅固定方法白名单与严格 DTO 可调用；拒绝未知协议/方法、重复在途 ID、畸形输入、未知字段和越界值。禁止任意 shell、eval、反射、文件读写能力。
-- 更改桥接方法时同时核对四处：C# 的 `BridgeMethods.cs` 白名单及 `BridgeSession.cs` 分发/参数校验；TypeScript `client.ts` 的 `Methods` 与 DTO；显式模拟传输及相关 mock；`tests/contracts/bridge.schema.json`、`bridge.json` 和双端契约测试。以仓库契约为准，`.docs` 私有副本不充当机器契约。
+- 更改桥接方法时同时核对四处：C# 的 `BridgeMethods.cs` 名称与处理领域及 `BridgeSession` 领域处理器；TypeScript `web/src/bridge/methods.ts` 的 `Methods` 与 DTO；显式模拟传输及相关 mock；`contracts/bridge.schema.json`、`tests/contracts/bridge.json` 和双端契约测试。以仓库契约为准，`.docs` 私有副本不充当机器契约。
 - 普通请求按完整 JSON 信封的 UTF-8 字节数限制为 64 KiB; 日历专用包绝对上限 4 MiB. 只有 calendar.preview 的 calendar、scaffold.updateDraft/configuration.apply 的 calendar 段及 calendar.parseWorkdays 的纯文本可使用例外, 剔除该段后仍须不超过 64 KiB. 解析日历原文最多 2 MiB, 最终覆盖集合最多 10000 日且 512 KiB; 重复或错误整批拒绝. calendarBudget.ts 与 CalendarBridgeBudget.cs 保持一致, 不恢复聊天图片容量例外.
 - 默认请求超时 30 秒；连接、生成、确认和提交使用现有方法/阶段的有界预算，不以任意阶段事件扩大超时。取消请求有独立 ID 和确认，接受取消后仍等待原请求唯一终态；未知或已终结目标返回 `accepted=false`。提交后不可取消，未知提交不重放；关闭先停止接收并排空，再释放监听器、任务与资源。
 

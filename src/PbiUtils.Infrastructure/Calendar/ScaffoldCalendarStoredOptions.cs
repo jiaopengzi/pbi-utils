@@ -44,11 +44,11 @@ internal static partial class ScaffoldCalendarWriter
         var fields = options.Fields;
         // 旧形状只允许退役前的目录; 当前显示编号可能已因缩写字段插入而变化.
         if ((fields ?? []).Concat(document.Columns!.Select(column => column?.Field ?? "")).Any(field =>
-                field != RetiredHoliday && (field == "Description" || ScaffoldCalendarFields.PreviousNumber(field) > PreviousFieldCount)))
+                field != CalendarColumnPlanner.RetiredHoliday && (field == "Description" || ScaffoldCalendarFields.PreviousNumber(field) > PreviousFieldCount)))
             throw new JsonException();
         var adapted = JsonNode.Parse(stored.GetRawText())!.AsObject();
-        if (fields?.Contains(RetiredHoliday, StringComparer.Ordinal) == true)
-            adapted["Fields"] = JsonSerializer.SerializeToNode(fields.Select(field => field == RetiredHoliday ? "Description" : field).ToArray());
+        if (fields?.Contains(CalendarColumnPlanner.RetiredHoliday, StringComparer.Ordinal) == true)
+            adapted["Fields"] = JsonSerializer.SerializeToNode(fields.Select(field => field == CalendarColumnPlanner.RetiredHoliday ? "Description" : field).ToArray());
         if (previousOverrides is { } rows)
         {
             if (rows.GetArrayLength() > WorkdayImport.MaximumOverrides) throw new JsonException();

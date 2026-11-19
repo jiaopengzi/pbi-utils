@@ -21,6 +21,40 @@ namespace PbiUtils.UnitTests;
 /// <summary>只使用未连接的隔离 TOM, 不执行真实引擎写入或访问用户文件.</summary>
 public sealed class TemplateMeasureSwitchingReviewTests
 {
+    /// <summary>模板参数角色使用带引号的实际表名时仍可物化完整查值公式, 同表的手改公式继续保留.</summary>
+    /// <param name="tableName">隔离模型中参数角色的真实表名.</param>
+    /// <param name="reference">原模板公式保存的带分隔符表引用.</param>
+    [Theory]
+    [InlineData("配置", "'配置'")]
+    [InlineData("O'Brien 配置", "'O''Brien 配置'")]
+    public void SwitchingMaterializesKnownFormulaForTheActualConfigTable(string tableName, string reference)
+    {
+        using var database = Database();
+        var model = database.Model;
+        var config = new TOM.Table { Name = tableName };
+        model.Tables.Add(config);
+        var roles = new Dictionary<string, string>(StringComparer.Ordinal) { [tableName] = "measure-config" };
+        var definition = Definition("template key", "value");
+        var business = new TOM.Table { Name = "Business" };
+        model.Tables.Add(business);
+        var measures = business.Measures;
+        var known = new TOM.Measure { Name = "template alias", Expression = $"""
+            VAR ConfigTable = FILTER({reference}, {reference}[name] = "template key")
+            VAR ConfigValue = CONCATENATEX(ConfigTable, {reference}[value])
+            VAR Result = ConfigValue
+            RETURN Result
+            """ };
+        measures.Add(known);
+        var edited = new TOM.Measure { Name = "custom", Expression = known.Expression + " & \"manual\"" };
+        measures.Add(edited);
+        var original = edited.Expression;
+
+        ScaffoldTemplateMeasureMode.Apply(model, [definition], "tmdl", roles, configuration: true);
+
+        Assert.Equal("\n\"value\"", known.Expression);
+        Assert.Equal(original, edited.Expression);
+    }
+
     /// <summary>已移除但仍被引用的手改旧项属于保留对象, 切换模式不能覆盖其业务 DAX 或元数据.</summary>
     [Fact]
     public void RemovedReferencedBusinessExpressionIsPreservedDuringModeSwitch()
@@ -91,11 +125,11 @@ public sealed class TemplateMeasureSwitchingReviewTests
         model.Tables.Remove("ConfigTable");
         var expected = category == "ImageUrl" ? DaxFormatter.FormatMeasure($"""
             VAR SvgStartImage1 = "data:image/svg+xml;utf8,"
-            VAR ConfigValue1 = {ScaffoldTemplateMeasures.Literal(value)}
+            VAR ConfigValue1 = {DaxLiterals.Text(value)}
             VAR SvgMatchPosition1 = COALESCE(SEARCH("<svg*</svg>", ConfigValue1, 1, BLANK()), SEARCH("<svg*/>", ConfigValue1, 1, BLANK()))
             VAR Result1 = IF(ISBLANK(SvgMatchPosition1) || LEFT(ConfigValue1, 5) = "data:" || LEFT(ConfigValue1, 7) = "http://" || LEFT(ConfigValue1, 8) = "https://", ConfigValue1, SvgStartImage1 & ConfigValue1)
             RETURN Result1
-            """) : ScaffoldTemplateMeasures.LiteralMeasure(value);
+            """) : TemplateMeasureExpressions.LiteralMeasure(value);
 
         foreach (var mode in new[] { "tmdl", "tmdl", "config", "tmdl" })
         {

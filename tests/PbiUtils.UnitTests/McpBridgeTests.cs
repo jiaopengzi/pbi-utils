@@ -506,6 +506,42 @@ public sealed class McpBridgeTests : IDisposable
         Assert.Equal(0, session.PendingCount);
     }
 
+    /// <summary>GUI 部分保存仍返回各阶段事实, 写操作的日志与回执都记录失败, 后续只读检查仍可成功.</summary>
+    [Fact]
+    public async Task GuiPartialSaveRetainsResultAndReportsSameFailureAsReceipt()
+    {
+        var target = new ModelTarget(root, false) { PartialSave = true };
+        using var edits = new ModelEditService(target, target);
+        var journal = new ExecutionJournal(root);
+        var logger = new CapturingLogger();
+        List<JsonElement> messages = [];
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()),
+            message => messages.Add(JsonSerializer.Deserialize<JsonElement>(message)), "test", projects: new(edits), edits: edits,
+            selectProject: _ => Task.FromResult<string?>("fixture.pbip"), connections: new TestLocalFileConnection(target).Service(),
+            mcpJournal: journal, logger: logger);
+        await session.ReceiveAsync(OriginPolicy.Production,
+            """{"protocolVersion":1,"id":"open","method":"project.open","params":{}}""");
+        await session.ReceiveAsync(OriginPolicy.Production,
+            """{"protocolVersion":1,"id":"edit","method":"model.edit","connectionRevision":1,"params":{"operation":"table.set","objectName":"Sales","property":"description","value":"after","table":""}}""");
+        var result = Assert.Single(messages, message => message.TryGetProperty("id", out var id) && id.GetString() == "edit")
+            .GetProperty("result").GetProperty("saveResult");
+        Assert.True(result.GetProperty("modelSaved").GetBoolean());
+        Assert.False(result.GetProperty("fileSaved").GetBoolean());
+        Assert.Equal("SAVE_PENDING", result.GetProperty("errorCode").GetString());
+        var receipt = Assert.Single(journal.List(), entry => entry.Record.Method == "model.edit").Record;
+        Assert.Equal("needs_verification", receipt.State);
+        Assert.Equal("SAVE_PENDING", receipt.ErrorCode);
+        var terminal = Assert.Single(logger.Events, entry => Equals(entry.GetValueOrDefault("Operation"), "Bridge.model.edit")
+            && entry.GetValueOrDefault("Outcome") as string is not (null or "Started"));
+        Assert.Equal("Failed", terminal["Outcome"]);
+        Assert.Equal(receipt.ErrorCode, terminal["ErrorCode"]);
+
+        await session.ReceiveAsync(OriginPolicy.Production,
+            """{"protocolVersion":1,"id":"inspect","method":"project.inspect","connectionRevision":1,"params":{}}""");
+        Assert.Contains(logger.Events, entry => Equals(entry.GetValueOrDefault("Operation"), "Bridge.project.inspect")
+            && Equals(entry.GetValueOrDefault("Outcome"), "Completed"));
+    }
+
     /// <summary>最终账本写失败不能吞掉真实保存快照, 保留 commit_started 并拒绝下一次写入.</summary>
     [Fact]
     public async Task ReceiptFailurePreservesActualModelResultAndUnknownCommitBarrier()
@@ -591,6 +627,7 @@ public sealed class McpBridgeTests : IDisposable
             new("Model", 1606, "en-US", [new("Sales", "before", false, [], [])], [], [], 0, 0), [], [], [], new("pbip", "PBIP"));
         public int Writes { get; private set; }
         public bool FailReceipt { get; init; }
+        public bool PartialSave { get; init; }
         public Task<ProjectSnapshot> ReadAsync(string path, CancellationToken token) => Task.FromResult(Snapshot);
         public Task<IModelDraft> CreateDraftAsync(ProjectSnapshot baseline, CancellationToken token) => Task.FromResult<IModelDraft>(new Draft(this, baseline));
 
@@ -617,7 +654,12 @@ public sealed class McpBridgeTests : IDisposable
                 Assert.Equal(Path.GetFileNameWithoutExtension(file), record.RootElement.GetProperty("executionId").GetString());
                 owner.Writes++;
                 if (owner.fails) throw new IOException("Controlled unknown commit");
-                owner.Snapshot = Snapshot with { HasPendingChanges = false, BaselineId = "saved", SaveResult = new(true, true, false, "saved") };
+                owner.Snapshot = Snapshot with
+                {
+                    HasPendingChanges = false,
+                    BaselineId = "saved",
+                    SaveResult = owner.PartialSave ? new(true, false, false, "pending", "SAVE_PENDING") : new(true, true, false, "saved")
+                };
                 if (owner.FailReceipt) File.SetAttributes(file, FileAttributes.ReadOnly);
                 return Task.FromResult(owner.Snapshot);
             }

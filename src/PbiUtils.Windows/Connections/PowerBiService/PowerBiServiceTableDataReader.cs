@@ -5,6 +5,7 @@
 // Description : 通过当前服务身份流式读取共享容量单表, 以实际数据游标代替不完整架构列标题.
 
 using PbiUtils.Windows.Connections.Ssas;
+using PbiUtils.Application.Code.Dax;
 using PbiUtils.Application.Models.Export;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Connections;
@@ -94,7 +95,7 @@ public sealed class PowerBiServiceTableDataReader(PowerBiSchemaReader schema, Fu
     /// <returns>无损的实际字段标题; 名称内部括号保留原文.</returns>
     public static string ColumnName(string table, string name)
     {
-        var prefixes = new[] { table + "[", "'" + table.Replace("'", "''", StringComparison.Ordinal) + "'[" };
+        var prefixes = new[] { table + "[", DaxIdentifiers.Table(table) + "[" };
         var prefix = prefixes.FirstOrDefault(value => name.StartsWith(value, StringComparison.Ordinal));
         return prefix is not null && name.EndsWith(']') ? name[prefix.Length..^1] : name;
     }

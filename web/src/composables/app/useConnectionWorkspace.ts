@@ -8,7 +8,7 @@
 import { computed, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
-import { projectSummary } from "@/app/modelSummary"
+import { projectSummary } from "@/features/model/modelSummary"
 import { useServiceAccount } from "@/composables/app/useServiceAccount"
 import { useServiceCatalog } from "@/composables/app/useServiceCatalog"
 import { BridgeClient, BridgeError, type Methods, type ProjectSnapshot } from "@/bridge/client"

@@ -10,12 +10,13 @@ import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { ElMessageBox } from "element-plus"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, isReadOnlyProject, requiresModelVerification } from "@/bridge/modelAccess"
 import { useRecentProjects } from "@/composables/app/useRecentProjects"
-import { reconcileProjectSnapshot } from "@/app/reconcileProjectSnapshot"
+import { reconcileProjectSnapshot } from "@/features/model/reconcileProjectSnapshot"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import { elementLocale, setUiSettings } from "@/i18n"
 import { BridgeClient, BridgeError, hostTransport, type ProjectSnapshot } from "@/bridge/client"
-import { modelEditTargetIdentity, type ModelEditorState, type ModelEditSession } from "@/features/model/modelEditSession"
-import { invalidateModelReads, modelReadCache, modelReadIdentity } from "@/features/model/modelReadCache"
+import type { ModelEditorState, ModelEditSession } from "@/features/model/modelEditSession"
+import { modelReadIdentity, modelTargetKey } from "@/features/model/modelTarget"
+import { invalidateModelReads, modelReadCache } from "@/features/model/modelReadCache"
 /** 管理桥接启动、权威工作区与全局导航锁; 返回视图绑定及宿主操作; 请求失败保留错误和输入. */
 export function useApplicationWorkspace() {
     const { showRecentFiles, t, hostText } = useI18n()
@@ -54,7 +55,7 @@ export function useApplicationWorkspace() {
     let startingBridge: BridgeClient | undefined
     const project = shallowRef<ProjectSnapshot>()
     const modelEditSession = shallowRef<ModelEditSession>()
-    const modelEditorIdentity = computed(() => (project.value && !isReadOnlyProject(project.value) ? modelEditTargetIdentity(project.value) : ""))
+    const modelEditorIdentity = computed(() => (project.value && !isReadOnlyProject(project.value) ? modelTargetKey(project.value) : ""))
     const modelEditorCreatedFor = ref("")
     const modelEditorState = shallowRef<ModelEditorState>()
     const modelEditorCreated = computed(() => !!modelEditorIdentity.value && modelEditorCreatedFor.value === modelEditorIdentity.value)
@@ -78,7 +79,7 @@ export function useApplicationWorkspace() {
     }
     // 会话只属于当前应用和当前宿主目标; 断开或换绑立即清除, 不积累多个模型的草稿.
     watch(
-        () => project.value && modelEditTargetIdentity(project.value),
+        () => project.value && modelTargetKey(project.value),
         (identity) => {
             if (modelEditSession.value?.targetIdentity !== identity) modelEditSession.value = undefined
         },
@@ -86,7 +87,7 @@ export function useApplicationWorkspace() {
     )
     /** 接收当前模型表说明的精确会话; 迟到的旧目标事件、模板及其它编辑分支不进入持久工作区. */
     function acceptModelEditSession(session: ModelEditSession): void {
-        if (!project.value || session.targetIdentity !== modelEditTargetIdentity(project.value) || session.operation !== "table.set") return
+        if (!project.value || session.targetIdentity !== modelTargetKey(project.value) || session.operation !== "table.set") return
         modelEditSession.value = session
     }
     const connectionNavigationPending = ref(false)
@@ -269,8 +270,8 @@ export function useApplicationWorkspace() {
     }
     /** Desktop 恢复只回读连接模型且不撤销或重放已发生提交; 离线目标沿用原保存和草稿恢复. */
     async function finishEdits(discard = false) {
-        if (!bridge.value || busy.value || !pendingChanges.value || (needsVerification.value && !(connectedDesktop.value && discard))) return
-        const identity = JSON.stringify([project.value?.projectId, project.value?.projectPath, project.value?.baselineId])
+        if (!bridge.value || !project.value || busy.value || !pendingChanges.value || (needsVerification.value && !(connectedDesktop.value && discard))) return
+        const identity = modelReadIdentity(project.value)
         try {
             if (discard)
                 await ElMessageBox.confirm(
@@ -285,7 +286,8 @@ export function useApplicationWorkspace() {
         } catch {
             return
         }
-        if (busy.value || identity !== JSON.stringify([project.value?.projectId, project.value?.projectPath, project.value?.baselineId])) return
+        // 确认期间宿主可能已切换模型或完成恢复, 旧提示不能提交到后来的目标或保存状态.
+        if (busy.value || !project.value || identity !== modelReadIdentity(project.value)) return
         operationBusy.value = true
         error.value = ""
         saveMessage.value = ""

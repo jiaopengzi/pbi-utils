@@ -12,6 +12,7 @@ import type { ConfigurationContext } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import { configurationRecoveryKey } from "./saveStatus"
+import { modelReadIdentity } from "@/features/model/modelTarget"
 import { hasPendingModelUpdate, isConnectedDesktopProject, requiresModelVerification } from "@/bridge/modelAccess"
 const props = withDefaults(defineProps<{ context?: ConfigurationContext; locked: boolean; active?: boolean }>(), { active: true })
 const emit = defineEmits<{ complete: []; discard: []; dialog: [value: boolean] }>()
@@ -36,6 +37,7 @@ useMessageNotices(
 async function discard(): Promise<void> {
     const current = props.context
     if (props.locked || !pending.value || !current) return
+    const identity = modelReadIdentity(current.project)
     emit("dialog", true)
     let accepted = false
     try {
@@ -55,8 +57,7 @@ async function discard(): Promise<void> {
         emit("dialog", false)
     }
     await nextTick()
-    if (accepted && !props.locked && props.context?.targetId === current.targetId && props.context.project.baselineId === current.project.baselineId)
-        emit("discard")
+    if (accepted && !props.locked && props.context?.targetId === current.targetId && modelReadIdentity(props.context.project) === identity) emit("discard")
 }
 </script>
 <template>

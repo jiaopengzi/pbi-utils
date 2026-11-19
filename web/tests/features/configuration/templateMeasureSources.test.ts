@@ -436,6 +436,28 @@ it.each(["zh-cn", "en-us"] as const)("%s Desktop 模板恢复回读确定完成�
     expect(view.applied).toEqual([])
 })
 
+it("恢复成功形状的回执绑定到其他模型时, 重新核实原目标且不显示完成", async () => {
+    const sent = vi.spyOn(messageUi, "showMessage").mockImplementation(() => undefined)
+    const current = sourceContext()
+    current.project.connection = { kind: "pbip", label: "PBIP", modelId: "pending-model" }
+    current.project.hasPendingChanges = true
+    const view = await harness(current)
+    const other = structuredClone(current)
+    other.project.connection!.modelId = "other-model"
+    other.project.hasPendingChanges = false
+    view.setApply(() => Promise.resolve(other))
+    sent.mockClear()
+    await view.wrapper
+        .findAll("button")
+        .find((button) => button.text() === "继续保存")!
+        .trigger("click")
+    await flushPromises()
+    expect(view.methods.filter((method) => method === "configuration.complete")).toHaveLength(1)
+    expect(view.wrapper.emitted("updated")).toEqual([[current.project]])
+    expect(view.wrapper.find(".configuration-recovery").exists()).toBe(true)
+    expect(sent.mock.calls.some(([, type]) => type === "success")).toBe(false)
+})
+
 it("模板动作错误后的权威回读确定完成时补显清理告警, 不重放配置或新增恢复状态", async () => {
     const sent = vi.spyOn(messageUi, "showMessage").mockImplementation(() => undefined)
     const current = sourceContext()

@@ -1,5 +1,5 @@
 /**
- * FilePath    : pbi-utils\web\src\app\reconcileProjectSnapshot.ts
+ * FilePath    : pbi-utils\web\src\features\model\reconcileProjectSnapshot.ts
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
@@ -7,17 +7,7 @@
  */
 
 import type { ProjectSnapshot } from "@/bridge/client"
-
-/** 按完整宿主身份核对刷新对象, 不用模型名称或数组条目推测身份. */
-function sameProject(current: ProjectSnapshot, incoming: ProjectSnapshot): boolean {
-    return (
-        current.projectId === incoming.projectId &&
-        current.projectPath === incoming.projectPath &&
-        current.connection?.kind === incoming.connection?.kind &&
-        current.connection?.instanceId === incoming.connection?.instanceId &&
-        current.connection?.modelId === incoming.connection?.modelId
-    )
-}
+import { sameModelTarget } from "./modelTarget"
 
 /** 对 JSON 对象及数组递归复用相等分支, 变化和缺失字段始终以新值为准. */
 function shareUnchanged(current: unknown, incoming: unknown): unknown {
@@ -43,6 +33,6 @@ function shareUnchanged(current: unknown, incoming: unknown): unknown {
 
 /** 合并只读刷新结果, 身份变化时直接采用新快照, 同一模型仅复用相等引用. */
 export function reconcileProjectSnapshot(current: ProjectSnapshot | undefined, incoming: ProjectSnapshot): ProjectSnapshot {
-    if (!current || !sameProject(current, incoming)) return incoming
+    if (!current || !sameModelTarget(current, incoming)) return incoming
     return shareUnchanged(current, incoming) as ProjectSnapshot
 }

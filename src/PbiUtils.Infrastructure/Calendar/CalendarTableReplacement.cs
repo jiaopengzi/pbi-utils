@@ -48,7 +48,7 @@ internal sealed record CalendarTableReplacement(string DateColumn, IReadOnlyList
         foreach (var column in imported)
         {
             var field = column == dateColumn ? "Dates" : known?.SingleOrDefault(value => value.Name == column.Name)?.Field ?? CalendarField(column)?.Id;
-            if (field is null or ScaffoldCalendarWriter.RetiredHoliday || string.IsNullOrWhiteSpace(column.SourceColumn)
+            if (field is null or CalendarColumnPlanner.RetiredHoliday || string.IsNullOrWhiteSpace(column.SourceColumn)
                 || !sourceNames.Add(column.SourceColumn)) return null;
             mapping.Add(new(column.Name, column.SourceColumn, field, false));
         }

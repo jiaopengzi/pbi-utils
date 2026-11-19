@@ -51,6 +51,22 @@ it("只删除所选表, 先读权威同基线再发一个完整批次并保持�
     }
 })
 
+it("切换同工程同基线下的模型后, 同名表须重新选择才能导出或删除", async () => {
+    const { wrapper, project, sent, cleanup } = await setupTables({ project: desktop() })
+    try {
+        await selectTable(wrapper, "销售")
+        await wrapper.setProps({ project: { ...project, connection: { ...project.connection!, modelId: "different-model" } } })
+        await flushPromises()
+        expect(wrapper.get<HTMLInputElement>('[aria-label="选择表 销售"] input').element.checked).toBe(false)
+        expect(wrapper.get(".table-delete-button").attributes("disabled")).toBeDefined()
+        expect(wrapper.get(".table-export-button").attributes("disabled")).toBeDefined()
+        await wrapper.get(".table-delete-button").trigger("click")
+        expect(sent).toHaveLength(0)
+    } finally {
+        cleanup()
+    }
+})
+
 it("编辑入口仅定位编辑器, 不提交模型; 在途操作不发出定位事件", async () => {
     const { wrapper, sent, cleanup } = await setupTables({ project: desktop() })
     try {

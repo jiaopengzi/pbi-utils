@@ -50,6 +50,14 @@ public sealed class ArchitectureTests
         Assert.Equal(["PbiUtils.Windows"], InvalidReferences(definition, "Core"));
     }
 
+    /// <summary>测试应执行随产品编译的桥接和 TOM 草稿, 防止链接源码让测试程序集拥有第二份实现.</summary>
+    [Fact]
+    public void BridgeAndDraftTestsUseProductAssemblies()
+    {
+        Assert.Equal("PbiUtils.Host", typeof(PbiUtils.Host.Bridge.Session.BridgeSession).Assembly.GetName().Name);
+        Assert.Equal("PbiUtils.Windows", typeof(PbiUtils.Windows.Models.Editing.DesktopModelDraft).Assembly.GetName().Name);
+    }
+
     /// <summary>专用后台只组合业务与 Windows 适配, 不启用 UI 框架或打包网页资源.</summary>
     [Fact]
     public void BusinessHostDoesNotAcquireGuiResources()

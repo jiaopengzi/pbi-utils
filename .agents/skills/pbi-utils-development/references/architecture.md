@@ -22,6 +22,17 @@
 
 入口: `src/*/*.csproj`, `tests/PbiUtils.UnitTests/ArchitectureTests.cs`.
 
+## 从入口定位实现
+
+| 从哪里进入 | 请求经过哪里 | 在哪里维护 |
+| --- | --- | --- |
+| Vue 页面 | 类型化 bridge → Desktop 的 `GuiBusinessClient` → 本机 Host 的 `BusinessContext` → `BridgeSession` | `BridgeMethods` 登记精确方法名、顺序和处理领域. 各领域的 handler 校验参数并调用共享用例. |
+| CLI | `Program` 处理参数、结果和退出码. 工程只读命令经 `ProjectReadCommands` 使用 `ProjectService`. 宿主命令经 `CliHostCommand` 进入 `cli.run` | `DesktopCommands` 负责桌面业务的发现、单次调用及连续会话. 宿主命令的公共选项与有界请求解析在 `Commands/CommandInput.cs`, 新建和示例数据的进度事件在 `Commands/CliProgress.cs`. |
+| MCP | `McpServerCommand` 维护 stdio. Host 按连接建立上下文, 通过工具目录调度共享服务 | 业务上下文拥有目标、授权和在途操作. `ClientEventDelivery` 为使用事件的客户端顺序发送消息, 上下文排空操作后关闭队列. |
+| 模型页面 | 页面和组合式函数 → `features/model` 的目标判定、快照合并与缓存 | `useConfigurationTarget` 绑定当前目标和草稿, `useConfiguration` 负责提交及取消, `useConfigurationFeedback` 解释回执. 新建和当前模型分别在各自领域的 `session.ts` 维护状态. |
+
+生产桥接 schema 位于 `contracts/bridge.schema.json`, 由后台嵌入并供前后端契约测试读取. 请求、进度和工具用例样本位于 `tests/contracts/`. 单元测试直接引用 Host 及其 Windows 适配程序集. 桌面客户端的管道与窗口行为在 `PbiUtils.Desktop.Tests` 中对实际 Desktop 程序集验证.
+
 ## 模块地图
 
 | 领域 | 共享用例/策略 | 外部适配与显示入口 |
@@ -29,9 +40,11 @@
 | 基础诊断 | `src/PbiUtils.Application/Diagnostics/DoctorService.cs` | CLI、桥接及设置页“运行环境” |
 | 模型连接与摘要 | `src/PbiUtils.Application/Connections/ModelConnectionService.cs`, `src/PbiUtils.Application/Connections/PowerBiServiceConnection.cs` | `src/PbiUtils.Windows/`, `src/PbiUtils.Infrastructure/Connections/PowerBiService/PowerBiCloudPolicy.cs` |
 | 模型编辑与保存 | `src/PbiUtils.Application/Models/Editing/ModelEditService.cs`, `src/PbiUtils.Application/Models/Editing/ToolWriteAuthorization.cs` | `src/PbiUtils.Windows/Models/Connected/DesktopModelEditing.cs`, `src/PbiUtils.Windows/Desktop/Files/DesktopFileSync.cs` |
-| 新建 | `src/PbiUtils.Application/Scaffolding/` | `src/PbiUtils.Infrastructure/Scaffolding/`, `web/src/features/scaffold/` |
+| 新建 | `src/PbiUtils.Application/Scaffolding/`, 辅助表原文位于其 `Templates/` | `src/PbiUtils.Infrastructure/Scaffolding/`, `web/src/features/scaffold/` |
 | 持续模型配置 | `src/PbiUtils.Application/Models/Configuration/` | `src/PbiUtils.Infrastructure/Models/Configuration/`, `web/src/features/configuration/` |
-| 模板度量 | `src/PbiUtils.Application/TemplateMeasures/` | `src/PbiUtils.Infrastructure/TemplateMeasures/` |
+| 模板度量 | `src/PbiUtils.Application/TemplateMeasures/` 维护模板数据、DAX 生成和既有表达式识别 | `src/PbiUtils.Infrastructure/TemplateMeasures/` 将选定结果应用于模型和配置文件 |
+| 表数据查询 | `src/PbiUtils.Application/Models/Export/ModelTableExportQuery.cs` 构造导出查询, `Code/Dax/DaxIdentifiers.cs` 处理 DAX 标识符转义 | `ModelTableExportService` 管理导出、进度和文件发布, Windows 适配执行模型查询 |
+| 日期表列 | `src/PbiUtils.Application/Calendar/CalendarColumnPlanner.cs` 供预览、冻结和写入复用 | `src/PbiUtils.Infrastructure/Calendar/` 从实际模型读取列及依赖, 修改 TOM 对象 |
 | 日期与格式化 | `src/PbiUtils.Application/Calendar/ScaffoldCalendarProgramCompiler.cs`, `src/PbiUtils.Application/Code/Dax/DaxFormatter.cs`, `src/PbiUtils.Application/Code/PowerQuery/PowerQueryFormatter.cs` | `src/PbiUtils.Infrastructure/Calendar/CalendarProgramPlanner.cs`, `web/src/features/code/` |
 | 示例数据 | `src/PbiUtils.Application/SampleData/` | `src/PbiUtils.Infrastructure/SampleData/`, `web/src/features/sample/` |
 | UDF | `src/PbiUtils.Application/Udf/` | `src/PbiUtils.Infrastructure/Udf/`, 共享新建/模型配置页面 |
@@ -49,7 +62,7 @@
 - `doctor` 是 CLI 与设置页“运行环境”复用的正式诊断能力. 早期 `hello`、`agent hello --provider mock` 及其桥接已获准移除, 不为测试或兼容重新引入; 显式开发 mock、测试替身和正式 MCP 保持各自边界.
 - `src/PbiUtils.Core/OperationEvent.cs` 的通用 `OperationEvent` 服务所有宿主业务进度和桥接, 不是诊断专属代码. 保持请求 ID、连续序号、时间戳、开始/进度及唯一完成/失败/取消终态, 保持通用错误响应与稳定错误码.
 - JSON 模式 stdout 恰好一个完整 JSON 文档, 进度与诊断走 stderr, 不混入日志或 ANSI. `--help`/`--version` 保持元命令语义. 退出码为成功 0、参数 2、前置条件 3、执行失败 4、取消 130.
-- 实际桥接白名单以 `src/PbiUtils.Host/Bridge/Protocol/BridgeMethods.cs` 为准. 新增/删除 handler 同步 C# 分发、TypeScript 方法映射和 `tests/contracts/bridge.schema.json`; 由 `tests/PbiUtils.UnitTests/BridgeContractConsistencyTests.cs` 核验. 不把早期六方法列表作为当前全集.
+- 实际桥接白名单以 `src/PbiUtils.Host/Bridge/Protocol/BridgeMethods.cs` 为准. 新增/删除 handler 同步 C# 分发、TypeScript 方法映射和 `contracts/bridge.schema.json`; 由 `tests/PbiUtils.UnitTests/BridgeContractConsistencyTests.cs` 核验. 不把早期六方法列表作为当前全集.
 - 前端生产构建缺少宿主桥接必须报错. 显式浏览器预览才使用 mock, 不能自动伪装成功.
 
 MCP 入口和本机宿主通道见 [local-mcp.md](local-mcp.md). CLI 引用官方 MCP SDK, Host 组合共享业务, Desktop 不引用 CLI/Host 产品程序集, 三者经受限本机协议协作. 机器 schema 在构建期嵌入, 产品运行不读取测试目录.

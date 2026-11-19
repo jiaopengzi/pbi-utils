@@ -1,5 +1,5 @@
 /**
- * FilePath    : pbi-utils\web\tests\app\reconcileProjectSnapshot.test.ts
+ * FilePath    : pbi-utils\web\tests\features\model\reconcileProjectSnapshot.test.ts
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
@@ -9,7 +9,8 @@
 import { expect, it } from "vitest"
 import type { ProjectSnapshot } from "@/bridge/client"
 import { previewProject } from "@/bridge/preview"
-import { reconcileProjectSnapshot } from "@/app/reconcileProjectSnapshot"
+import { reconcileProjectSnapshot } from "@/features/model/reconcileProjectSnapshot"
+import { modelTargetKey } from "@/features/model/modelTarget"
 
 /** 每次建立独立的 JSON 快照, 通过第二个度量值验证数组中的局部变化. */
 function snapshot(): ProjectSnapshot {
@@ -108,4 +109,13 @@ it.each(["projectId", "projectPath", "kind", "instanceId", "modelId"] as const)(
     const result = reconcileProjectSnapshot(current, incoming)
     expect(result).toBe(incoming)
     expect(result.model).not.toBe(current.model)
+})
+
+/** JSON 缓存键会将缺失字段编码为 null, 权威快照核验仍须严格区分两种输入. */
+it("同名模型将缺失的 modelId 回填为 null 时直接采用新快照", () => {
+    const current = snapshot()
+    const incoming = structuredClone(current)
+    incoming.connection!.modelId = null
+    expect(modelTargetKey(current)).toBe(modelTargetKey(incoming))
+    expect(reconcileProjectSnapshot(current, incoming)).toBe(incoming)
 })

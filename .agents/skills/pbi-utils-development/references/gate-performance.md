@@ -6,9 +6,9 @@
 
 | 关注点 | 位置 |
 | --- | --- |
-| 规范阶段顺序、通道与优先级、并行阈值 | `scripts/CommandRegistry.psm1` 的 `$script:GateStages`、`$script:GateLanes`、`$script:ParallelGateMinProcessors`、`Test-PbiParallelGate` |
+| 规范阶段顺序、通道与优先级、并行阈值 | `scripts/VerificationGate.ps1` 的 `$script:GateStages`、`$script:GateLanes`、`$script:ParallelGateMinProcessors`、`Test-PbiParallelGate` |
 | 门禁编排、等待与失败汇总 | `Invoke-PbiVerifyAndBuild`、`Start-PbiGateStage`、`Assert-PbiGateRunning`、`Wait-PbiGateLanes`、`Stop-PbiVerificationGate`、`Resolve-PbiGateFailure`、`Complete-PbiFrontendGate` |
-| 快速失败看护 | `scripts/GateWatchdog.psm1` 的 `Invoke-PbiGateWatchdog`、`Invoke-PbiGateAbort`、`Read-PbiLaneResult`; 主流程原生命令在门禁中由 `Invoke-PbiGateNative` 持有句柄运行, 构建阶段之间的检查点为 `Assert-PbiActiveGate` |
+| 快速失败看护 | `scripts/GateWatchdog.psm1` 的 `Invoke-PbiGateWatchdog`、`Invoke-PbiGateAbort`、`Read-PbiLaneResult`; 主流程原生命令在门禁中由 `scripts/NativeCommands.ps1` 的 `Invoke-PbiGateNative` 持有句柄运行, 构建阶段之间的检查点为 `Assert-PbiActiveGate` |
 | 通道子进程 | `scripts/lane.ps1` 调用 `Invoke-PbiEntry -Lane`, 结果写入 `%TEMP%\pbi-utils-gate-<32 位十六进制>\<32 位十六进制>.json` |
 | 构建阶段与内部回调 | `scripts/build.ps1` 的 `AfterCompile`、`BeforeDelivery` |
 | release 预生成、预取与许可跳过 | `Invoke-PbiRelease`、`Invoke-PbiInstallerStep`、`scripts/package.ps1`、`scripts/InstallerMetadata.psm1` |

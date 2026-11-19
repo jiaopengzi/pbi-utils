@@ -34,6 +34,8 @@ public sealed partial class BridgeSession
         public bool BindsConnection { get; init; }
         public long ConnectionRevision { get; set; }
         public ExecutionJournal.Execution? Execution { get; set; }
+        /// <summary>本次写入实际持久化的业务终态, 供 GUI 与工具日志复用.</summary>
+        public BusinessOutcome? WriteOutcome { get; set; }
         public int TimeoutGeneration { get; set; }
         public string TimeoutStage { get; set; } = "Request";
         public TaskCompletionSource Completed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

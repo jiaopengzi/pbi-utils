@@ -139,7 +139,7 @@ it("连接 Desktop 完成快照不重复通知, 保留文件未保存事实且�
     }
 })
 
-it("Desktop 未知提交保持只读, 重新读取只调用恢复回读且使用准确确认文案", async () => {
+it.each(["original", "differentModel", "resolved"])("Desktop 恢复确认遇到 %s 时只针对原模型的待核验状态生效", async (state) => {
     vi.stubGlobal("chrome", { webview: new MockTransport() })
     const request = vi.spyOn(BridgeClient.prototype, "request")
     const confirm = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as MessageBoxData)
@@ -164,10 +164,21 @@ it("Desktop 未知提交保持只读, 重新读取只调用恢复回读且使用
         expect(header.text()).not.toContain("放弃修改")
         const reload = header.findAll("button").find((button) => button.text() === "重新读取模型")!
         expect(reload).toBeDefined()
+        if (state !== "original") {
+            confirm.mockImplementationOnce(async () => {
+                const updated =
+                    state === "differentModel"
+                        ? { ...project, connection: { ...project.connection!, modelId: "other-model" } }
+                        : { ...project, hasPendingChanges: false, saveResult: null }
+                wrapper.findComponent(ModelPanel).vm.$emit("updated", updated)
+                await flushPromises()
+                return "confirm" as MessageBoxData
+            })
+        }
         await reload.trigger("click")
         await flushPromises()
         expect(confirm.mock.calls.at(-1)?.[0]).toContain("不会撤销已发生的修改")
-        expect(request.mock.calls.filter(([method]) => method === "model.discard")).toHaveLength(1)
+        expect(request.mock.calls.filter(([method]) => method === "model.discard")).toHaveLength(state === "original" ? 1 : 0)
         expect(request.mock.calls.filter(([method]) => method === "model.save")).toHaveLength(0)
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(0)
     } finally {

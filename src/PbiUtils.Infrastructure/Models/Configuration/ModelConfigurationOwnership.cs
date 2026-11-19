@@ -6,6 +6,7 @@
 
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Input;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -105,6 +106,28 @@ internal static class ModelConfigurationOwnership
             throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已有对象没有可验证的生成归属或已被人工修改, 未覆盖", 3);
     }
 
+    /// <summary>在新建模板度量加入父表前分配稳定身份, 用户改名后仍占用旧身份时逐个尝试同模型可重现的候选.</summary>
+    /// <param name="measure">本轮新建且尚未加入集合的度量, 已有身份原样保留.</param>
+    /// <param name="table">用于核对同表度量值身份占用的目标父表.</param>
+    internal static void AssignNewMeasureLineage(TOM.Measure measure, TOM.Table table)
+    {
+        if (table.Model?.Database is { CompatibilityLevel: < 1540 } || !string.IsNullOrEmpty(measure.LineageTag)) return;
+        var original = Lineage(null, "measure", measure.Name, table.Name);
+        var candidate = original;
+        for (var suffix = 1; table.Measures.FindByLineageTag(candidate) is not null; suffix++)
+            candidate = Lineage(null, "measure-collision", suffix.ToString(CultureInfo.InvariantCulture), original);
+        measure.LineageTag = candidate;
+    }
+
+    /// <summary>保留实际身份或根据模型对象类型、父级与名称生成确定的身份, 供生成、预览和提交共用.</summary>
+    /// <param name="value">已有身份, 空值表示须生成.</param>
+    /// <param name="kind">工具定义的对象类型或碰撞候选类型.</param>
+    /// <param name="name">对象名或碰撞候选的稳定序号.</param>
+    /// <param name="parent">父级绑定, 独立对象可省略.</param>
+    /// <returns>已有身份或确定性的 GUID 文本.</returns>
+    private static string Lineage(string? value, string kind, string name, string? parent = null) => !string.IsNullOrEmpty(value) ? value
+        : new Guid(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { "PbiUtils.Configuration.Lineage.v2", kind, parent, name })).AsSpan(0, 16)).ToString();
+
     /// <summary>记录当前完整定义; 模板父表仅更新自身身份, 不为无关用户子项补写 lineage.</summary>
     /// <param name="item">本轮明确生成或更新的对象.</param>
     /// <param name="annotations">该对象的注解集合.</param>
@@ -112,8 +135,6 @@ internal static class ModelConfigurationOwnership
     internal static void Mark(TOM.MetadataObject item, ICollection<TOM.Annotation> annotations, bool includeChildren = true)
     {
         // 提前固定工具生成身份, 让Desktop无需在首次打开后补lineage而改变可写定义.
-        static string Lineage(string? value, string kind, string name, string? parent = null) => !string.IsNullOrEmpty(value) ? value
-            : new Guid(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { "PbiUtils.Configuration.Lineage.v2", kind, parent, name })).AsSpan(0, 16)).ToString();
         switch (item.Model?.Database is { CompatibilityLevel: < 1540 } ? null : item)
         {
             case TOM.Table table:

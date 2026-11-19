@@ -163,7 +163,7 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
             CalendarBridgeBudget.Validate(method, parameters, messageBytes);
             isDialogResponse = method == "ui.dialogRespond";
             // 仅记录白名单方法; 不将客户端自报的方法名或请求正文写入日志.
-            operation = BusinessLog.Begin(log, KnownMethod(method) ? "Bridge." + method : "Bridge.Unknown", root: true);
+            operation = BusinessLog.Begin(log, BridgeMethods.Resolve(method).HasValue ? "Bridge." + method : "Bridge.Unknown", root: true);
             var parameterNames = parameters.EnumerateObject().Select(p => p.Name).ToArray();
             if (parameterNames.Length != parameterNames.Distinct().Count())
                 throw new AppException("VALIDATION_ERROR", "参数字段不可重复");
@@ -251,12 +251,11 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
                     else if (failure is not null) operation?.Fail(failure);
                     else if (error is null)
                     {
-                        // GUI 更新保留可展示的 failed 结果, 日志仍按共享事实记录唯一失败终态.
-                        var businessError = result is ProductUpdateCheckResponse updates ? BusinessOutcome.From(updates).ErrorCode
-                            : mcpOperation is null ? null : result is McpDesktopResult wrapped
-                            ? wrapped.IsError ? wrapped.ErrorCode ?? "EXECUTION_FAILED" : null
-                            : BusinessOutcome.From(result is ModelConfigurationContext context ? context.Project : result).ErrorCode;
-                        if (businessError is not null) operation?.Reject(businessError);
+                        // 写请求按已保存回执记录; 读取 GUI 快照本身成功时不把历史保存状态记成本次读错.
+                        var outcome = flight?.WriteOutcome;
+                        if (outcome is null && (mcpOperation is not null || result is ProductUpdateCheckResponse))
+                            outcome = ClassifyResult(result);
+                        if (outcome?.ErrorCode is { } businessError) operation?.Reject(businessError);
                         else operation?.Complete();
                     }
                 }
@@ -266,9 +265,4 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
         return (result, error, flight?.Reason == "CANCELLED" ? 130 : failure is AppException appFailure ? appFailure.ExitCode : failure is OperationCanceledException ? 130 : 4,
             flight is { BindsConnection: true } ? flight.ConnectionRevision : null);
     }
-
-    /// <summary>用于日志安全命名, 分发仍由 switch 白名单决定.</summary>
-    private static bool KnownMethod(string? method) => method is not null && BridgeMethods.All.Contains(method);
-
-
 }

@@ -35,9 +35,46 @@ public static class ScaffoldTemplateQueries
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助项或查询分组无效, 请检查选择内容");
     }
 
+    /// <summary>返回辅助项目录及按指定度量名称标记展开的 Unit TMDL, 空白或控制字符由共享选择校验拒绝.</summary>
+    /// <param name="unitMarker">明确的搜索文本, null 使用原始目录.</param>
+    /// <returns>保持原顺序的目录, 仅 Unit 的字面标记按需替换.</returns>
+    /// <exception cref="AppException">标记违反共享选择约束.</exception>
+    public static IReadOnlyList<ScaffoldTemplateQuery> PreviewCatalog(string? unitMarker)
+    {
+        if (unitMarker is null) return All;
+        ValidateSelection(null, null, unitMarker);
+        return All.Select(query => query.Id == "Unit"
+            ? query with { Expression = BindUnitMarker(query.Expression, unitMarker) } : query).ToArray();
+    }
+
+    /// <summary>仅替换固定模板内的 Unit 搜索调用, 先转义 SEARCH 的通配符再编码 DAX 文本; 百分比检测保留原文.</summary>
+    /// <param name="template">内置 TMDL 或其中单条 DAX, 只替换固定搜索调用.</param>
+    /// <param name="marker">已核验的字面文本, null 使用原文.</param>
+    /// <returns>绑定标记的模板原文.</returns>
+    private static string BindUnitMarker(string template, string? marker)
+    {
+        if (marker is null) return template;
+        var literal = DaxLiterals.Text(marker.Replace("~", "~~", StringComparison.Ordinal)
+            .Replace("*", "~*", StringComparison.Ordinal).Replace("?", "~?", StringComparison.Ordinal));
+        return template.Replace("""SEARCH ( ".unit", MeasureName, 1, 0 )""", $"SEARCH ( {literal}, MeasureName, 1, 0 )", StringComparison.Ordinal);
+    }
+
     /// <summary>针对真实模型表名绑定内置计算项的变量, 按产品生成规则返回 Long 格式的 DAX.</summary>
+    /// <param name="template">内置 Unit 计算项正文或动态格式.</param>
+    /// <param name="tableNames">调用方实际模型的完整表名, 用于避开变量命名冲突.</param>
+    /// <returns>已经消除变量冲突并按 Long 格式排版的 DAX.</returns>
+    /// <exception cref="AppException">生成的 DAX 无法安全格式化.</exception>
     public static string BindCalculationExpression(string template, IReadOnlySet<string> tableNames) =>
         DaxFormatter.Format(DaxGeneratedVariables.AvoidTableNames(template, tableNames));
+
+    /// <summary>为 Unit 计算组绑定字面搜索标记, 再按共享计算项规则绑定对应模型并格式化.</summary>
+    /// <param name="template">内置计算项正文或动态格式.</param>
+    /// <param name="tableNames">目标模型的完整表名.</param>
+    /// <param name="unitMarker">已核验的标记, null 使用模板原文.</param>
+    /// <returns>可写入 TOM 的计算项表达式.</returns>
+    /// <exception cref="AppException">生成的 DAX 无法安全格式化.</exception>
+    public static string BindCalculationExpression(string template, IReadOnlySet<string> tableNames, string? unitMarker) =>
+        BindCalculationExpression(BindUnitMarker(template, unitMarker), tableNames);
 
     /// <summary>读取 M 目录和独立的 Unit TMDL 资源, 保持预览及实际生成使用同一原文.</summary>
     private static ReadOnlyCollection<ScaffoldTemplateQuery> Load()

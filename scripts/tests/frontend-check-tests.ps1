@@ -20,7 +20,7 @@ try {
     # 与固定 C# 进程测试的 UTF-8 读取契约一致, 不依赖调用者控制台代码页.
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts') -Force
-    foreach ($file in @('CommandRegistry.psm1', 'check.ps1', 'test.ps1', 'build.ps1', 'PublishArtifacts.psm1', 'SharedPublish.psm1', 'PublishRuntime.psm1', 'TestResults.psm1', 'ReleaseAutomation.psm1')) {
+    foreach ($file in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'check.ps1', 'test.ps1', 'build.ps1', 'PublishArtifacts.psm1', 'SharedPublish.psm1', 'PublishRuntime.psm1', 'TestResults.psm1', 'ReleaseAutomation.psm1')) {
         Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$file") -Destination (Join-Path $sandbox 'scripts')
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LicenseBundleStub.psm1') -Destination (Join-Path $sandbox 'scripts/ThirdPartyLicenses.psm1')

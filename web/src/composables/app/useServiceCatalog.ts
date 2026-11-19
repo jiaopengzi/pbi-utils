@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, readonly, ref, shallowRef, watch, type Ref } from "vue"
 import type { ModelSummary, PowerBiServiceModel, PowerBiServiceStatus, ProjectSnapshot, RecentPowerBiServiceModel } from "@/bridge/client"
-import { projectSummary } from "@/app/modelSummary"
+import { projectSummary } from "@/features/model/modelSummary"
 import type { ServiceAccountCall } from "@/composables/app/useServiceAccount"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback } from "@/composables/ui/useFeedback"

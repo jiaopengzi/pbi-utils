@@ -15,6 +15,16 @@ namespace PbiUtils.Host.Bridge.Session;
 
 public sealed partial class BridgeSession
 {
+    /// <summary>按宿主实际返回类型提取业务终态, 配置上下文使用权威模型, 已分类的回执失败优先.</summary>
+    /// <param name="result">业务返回的快照、展示上下文或带回执分类的结果.</param>
+    /// <returns>可供回执、连接代际观察和终态日志复用的分类, 原业务值保持完整.</returns>
+    internal static BusinessOutcome ClassifyResult(object? result) => result switch
+    {
+        McpDesktopResult classified => classified.GetOutcome(),
+        ModelConfigurationContext configuration => BusinessOutcome.From(configuration.Project),
+        _ => BusinessOutcome.From(result)
+    };
+
     /// <summary>GUI复用中性业务目录的副作用分类, 对话框回答/取消/独占维护不占业务写锁.</summary>
     /// <param name="method">已验证网页白名单方法.</param>
     /// <param name="parameters">本请求精确参数, 回执仅保存摘要.</param>
@@ -49,13 +59,15 @@ public sealed partial class BridgeSession
                 _ => await DispatchAsync(method, parameters, id, flight)
             };
             if (flight.IsMcp) PublishMcpModelChange(result, flight);
-            try { BusinessOutcome.From(result is ModelConfigurationContext context ? context.Project : result).Finish(execution); }
+            var outcome = ClassifyResult(result);
+            try { outcome.Finish(execution); }
             catch (Exception receiptError) when (receiptError is AppException or IOException or UnauthorizedAccessException)
             {
                 // 业务真实结果仍须回传; 原 commit_started 保留阻止重放, 不能让回执故障抹去已创建/已提交事实.
                 if (flight.IsMcp) return new McpDesktopResult(result, true, "RECEIPT_SAVE_FAILED", true);
                 throw new AppException("RECEIPT_SAVE_FAILED", "业务已执行但结果回执保存失败, 请核验实际模型或文件, 不得重放", 3);
             }
+            flight.WriteOutcome = outcome;
             return result;
         }
         catch (Exception error)

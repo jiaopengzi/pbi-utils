@@ -12,6 +12,7 @@ import { udfLintDeleteAllowed, udfLintDeleteRequest } from "@/bridge/udfLintBudg
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { readModelForOperation } from "@/features/model/operationFreshness"
+import { modelBaselineKey, sameModelTarget } from "@/features/model/modelTarget"
 
 export type UdfLintProps = { project: ProjectSnapshot; bridge: BridgeClient; locked?: boolean }
 export type UdfLintEmit = { (event: "busy", value: boolean): void; (event: "updated", value: ProjectSnapshot): void }
@@ -32,8 +33,7 @@ export function useUdfLint(props: UdfLintProps, emit: UdfLintEmit) {
         publishing = "",
         stopRequested = false
     /** 完整界面请求身份包含目标与基线; project 缺省为当前 props, 供迟到结果与自身刷新区分. */
-    const identity = (project = props.project) =>
-        JSON.stringify([project.projectId, project.projectPath, project.connection?.kind, project.connection?.instanceId, project.baselineId])
+    const identity = (project = props.project) => modelBaselineKey(project)
     const writable = computed(() => !isReadOnlyProject(props.project) && !hasPendingModelUpdate(props.project))
     const canAnalyze = computed(() => writable.value && !props.locked && !busy.value && props.project.model.functions.length > 0)
     const temporarilyLocked = computed(() => writable.value && props.project.model.functions.length > 0 && (props.locked || busy.value))
@@ -179,8 +179,7 @@ export function useUdfLint(props: UdfLintProps, emit: UdfLintEmit) {
                 if (attemptedEdit) {
                     try {
                         const snapshot = await props.bridge.request("project.inspect", {}).promise
-                        if (!disposed && epoch === generation && identity() === target && snapshot.projectId === props.project.projectId)
-                            emit("updated", snapshot)
+                        if (!disposed && epoch === generation && identity() === target && sameModelTarget(snapshot, props.project)) emit("updated", snapshot)
                     } catch {
                         /* 回读失败保留原错误, 不将保存事实推定为失败或成功. */
                     }

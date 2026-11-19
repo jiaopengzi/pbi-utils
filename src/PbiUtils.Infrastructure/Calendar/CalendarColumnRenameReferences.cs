@@ -50,7 +50,7 @@ internal sealed partial class CalendarColumnRenameReferences(TOM.Model model, TO
                 if (!qualifier.Equals(table.Name, StringComparison.OrdinalIgnoreCase)) return match.Value;
             }
             else if (localColumns || ambiguousNames.Contains(Name)) throw CalendarColumnRename.Blocked();
-            return "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
+            return DaxIdentifiers.Member(name);
         });
     }
 

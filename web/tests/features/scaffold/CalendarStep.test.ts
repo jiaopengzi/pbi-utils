@@ -39,7 +39,8 @@ it.each(["calendar", "periods"])("%s 独立表单默认保留新建开关, 模�
 })
 it("日期和期间业务页签保留草稿, 隐藏字段校验自动路由并保留覆盖绝对分页", async () => {
     const draft = createConfigurationDraft("zh-cn")
-    draft.calendar.overrides = Array.from({ length: 101 }, () => ({ date: "2024-01-01", status: "工作日" as const, description: "保留" }))
+    // 每页50行, 第二页的第二行同时检验跨页路由和页内偏移.
+    draft.calendar.overrides = Array.from({ length: 52 }, () => ({ date: "2024-01-01", status: "工作日" as const, description: "保留" }))
     const issue = shallowRef<ScaffoldValidationIssue>()
     const wrapper = mount(CalendarStep, {
         props: {
@@ -57,6 +58,7 @@ it("日期和期间业务页签保留草稿, 隐藏字段校验自动路由并�
     expect(tabs.exists()).toBe(true)
     await flushPromises()
     expect(wrapper.findAll('[data-optional] input[role="switch"]')).toHaveLength(2)
+    expect(wrapper.find('[data-scaffold-field="overrideDescription"][data-scaffold-row="52"]').exists()).toBe(false)
     const [calendarTab, periodsTab] = tabs.props("items").map(([id]) => id)
     expect(tabs.props("modelValue")).toBe(calendarTab)
     tabs.vm.$emit("update:modelValue", periodsTab)
@@ -65,15 +67,16 @@ it("日期和期间业务页签保留草稿, 隐藏字段校验自动路由并�
     expect(wrapper.get('[data-calendar-panel="calendar"]').attributes("style")).toContain("display: none")
     expect(wrapper.get('[data-calendar-panel="periods"]').attributes("style") ?? "").not.toContain("display: none")
     draft.periods.folder = "保留期间目录"
-    issue.value = { step: "calendar", field: "overrideDescription", row: 75, key: "scaffold.validationOverrideDescription" }
+    issue.value = { step: "calendar", field: "overrideDescription", row: 52, key: "scaffold.validationOverrideDescription" }
     await nextTick()
     expect(tabs.props("modelValue")).toBe(calendarTab)
-    expect(wrapper.get('[data-scaffold-field="overrideDescription"][data-scaffold-row="75"] input').attributes("aria-invalid")).toBe("true")
+    expect(wrapper.get('[data-scaffold-field="overrideDescription"][data-scaffold-row="52"] input').attributes("aria-invalid")).toBe("true")
+    expect(wrapper.find('[data-scaffold-field="overrideDescription"][data-scaffold-row="2"]').exists()).toBe(false)
     issue.value = { step: "calendar", field: "periodFolder", key: "scaffold.validationName" }
     await nextTick()
     expect(tabs.props("modelValue")).toBe(periodsTab)
     expect(draft.periods.folder).toBe("保留期间目录")
-    expect(draft.calendar.overrides[74]?.description).toBe("保留")
+    expect(draft.calendar.overrides[51]?.description).toBe("保留")
     await wrapper.setProps({ disabled: true })
     tabs.vm.$emit("update:modelValue", calendarTab)
     await nextTick()

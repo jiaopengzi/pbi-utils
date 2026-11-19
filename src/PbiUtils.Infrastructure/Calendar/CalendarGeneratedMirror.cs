@@ -5,6 +5,7 @@
 // Description : 核验生成日期镜像的完整归属和逐列映射, 并在私有候选中同步明确字段选集.
 
 using System.Text.RegularExpressions;
+using PbiUtils.Application.Code.Dax;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -31,7 +32,7 @@ internal static partial class CalendarGeneratedMirror
         var names = roles.Roles.Where(pair => pair.Value == "calendar-mirror").Select(pair => pair.Key).ToArray();
         if (names.Length != 1 || model.Tables.Find(names[0]) is not { } mirror || !ModelConfigurationOwnership.IsOwned(mirror, mirror.Annotations)
             || mirror.Partitions.Count != 1 || mirror.Partitions[0].Source is not TOM.CalculatedPartitionSource partition
-            || partition.Expression.Trim() != source.Name && partition.Expression.Trim() != "'" + source.Name.Replace("'", "''", StringComparison.Ordinal) + "'") return null;
+            || partition.Expression.Trim() != source.Name && partition.Expression.Trim() != DaxIdentifiers.Table(source.Name)) return null;
         var sourceMapping = ScaffoldCalendarWriter.CaptureOutput(source, new HashSet<string>(StringComparer.Ordinal)).Columns;
         var columns = mirror.Columns.OfType<TOM.CalculatedTableColumn>().ToArray();
         if (columns.Length != sourceMapping.Count || mirror.Columns.Any(column => column is not (TOM.CalculatedTableColumn or TOM.RowNumberColumn))) return null;
@@ -41,7 +42,7 @@ internal static partial class CalendarGeneratedMirror
         foreach (var column in columns)
         {
             var match = sourceMapping.SingleOrDefault(item => column.SourceColumn == Reference(source.Name, item.Name)
-                || column.SourceColumn == "'" + source.Name.Replace("'", "''", StringComparison.Ordinal) + "'[" + item.Name.Replace("]", "]]", StringComparison.Ordinal) + "]");
+                || column.SourceColumn == DaxIdentifiers.Table(source.Name) + DaxIdentifiers.Member(item.Name));
             if (match is null || !referenced.Add(match.Name)) return null;
             fields.Add(column.Name, match.Field);
             sources.Add(column.Name, match.Name);
@@ -102,8 +103,8 @@ internal static partial class CalendarGeneratedMirror
     private static string Reference(string table, string column)
     {
         var identifier = BareIdentifier().IsMatch(table)
-            ? table : "'" + table.Replace("'", "''", StringComparison.Ordinal) + "'";
-        return identifier + "[" + column.Replace("]", "]]", StringComparison.Ordinal) + "]";
+            ? table : DaxIdentifiers.Table(table);
+        return identifier + DaxIdentifiers.Member(column);
     }
 
     /// <summary>编译期生成裸表标识符匹配器, 其他名称使用 DAX 单引号转义.</summary>

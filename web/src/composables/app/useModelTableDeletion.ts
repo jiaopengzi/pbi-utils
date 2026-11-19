@@ -8,7 +8,8 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { BridgeError, type BridgeClient, type ProjectSnapshot } from "@/bridge/client"
 import { hasPendingModelUpdate, isModelUpdateComplete, isReadOnlyProject } from "@/bridge/modelAccess"
-import { readModelForOperation, sameModelTarget } from "@/features/model/operationFreshness"
+import { readModelForOperation } from "@/features/model/operationFreshness"
+import { modelTargetKey, sameModelTarget } from "@/features/model/modelTarget"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 
@@ -35,14 +36,7 @@ export function useModelTableDeletion(
     let disposed = false,
         generation = 0,
         stopRequested = false
-    const identity = () =>
-        JSON.stringify([
-            props.project.projectId,
-            props.project.projectPath,
-            props.project.connection?.kind,
-            props.project.connection?.instanceId,
-            props.project.connection?.modelId,
-        ])
+    const identity = () => modelTargetKey(props.project)
 
     /** 取消只请求停止提交前准备, 接受取消仍由原请求终态解除 busy. */
     async function cancel(): Promise<void> {

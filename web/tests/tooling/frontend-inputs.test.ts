@@ -21,11 +21,20 @@ const scriptPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../scrip
 function repository(): string {
     const root = mkdtempSync(join(tmpdir(), "pbi-frontend-inputs-"))
     fixtures.push(root)
-    for (const path of ["web/src", "web/scripts", "web/node_modules/.pnpm/pkg/node_modules/pkg"]) {
+    for (const path of [
+        "web/src",
+        "web/scripts",
+        "web/node_modules/.pnpm/pkg/node_modules/pkg",
+        "contracts",
+        "tests/contracts",
+        "src/PbiUtils.Application/Scaffolding/Templates",
+    ]) {
         mkdirSync(join(root, path), { recursive: true })
     }
     for (const [path, content] of Object.entries({
         "web/src/App.vue": "<template><div>A</div></template>",
+        "src/PbiUtils.Application/Scaffolding/Templates/templateQueries.json": "[]",
+        "contracts/bridge.schema.json": "{}",
         "web/src/env.d.ts": "declare const initial: string",
         "web/.oxfmtrc.json": "{}",
         "web/pnpm-lock.yaml": "lockfileVersion: '9.0'",
@@ -50,7 +59,14 @@ it("未变化输入快照稳定并允许同轮复用", () => {
     expect(snapshotFrontendInputs(root)).toEqual(initial)
 })
 
-it.each(["web/src/App.vue", "web/src/env.d.ts", "web/.oxfmtrc.json", "web/pnpm-lock.yaml"])("%s 同长度并恢复时间戳的内容修改仍使快照失效", (path) => {
+it.each([
+    "web/src/App.vue",
+    "web/src/env.d.ts",
+    "web/.oxfmtrc.json",
+    "web/pnpm-lock.yaml",
+    "contracts/bridge.schema.json",
+    "src/PbiUtils.Application/Scaffolding/Templates/templateQueries.json",
+])("%s 同长度并恢复时间戳的内容修改仍使快照失效", (path) => {
     const root = repository()
     const filename = join(root, path)
     const before = snapshotFrontendInputs(root)

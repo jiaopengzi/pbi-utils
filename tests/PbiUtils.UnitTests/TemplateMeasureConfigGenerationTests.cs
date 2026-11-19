@@ -243,7 +243,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
         using var database = new TOM.Database { Name = "literal", CompatibilityLevel = 1606, Model = new TOM.Model() };
         var value = new string('a', 32766) + "\n\"";
         ScaffoldTemplateMeasures.Apply(database.Model, [new("large", value, "Uncategorized", true, "", "")]);
-        var expected = "\n" + ScaffoldTemplateMeasures.Literal(value);
+        var expected = "\n" + DaxLiterals.Text(value);
         Assert.Equal(expected, database.Model.Tables["Measure"].Measures["large"].Expression);
         var folder = Path.Combine(root, "large-literal");
         TOM.TmdlSerializer.SerializeDatabaseToFolder(database, folder);
@@ -292,6 +292,55 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
             Assert.Equal(DaxFormatter.FormatMeasure(added, DaxFormattingStyle.Long), added);
             DaxAssert.Contains("CONCATENATEX", added);
             Assert.Equal(added, snapshot.Model.Measures.Single(measure => measure.Name == "new value").Expression);
+        }
+        finally { compiler.Release(prepared); }
+    }
+
+    /// <summary>用户保留已改名度量后, 从实际 PBIP 再次配置原名应生成稳定的新身份, 保存与回读均保留两者.</summary>
+    [Fact]
+    public async Task RecreatingTemplateNameAfterUserRenamePreservesBothIdentities()
+    {
+        var (entry, folder) = await CreateProject("blank", "tmdl");
+        var definitions = Definitions();
+        var name = definitions[0].Name;
+        const string renamed = "Renamed by user";
+        string originalTag, untouchedTag;
+        using (var manual = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(folder))
+        {
+            var measures = manual.Model.Tables["Measure"].Measures;
+            originalTag = measures[name].LineageTag;
+            untouchedTag = measures["logo"].LineageTag;
+            measures[name].Name = renamed;
+            measures[renamed].Expression = "42";
+            TOM.TmdlSerializer.SerializeDatabaseToFolder(manual, folder);
+        }
+        string expectedTag;
+        using (var projection = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(folder))
+        {
+            ScaffoldTemplateMeasures.Apply(projection.Model, definitions);
+            expectedTag = projection.Model.Tables["Measure"].Measures[name].LineageTag;
+            Assert.NotEqual(originalTag, expectedTag);
+        }
+        var reader = new ProjectReader();
+        var snapshot = await reader.ReadAsync(entry, default);
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var edits = new ModelEditService(reader, workspace);
+        using var compiler = new ModelConfigurationCompiler();
+        edits.Select(snapshot);
+        var source = await compiler.ReadAssetContextAsync(snapshot, default);
+        var prepared = await compiler.PrepareAsync(new(Measures: definitions, MeasuresMode: "tmdl",
+            MeasureConfigurationRevision: source.ConfigurationRevision), snapshot, default);
+        try
+        {
+            var saved = await edits.EditConfigurationAndSaveAsync(prepared, default, beforeCommit: token => compiler.VerifyAsync(prepared, token));
+            Assert.Equal("42", saved.Model.Measures.Single(measure => measure.Name == renamed).Expression);
+            using var reopened = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(folder);
+            var measures = reopened.Model.Tables["Measure"].Measures;
+            Assert.Equal("42", measures[renamed].Expression);
+            Assert.Equal(originalTag, measures[renamed].LineageTag);
+            Assert.Equal(untouchedTag, measures["logo"].LineageTag);
+            Assert.Equal(expectedTag, measures[name].LineageTag);
+            Assert.Equal(TemplateMeasureExpressions.ForTmdl(definitions[0].Value, definitions[0].DataCategory), measures[name].Expression);
         }
         finally { compiler.Release(prepared); }
     }

@@ -5,14 +5,12 @@
 // Description : 将已认证本机 MCP 请求送入同一宿主生命周期, 模型写入免二次弹窗, 保留精确授权与独立执行回执.
 
 using PbiUtils.Infrastructure.Input;
-using PbiUtils.Host.Bridge.Configuration;
 using PbiUtils.Application.Models.Editing;
 using System.Text.Json;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Mcp;
-using PbiUtils.Infrastructure.Execution;
 using static PbiUtils.Host.Bridge.Protocol.BridgeRequestParameters;
 
 using PbiUtils.Infrastructure.Gui;
@@ -47,9 +45,7 @@ public sealed partial class BridgeSession
         var (result, responseError, exitCode, observedRevision) = await ReceiveCoreAsync(origin.Origin, request, operation, token);
         if (responseError is null)
         {
-            var succeeded = result is McpDesktopResult wrapped ? !wrapped.IsError
-                : !BusinessOutcome.From(result is ModelConfigurationContext context ? context.Project : result).IsError;
-            if (succeeded && observedRevision is { } observed) observeConnectionRevision?.Invoke(observed);
+            if (observedRevision is { } observed && !ClassifyResult(result).IsError) observeConnectionRevision?.Invoke(observed);
             return result;
         }
         var error = JsonSerializer.SerializeToElement(responseError, json);

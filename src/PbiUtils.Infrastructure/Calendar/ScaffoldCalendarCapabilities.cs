@@ -39,7 +39,7 @@ public static class ScaffoldCalendarCapabilities
             catch (AppException) { verified = false; }
         }
         var known = mapping.All(column => ScaffoldCalendarFields.All.Any(field => field.Id == column.Field)
-            || !freshBuiltin && column.Field == ScaffoldCalendarWriter.RetiredHoliday);
+            || !freshBuiltin && column.Field == CalendarColumnPlanner.RetiredHoliday);
         if (!verified || !known)
         {
             if (allowReplacement && CalendarTableReplacement.Read(table) is { } replacement)
@@ -49,13 +49,13 @@ public static class ScaffoldCalendarCapabilities
                     OutputColumns: replacement.Columns);
             return new(table.Name, "existing", [], [], [], Warning: "已有表的日期键、列或分区无法在替换时保留");
         }
-        var publicMapping = mapping.Where(column => column.Field != ScaffoldCalendarWriter.RetiredHoliday).ToArray();
+        var publicMapping = mapping.Where(column => column.Field != CalendarColumnPlanner.RetiredHoliday).ToArray();
         var required = freshBuiltin ? new HashSet<string>(StringComparer.Ordinal) { "Dates" } : CalendarColumnProtection.RequiredFields(table);
         var fields = publicMapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).ToList();
         string? warning = null;
         if (mapping.Length != publicMapping.Length)
         {
-            if (required.Contains(ScaffoldCalendarWriter.RetiredHoliday)) warning = ScaffoldCalendarWriter.RetiredHolidayInUse;
+            if (required.Contains(CalendarColumnPlanner.RetiredHoliday)) warning = CalendarColumnPlanner.RetiredHolidayInUse;
             else
             {
                 warning = "应用日期配置将移除旧 Holiday 字段, 请先核对报表视觉对象中的引用";
@@ -65,7 +65,7 @@ public static class ScaffoldCalendarCapabilities
         var key = columns.FirstOrDefault(column => column.IsKey && mapping.Any(value => value.Name == column.Name && value.Field == "Dates"))?.Name
             ?? mapping.FirstOrDefault(column => column.Field == "Dates")?.Name;
         return new(table.Name, freshBuiltin ? "new" : "existing", freshBuiltin ? [.. required] : [.. fields], publicMapping,
-            required.Where(field => field != ScaffoldCalendarWriter.RetiredHoliday).Order(StringComparer.Ordinal)
+            required.Where(field => field != CalendarColumnPlanner.RetiredHoliday).Order(StringComparer.Ordinal)
                 .Select(field => new ScaffoldCalendarLockedField(field, freshBuiltin ? "templateReference" : "existingReference")).ToArray(), key, warning, OutputColumns: columns.Select((column, index) =>
                 new ModelConfigurationCalendarColumn(column.Name, column.SourceColumn, mapping[index].Field, false)).ToArray(),
             FunctionName: freshBuiltin ? null : ScaffoldCalendarWriter.FunctionBinding(table)?.FunctionName, RequiredOutputFields: required);

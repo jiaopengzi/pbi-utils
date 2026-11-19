@@ -6,7 +6,7 @@
  * Description : Desktop 实例扫描、完整身份连接和取消排空.
  */
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
-import { projectSummary, scannedSummary } from "@/app/modelSummary"
+import { projectSummary, scannedSummary } from "@/features/model/modelSummary"
 import { computed, onActivated, onMounted, onUnmounted, ref, watch } from "vue"
 import { BridgeClient, type ProjectSnapshot, type PowerBiInstance, type PowerBiSnapshot } from "@/bridge/client"
 import { hostText } from "@/i18n"

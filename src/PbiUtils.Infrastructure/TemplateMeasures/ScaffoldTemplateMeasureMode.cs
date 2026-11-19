@@ -4,9 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 共享模板度量存储切换, 精确物化旧查值并保护参数表的未知引用.
 
-using PbiUtils.Application.Code.Dax;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using PbiUtils.Application;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
@@ -25,7 +23,7 @@ using PbiUtils.Application.TemplateMeasures;
 namespace PbiUtils.Infrastructure.TemplateMeasures;
 
 /// <summary>仅在调用方原对象或自有 staging 模型上组合, 不执行提交、刷新或文件保存.</summary>
-internal static partial class ScaffoldTemplateMeasureMode
+internal static class ScaffoldTemplateMeasureMode
 {
     /// <summary>按本轮明确配置直接创建或覆盖对象; 移除项核实存活引用后真删, 禁用项保留并隐藏.</summary>
     /// <param name="model">调用方拥有的完整 TOM 模型.</param>
@@ -82,7 +80,7 @@ internal static partial class ScaffoldTemplateMeasureMode
                         if (source is not null) item = item with { Value = source.Value };
                     }
                     // 移出清单的已知查值物化为独立 DAX, 含禁用项; 未知或已手改业务式及其元数据保持原样.
-                    if (!ScaffoldTemplateMeasures.TryMaterializeConfigExpression(measure.Expression, config.Name, item, out var expression, sourceRowExists)) continue;
+                    if (!TemplateMeasureExpressions.TryMaterializeConfigExpression(measure.Expression, config.Name, item, out var expression, sourceRowExists)) continue;
                     measure.Expression = expression;
                     if (configuration) ModelConfigurationOwnership.Mark(measure, measure.Annotations);
                 }
@@ -292,71 +290,15 @@ internal static partial class ScaffoldTemplateMeasureMode
     /// <param name="configuration">是否为已有模型配置; 为 true 时更新匹配对象归属.</param>
     private static void MaterializeTemplate(TOM.Model model, TOM.Table config, TemplateMeasureDefinition[] values, bool configuration)
     {
-        foreach (var measure in model.Tables.SelectMany(table => table.Measures).Where(measure => measure.Expression.Contains(config.Name, StringComparison.OrdinalIgnoreCase)))
+        // 参数表名在 DAX 中可能含双写的单引号; 完整模板识别统一以真实 DAX 引用判断绑定.
+        foreach (var measure in model.Tables.SelectMany(table => table.Measures))
         {
-            var match = ConfigKey().Match(measure.Expression);
-            if (!match.Success) continue;
-            var key = match.Groups[1].Value.Replace("\"\"", "\"", StringComparison.Ordinal);
-            var quoted = "'" + config.Name.Replace("'", "''", StringComparison.Ordinal) + "'";
-            var basis = $"""
-                VAR ConfigTable =
-                    FILTER (
-                        {quoted},
-                        {quoted}[name] = {ScaffoldTemplateMeasures.Literal(key)}
-                    )
-
-                VAR ConfigValue =
-                    CONCATENATEX (
-                        ConfigTable,
-                        {quoted}[value]
-                    )
-                """;
-            var expected = $"""
-                {basis}
-                VAR Result =
-                    ConfigValue
-
-                RETURN
-                    Result
-                """;
-            var image = $"""
-                VAR SvgStartImage =
-                    "data:image/svg+xml;utf8,"
-
-                {basis}
-
-                VAR Status =
-                    SEARCH (
-                        "<svg*</svg>",
-                        ConfigValue,
-                        1,
-                        BLANK ()
-                    )
-
-                VAR Result =
-                    IF (
-                        ISBLANK ( Status ),
-                        ConfigValue,
-                        SvgStartImage & ConfigValue
-                    )
-
-                RETURN
-                    Result
-                """;
-            if (!Equivalent(measure.Expression, expected) && !Equivalent(measure.Expression, image)) continue;
-            var value = values.FirstOrDefault(value => value.Name.Equals(key, StringComparison.OrdinalIgnoreCase))?.Value ?? "";
-            if (measure.DataCategory == "ImageUrl") value = ScaffoldTemplateMeasures.ImageValue(value);
-            measure.Expression = ScaffoldTemplateMeasures.LiteralMeasure(value);
+            var expression = BuiltinTemplateMeasureExpression.Materialize(measure.Expression, config.Name, values, measure.DataCategory);
+            if (expression is null) continue;
+            measure.Expression = expression;
             if (measure.DataCategory == "RefreshTime") measure.DataCategory = "Uncategorized";
             if (configuration) ModelConfigurationOwnership.Mark(measure, measure.Annotations);
         }
-    }
-
-    /// <summary>格式化只用于完整词元比较, 失败即拒绝把表达式视为已知模板.</summary>
-    private static bool Equivalent(string actual, string expected)
-    {
-        try { return DaxFormatter.FormatMeasure(actual) == DaxFormatter.FormatMeasure(expected); }
-        catch (AppException) { return false; }
     }
 
     /// <summary>退休前检查完整可写定义; 额外用户成员或任何剩余引用均保留表, 不阻止 TMDL.</summary>
@@ -375,8 +317,4 @@ internal static partial class ScaffoldTemplateMeasureMode
         }
         return !Referenced(definition);
     }
-
-    [GeneratedRegex("\\[name\\]\\s*=\\s*\"((?:[^\"]|\"\")*)\"", RegexOptions.CultureInvariant)]
-    private static partial Regex ConfigKey();
-
 }

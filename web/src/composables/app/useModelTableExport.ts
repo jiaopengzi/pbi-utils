@@ -10,6 +10,7 @@ import { BridgeError, type BridgeClient, type BridgePhase, type ModelTableExport
 import { hasPendingModelUpdate, isReadOnlyProject } from "@/bridge/modelAccess"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
+import { modelBaselineKey, modelTargetKey } from "@/features/model/modelTarget"
 
 export type ModelTableExportProps = { project: ProjectSnapshot; bridge: BridgeClient; locked?: boolean }
 type ModelTable = ProjectSnapshot["model"]["tables"][number]
@@ -34,8 +35,7 @@ export function useModelTableExport(props: ModelTableExportProps, hasRows: (tabl
     let disposed = false,
         generation = 0,
         active: { id: string; bridge: BridgeClient } | undefined
-    const identity = () =>
-        JSON.stringify([props.project.projectId, props.project.baselineId, props.project.connection?.instanceId, props.project.connection?.modelId])
+    const identity = () => modelBaselineKey(props.project)
     const locked = computed(() => busy.value || !!props.locked)
     const validLimit = computed(() => scope.value === "all" || (Number.isInteger(rowLimit.value) && rowLimit.value! >= 1 && rowLimit.value! <= 2147483647))
     /** 返回不可用原因, 受限Service依实际游标判列, 其它来源保留真实能力守卫. */
@@ -122,13 +122,14 @@ export function useModelTableExport(props: ModelTableExportProps, hasRows: (tabl
               }
             : undefined,
     )
-    watch(identity, (next, previous) => {
+    watch([() => modelTargetKey(props.project), () => props.project.baselineId], ([target], [previousTarget]) => {
         generation++
-        if (next !== previous) void cancel()
-        selected.value = props.project.model.tables
-            .filter((table) => selected.value.includes(table.name) && !selectionUnavailable(table))
-            .map((table) => table.name)
-        if (JSON.parse(next)[0] !== JSON.parse(previous)[0]) selected.value = []
+        void cancel()
+        // 同模型刷新时保留仍可选的表, 删除继续检查原选择基线; 切换模型须重新选择.
+        selected.value =
+            target === previousTarget
+                ? props.project.model.tables.filter((table) => selected.value.includes(table.name) && !selectionUnavailable(table)).map((table) => table.name)
+                : []
     })
     /** 冻结有导出能力的选定表及统一格式, 一次选择目标并等待全批发布; 失败保留选择, 迟到结果不通知新工作区. */
     async function exportTables(): Promise<void> {

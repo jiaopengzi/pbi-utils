@@ -7,17 +7,7 @@
  */
 import { BridgeError, type BridgeClient, type ProjectSnapshot } from "@/bridge/client"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isReadOnlyProject } from "@/bridge/modelAccess"
-
-/** 仅比较宿主目标身份, 不把名称或可替换的基线当作另一个模型的授权. */
-export function sameModelTarget(left: ProjectSnapshot, right: ProjectSnapshot): boolean {
-    return (
-        left.projectId === right.projectId &&
-        left.projectPath === right.projectPath &&
-        left.connection?.kind === right.connection?.kind &&
-        left.connection?.instanceId === right.connection?.instanceId &&
-        left.connection?.modelId === right.connection?.modelId
-    )
-}
+import { sameModelTarget } from "./modelTarget"
 
 /**
  * Desktop 操作准备前只读最新模型; onRequest 交接当前请求身份以支持取消.

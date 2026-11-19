@@ -61,9 +61,9 @@ public static class CalendarTemplates
     }
 
     /// <summary>按 DAX 标识符规则转义已有模型名称, 不把名称作为公式片段.</summary>
-    public static string TableReference(string name) => "'" + ModelNames.Validate(name).Replace("'", "''", StringComparison.Ordinal) + "'";
+    public static string TableReference(string name) => DaxIdentifiers.Table(ModelNames.Validate(name));
     /// <summary>列和度量值的方括号标识符转义.</summary>
-    public static string ColumnReference(string name) => "[" + ModelNames.Validate(name).Replace("]", "]]", StringComparison.Ordinal) + "]";
+    public static string ColumnReference(string name) => DaxIdentifiers.Member(ModelNames.Validate(name));
 
     /// <summary>当前日期筛选期间模板; 同比率内联依赖, 比较期空/零返回 BLANK.</summary>
     /// <param name="baseMeasure">唯一基础度量的实际名称.</param>

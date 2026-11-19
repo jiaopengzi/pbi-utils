@@ -36,7 +36,7 @@ public static class CalendarProgramPlanner
         }
         var prior = table is null ? [] : freshBuiltin && table.Name == "Calendar" ? BuiltinColumns(table, options)
             : replacement?.Columns ?? ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
-        var mapping = ScaffoldCalendarWriter.PlanColumns(options, prior,
+        var mapping = CalendarColumnPlanner.PlanColumns(options, prior,
             requiredFields: replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null
                 ? CalendarColumnProtection.RequiredFields(table) : null);
         if (replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)

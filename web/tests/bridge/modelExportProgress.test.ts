@@ -116,7 +116,7 @@ it("进度不会延长固定预算, 超时取消后继续等原请求终态并�
 })
 
 it("机器契约样例和类型化解析器共享固定字段及阶段, 提交后不再接收进度", async () => {
-    const schema = JSON.parse(readFileSync(resolve("../tests/contracts/bridge.schema.json"), "utf8"))
+    const schema = JSON.parse(readFileSync(resolve("../contracts/bridge.schema.json"), "utf8"))
     const examples = JSON.parse(readFileSync(resolve("../tests/contracts/bridge-progress.json"), "utf8")) as {
         requestProgress: ModelTableExportProgress
     }[]

@@ -7,7 +7,8 @@
  */
 import { computed, ref, watch, type Ref } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
-import { modelEditTargetIdentity, type ModelEditSession } from "@/features/model/modelEditSession"
+import type { ModelEditSession } from "@/features/model/modelEditSession"
+import { modelTargetKey } from "@/features/model/modelTarget"
 
 type DraftSelection = {
     operation: Ref<string>
@@ -57,7 +58,7 @@ export function useModelEditDraft(props: { project: ProjectSnapshot; template?: 
     )
     const valueLimit = computed(() => (operation.value === "table.set" ? 2000 : 30000))
     const canApply = computed(() => targetValid.value && !conflict.value && (operation.value !== "table.set" || value.value.length <= valueLimit.value))
-    const currentModel = ref(modelEditTargetIdentity(props.project))
+    const currentModel = ref(modelTargetKey(props.project))
     let currentSelection = restored ? selectionKey.value : ""
     const baselineValue = ref(restored?.sourceValue ?? "")
     const existingTarget = ref(restored?.existingTarget ?? false)
@@ -88,7 +89,7 @@ export function useModelEditDraft(props: { project: ProjectSnapshot; template?: 
     /** 在失败回读发出 updated 前登记精确模型/选择/基线, 仅该回读可保留原输入. */
     function preserveFailedReadback(project: ProjectSnapshot): void {
         failureReadback = {
-            model: modelEditTargetIdentity(project),
+            model: modelTargetKey(project),
             selection: selectionKey.value,
             baselineId: project.baselineId,
             source: readField(project, selection).value,
@@ -106,7 +107,7 @@ export function useModelEditDraft(props: { project: ProjectSnapshot; template?: 
     }
 
     watch(
-        () => ({ model: modelEditTargetIdentity(props.project), key: selectionKey.value, source: source.value, baselineId: props.project.baselineId }),
+        () => ({ model: modelTargetKey(props.project), key: selectionKey.value, source: source.value, baselineId: props.project.baselineId }),
         (next) => {
             if (props.template) return
             if (next.model !== currentModel.value) {

@@ -63,24 +63,9 @@ internal static class SampleCommands
                 ?? throw new AppException("INVALID_ARGUMENT", "参数为空");
         }
         catch (JsonException) { throw new AppException("INVALID_ARGUMENT", "参数文件格式或字段无效"); }
-        var progress = new ProgressSink(report);
+        var progress = new CliProgress(report);
         return action == "generate"
             ? await service.GenerateAsync(output, options, seen.Contains("--overwrite"), progress, beginCommit: committing, cancellationToken: token)
             : await service.IncrementAsync(output, options, progress, beginCommit: committing, cancellationToken: token);
-    }
-
-    /// <summary>阶段只写 stderr, stdout 保持恰好一个业务 JSON 文档.</summary>
-    private sealed class ProgressSink(Action<JsonElement>? report) : IProgress<SampleDataProgress>
-    {
-        private double lastPercent = -1;
-        private string? lastStage;
-        /// <summary>按真实阶段与整数百分比限流, 防止大量门店生成刷屏.</summary>
-        public void Report(SampleDataProgress value)
-        {
-            var percent = Math.Floor(value.Percent);
-            if (percent == lastPercent && value.Stage == lastStage) return;
-            lastPercent = percent; lastStage = value.Stage;
-            report?.Invoke(JsonSerializer.SerializeToElement(new { type = "sampleProgress", percent = value.Percent, value.Stage }, JsonSerializerOptions.Web));
-        }
     }
 }

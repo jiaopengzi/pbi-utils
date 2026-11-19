@@ -25,7 +25,7 @@ public sealed partial class McpBusinessRuntime
         var (value, outcome) = result switch
         {
             McpToolValue local => (local.Value, local.Outcome),
-            McpDesktopResult desktop => (desktop.Value, new BusinessOutcome(desktop.IsError ? desktop.ErrorCode ?? "EXECUTION_FAILED" : null, desktop.NeedsVerification)),
+            McpDesktopResult desktop => (desktop.Value, desktop.GetOutcome()),
             _ => (result, BusinessOutcome.From(result))
         };
         try { outcome.Finish(execution); }

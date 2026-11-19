@@ -6,8 +6,7 @@
  * Description : 当前桥接会话的单份模型读取缓存, 显式刷新与断开撤销代际, 不保存授权或失败结果.
  */
 import { ref, type Ref } from "vue"
-import type { BridgeClient, ModelExportLocation, ModelTableStatisticsResult, ProjectSnapshot } from "@/bridge/client"
-import { modelEditTargetIdentity } from "./modelEditSession"
+import type { BridgeClient, ModelExportLocation, ModelTableStatisticsResult } from "@/bridge/client"
 
 interface ModelReadCache {
     revision: Ref<number>
@@ -25,11 +24,6 @@ export function modelReadCache(bridge: BridgeClient): ModelReadCache {
         sessions.set(bridge, cache)
     }
     return cache
-}
-
-/** 统计绑定完整目标、基线和保存事实, 同名模型或恢复状态变化不能沿用旧结果. */
-export function modelReadIdentity(project: ProjectSnapshot): string {
-    return JSON.stringify([modelEditTargetIdentity(project), project.baselineId, project.hasPendingChanges === true, project.saveResult ?? null])
 }
 
 /** 显式刷新、断开或新连接后撤销旧读取结果; 响应式代际使已挂载页面重读且拒绝迟到响应. */

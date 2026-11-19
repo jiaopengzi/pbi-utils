@@ -1,5 +1,5 @@
 /**
- * FilePath    : pbi-utils\web\src\app\modelSummary.ts
+ * FilePath    : pbi-utils\web\src\features\model\modelSummary.ts
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.

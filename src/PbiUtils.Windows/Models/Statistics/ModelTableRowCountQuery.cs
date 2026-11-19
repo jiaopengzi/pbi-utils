@@ -37,8 +37,8 @@ public static class ModelTableRowCountQuery
         {
             cancellationToken.ThrowIfCancellationRequested();
             var escapedStringName = name.Replace("\"", "\"\"", StringComparison.Ordinal);
-            var escapedTableName = name.Replace("'", "''", StringComparison.Ordinal);
-            return $"""ROW("__Table","{escapedStringName}","__Rows",COALESCE(COUNTROWS('{escapedTableName}'),0))""";
+            var tableReference = DaxIdentifiers.Table(name);
+            return $"""ROW("__Table","{escapedStringName}","__Rows",COALESCE(COUNTROWS({tableReference}),0))""";
         }).ToArray();
         // 自有固定查询复用 long 规划, 不把50个长表名限制到交互式30000字符预算.
         var expression = rows.Length == 1 ? rows[0] : $"""UNION({string.Join(",", rows)})""";

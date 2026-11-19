@@ -33,7 +33,7 @@ internal sealed partial class BusinessContext
                         receiving = bridge!.ReceiveAsync(OriginPolicy.Production, input.Message.GetRawText(), token);
                 }
                 await receiving;
-                await FlushAsync();
+                await events.FlushAsync();
                 return GuiHostJson.Element(new GuiHostCompletion(methodValue.GetString() == "app.resetUserData" && resetScheduled));
             case "gui.invalidate":
                 var navigation = parameters.Deserialize<DocumentInput>(GuiHostJson.Options) ?? throw Invalid();

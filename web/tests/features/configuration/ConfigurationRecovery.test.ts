@@ -160,3 +160,26 @@ it("提交前挂起查询拒绝保留原错与草稿, 继续保存调用完成�
         wrapper.unmount()
     }
 })
+
+it("配置恢复弹窗确认前切换同工程同基线的模型, 旧确认不能发出放弃意图", async () => {
+    const current = context()
+    current.project.projectPath = "model://recovery-target"
+    current.project.connection = { kind: "desktop", label: "Desktop", instanceId: "same-instance", modelId: "original-model" }
+    const wrapper = mount(ConfigurationRecovery, { props: { context: current, locked: false } })
+    const confirm = vi.spyOn(ElMessageBox, "confirm").mockImplementationOnce(async () => {
+        const other = structuredClone(current)
+        other.project.connection!.modelId = "different-model"
+        await wrapper.setProps({ context: other })
+        return "confirm" as MessageBoxData
+    })
+    try {
+        await wrapper.get("button").trigger("click")
+        await flushPromises()
+        expect(confirm).toHaveBeenCalledOnce()
+        expect(wrapper.emitted("dialog")).toEqual([[true], [false]])
+        expect(wrapper.emitted("discard")).toBeUndefined()
+    } finally {
+        wrapper.unmount()
+        confirm.mockRestore()
+    }
+})

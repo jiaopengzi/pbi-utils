@@ -15,7 +15,8 @@ import { formatDax } from "@/features/code/formatDax"
 import { measureExpressionForEditor, measureExpressionForSave } from "@/features/code/measureExpression"
 import { useMeasureDraftGuard, type MeasureNavigation } from "./useMeasureDraftGuard"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
-import { readModelForOperation, sameModelTarget } from "@/features/model/operationFreshness"
+import { readModelForOperation } from "@/features/model/operationFreshness"
+import { sameModelTarget } from "@/features/model/modelTarget"
 import { filterHierarchyMeasures, measureKey as keyOf } from "@/features/model/measureHierarchy"
 
 export type MeasuresEditorProps = { project: ProjectSnapshot; bridge: BridgeClient; locked?: boolean }
