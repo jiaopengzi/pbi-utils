@@ -12,6 +12,7 @@ import type { FormInstance, InputInstance } from "element-plus"
 import type { ProjectSnapshot } from "@/bridge/client"
 import type { ModelEditSession } from "@/features/model/modelEditSession"
 import UiPanel from "@/ui/UiPanel.vue"
+import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { useModelEdit, type ModelEditProps } from "@/composables/app/useModelEdit"
@@ -207,8 +208,10 @@ useMessageNotices(
                         v-model="objectName"
                         :validate-event="active"
                         :aria-label="t('model.functionName')"
-                        maxlength="200" /><el-select v-else v-model="objectName" :validate-event="active" :aria-label="t('model.targetObject')"
-                        ><el-option v-for="name in names" :key="name" :value="name" :label="name" /></el-select
+                        maxlength="200" /><el-select v-else v-model="objectName" filterable :validate-event="active" :aria-label="t('model.targetObject')">
+                        <el-option v-for="name in names" :key="name" :value="name" :label="name">
+                            <UiSelectOptionLabel :text="name" />
+                        </el-option> </el-select
                 ></el-form-item>
                 <el-form-item :label="t('model.property')"
                     ><el-select v-model="property" :aria-label="t('model.property')"

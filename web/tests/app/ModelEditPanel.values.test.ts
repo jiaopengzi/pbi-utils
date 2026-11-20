@@ -6,7 +6,7 @@
  * Description : 验证模型编辑目标值同步、草稿保持、失效目标守卫及失败回读, 不修改真实模型.
  */
 import { expect, it, vi } from "vitest"
-import { flushPromises, mount } from "@vue/test-utils"
+import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { markRaw } from "vue"
 import { EditorView } from "@codemirror/view"
 import { ElButton, ElSelect } from "element-plus"
@@ -18,12 +18,15 @@ import ModelEditPanel from "@/app/ModelEditPanel.vue"
 import { expectConsoleWarnings } from "../support/testDiagnostics"
 
 /** 使用完整快照和真实表单, 仅隔离外部宿主请求; cleanup 释放组件和桥接. */
-function setup(options: { operation?: string } = {}) {
+function setup(options: { operation?: string; attach?: boolean } = {}) {
     const project = structuredClone(previewProject)
     project.model.tables.push({ ...structuredClone(project.model.tables[0]!), name: "空说明表", description: null })
     const bridge = markRaw(new BridgeClient(new MockTransport()))
     const request = vi.spyOn(bridge, "request")
-    const wrapper = mount(ModelEditPanel, { props: { project, bridge, initialOperation: options.operation } })
+    const wrapper = mount(ModelEditPanel, {
+        props: { project, bridge, initialOperation: options.operation },
+        attachTo: options.attach ? document.body : undefined,
+    })
     return {
         project,
         wrapper,
@@ -43,6 +46,29 @@ function setup(options: { operation?: string } = {}) {
         },
     }
 }
+
+it("目标对象按输入筛选并高亮, 仅选中结果时加载对应值", async () => {
+    const { wrapper, select, request, cleanup } = setup({ operation: "table.set", attach: true })
+    try {
+        await select("目标对象", "空说明表")
+        await wrapper.get("textarea").setValue("未应用的编辑")
+        const input = wrapper.get<HTMLInputElement>('input[role="combobox"][aria-label="目标对象"]')
+        expect(input.element.readOnly).toBe(false)
+        await input.trigger("click")
+        await input.setValue("销")
+        await flushPromises()
+        const options = new DOMWrapper(document.body).findAll('[role="option"]').filter((option) => option.isVisible())
+        expect(options.map((option) => option.text())).toEqual(["销售"])
+        expect(options[0]!.get("mark").text()).toBe("销")
+        expect(wrapper.get("textarea").element.value).toBe("未应用的编辑")
+        await options[0]!.trigger("click")
+        await flushPromises()
+        expect(wrapper.get("textarea").element.value).toBe("虚构数据")
+        expect(request).not.toHaveBeenCalled()
+    } finally {
+        cleanup()
+    }
+})
 
 it("表说明切换带入对应当前值, 无说明时为空, 表说明采用2000上限并使用独立应用文案", async () => {
     const { wrapper, select, cleanup } = setup({ operation: "table.set" })
