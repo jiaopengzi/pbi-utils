@@ -85,6 +85,7 @@ public sealed class McpSchemaTests : IDisposable
         Assert.Equal(["string", "integer"], Types(options.GetProperty("workdays").GetProperty("items")));
         var format = runtime.Tools.Single(tool => tool.Name == "format_code").InputSchema;
         Assert.False(format.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(["dax", "m", "tmdl"], format.GetProperty("properties").GetProperty("language").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
         Assert.Equal(["language", "text"], format.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
     }
 

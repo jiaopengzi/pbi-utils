@@ -47,7 +47,7 @@ public static class Program
             if (!OperatingSystem.IsWindows()) throw new AppException("PLATFORM_UNSUPPORTED", "pbi-utils 仅支持 Windows", 3);
             if (args.Contains("--help"))
             {
-                Console.WriteLine("pbi-utils --help | --version\npbi-utils doctor [--json]\npbi-utils inspect --project <路径> [--json]\npbi-utils measure list|model inspect|udf list|report inspect --project <路径> [--json]\npbi-utils mcp serve [--allow-write]\npbi-utils format dax|m --text <代码> [--json]\npbi-utils sample generate --output <示例目录> --request <参数.json> [--overwrite] [--json]\npbi-utils sample append --output <示例目录> --request <参数.json> [--json]\npbi-utils sample inspect --output <示例目录> [--json]\npbi-utils sample clear --output <示例目录> --confirm [--json]\n--help > --version > --json; 元命令不执行业务.");
+                Console.WriteLine("pbi-utils --help | --version\npbi-utils doctor [--json]\npbi-utils inspect --project <路径> [--json]\npbi-utils measure list|model inspect|udf list|report inspect --project <路径> [--json]\npbi-utils mcp serve [--allow-write]\npbi-utils format dax|m|tmdl --text <代码> [--json]\npbi-utils sample generate --output <示例目录> --request <参数.json> [--overwrite] [--json]\npbi-utils sample append --output <示例目录> --request <参数.json> [--json]\npbi-utils sample inspect --output <示例目录> [--json]\npbi-utils sample clear --output <示例目录> --confirm [--json]\n--help > --version > --json; 元命令不执行业务.");
                 Console.WriteLine(ScaffoldCommands.HelpText);
                 Console.WriteLine(DesktopCommands.HelpText);
                 Console.WriteLine(McpJournalCommands.HelpText);

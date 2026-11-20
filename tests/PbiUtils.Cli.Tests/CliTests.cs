@@ -112,7 +112,7 @@ public sealed class CliTests
         Assert.Contains("pbi-utils new templates", Out);
         Assert.Contains("pbi-utils new plan", Out);
         Assert.Contains("pbi-utils mcp serve [--allow-write]", Out);
-        Assert.Contains("format dax|m", Out);
+        Assert.Contains("format dax|m|tmdl", Out);
         Assert.DoesNotContain("pbi-utils ai", Out);
         Assert.DoesNotContain("pbi-utils hello", Out);
         Assert.DoesNotContain("pbi-utils agent hello", Out);

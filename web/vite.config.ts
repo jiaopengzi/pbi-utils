@@ -132,6 +132,8 @@ export default defineConfig(({ command, mode }) => {
             },
         },
         define: {
+            // TMDL 配色与后台 UDF 扫描共用完整内置名, 构建时嵌入固定名单.
+            "import.meta.env.DAX_BUILTINS": JSON.stringify(readFileSync(new URL("../contracts/dax-builtins.txt", import.meta.url), "utf8")),
             // 模拟与测试在构建配置阶段读取后台模板; 不暴露仓库其他路径, 正式包从宿主获取真实目录.
             "import.meta.env.MOCK_UNIT_TMDL": JSON.stringify(
                 command === "serve" && (mode === "mock" || mode === "test")

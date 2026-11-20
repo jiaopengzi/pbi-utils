@@ -132,6 +132,10 @@ try {
         !$unit[0].expression.Contains('".unit"', [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录缺少默认使用 .unit 的计算组模板'
     }
+    $formattedUnit = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_code'; arguments = @{ language = 'tmdl'; text = $unit[0].expression } }
+    if ($formattedUnit.isError -or $formattedUnit.structuredContent.executed -ne $false -or $formattedUnit.structuredContent.text -cne $unit[0].expression) {
+        throw '只读 MCP 的 TMDL 格式化与辅助表 Unit 目录不一致'
+    }
     $customCatalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{ unitMarker = '金额*?' } }
     $customUnit = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
     if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 6) {

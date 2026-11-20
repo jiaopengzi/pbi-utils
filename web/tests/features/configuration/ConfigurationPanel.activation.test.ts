@@ -84,7 +84,7 @@ async function harness(operation: ConfigurationOperation = "measures", state = "
             active: true,
             externalLocked: state === "external",
         },
-        global: { stubs: { CodeEditor: { props: ["modelValue"], template: "<pre>{{ modelValue }}</pre>" } } },
+        global: { stubs: { CodeEditor: operation === "auxiliary" ? false : { props: ["modelValue"], template: "<pre>{{ modelValue }}</pre>" } } },
     })
     mounted.push(wrapper)
     await flushPromises()
@@ -213,6 +213,11 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     expect(button.attributes("disabled")).toBeDefined()
     await marker.setValue(' 量"级 ')
     expect(button.attributes("disabled")).toBeUndefined()
+    await wrapper.get('button[aria-expanded][aria-label*="Unit"]').trigger("click")
+    const preview = wrapper.get('[data-lang="tmdl"] .cm-content')
+    expect(preview.get(".pbi-code-keyword").text()).toBe("table")
+    expect(preview.findAll(".pbi-code-dax.pbi-code-function").map((token) => token.text())).toContain("SELECTEDMEASURE")
+    expect(preview.attributes("aria-readonly")).toBe("true")
     await button.trigger("click")
     await flushPromises()
     expect(applications).toHaveLength(1)

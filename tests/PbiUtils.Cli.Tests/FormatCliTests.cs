@@ -26,6 +26,7 @@ public sealed class FormatCliTests
     /// <summary>真实独立进程执行共享格式化, stdout 恰好一个文档且没有执行代码.</summary>
     [Theory]
     [InlineData("dax", "SUM(Sales[Amount])", "SUM ( Sales[Amount] )")]
+    [InlineData("tmdl", "table Example\n\tcolumn Amount\n\t\tdataType:   int64", "table Example\n\tcolumn Amount\n\t\tdataType: int64")]
     [InlineData("m", "let X=1 in X", "let\n    X = 1\nin\n    X")]
     public async Task LocalFormatWorksWithoutModelOrCredentials(string language, string text, string expected)
     {

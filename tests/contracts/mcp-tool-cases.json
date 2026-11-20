@@ -1177,8 +1177,8 @@
       "readOnly": true,
       "category": "success",
       "arguments": {
-        "language": "dax",
-        "text": "SUM(Sales[Amount])"
+        "language": "tmdl",
+        "text": "table   Example\n    column Amount\n        dataType:   int64"
       },
       "errorCode": "",
       "fields": [
@@ -1188,7 +1188,7 @@
       "note": "实际只读业务结果",
       "resultKind": "object",
       "equals": {
-        "text": "SUM ( Sales[Amount] )",
+        "text": "table Example\n\tcolumn Amount\n\t\tdataType: int64",
         "executed": false
       },
       "nonEmpty": []

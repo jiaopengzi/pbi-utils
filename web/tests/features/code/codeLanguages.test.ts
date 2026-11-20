@@ -186,7 +186,7 @@ describe("TMDL 结构及嵌入语言", () => {
         expect(classification(code, "tmdl", "SUM")).toBe("function")
         expect(classification(code, "tmdl", "[Amount]")).toBe("name")
         expect(classification(code, "tmdl", "formatString")).toBe("property")
-        expect(classification(code, "tmdl", "source")).toBe("property")
+        expect(classification(code, "tmdl", "source")).toBe("keyword")
         expect(classification(code, "tmdl", "#date")).toBe("keyword")
         expect(classification(code, "tmdl", '#"步骤"')).toBe("name")
         expect(classification(code, "tmdl", "mode")).toBe("property")
@@ -232,11 +232,31 @@ describe("TMDL 结构及嵌入语言", () => {
         expect(classification(code, "tmdl", "mode", 1)).toBe("property")
     })
 
-    it("带数字的 Unicode 对象名称和属性 GUID 不被拆成数字", () => {
-        const code = "table 1名称\n    lineageTag: 123abc-def\n    compatibilityLevel: 1567"
+    it("按属性槽位识别枚举与整数, 引用值及 GUID 保持整段文本", () => {
+        const code = [
+            "createOrReplace",
+            "  table 1名称",
+            "    column 123",
+            "      dataType: string",
+            "      lineageTag: 123abc-def",
+            "      sourceColumn: string",
+            "      sortByColumn: 123",
+            "      formatString: #,0.00;[Red]-#,0.00",
+            "      displayOrdinal: 7",
+            "    partition P = calculationGroup",
+            "      mode: import",
+        ].join("\n")
+        expect(classification(code, "tmdl", "createOrReplace")).toBe("keyword")
         expect(classification(code, "tmdl", "1名称")).toBe("name")
-        expect(classification(code, "tmdl", "123abc-def")).toBe("name")
-        expect(classification(code, "tmdl", "1567")).toBe("number")
+        expect(classification(code, "tmdl", "123")).toBe("name")
+        expect(classification(code, "tmdl", "string")).toBe("type")
+        expect(classification(code, "tmdl", "123abc-def")).toBe("string")
+        expect(classification(code, "tmdl", "string", 1)).toBe("string")
+        expect(classification(code, "tmdl", "123", 2)).toBe("string")
+        expect(classification(code, "tmdl", "[Red]")).toBe("string")
+        expect(classification(code, "tmdl", "7")).toBe("number")
+        expect(classification(code, "tmdl", "calculationGroup")).toBe("string")
+        expect(classification(code, "tmdl", "import")).toBe("type")
     })
 
     it("含等号和单引号转义的分区名称不干扰 M 或 calculated 源语言", () => {
@@ -253,7 +273,7 @@ describe("TMDL 结构及嵌入语言", () => {
         expect(classification(code, "tmdl", "table", 0)).toBe("keyword")
         expect(classification(code, "tmdl", "table", 1)).toBe("name")
         expect(classification(code, "tmdl", "column", 0)).toBe("property")
-        expect(classification(code, "tmdl", "column", 1)).toBe("name")
+        expect(classification(code, "tmdl", "column", 1)).toBe("string")
         expect(classification(code, "tmdl", "measure", 0)).toBe("keyword")
         expect(classification(code, "tmdl", "measure", 1)).toBe("name")
     })

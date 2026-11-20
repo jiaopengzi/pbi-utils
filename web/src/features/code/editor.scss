@@ -36,7 +36,7 @@
 // DAX/M 配色改编自 highlightjs-dax 1.1.0 与 highlightjs-m 1.0.0 的主题.
 // Copyright (c) 2026 焦棚子, MIT. 原文见 licenses/source/highlightjs-themes-MIT.txt, 随包收录于 THIRD-PARTY-NOTICES.txt.
 // 使用零优先级语言作用域共享编辑器与静态预览的配色, 保留强制颜色模式的覆盖能力.
-// 同一词元上的语言类用于 Markdown 围栏, 祖先语言作用域用于独立编辑器和静态预览.
+// 同一词元上的语言类用于 TMDL 表达式和 Markdown 围栏, 祖先语言作用域用于独立编辑器和静态预览.
 :where([data-lang="dax"], code.language-dax, .pbi-code-dax) {
     &.pbi-code-keyword,
     .pbi-code-keyword,
@@ -123,6 +123,62 @@
     &.pbi-code-punctuation,
     .pbi-code-punctuation {
         color: #333333;
+    }
+}
+
+// 以 Power BI Desktop 浅色 TMDL 视图为准. 词元携带语言身份, 因此 Markdown 围栏也复用这些颜色.
+:where(.pbi-code-tmdl:not(.pbi-code-dax, .pbi-code-m)) {
+    &.pbi-code-keyword {
+        color: #800000;
+    }
+    &.pbi-code-name {
+        color: #af00db;
+    }
+    &.pbi-code-property {
+        color: #001080;
+    }
+    &.pbi-code-property-value {
+        color: #267f99;
+    }
+    &.pbi-code-enum {
+        color: #0000ff;
+    }
+    &.pbi-code-expression {
+        color: #795e26;
+    }
+}
+:where(.pbi-code-tmdl) {
+    &.pbi-code-number {
+        color: #098658;
+    }
+    &.pbi-code-comment {
+        color: #008000;
+    }
+    &.pbi-code-operator,
+    &.pbi-code-punctuation {
+        color: #000000;
+    }
+}
+:where(.pbi-code-tmdl.pbi-code-dax) {
+    &.pbi-code-variable {
+        color: #008080;
+    }
+    &.pbi-code-unresolved {
+        color: #5f5f5f;
+    }
+}
+:where(.pbi-code-tmdl.pbi-code-m) {
+    &.pbi-code-control {
+        color: #af00db;
+    }
+    &.pbi-code-null {
+        color: #0000ff;
+    }
+    &.pbi-code-type {
+        color: #008000;
+    }
+    &.pbi-code-name {
+        color: #000000;
     }
 }
 

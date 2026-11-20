@@ -3,8 +3,7 @@ table Unit
 
 	calculationGroup
 
-		calculationItem 常规 =
-				SELECTEDMEASURE ()
+		calculationItem 常规 = SELECTEDMEASURE ()
 
 		calculationItem 万 = ```
 				VAR MeasureName =
@@ -81,8 +80,7 @@ table Unit
 					RETURN
 					    Result
 
-		calculationItem KMB =
-				SELECTEDMEASURE ()
+		calculationItem KMB = SELECTEDMEASURE ()
 			ordinal: 3
 
 			formatStringDefinition =

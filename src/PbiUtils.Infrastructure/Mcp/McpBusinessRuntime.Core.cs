@@ -54,8 +54,14 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => { var value = await InspectAsync(input.Project, token); return new { value.ProjectId, value.BaselineId, value.ReportFormat, value.Pages, value.Warnings }; });
         Register<ProjectInput>("udf_list", "Read installed functions and compatibility level from a local PBIP project.", false,
             async (input, token) => { var value = await InspectAsync(input.Project, token); return new { value.ProjectId, value.BaselineId, value.Model.CompatibilityLevel, value.Model.Functions, value.Warnings }; });
-        Register<FormatInput>("format_code", "Format DAX or Power Query M locally. language is dax or m; text is at most 16000 characters. Does not execute code.", false,
-            (input, token) => Task.FromResult<object>(new { input.Language, text = CodeFormatting.Format(input.Language, input.Text, token), executed = false }));
+        Register<FormatInput>("format_code", "Format DAX, Power Query M or TMDL locally. Set language to dax, m or tmdl. Accepts up to 16000 characters and returns formatted text without executing it.", false,
+            (input, token) => Task.FromResult<object>(new { input.Language, text = CodeFormatting.Format(input.Language, input.Text, token), executed = false }),
+            describeParameters: properties =>
+            {
+                properties["language"]!["enum"] = new System.Text.Json.Nodes.JsonArray("dax", "m", "tmdl");
+                properties["text"]!["minLength"] = 1;
+                properties["text"]!["maxLength"] = 16000;
+            });
         Register<EmptyInput>("scaffold_templates", "List built-in and user PBIP templates with the exact template IDs and baselines required by scaffold_plan.", false,
             async (_, token) => new { templates = await scaffold.Catalog.ListAsync(token) });
         Register<TemplateInput>("scaffold_template_inspect", "Read actual template tables, date capabilities and default roles using the template ID and baseline.", false,

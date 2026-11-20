@@ -13,10 +13,10 @@ namespace PbiUtils.Cli;
 /// <summary>CLI 与 MCP 共用格式化实现及预算, 不执行代码或修改文件.</summary>
 internal static class FormatCommands
 {
-    /// <summary>解析 format dax|m --text, 未知、重复、缺值参数按退出码 2 拒绝.</summary>
+    /// <summary>解析 format dax|m|tmdl --text, 未知、重复、缺值参数按退出码 2 拒绝.</summary>
     internal static object Run(string[] args, CancellationToken token)
     {
-        if (args.Length < 2 || args[1] is not ("dax" or "m")) throw new AppException("INVALID_ARGUMENT", "需要 format dax 或 format m");
+        if (args.Length < 2 || args[1] is not ("dax" or "m" or "tmdl")) throw new AppException("INVALID_ARGUMENT", "需要 format dax、format m 或 format tmdl");
         string? text = null;
         HashSet<string> seen = [];
         for (var index = 2; index < args.Length; index++)

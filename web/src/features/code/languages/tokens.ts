@@ -8,9 +8,20 @@
 import type { StringStream } from "@codemirror/language"
 import { Tag, tags } from "@lezer/highlight"
 
-/** 独立语言主题标签随词元进入 Markdown 围栏, TMDL 继续使用未附加主题的标准标签. */
+/** DAX/M 主题标签随词元进入 Markdown 围栏和 TMDL 表达式. */
 export const daxThemeTag = Tag.define()
 export const powerQueryThemeTag = Tag.define()
+/** TMDL 词元携带外层语言身份, 供独立预览和 Markdown 围栏使用同一主题. */
+export const tmdlThemeTag = Tag.define()
+/** 区分 Desktop 的属性, 属性值, 枚举及未细分的表达式, 同时保留标准标签语义. */
+export const tmdlPropertyTag = Tag.define(tags.propertyName)
+export const tmdlPropertyValueTag = Tag.define(tags.string)
+export const tmdlEnumTag = Tag.define(tags.typeName)
+export const tmdlExpressionTag = Tag.define(tags.string)
+/** 仅修饰 TMDL 内嵌语言中 Desktop 独立配色的变量, 未绑定名称及 M 控制词. */
+export const tmdlDaxVariableTag = Tag.define()
+export const tmdlUnresolvedTag = Tag.define()
+export const tmdlControlTag = Tag.define()
 
 /** 词法分类映射到标准 Lezer 标签, 供编辑器和静态代码预览共用. */
 export const codeTokenTable = {

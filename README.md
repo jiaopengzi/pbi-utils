@@ -65,7 +65,7 @@ pbi-utils 读取 Desktop 中的在线语义模型，不直接解包或改写 PBI
 - **度量值**：单选查看和编辑，多选进行批量属性修改或格式化。DAX 格式化在本机完成，默认 Long，也可切换 Short；格式化后仍需保存才会提交修改。
 - **表格模型**：打开页面时自动读取表统计，可点击“刷新统计”重新读取。Power BI Service 查询当前账号可见的实际行数。Desktop 和 SSAS / XMLA 从引擎存储信息获取行数，DirectQuery 等缺少完整存储统计的表显示 `-`。存储大小仅在引擎提供完整存储信息时显示。勾选表后可导出 CSV 或 Excel，默认每表抽样最多 100 行，也可调整上限或选择全部数据。Excel 将多张表写入同一工作簿的不同工作表。
 - **模板度量值**：TMDL 模式将值直接写入度量定义；Config 模式使用工程中的 `pbi-utils/config.json`。显式应用配置会按名称创建或更新对应度量值，请先核对选择。
-- **辅助表**：在“模型 → 表格模型 → 辅助表”勾选需要的项并应用。`Hour24`、`MQHY` 和 `RefreshTime` 加载为表，`TypeDetails` 保留为 Power Query 查询。这四项可以分别指定查询组。`Unit` 是计算组，提供“常规”“万”“万亿”和“KMB”四种显示方式，默认对名称包含 `.unit` 的度量值应用单位格式，例如 `销售额.unit`。可在 `Unit` 行自定义匹配标记，标记不能为空或全为空白。添加计算组会在模型中启用“禁止隐式度量值”。同名表的结构不兼容时，确认后会按模板整表替换，原列、度量值及计算项可能被移除。请先核对确认框中的名称以及报表视觉对象的引用。提交后请在 Power BI Desktop 刷新并保存报表，再使用新数据和计算项。
+- **辅助表**：在“模型 → 表格模型 → 辅助表”勾选需要的项并应用。`Hour24`、`MQHY` 和 `RefreshTime` 加载为表，`TypeDetails` 保留为 Power Query 查询。这四项可以分别指定查询组。`Unit` 是计算组，提供“常规”“万”“万亿”和“KMB”四种显示方式，默认对名称包含 `.unit` 的度量值应用单位格式，例如 `销售额.unit`。可在 `Unit` 行自定义匹配标记，展开 TMDL 查看带语法高亮的定义，或复制包含当前标记的格式化文本。标记不能为空或全为空白。添加计算组会在模型中启用“禁止隐式度量值”。同名表的结构不兼容时，确认后会按模板整表替换，原列、度量值及计算项可能被移除。请先核对确认框中的名称以及报表视觉对象的引用。提交后请在 Power BI Desktop 刷新并保存报表，再使用新数据和计算项。
 
 删除度量值时会检查模型内依赖，报表视觉对象中的引用仍需自行核查。只读来源不提供模型写入；统计和导出使用当前账号可见的数据。
 
@@ -122,6 +122,7 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 .\pbi-utils.exe --help
 .\pbi-utils.exe --version
 .\pbi-utils.exe doctor --json
+.\pbi-utils.exe format tmdl --text (Get-Content -Raw -Encoding utf8 .\Unit.tmdl) --json
 .\pbi-utils.exe inspect --project "D:\Reports\Sales.pbip" --json
 .\pbi-utils.exe new templates --json
 .\pbi-utils.exe updates check --source github --json

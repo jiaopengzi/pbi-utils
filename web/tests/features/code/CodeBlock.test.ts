@@ -62,3 +62,127 @@ it("三种语言预览共用主题, 保留 CRLF 和危险字符, 重绘清除旧
     expect(node.textContent).toBe('<img src="x">')
     expect(node.childElementCount).toBe(0)
 })
+
+it("TMDL 预览区分结构、计算项及动态格式的 DAX 和查询的 M, 保留 CRLF、引用与 HTML 字面文本", () => {
+    const node = document.createElement("code")
+    const code = [
+        "table Unit",
+        "\tcalculationGroup",
+        "\t\tcalculationItem 'A''B' = SELECTEDMEASURE ()",
+        "\t\t\tformatStringDefinition =",
+        '\t\t\t\t\tLocal.Format ( [Sales.unit], "a""<img>" )',
+        "\t\t\tordinal: 1",
+        'expression Query = Text.From("x")',
+    ].join("\r\n")
+    paintCode(node, code, "tmdl")
+    expect(node.textContent).toBe(code)
+    const texts = (selector: string) => Array.from(node.querySelectorAll(selector), (token) => token.textContent)
+    expect(texts(".pbi-code-keyword")).toContain("formatStringDefinition")
+    expect(texts(".pbi-code-property")).toContain("ordinal")
+    expect(texts(".pbi-code-name")).toContain("'A''B'")
+    expect(texts(".pbi-code-dax.pbi-code-function")).toEqual(["SELECTEDMEASURE", "Local.Format"])
+    expect(texts(".pbi-code-dax.pbi-code-name")).toContain("[Sales.unit]")
+    expect(texts(".pbi-code-dax.pbi-code-string")).toContain('"a""<img>"')
+    expect(texts(".pbi-code-m.pbi-code-function")).toContain("Text.From")
+    expect(node.querySelector("img, script")).toBeNull()
+})
+
+it("计算组的选择表达式和嵌套动态格式使用 DAX, 显式 expression 属性沿所属对象选择 DAX 或 M", () => {
+    const node = document.createElement("code")
+    const code = [
+        "table T",
+        "\tcalculationGroup",
+        "\t\tmultipleOrEmptySelectionExpression = SELECTEDMEASURE ()",
+        "\t\t\tformatStringDefinition = SELECTEDMEASUREFORMATSTRING ()",
+        "\t\tnoSelectionExpression =",
+        "\t\t\t\tBLANK ()",
+        '\t\t\tformatStringDefinition = "无选择"',
+        "\tmeasure X",
+        "\t\texpression = [Sales.unit]",
+        "expression Shared",
+        "\texpression = Text.From(1)",
+    ].join("\n")
+    paintCode(node, code, "tmdl")
+    const texts = (selector: string) => Array.from(node.querySelectorAll(selector), (token) => token.textContent)
+    expect(texts(".pbi-code-keyword")).toEqual([
+        "table",
+        "calculationGroup",
+        "multipleOrEmptySelectionExpression",
+        "formatStringDefinition",
+        "noSelectionExpression",
+        "formatStringDefinition",
+        "measure",
+        "expression",
+    ])
+    expect(texts(".pbi-code-property")).toEqual(["expression", "expression"])
+    expect(texts(".pbi-code-dax.pbi-code-function")).toEqual(["SELECTEDMEASURE", "SELECTEDMEASUREFORMATSTRING", "BLANK"])
+    expect(texts(".pbi-code-dax.pbi-code-string")).toEqual(['"无选择"'])
+    expect(texts(".pbi-code-dax.pbi-code-name")).toEqual(["[Sales.unit]"])
+    expect(texts(".pbi-code-m.pbi-code-function")).toEqual(["Text.From"])
+})
+
+it("TMDL 的桌面配色分类随词元进入 Markdown 围栏, 独立 DAX 和 M 保留各自的主题", () => {
+    const node = document.createElement("code")
+    const code = [
+        "table Unit",
+        "\tcolumn 单位",
+        "\t\tlineageTag: 7440b7fe-e725-469a-9a2c-0dfc150c10df",
+        "\t\tsortByColumn: Ordinal",
+        "\t\tdataType: string",
+        "\tcolumn Ordinal",
+        "\t\tdataType: int64",
+        "\t\tisHidden",
+        "\tpartition Unit = calculationGroup",
+        "\t\tmode: import",
+        '\tmeasure M = VAR Result = 1 RETURN IF ( TRUE (), Result, [Missing] ) & "s"',
+        "expression Shared = let x = if true and false then Text.From(1) else null in x",
+    ].join("\n")
+    const texts = (selector: string) => Array.from(node.querySelectorAll(".pbi-code-tmdl" + selector), (token) => token.textContent)
+    for (const [language, source] of [
+        ["tmdl", code],
+        ["markdown", "```tmdl\n" + code + "\n```"],
+    ] as const) {
+        paintCode(node, source, language)
+        expect(node.textContent).toBe(source)
+        expect(texts(".pbi-code-name:not(.pbi-code-dax)")).toContain("单位")
+        expect(texts(".pbi-code-keyword")).toContain("column")
+        expect(texts(".pbi-code-property")).toEqual(["lineageTag", "sortByColumn", "dataType", "dataType", "isHidden", "mode"])
+        expect(texts(".pbi-code-property-value")).toEqual(["7440b7fe-e725-469a-9a2c-0dfc150c10df", "Ordinal"])
+        expect(texts(".pbi-code-enum")).toEqual(["string", "int64", "import"])
+        expect(texts(".pbi-code-expression")).toEqual(["calculationGroup"])
+        expect(texts(".pbi-code-dax.pbi-code-variable")).toEqual(["Result", "Result"])
+        expect(texts(".pbi-code-dax.pbi-code-function")).toEqual(["IF", "TRUE"])
+        expect(texts(".pbi-code-dax.pbi-code-unresolved")).toEqual(["[Missing]"])
+        expect(texts(".pbi-code-dax.pbi-code-number")).toEqual(["1"])
+        expect(texts(".pbi-code-dax.pbi-code-string")).toEqual(['"s"'])
+        expect(texts(".pbi-code-m.pbi-code-control")).toEqual(["if", "then", "else"])
+        expect(texts(".pbi-code-m.pbi-code-operator")).toContain("and")
+    }
+    paintCode(node, 'VAR Result = 1 RETURN Result & "s"', "dax")
+    expect(node.querySelector(".pbi-code-dax")).not.toBeNull()
+    expect(node.querySelector(".pbi-code-tmdl, .pbi-code-variable")).toBeNull()
+    paintCode(node, "if true then 1 else 0", "m")
+    expect(node.querySelector(".pbi-code-m")).not.toBeNull()
+    expect(node.querySelector(".pbi-code-tmdl, .pbi-code-control")).toBeNull()
+})
+
+it("嵌套 DAX 参数及下一个度量的同名未绑定标识不继承先前的 VAR", () => {
+    const node = document.createElement("code")
+    const code = "table T\n\tmeasure A = VAR OuterVar = 0 RETURN IF ( TRUE, VAR InnerVar = OuterVar RETURN innervar, InnerVar )\n\tmeasure B = OuterVar"
+    paintCode(node, code, "tmdl")
+    const texts = (selector: string) => Array.from(node.querySelectorAll(selector), (token) => token.textContent)
+    expect(texts(".pbi-code-variable")).toEqual(["OuterVar", "InnerVar", "OuterVar", "innervar"])
+    expect(texts(".pbi-code-unresolved")).toEqual(["InnerVar", "OuterVar"])
+    expect(texts(".pbi-code-function")).toContain("TRUE")
+})
+
+it("TMDL 按内置完整名称区分函数和未绑定调用, 独立 DAX 继续按调用位置着色", () => {
+    const node = document.createElement("code")
+    const expression = "aBs ( 1 ) + Stdev.P ( [Amount] ) + Local.Foo ( 2 ) + INFO.Missing ( 3 )"
+    const functions = (selector: string) => Array.from(node.querySelectorAll(".pbi-code-function" + selector), (token) => token.textContent)
+    paintCode(node, "measure Example = " + expression, "tmdl")
+    expect(functions(":not(.pbi-code-unresolved)")).toEqual(["aBs", "Stdev.P"])
+    expect(functions(".pbi-code-unresolved")).toEqual(["Local.Foo", "INFO.Missing"])
+    paintCode(node, expression, "dax")
+    expect(functions(":not(.pbi-code-unresolved)")).toEqual(["aBs", "Stdev.P", "Local.Foo", "INFO.Missing"])
+})

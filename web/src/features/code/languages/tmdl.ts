@@ -6,11 +6,23 @@
  * Description : 为 TMDL 缩进属性和内嵌 DAX, M, 原始表达式提供本地词法高亮.
  */
 import { LanguageSupport, StreamLanguage, type StreamParser, type StringStream } from "@codemirror/language"
-import { daxToken } from "./dax"
-import { powerQueryToken } from "./powerQuery"
-import { codeTokenTable, consumeQuoted, createLexicalState, type LexicalState } from "./tokens"
-
-type ExpressionLanguage = "dax" | "m" | "raw"
+import { embeddedToken, type EmbeddedExpression, type ExpressionLanguage } from "./tmdlEmbedded"
+import {
+    consumeQuoted,
+    createLexicalState,
+    daxThemeTag,
+    powerQueryThemeTag,
+    themedTokenTable,
+    tmdlControlTag,
+    tmdlDaxVariableTag,
+    tmdlEnumTag,
+    tmdlExpressionTag,
+    tmdlPropertyTag,
+    tmdlPropertyValueTag,
+    tmdlThemeTag,
+    tmdlUnresolvedTag,
+    type LexicalState,
+} from "./tokens"
 
 /** 保留当前父对象的缩进和分区源语言, 不构造 TOM 对象或验证属性. */
 interface ObjectContext {
@@ -19,20 +31,13 @@ interface ObjectContext {
     sourceLanguage: ExpressionLanguage
 }
 
-/** 每个表达式块独立持有词法状态, 在缩进或反引号边界释放. */
-interface EmbeddedExpression {
-    language: ExpressionLanguage
-    minimumIndent: number
-    fenced: boolean
-    lexical: LexicalState
-}
-
 /** 当前行的结构信息, 用于区分对象名称, 属性名称和表达式赋值. */
 interface LineStructure {
     headFrom: number
     headTo: number
-    headToken: "keyword" | "property"
-    equalsAt: number
+    headToken: "keyword" | "tmdlProperty"
+    operatorAt: number
+    valueToken: "tmdlPropertyValue" | "tmdlEnum" | "number" | "tmdlExpression"
     language: ExpressionLanguage | null
     minimumIndent: number
 }
@@ -48,18 +53,58 @@ interface TmdlState {
     lexical: LexicalState
 }
 
-const objectTypes = new Set(
-    "database model table column measure function partition expression namedexpression relationship hierarchy level role tablepermission columnpermission perspective perspectivetable perspectivecolumn perspectivemeasure perspectivehierarchy culture translation datasource annotation extendedproperty jsonextendedproperty stringextendedproperty calculationgroup calculationitem calculationexpression calculationgroupexpression formatstringdefinition detailrowsdefinition datacoveragedefinition refreshpolicy basicrefreshpolicy kpi variation alternateof changedproperty querygroup linguisticmetadata externalmodelrolemember".split(
+// 这些子对象没有名称, 对象关键字之后可直接给默认 DAX 表达式赋值.
+const unnamedDaxObjects = new Set([
+    "formatstringdefinition",
+    "detailrowsdefinition",
+    "datacoveragedefinition",
+    "calculationexpression",
+    "multipleoremptyselectionexpression",
+    "noselectionexpression",
+])
+const daxDefaults = new Set(["measure", "function", "column", "calculationitem", "calculationgroupexpression", "tablepermission", ...unnamedDaxObjects])
+const objectTypes = new Set([
+    ...daxDefaults,
+    ..."database model table partition expression namedexpression relationship hierarchy level role columnpermission perspective perspectivetable perspectivecolumn perspectivemeasure perspectivehierarchy culture translation datasource annotation extendedproperty jsonextendedproperty stringextendedproperty calculationgroup refreshpolicy basicrefreshpolicy kpi variation alternateof changedproperty querygroup linguisticmetadata externalmodelrolemember".split(
         " ",
     ),
-)
-const daxDefaults = new Set(
-    "measure function column calculationitem calculationexpression calculationgroupexpression formatstringdefinition detailrowsdefinition datacoveragedefinition tablepermission".split(
-        " ",
-    ),
-)
+])
 const daxProperties = new Set("statusexpression targetexpression trendexpression filterexpression".split(" "))
 const mProperties = new Set(["sourceexpression", "pollingexpression"])
+
+// TOM 的冒号属性按属性类型着色. 文本可以是纯数字, 也可以恰好与枚举或对象同名.
+const enumProperties = new Set(
+    (
+        "alignment compatibilityMode contentType crossFilteringBehavior dataSourceVariablesOverrideBehavior dataType dataView defaultDataView " +
+        "defaultDirectLakeIndexingBehavior defaultMode defaultPowerBIDataSourceVersion directLakeBehavior directLakeIndexingBehavior encodingHint " +
+        "expressionContext fromCardinality fullTextIndexingBehavior hideMembers impersonationMode incrementalGranularity isolation joinOnDateBehavior " +
+        "kind memberType metadataAccessPolicy metadataPermission mode modelPermission policyType readWriteMode rollingWindowGranularity " +
+        "securityFilteringBehavior selectionExpressionBehavior sourceType stringIndexingBehavior summarization summarizeBy timeUnit toCardinality " +
+        "type unicodeCharacterBehavior valueFilterBehavior"
+    )
+        .toLowerCase()
+        .split(" "),
+)
+const integerProperties = new Set(
+    (
+        "alternateSourcePrecedence artifactType compatibilityLevel dataSourceDefaultMaxConnections disableAutoExists displayOrdinal incrementalPeriods " +
+        "incrementalPeriodsOffset language maxConnections maxParallelismPerQuery maxParallelismPerRefresh ordinal precedence rollingWindowPeriods tableDetailPosition timeout"
+    )
+        .toLowerCase()
+        .split(" "),
+)
+const scriptCommands = new Set(["createorreplace", "ref"])
+
+/**
+ * 选择冒号属性在 Desktop 中的值类别, 同名的对象或枚举字面量在文本属性中仍按文本显示.
+ * @param name 当前属性的小写名称.
+ * @returns 整数, 枚举或普通属性值的标签.
+ */
+function propertyValueToken(name: string): LineStructure["valueToken"] {
+    if (enumProperties.has(name)) return "tmdlEnum"
+    if (integerProperties.has(name)) return "number"
+    return "tmdlPropertyValue"
+}
 
 /**
  * 创建当前文档的 TMDL 状态.
@@ -78,7 +123,9 @@ function copyTmdlState(state: TmdlState): TmdlState {
     return {
         ...state,
         contexts: state.contexts.map((context) => ({ ...context })),
-        expression: state.expression ? { ...state.expression, lexical: { ...state.expression.lexical } } : null,
+        expression: state.expression
+            ? { ...state.expression, lexical: { ...state.expression.lexical }, variableScopes: state.expression.variableScopes.map((names) => new Set(names)) }
+            : null,
         structure: state.structure ? { ...state.structure } : null,
         lexical: { ...state.lexical },
     }
@@ -137,17 +184,19 @@ function prepareLine(stream: StringStream, state: TmdlState): void {
     const head = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)/u.exec(line)
     if (!head || line.slice(head[1].length).startsWith("///")) return
     const name = head[2].toLowerCase()
-    const object = objectTypes.has(name) && !/^\s*[=:]/.test(line.slice(head[0].length))
-    const equalsAt = findAssignment(line, head[0].length)
-    let parent = state.contexts.findLast((context) => context.indent < indent)
+    const separator = line.slice(head[0].length).trimStart()[0]
+    const object = objectTypes.has(name) && separator !== ":" && (separator !== "=" || unnamedDaxObjects.has(name))
+    const operatorAt = findValueOperator(line, head[0].length)
+    const colonProperty = line[operatorAt] === ":"
+    const parent = state.contexts.findLast((context) => context.indent < indent)
+    const language = operatorAt >= 0 && !colonProperty ? expressionLanguage(name, object, parent) : null
     if (object) {
         state.contexts = state.contexts.filter((context) => context.indent < indent)
-        parent = state.contexts.at(-1)
         if (parent && indent > parent.indent) state.indentUnit = indent - parent.indent
         const partitionType =
-            equalsAt >= 0
+            operatorAt >= 0
                 ? line
-                      .slice(equalsAt + 1)
+                      .slice(operatorAt + 1)
                       .trim()
                       .toLowerCase()
                 : undefined
@@ -156,20 +205,21 @@ function prepareLine(stream: StringStream, state: TmdlState): void {
     state.structure = {
         headFrom: head[1].length,
         headTo: head[0].length,
-        headToken: object || name === "ref" ? "keyword" : "property",
-        equalsAt,
-        language: equalsAt >= 0 ? expressionLanguage(name, object, parent) : null,
+        headToken: object || scriptCommands.has(name) || (name === "source" && parent?.type === "partition" && !colonProperty) ? "keyword" : "tmdlProperty",
+        operatorAt,
+        valueToken: colonProperty ? propertyValueToken(name) : "tmdlExpression",
+        language,
         minimumIndent: indent + state.indentUnit * (object ? 2 : 1),
     }
 }
 
 /**
- * 查找名称之后的赋值符, 跳过单引号名称及双引号文本中的转义符.
+ * 查找名称之后区分文本属性和表达式的分隔符, 跳过引号内的冒号及等号.
  * @param line 当前行原文.
  * @param from 已消费的对象或属性名称末尾.
- * @returns 未被引号包裹的第一个等号位置, 未找到时返回 -1.
+ * @returns 未被引号包裹的第一个冒号或等号位置, 未找到时返回 -1.
  */
-function findAssignment(line: string, from: number): number {
+function findValueOperator(line: string, from: number): number {
     let quote: string | null = null
     for (let index = from; index < line.length; index++) {
         const character = line[index]
@@ -179,23 +229,9 @@ function findAssignment(line: string, from: number): number {
                 else quote = null
             }
         } else if (character === "'" || character === '"') quote = character
-        else if (character === "=") return index
-        else if (character === ":") return -1
+        else if (character === "=" || character === ":") return index
     }
     return -1
-}
-
-/**
- * 分发当前表达式词元; 原始块仅标记文本, 不猜测 SQL, JSON 等语言.
- * @param stream 当前行的输入流.
- * @param expression 当前独立表达式状态.
- * @returns 内嵌语言词元或原始文本标签.
- */
-function embeddedToken(stream: StringStream, expression: EmbeddedExpression): string | null {
-    if (expression.language === "dax") return daxToken(stream, expression.lexical)
-    if (expression.language === "m") return powerQueryToken(stream, expression.lexical)
-    stream.skipToEnd()
-    return "string"
 }
 
 /**
@@ -221,22 +257,29 @@ function tmdlToken(stream: StringStream, state: TmdlState): string | null {
         return embeddedToken(stream, state.expression)
     }
     if (stream.eatSpace()) return null
+    const structure = state.structure
+    if (structure && structure.operatorAt >= 0 && stream.pos > structure.operatorAt) {
+        stream.skipToEnd()
+        return structure.valueToken
+    }
     if (stream.match("///") || stream.match("//")) {
         stream.skipToEnd()
         return "comment"
     }
-    if (state.structure && stream.pos === state.structure.headFrom) {
-        stream.pos = state.structure.headTo
-        return state.structure.headToken
+    if (structure && stream.pos === structure.headFrom) {
+        stream.pos = structure.headTo
+        return structure.headToken
     }
-    if (state.structure && stream.pos === state.structure.equalsAt) {
+    if (structure && stream.pos === structure.operatorAt) {
         stream.next()
-        if (state.structure.language) {
+        if (structure.language) {
             state.expression = {
-                language: state.structure.language,
-                minimumIndent: state.structure.minimumIndent,
+                language: structure.language,
+                minimumIndent: structure.minimumIndent,
                 fenced: false,
                 lexical: createLexicalState(),
+                variableScopes: [new Set()],
+                afterVar: false,
             }
             state.lineExpression = true
         }
@@ -252,15 +295,10 @@ function tmdlToken(stream: StringStream, state: TmdlState): string | null {
         state.lexical.quoteToken = "string"
         return consumeQuoted(stream, state.lexical)
     }
-    if (stream.match(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/)) {
-        if (stream.match(/^[\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}\p{Cf}-]+/u)) return "name"
-        return "number"
-    }
-    const word = stream.match(/^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{N}\p{M}\p{Pc}\p{Cf}-]*/u)
+    const word = stream.match(/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}-]*/u)
     if (Array.isArray(word)) {
         const name = word[0].toLowerCase()
-        if (name === "true" || name === "false") return "literal"
-        if (state.structure?.headToken === "keyword" && /^\s*ref\s+$/i.test(stream.string.slice(0, stream.start)) && objectTypes.has(name)) return "keyword"
+        if (structure?.headToken === "keyword" && /^\s*ref\s+$/i.test(stream.string.slice(0, stream.start)) && objectTypes.has(name)) return "keyword"
         return "name"
     }
     if (stream.match(/^[=:]/)) return "operator"
@@ -275,7 +313,18 @@ export const tmdlParser: StreamParser<TmdlState> = {
     startState: createTmdlState,
     copyState: copyTmdlState,
     token: tmdlToken,
-    tokenTable: codeTokenTable,
+    tokenTable: {
+        ...themedTokenTable(tmdlThemeTag),
+        tmdlProperty: [tmdlPropertyTag, tmdlThemeTag],
+        tmdlPropertyValue: [tmdlPropertyValueTag, tmdlThemeTag],
+        tmdlEnum: [tmdlEnumTag, tmdlThemeTag],
+        tmdlExpression: [tmdlExpressionTag, tmdlThemeTag],
+        variable: tmdlDaxVariableTag,
+        unresolved: tmdlUnresolvedTag,
+        control: tmdlControlTag,
+        dax: daxThemeTag,
+        m: powerQueryThemeTag,
+    },
     languageData: { commentTokens: { line: "///" } },
 }
 

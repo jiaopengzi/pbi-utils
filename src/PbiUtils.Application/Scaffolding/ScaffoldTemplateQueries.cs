@@ -7,6 +7,7 @@
 using System.Text.Json;
 using System.Collections.ObjectModel;
 using PbiUtils.Application.Code.Dax;
+using PbiUtils.Application.Code.Tmdl;
 using PbiUtils.Core;
 
 namespace PbiUtils.Application.Scaffolding;
@@ -76,7 +77,7 @@ public static class ScaffoldTemplateQueries
     public static string BindCalculationExpression(string template, IReadOnlySet<string> tableNames, string? unitMarker) =>
         BindCalculationExpression(BindUnitMarker(template, unitMarker), tableNames);
 
-    /// <summary>读取 M 目录和独立的 Unit TMDL 资源, 保持预览及实际生成使用同一原文.</summary>
+    /// <summary>读取 M 目录并一次性格式化 Unit TMDL, 供预览、复制和实际生成共同使用.</summary>
     private static ReadOnlyCollection<ScaffoldTemplateQuery> Load()
     {
         using var resource = typeof(ScaffoldTemplateQueries).Assembly.GetManifestResourceStream("PbiUtils.Scaffolding.TemplateQueries.v1")
@@ -86,7 +87,7 @@ public static class ScaffoldTemplateQueries
         using var unit = typeof(ScaffoldTemplateQueries).Assembly.GetManifestResourceStream("PbiUtils.Scaffolding.Unit.tmdl")
             ?? throw new InvalidOperationException("Unit 计算组模板缺失");
         using var reader = new StreamReader(unit);
-        queries.Add(new("Unit", "", reader.ReadToEnd(), "calculationGroup"));
+        queries.Add(new("Unit", "", TmdlFormatter.Format(reader.ReadToEnd()), "calculationGroup"));
         return queries.AsReadOnly();
     }
 }
