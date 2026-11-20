@@ -100,6 +100,23 @@ export interface ModelEditRequest {
     value: string
     table: string
 }
+/** 预览及保存共用的宿主输入; targets 为 null 时使用当前基线中的全部度量值. */
+export interface MeasureFormatRequest {
+    projectId: string
+    baselineId: string
+    style: "short" | "long"
+    targets: { table: string; name: string }[] | null
+    targetMask?: string | null
+    description?: string | null
+    formatString?: string | null
+    displayFolder?: string | null
+    isHidden?: boolean | null
+}
+/** 当前度量格式化操作已处理的数量, 包含跳过的空表达式. */
+export interface MeasureFormatProgress {
+    completed: number
+    total: number
+}
 /** 绑定当前完整基线的只读结果; 未完整识别时禁止删除. */
 export interface UdfLintResult {
     projectId: string

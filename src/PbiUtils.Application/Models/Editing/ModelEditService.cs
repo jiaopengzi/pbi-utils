@@ -17,7 +17,12 @@ namespace PbiUtils.Application.Models.Editing;
 
 /// <summary>绑定当前模型的编辑参数, 不接受源、输出路径或连接地址.</summary>
 public sealed record ModelEditRequest(string Operation, string ObjectName, string Property, string Value, string? Table = null,
-    [property: JsonIgnore] ModelConfigurationPlan? Configuration = null);
+    [property: JsonIgnore] ModelConfigurationPlan? Configuration = null)
+{
+    /// <summary>只由共享编辑服务从权威基线生成, 不作为可序列化的授权输入.</summary>
+    [JsonIgnore]
+    public MeasureBatch? FormattedMeasures { get; internal init; }
+}
 /// <summary>后端操作上下文, 保存适配器复核基线后直接写入当前模型或工程, 不创建历史备份.</summary>
 public interface IModelDraft : IDisposable, IAsyncDisposable
 {
@@ -76,12 +81,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             var baseline = selected ?? throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
             if (HasPendingChanges || baseline.HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "请先完成模型保存或核验", 3);
             if (baseline.ProjectId != projectId || baseline.BaselineId != baselineId) throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重试", 3);
-            var fresh = await reader.ReadAsync(baseline.ProjectPath, token);
-            token.ThrowIfCancellationRequested();
-            if (fresh.ProjectPath != baseline.ProjectPath || fresh.ProjectId != projectId || fresh.BaselineId != baselineId || !ModelConnectionInfo.SameTarget(fresh.Connection, baseline.Connection))
-                throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重试", 3);
-            if (fresh.HasPendingChanges || fresh.SaveResult?.ErrorCode is not null || fresh.SaveResult is { ModelSaved: true, DesktopSynchronized: false })
-                throw new AppException("UNSAVED_CHANGES", "请先完成模型保存或核验", 3);
+            var fresh = await ReadAuthoritativeAsync(baseline, token);
             return await action(fresh, token);
         }
         finally { gate.Release(); }
@@ -159,12 +159,12 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             var baseline = RequireWritable();
             if (HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "上次操作未完成, 请先完成保存或重新读取核验", 3);
             baseline = await RefreshWritableAsync(token);
-            Validate(request, baseline);
+            var prepared = await PrepareImmediateEditAsync(request, baseline, token);
             IModelDraft? operation = await workspace.CreateDraftAsync(baseline, token);
             Exception? primary = null;
             try
             {
-                await operation.ApplyAsync(request, token);
+                await operation.ApplyAsync(prepared, token);
                 draft = operation; operation = null;
                 return await SaveCoreAsync(committing, token);
             }
@@ -190,13 +190,13 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             var baseline = RequireWritable();
             if (HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "上次保存未完成, 请先完成保存, 不得重复修改", 3);
             baseline = await RefreshWritableAsync(token);
-            Validate(request, baseline);
+            var prepared = await PrepareImmediateEditAsync(request, baseline, token);
             IModelDraft? candidate = await workspace.CreateDraftAsync(baseline, token);
             Exception? primary = null;
             try
             {
-                await candidate.ApplyAsync(request, token);
-                await AuthorizeCandidateAsync(runId, workspaceId, baseline, candidate.Snapshot, request, policy, token, phase);
+                await candidate.ApplyAsync(prepared, token);
+                await AuthorizeCandidateAsync(runId, workspaceId, baseline, candidate.Snapshot, prepared, policy, token, phase);
                 if (beforeCommit is not null) await beforeCommit(token);
                 token.ThrowIfCancellationRequested();
                 draft = candidate; candidate = null;
@@ -205,6 +205,40 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             catch (Exception error) { primary = error; throw; }
             finally { if (candidate is not null) await ReleaseDraftAsync(candidate, primary); }
         }, token);
+
+    /// <summary>直接保存前验证操作; 由权威源重算度量格式化, 保留原始选区作为授权指纹.</summary>
+    /// <param name="request">直接提交的原始请求, 不信任客户端提供的计算结果.</param>
+    /// <param name="baseline">编辑上下文的权威基线, 已连接 Desktop 的快照已重新读取.</param>
+    /// <param name="token">读取和格式化期间的取消信号.</param>
+    /// <returns>原请求或附加进程内部强类型格式化候选的请求.</returns>
+    /// <exception cref="AppException">请求、基线、格式化或目标校验失败时不进入暂存.</exception>
+    private async Task<ModelEditRequest> PrepareImmediateEditAsync(ModelEditRequest request, ProjectSnapshot baseline, CancellationToken token)
+    {
+        Validate(request, baseline, allowMeasureFormat: true);
+        if (request.Operation != "measure.format") return request;
+        if (baseline.HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "请先完成模型保存或核验", 3);
+        var selection = MeasureFormatRequest.Parse(request.Value);
+        var source = baseline.Connection?.Kind == "desktop" ? baseline : await ReadAuthoritativeAsync(baseline, token);
+        var batch = await Task.Run(() => MeasureFormatting.Prepare(source, selection, token), token);
+        return request with { FormattedMeasures = batch };
+    }
+
+    /// <summary>重新读取并核对完整目标、基线及待保存状态, 不接收变化后的定义作为旧请求的来源.</summary>
+    /// <param name="baseline">调用方持锁期间上次观察的目标和完整基线.</param>
+    /// <param name="token">权威读取的取消信号.</param>
+    /// <returns>与已观察定义一致的权威快照.</returns>
+    /// <exception cref="AppException">目标或基线变化, 或当前有待处理保存状态.</exception>
+    private async Task<ProjectSnapshot> ReadAuthoritativeAsync(ProjectSnapshot baseline, CancellationToken token)
+    {
+        var fresh = await reader.ReadAsync(baseline.ProjectPath, token);
+        token.ThrowIfCancellationRequested();
+        if (fresh.ProjectPath != baseline.ProjectPath || fresh.ProjectId != baseline.ProjectId || fresh.BaselineId != baseline.BaselineId
+            || !ModelConnectionInfo.SameTarget(fresh.Connection, baseline.Connection))
+            throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重试", 3);
+        if (fresh.HasPendingChanges || fresh.SaveResult?.ErrorCode is not null || fresh.SaveResult is { ModelSaved: true, DesktopSynchronized: false })
+            throw new AppException("UNSAVED_CHANGES", "请先完成模型保存或核验", 3);
+        return fresh;
+    }
 
     /// <summary>使用实际暂存前后状态签发一次工具写授权, 独立读取原目标成功后才消费.</summary>
     /// <param name="runId">宿主签发的当前运行身份.</param>
@@ -398,13 +432,14 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
         finally { gate.Release(); }
     });
     /// <summary>验证模型操作白名单、输入预算和批次基线, 拒绝报表写入; SDK 再验证对象与兼容级别.</summary>
-    private static void Validate(ModelEditRequest request, ProjectSnapshot snapshot)
+    private static void Validate(ModelEditRequest request, ProjectSnapshot snapshot, bool allowMeasureFormat = false)
     {
         if (string.IsNullOrWhiteSpace(request.ObjectName) || request.ObjectName.Length > 200 || request.Value is null || request.Value.Length > 30000
             || request.Table?.Length > 200) throw new AppException("VALIDATION_ERROR", "对象名或变更内容不合法");
         string[] allowed = request.Operation switch
         {
             "measure.batch" => ["items"],
+            "measure.format" when allowMeasureFormat => ["items"],
             "table.deleteBatch" => ["items"],
             "udf.deleteUnused" => ["items"],
             "configuration.apply" when request.Configuration is not null => ["config"],

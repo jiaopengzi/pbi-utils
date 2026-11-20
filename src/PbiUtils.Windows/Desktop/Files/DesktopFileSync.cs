@@ -186,9 +186,11 @@ public static partial class DesktopFileSync
                     && Normalize(item.DisplayFolder) == Normalize(measure.DisplayFolder) && Normalize(item.FormatString) == Normalize(measure.FormatString) && item.IsHidden == measure.IsHidden))) return false;
                 if (expected.Functions.Any(function => !actual.Functions.Any(item => item.Name == function.Name && Normalize(item.Expression) == Normalize(function.Expression) && Normalize(item.Description) == Normalize(function.Description)))) return false;
             }
-            if (edit.Operation == "measure.batch")
+            if (edit.Operation is "measure.batch" or "measure.format")
             {
-                foreach (var item in MeasureBatch.Parse(edit.Value).Items)
+                var batch = edit.Operation == "measure.batch" ? MeasureBatch.Parse(edit.Value) : edit.FormattedMeasures;
+                if (batch is null) return false;
+                foreach (var item in batch.Items)
                 {
                     var measure = actual.Measures.SingleOrDefault(m => m.Table == item.Table && m.Name == item.Name);
                     if (item.Action == "delete") { if (measure is not null) return false; continue; }

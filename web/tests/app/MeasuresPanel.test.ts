@@ -11,7 +11,7 @@ import { EditorView } from "@codemirror/view"
 import { undo } from "@codemirror/commands"
 import { markRaw } from "vue"
 import { ElSwitch } from "element-plus"
-import { BridgeClient, type MeasureChange } from "@/bridge/client"
+import { BridgeClient, type MeasureChange, type MeasureFormatRequest, type OperationEvent } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
 import MeasuresPanel from "@/app/MeasuresPanel.vue"
@@ -200,7 +200,7 @@ it.each(["row", "checkbox", "clear", "all", "new", "back"] as const)("新增草�
 })
 
 it("批量格式预览保留勾选属性, 确认保存一次提交全部修改", async () => {
-    const { wrapper, button, request, selectAll, cleanup } = await setup()
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
     try {
         await selectAll()
         const editor = wrapper.findComponent(MeasureFields)
@@ -208,11 +208,12 @@ it("批量格式预览保留勾选属性, 确认保存一次提交全部修改",
         editor.vm.$emit("update:modelValue", { ...editor.props("modelValue"), description: "批量说明" })
         await flushPromises()
         request.mockImplementationOnce(
-            () => ({ id: "format", promise: Promise.resolve({ expressions: ["\n2 + 2", "\n3 + 3"] }) }) as ReturnType<BridgeClient["request"]>,
+            () => ({ id: "format", promise: Promise.resolve(formatResult(project, ["\n2 + 2", "\n3 + 3"])) }) as ReturnType<BridgeClient["request"]>,
         )
         await button("批量格式化 DAX").trigger("click")
         await flushPromises()
         expect(wrapper.find(".format-preview").exists()).toBe(true)
+        request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(project) }) as ReturnType<BridgeClient["request"]>)
         await button("清空").trigger("click")
         await flushPromises()
         const dialog = new DOMWrapper(document.body).get('[role="dialog"]')
@@ -223,9 +224,8 @@ it("批量格式预览保留勾选属性, 确认保存一次提交全部修改",
         await flushPromises()
         const writes = request.mock.calls.filter(([method]) => method === "model.edit")
         expect(writes).toHaveLength(1)
-        const items = JSON.parse((writes[0]![1] as { value: string }).value).items as MeasureChange[]
-        expect(items.map((item) => item.description)).toEqual(["批量说明", "批量说明"])
-        expect(items.map((item) => item.expression)).toEqual(["\n2 + 2", "\n3 + 3"])
+        const params = JSON.parse((writes[0]![1] as { value: string }).value)
+        expect(params).toEqual({ projectId: project.projectId, baselineId: project.baselineId, description: "批量说明", style: "long", targets: null })
         expect(wrapper.findComponent(MeasureFields).exists()).toBe(false)
     } finally {
         cleanup()
@@ -237,7 +237,7 @@ it("仅批量格式化的未保存预览在外部更新后保留, 冲突保存�
     try {
         await selectAll()
         request.mockImplementationOnce(
-            () => ({ id: "format", promise: Promise.resolve({ expressions: ["\n2 + 2", "\n3 + 3"] }) }) as ReturnType<BridgeClient["request"]>,
+            () => ({ id: "format", promise: Promise.resolve(formatResult(project, ["\n2 + 2", "\n3 + 3"])) }) as ReturnType<BridgeClient["request"]>,
         )
         await button("批量格式化 DAX").trigger("click")
         await flushPromises()
@@ -766,26 +766,192 @@ it("单选格式化只改变编辑栏, 失败时原输入保留, 不发保存请
 })
 
 it.each(["long", "short"] as const)("多选以 %s 格式保留逐项公式并先预览, 点击保存才发送同一批次", async (style) => {
-    const { wrapper, button, request, selectAll, cleanup } = await setup()
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
     try {
         await selectAll()
         if (style === "short") setUiSettings({ locale: "zh-cn", showRecentFiles: true, daxFormatStyle: "short" })
         request.mockImplementationOnce(
-            () => ({ id: "format", promise: Promise.resolve({ expressions: ["\nSUM ( '销售'[金额] )", "\n1 + 2"] }) }) as ReturnType<BridgeClient["request"]>,
+            () =>
+                ({ id: "format", promise: Promise.resolve(formatResult(project, ["\nSUM ( '销售'[金额] )", "\n1 + 2"])) }) as ReturnType<
+                    BridgeClient["request"]
+                >,
         )
         await button("批量格式化 DAX").trigger("click")
         await flushPromises()
-        expect(request.mock.calls[0]).toEqual(["dax.format", { value: JSON.stringify(["\nSUM ( '销售'[金额] )", "1+2"]), style }])
+        const params = { projectId: project.projectId, baselineId: project.baselineId, style, targets: null }
+        expect(request.mock.calls[0]).toEqual(["model.formatMeasures", params, expect.any(Function)])
         expect(wrapper.text()).toContain("格式化预览 · 2 项")
+        const preview = wrapper.get(".format-preview")
+        expect(preview.findAll("code")).toHaveLength(0)
+        await preview.findAll('[role="button"].el-collapse-item__header')[1]!.trigger("click")
+        expect(preview.findAll("code").map((code) => code.text())).toEqual(["1 + 2"])
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
+        request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(project) }) as ReturnType<BridgeClient["request"]>)
         await button("保存格式化结果").trigger("click")
         await flushPromises()
         const call = request.mock.calls.find(([method]) => method === "model.edit")!
-        expect(JSON.parse((call[1] as { value: string }).value).items.map((m: MeasureChange) => m.expression)).toEqual(["\nSUM ( '销售'[金额] )", "\n1 + 2"])
+        expect(call[1]).toMatchObject({ operation: "measure.format", property: "items", value: JSON.stringify(params) })
     } finally {
         cleanup()
     }
 })
+
+it("全选超过 128 项且公式合计超限时展示宿主进度, 跳过空公式并一次保存", async () => {
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    const large = structuredClone(project)
+    large.baselineId = "large-baseline"
+    large.model.measures = Array.from({ length: 132 }, (_, index) => ({
+        ...project.model.measures[0]!,
+        name: `批量度量 ${index + 1}`,
+        expression: index === 131 ? " \n" : index < 2 ? `1 // ${"中".repeat(20000)}` : "1+2",
+    }))
+    const expected = { projectId: large.projectId, baselineId: large.baselineId, style: "long", targets: null }
+    let report!: (event: OperationEvent) => void
+    let finish!: (value: ReturnType<typeof formatResult>) => void
+    try {
+        await wrapper.setProps({ project: large })
+        await selectAll()
+        request.mockImplementationOnce(
+            (_method, _params, onEvent) =>
+                ({
+                    id: "large-format",
+                    promise: new Promise((resolve) => {
+                        report = onEvent!
+                        finish = resolve
+                    }),
+                }) as ReturnType<BridgeClient["request"]>,
+        )
+        await button("批量格式化 DAX").trigger("click")
+        expect(request.mock.calls[0]).toEqual(["model.formatMeasures", expected, expect.any(Function)])
+        report({ requestId: "large-format", sequence: 1, type: "measureFormatProgress", timestamp: "", payload: { completed: 32, total: 132 } })
+        await flushPromises()
+        expect(document.querySelector(".operation-message")?.textContent).toContain("32 / 132")
+        expect(document.querySelector(".operation-message [role=progressbar]")?.getAttribute("aria-valuenow")).toBe("24")
+        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        finish(
+            formatResult(
+                large,
+                large.model.measures.slice(0, -1).map((measure) => `\n${measure.expression}`),
+                1,
+            ),
+        )
+        await flushPromises()
+        expect(document.querySelector(".operation-message")).toBeNull()
+        expect(wrapper.get(".format-preview").text()).toContain("格式化预览 · 131 项")
+        expect(wrapper.get(".format-preview").text()).toContain("已跳过 1 个空白 DAX 度量值")
+        expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
+        request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(large) }) as ReturnType<BridgeClient["request"]>)
+        await button("保存格式化结果").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.filter(([method]) => method === "model.edit")).toEqual([
+            ["model.edit", expect.objectContaining({ operation: "measure.format", value: JSON.stringify(expected) }), undefined, expect.any(Function)],
+        ])
+    } finally {
+        cleanup()
+    }
+})
+
+it("搜索仅选中部分度量值时按准确身份编码, 全为空白时无可保存的预览", async () => {
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    const partial = structuredClone(project)
+    partial.baselineId = "partial-baseline"
+    partial.model.measures = [
+        { ...project.model.measures[0]!, name: "待查一", expression: "" },
+        { ...project.model.measures[1]!, name: "待查二", expression: " \t\n" },
+        { ...project.model.measures[1]!, name: "未选", expression: "1+2" },
+    ]
+    try {
+        await wrapper.setProps({ project: partial })
+        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("待查")
+        await selectAll()
+        request.mockImplementationOnce(
+            () => ({ id: "blank-preview", promise: Promise.resolve(formatResult(partial, [], 2)) }) as ReturnType<BridgeClient["request"]>,
+        )
+        await button("批量格式化 DAX").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls[0]).toEqual([
+            "model.formatMeasures",
+            {
+                projectId: partial.projectId,
+                baselineId: partial.baselineId,
+                style: "long",
+                targets: null,
+                targetMask: "Aw==",
+            },
+            expect.any(Function),
+        ])
+        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        expect(document.body.textContent).toContain("所选度量值没有可格式化的 DAX 表达式")
+        expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
+    } finally {
+        cleanup()
+    }
+})
+
+it("大量中文名称的部分选择跨表和原快照顺序准确编码, 预览与保存使用同一选择", async () => {
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    const large = structuredClone(project)
+    large.baselineId = "large-partial-baseline"
+    const ordered = Array.from({ length: 190 }, (_, index) => {
+        const firstTable = index < 95
+        return {
+            ...project.model.measures[0]!,
+            table: firstTable ? "仓储" : "销售",
+            name: `${firstTable ? "后" : "前"}${"度量名字".repeat(20)}${String(index).padStart(3, "0")}`,
+            expression: index % 17 === 0 ? "0" : "1+2 // 批量标记",
+        }
+    })
+    large.model.measures = ordered.toReversed()
+    const chosen = ordered.filter((measure) => measure.expression !== "0")
+    const selectedProject = { ...large, model: { ...large.model, measures: chosen } }
+    try {
+        await wrapper.setProps({ project: large })
+        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("批量标记")
+        await selectAll()
+        request.mockImplementationOnce(
+            () =>
+                ({
+                    id: "compact-preview",
+                    promise: Promise.resolve(
+                        formatResult(
+                            selectedProject,
+                            chosen.map(() => "\n1 + 2"),
+                        ),
+                    ),
+                }) as ReturnType<BridgeClient["request"]>,
+        )
+        await button("批量格式化 DAX").trigger("click")
+        await flushPromises()
+        const preview = request.mock.calls[0]
+        expect(preview).toEqual([
+            "model.formatMeasures",
+            { projectId: large.projectId, baselineId: large.baselineId, style: "long", targets: null, targetMask: expect.any(String) },
+            expect.any(Function),
+        ])
+        const params = preview![1] as MeasureFormatRequest
+        const bytes = atob(params.targetMask!)
+        expect(bytes).toHaveLength(Math.ceil(ordered.length / 8))
+        expect(ordered.filter((_, index) => bytes.charCodeAt(Math.floor(index / 8)) & (1 << (index % 8)))).toEqual(chosen)
+        expect(wrapper.get(".format-preview").text()).toContain(`格式化预览 · ${chosen.length} 项`)
+        request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(large) }) as ReturnType<BridgeClient["request"]>)
+        await button("保存格式化结果").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.filter(([method]) => method === "model.edit")).toEqual([
+            ["model.edit", expect.objectContaining({ operation: "measure.format", value: JSON.stringify(params) }), undefined, expect.any(Function)],
+        ])
+    } finally {
+        cleanup()
+    }
+})
+
+/** 生成按模型精确身份关联的格式化预览响应; skippedCount 表示宿主跳过的空白正文数量. */
+function formatResult(project: typeof previewProject, expressions: string[], skippedCount = 0) {
+    const items = expressions.map((expression, index) => {
+        const { table, name } = project.model.measures[index]!
+        return { action: "update" as const, table, name, expression }
+    })
+    return { items, skippedCount }
+}
 
 it.each(["long", "short"] as const)("新建批次使用 %s 格式, 只格式化新增草稿且不发保存请求", async (style) => {
     const { wrapper, button, request, cleanup } = await setup()
@@ -845,7 +1011,7 @@ it.each(["edit", "create"] as const)("%s 格式化输出及数组未超限但完
     }
 })
 
-it("多选再次格式化的完整保存批次超限时保留上一轮预览和批量属性", async () => {
+it("再次批量格式化失败时保留上一轮预览和批量属性", async () => {
     const { wrapper, project, button, request, selectAll, cleanup } = await setup()
     try {
         await selectAll()
@@ -854,22 +1020,13 @@ it("多选再次格式化的完整保存批次超限时保留上一轮预览和�
         editor.vm.$emit("update:modelValue", { ...editor.props("modelValue"), description: "保留批量输入" })
         await flushPromises()
         request.mockImplementationOnce(
-            () => ({ id: "format-first", promise: Promise.resolve({ expressions: ["\n1 + 2", "\n3 + 4"] }) }) as ReturnType<BridgeClient["request"]>,
+            () => ({ id: "format-first", promise: Promise.resolve(formatResult(project, ["\n1 + 2", "\n3 + 4"])) }) as ReturnType<BridgeClient["request"]>,
         )
         await button("批量格式化 DAX").trigger("click")
         await flushPromises()
         const previousPreview = wrapper.get(".format-preview").text()
-        const expressions = ["1 + 2", "1" + "\n+ 1".repeat(5980)]
-        const items = project.model.measures.map((measure, index) => ({
-            action: "update",
-            table: measure.table,
-            name: measure.name,
-            expression: expressions[index]!,
-        }))
-        expect(JSON.stringify(expressions).length).toBeLessThan(30000)
-        expect(JSON.stringify({ baselineId: project.baselineId, items }).length).toBeGreaterThan(30000)
         request.mockImplementationOnce(
-            () => ({ id: "format-over-batch-budget", promise: Promise.resolve({ expressions }) }) as ReturnType<BridgeClient["request"]>,
+            () => ({ id: "format-invalid", promise: Promise.reject(new Error("表达式无法安全格式化")) }) as ReturnType<BridgeClient["request"]>,
         )
 
         await button("批量格式化 DAX").trigger("click")
@@ -878,7 +1035,42 @@ it("多选再次格式化的完整保存批次超限时保留上一轮预览和�
         expect(wrapper.get(".format-preview").text() === previousPreview).toBe(true)
         expect(editor.props("modelValue").description).toBe("保留批量输入")
         expect(editor.props("enabled")).toEqual(["description"])
-        expect(document.querySelector(".el-message--error")?.textContent).toContain("批次内容过大时请分批处理")
+        expect(document.querySelector(".el-message--error")?.textContent).toContain("表达式无法安全格式化")
+        expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
+    } finally {
+        cleanup()
+    }
+})
+
+it.each(["cancel", "target"] as const)("批量预览响应迟于 %s 时不回填旧结果", async (state) => {
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    let finish!: (value: ReturnType<typeof formatResult>) => void
+    try {
+        await selectAll()
+        request.mockImplementationOnce(
+            () =>
+                ({
+                    id: "pending-bulk-format",
+                    promise: new Promise((resolve) => {
+                        finish = resolve
+                    }),
+                }) as ReturnType<BridgeClient["request"]>,
+        )
+        await button("批量格式化 DAX").trigger("click")
+        if (state === "cancel") {
+            request.mockImplementationOnce(() => ({ id: "cancel-format", promise: Promise.resolve({ accepted: true }) }) as ReturnType<BridgeClient["request"]>)
+            const cancel = new DOMWrapper(document.body).get(".operation-feedback__cancel")
+            await cancel.trigger("click")
+            await flushPromises()
+            expect(request.mock.calls.at(-1)).toEqual(["request.cancel", { requestId: "pending-bulk-format" }])
+            expect(wrapper.emitted("busy")?.at(-1)).toEqual([true])
+        } else {
+            await wrapper.setProps({ project: { ...project, projectId: "other-project", baselineId: "other-baseline" } })
+        }
+        finish(formatResult(project, ["\n1 + 2", "\n3 + 4"]))
+        await flushPromises()
+        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        expect(wrapper.emitted("busy")?.at(-1)).toEqual([false])
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
     } finally {
         cleanup()

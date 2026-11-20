@@ -8,9 +8,19 @@
 import { hostText } from "@/i18n"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue"
-import type { BridgeClient, BridgePhase, MeasureChange, ProjectSnapshot } from "@/bridge/client"
+import {
+    BridgeError,
+    type BridgeClient,
+    type BridgePhase,
+    type MeasureChange,
+    type MeasureFormatProgress,
+    type MeasureFormatRequest,
+    type OperationEvent,
+    type ProjectSnapshot,
+} from "@/bridge/client"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, isReadOnlyProject } from "@/bridge/modelAccess"
 import { measureBatchAllowed, measureBatchRequest } from "@/bridge/measureBatchBudget"
+import { estimatedRequestBytes } from "@/bridge/requestEnvelope"
 import { formatDax } from "@/features/code/formatDax"
 import { measureExpressionForEditor, measureExpressionForSave } from "@/features/code/measureExpression"
 import { useMeasureDraftGuard, type MeasureNavigation } from "./useMeasureDraftGuard"
@@ -25,6 +35,27 @@ export type MeasuresEditorEmit = { (event: "busy", ...args: [value: boolean]): v
 type Fields = Required<Omit<MeasureChange, "action" | "table" | "name">>
 
 type Measure = ProjectSnapshot["model"]["measures"][number]
+
+/** 用同一来源、样式和业务属性构造真实保存请求, 仅发送选择和配置, 宿主复核基线后重新格式化. */
+function formattedEditRequest(format: MeasureFormatRequest) {
+    return { operation: "measure.format", objectName: "度量值批量操作", property: "items", value: JSON.stringify(format), table: "" }
+}
+
+/** 按宿主的 UTF-16 序号顺序编码部分选择; 每字节从最低位起对应同一基线的度量值. */
+function formatTargetMask(measures: readonly Measure[], selectedKeys: ReadonlySet<string>): string {
+    const ordered = measures.toSorted((left, right) => {
+        if (left.table !== right.table) return left.table < right.table ? -1 : 1
+        if (left.name === right.name) return 0
+        return left.name < right.name ? -1 : 1
+    })
+    const bytes = new Uint8Array(Math.ceil(ordered.length / 8))
+    ordered.forEach((measure, index) => {
+        if (!selectedKeys.has(keyOf(measure))) return
+        const byte = Math.floor(index / 8)
+        bytes[byte] = bytes[byte]! | (1 << (index % 8))
+    })
+    return btoa(Array.from(bytes, (byte) => String.fromCodePoint(byte)).join(""))
+}
 
 /** 无选择或多选时保持空表单, 隐藏属性只有勾选后才参与批量更新. */
 function emptyFields(): Fields {
@@ -42,7 +73,7 @@ function measureFields(measure: Measure): Fields {
     }
 }
 
-/** 管理 度量值选择草稿、原子批次编辑与本地格式化生命周期; props 为当前响应式输入, emit 转发权威结果, 返回视图绑定与操作; 请求失败保留原错误和输入. */
+/** 管理度量值选择草稿、原子批次编辑与格式化; props 为响应式输入, emit 转发权威结果. 请求失败保留草稿和预览. */
 export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEditorEmit) {
     const { t, daxFormatStyle: formatStyle } = useI18n()
     const { showFeedback } = useFeedback()
@@ -57,7 +88,8 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     const error = ref("")
     const enabled = ref<string[]>([])
     const fields = ref<Fields>(emptyFields())
-    const formatted = ref<MeasureChange[]>([])
+    const formatted = shallowRef<{ request: MeasureFormatRequest; items: MeasureChange[]; skippedCount: number }>()
+    const formatProgress = ref<MeasureFormatProgress>()
     const creating = ref(false)
     const drafts = ref<{ id: number; table: string; name: string; fields: Fields }[]>([])
     const orphaned = ref<Measure[]>([])
@@ -78,7 +110,10 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     const selectionProject = shallowRef(props.project)
     const blocked = computed(() => busy.value || !!props.locked || hasPendingModelUpdate(props.project) || orphaned.value.length > 0)
     const measures = computed(() => filterHierarchyMeasures(props.project.model.measures, query.value))
-    const chosen = computed(() => [...props.project.model.measures, ...orphaned.value].filter((m) => selected.value.includes(keyOf(m))))
+    const chosen = computed(() => {
+        const keys = new Set(selected.value)
+        return [...props.project.model.measures, ...orphaned.value].filter((measure) => keys.has(keyOf(measure)))
+    })
     const current = computed(() => (chosen.value.length === 1 ? chosen.value[0] : undefined))
     const editingMeasure = computed(() => current.value && selectionProject.value.model.measures.find((measure) => keyOf(measure) === keyOf(current.value!)))
     const editingFields = computed(() => (editingMeasure.value ? measureFields(editingMeasure.value) : undefined))
@@ -88,16 +123,19 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             : enabled.value.length > 0,
     )
     // 保留编辑节点和固定按钮文案, 在正文外更新操作说明与取消状态.
-    useOperationMessage(() =>
-        busy.value
-            ? {
-                  message: `${t(activeOperation.value === "format" ? "model.formatLocal" : "model.saveEdits")} · ${t("model.processing")}`,
-                  cancel: requestId.value ? cancel : undefined,
-                  cancelLabel: t("model.cancel"),
-                  cancelDisabled: cancelling.value || committed.value,
-              }
-            : undefined,
-    )
+    useOperationMessage(() => {
+        if (!busy.value) return undefined
+        const progress = formatProgress.value
+        return {
+            message: progress
+                ? t("model.formatMeasureProgress", { completed: progress.completed, total: progress.total })
+                : `${t(activeOperation.value === "format" ? "model.formatLocal" : "model.saveEdits")} · ${t("model.processing")}`,
+            progress: progress ? Math.min(99, Math.floor((progress.completed * 100) / progress.total)) : undefined,
+            cancel: requestId.value ? cancel : undefined,
+            cancelLabel: t("model.cancel"),
+            cancelDisabled: cancelling.value || committed.value,
+        }
+    })
 
     /** 精确单选时加载实际快照; 多选清空, 避免误把某个对象的值应用到全部对象. */
     function loadSelection(): void {
@@ -105,7 +143,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         orphaned.value = []
         fields.value = current.value ? measureFields(current.value) : emptyFields()
         enabled.value = []
-        formatted.value = []
+        formatted.value = undefined
         error.value = ""
     }
     watch(
@@ -122,7 +160,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                 before.length === 1
                     ? Object.keys(fields.value).some((key) => fields.value[key as keyof Fields] !== beforeFields![key as keyof Fields])
                     : enabled.value.length > 0
-            if (!ownSave && sameModelTarget(next, previous) && (creating.value || dirty || formatted.value.length > 0)) {
+            if (!ownSave && sameModelTarget(next, previous) && (creating.value || dirty || !!formatted.value)) {
                 orphaned.value = creating.value ? [] : before.filter((measure) => !next.model.measures.some((candidate) => keyOf(candidate) === keyOf(measure)))
                 if (orphaned.value.length) error.value = t("model.externalMeasureMissing")
                 return
@@ -140,10 +178,10 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
 
     const draftGuard = useMeasureDraftGuard({
         project: () => props.project,
-        dirty: () => !readOnly.value && (creating.value || fieldsChanged.value || formatted.value.length > 0),
+        dirty: () => !readOnly.value && (creating.value || fieldsChanged.value || !!formatted.value),
         busy: () => busy.value || !!props.locked,
         invalidated: () => !!props.locked,
-        save: () => (creating.value ? saveCreates() : formatted.value.length ? save(formatted.value, "formatted") : saveEdits()),
+        save: () => (creating.value ? saveCreates() : formatted.value ? saveFormatted() : saveEdits()),
         apply: applyNavigation,
     })
     const { confirming, saving: savingDraft, resolve: resolveDraft } = draftGuard
@@ -199,8 +237,8 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     function onPhase(phase: BridgePhase): void {
         if (phase === "committing") committed.value = true
     }
-    /** 只发送一个原子批次, action 选择加载按钮; 对照草稿原始定义拒绝外部冲突, 失败保留表单并回读待保存状态. */
-    async function save(items: MeasureChange[], action: typeof activeOperation.value = "save"): Promise<boolean> {
+    /** 发送一个原子批次; changes 为明确属性或格式化预览请求, action 选择加载按钮, 失败保留草稿并回读待保存状态. */
+    async function save(changes: MeasureChange[] | MeasureFormatRequest, action: typeof activeOperation.value = "save"): Promise<boolean> {
         if (readOnly.value || blocked.value) return false
         const original = props.project,
             epoch = ++generation
@@ -208,14 +246,24 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         stopRequested = false
         error.value = ""
         try {
-            if (!measureBatchAllowed(original.baselineId, items)) throw new Error(t("model.batchBounds"))
-            if (items.some((item) => !item.table.trim() || !item.name.trim() || (item.expression !== undefined && !item.expression.trim())))
-                throw new Error(t("model.measureRequired"))
+            if (Array.isArray(changes)) {
+                if (!measureBatchAllowed(original.baselineId, changes)) throw new Error(t("model.batchBounds"))
+                if (changes.some((item) => !item.table.trim() || !item.name.trim() || (item.expression !== undefined && !item.expression.trim())))
+                    throw new Error(t("model.measureRequired"))
+            } else if (original.projectId !== changes.projectId || original.baselineId !== changes.baselineId) {
+                throw new Error(t("model.formatPreviewStale"))
+            }
             setBusy(true, action)
             const fresh = await readModelForOperation(props.bridge, original, (id) => (requestId.value = id))
             if (disposed || stopRequested || epoch !== generation || !sameModelTarget(original, props.project)) return false
-            if (fresh.baselineId !== selectionProject.value.baselineId) {
-                const changed = items.some((item) => {
+            if (!Array.isArray(changes)) {
+                // 预览绑定完整基线, 单项或无关对象发生外部变化都须重新预览.
+                if (fresh.baselineId !== changes.baselineId) {
+                    emit("updated", fresh)
+                    throw new Error(t("model.formatPreviewStale"))
+                }
+            } else if (fresh.baselineId !== selectionProject.value.baselineId) {
+                const changed = changes.some((item) => {
                     if (item.action === "create") return false
                     const before = selectionProject.value.model.measures.find((measure) => keyOf(measure) === keyOf(item))
                     const after = fresh.model.measures.find((measure) => keyOf(measure) === keyOf(item))
@@ -226,9 +274,10 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                     throw new Error(t("model.externalMeasureChanged"))
                 }
             }
-            if (!measureBatchAllowed(fresh.baselineId, items)) throw new Error(t("model.batchBounds"))
+            if (Array.isArray(changes) && !measureBatchAllowed(fresh.baselineId, changes)) throw new Error(t("model.batchBounds"))
+            const params = Array.isArray(changes) ? measureBatchRequest(fresh.baselineId, changes) : formattedEditRequest(changes)
             writing = true
-            const request = props.bridge.request("model.edit", measureBatchRequest(fresh.baselineId, items), undefined, onPhase)
+            const request = props.bridge.request("model.edit", params, undefined, onPhase)
             requestId.value = request.id
             const snapshot = await request.promise
             if (disposed || epoch !== generation || !sameModelTarget(original, props.project)) return false
@@ -237,7 +286,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             if (complete) savedProject = snapshot
             emit("updated", snapshot)
             if (complete) {
-                formatted.value = []
+                formatted.value = undefined
                 creating.value = false
             }
             // 部分保存和待核验由权威快照留页展示, 只有完整完成或明确模拟才提供一次性消息.
@@ -254,10 +303,17 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                 })
             return complete
         } catch (e) {
+            if (disposed || epoch !== generation || !sameModelTarget(original, props.project)) return false
+            if (!Array.isArray(changes) && e instanceof BridgeError && e.code === "MODEL_NO_CHANGES" && !stopRequested) {
+                formatted.value = undefined
+                showFeedback({ message: t("model.formatNoChanges"), type: "info" })
+                return true
+            }
             error.value = e instanceof Error ? e.message : t("model.saveFailed")
-            if (writing && !disposed && epoch === generation) {
+            if (writing) {
                 try {
-                    emit("updated", await props.bridge.request("project.inspect", {}).promise)
+                    const verified = await props.bridge.request("project.inspect", {}).promise
+                    if (!disposed && epoch === generation && sameModelTarget(original, props.project)) emit("updated", verified)
                 } catch {
                     /* 回读失败保留原输入和错误. */
                 }
@@ -297,6 +353,10 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     function saveCreates(): Promise<boolean> {
         return save(createItems(), "create")
     }
+    /** 通过原子提交入口保存当前有效预览; 目标变化或提交失败时保留预览. */
+    function saveFormatted(): Promise<boolean> {
+        return formatted.value ? save(formatted.value.request, "formatted") : Promise.resolve(false)
+    }
     /** 提交选中的准确删除对象, 由宿主核验目标并直接持久化. */
     function deleteSelected(): void {
         void save(
@@ -304,42 +364,83 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             "delete",
         )
     }
-    /** 用当前 short/long 选择格式化草稿或预览批次, 不保存其他属性; 失败保留输入, 取消或目标变化后的迟到结果不回填. */
+    /** 接收本请求的宿主计数, 忽略无效、倒退、迟到或取消后的进度, 不通过进度推断操作结束. */
+    function onFormatProgress(event: OperationEvent): void {
+        const progress = formatProgress.value
+        if (!progress || event.requestId !== requestId.value || event.type !== "measureFormatProgress" || !event.payload || typeof event.payload !== "object")
+            return
+        const { completed, total } = event.payload as Partial<MeasureFormatProgress>
+        if (
+            typeof completed === "number" &&
+            Number.isSafeInteger(completed) &&
+            completed >= progress.completed &&
+            total === progress.total &&
+            completed <= total
+        )
+            formatProgress.value = { completed, total }
+    }
+    /** 以当前样式格式化草稿或预览所选模型度量值, 失败保留输入, 忽略取消或目标变化后的迟到结果. */
     async function format(): Promise<void> {
         if (blocked.value || readOnly.value) return
         const original = props.project,
             epoch = ++generation
         stopRequested = false
         error.value = ""
+        const isCurrent = () => !disposed && epoch === generation && sameModelTarget(original, props.project)
         try {
-            const expressions = creating.value
-                ? drafts.value.map((d) => d.fields.expression)
-                : current.value
-                  ? [fields.value.expression]
-                  : chosen.value.map((m) => m.expression)
             setBusy(true, "format")
+            if (!creating.value && !current.value) {
+                const remaining = new Set(chosen.value.map(keyOf))
+                const total = remaining.size
+                if (!total) return
+                const formatRequest: MeasureFormatRequest = {
+                    projectId: original.projectId,
+                    baselineId: original.baselineId,
+                    style: formatStyle.value,
+                    targets: null,
+                    targetMask: total < original.model.measures.length ? formatTargetMask(original.model.measures, remaining) : undefined,
+                    description: enabled.value.includes("description") ? fields.value.description : undefined,
+                    formatString: enabled.value.includes("formatString") ? fields.value.formatString : undefined,
+                    displayFolder: enabled.value.includes("displayFolder") ? fields.value.displayFolder : undefined,
+                    isHidden: enabled.value.includes("isHidden") ? fields.value.isHidden : undefined,
+                }
+                const saveParams = formattedEditRequest(formatRequest)
+                if (saveParams.value.length > 30000 || estimatedRequestBytes("model.edit", saveParams) > 65536)
+                    throw new Error(t("model.formatSelectionBounds"))
+                formatProgress.value = { completed: 0, total }
+                const request = props.bridge.request("model.formatMeasures", formatRequest, (event) => {
+                    if (isCurrent() && !stopRequested) onFormatProgress(event)
+                })
+                requestId.value = request.id
+                const result = await request.promise
+                if (!isCurrent() || stopRequested) return
+                if (result.isSimulation) {
+                    showFeedback({ message: t("model.simulationFormat"), type: "info" })
+                    return
+                }
+                if (
+                    !Number.isSafeInteger(result.skippedCount) ||
+                    result.skippedCount < 0 ||
+                    result.items.length + result.skippedCount !== total ||
+                    result.items.some((item) => !remaining.delete(keyOf(item)) || item.action !== "update" || !item.expression?.trim())
+                )
+                    throw new Error(t("model.formatCountMismatch"))
+                if (result.items.length) formatted.value = { request: formatRequest, items: result.items, skippedCount: result.skippedCount }
+                else showFeedback({ message: t("model.formatNoExpressions"), type: "info" })
+                return
+            }
+            const expressions = creating.value ? drafts.value.map((d) => d.fields.expression) : [fields.value.expression]
             const request = formatDax(props.bridge, expressions, formatStyle.value)
             requestId.value = request.id
             const result = await request.promise
-            if (disposed || stopRequested || epoch !== generation || !sameModelTarget(original, props.project)) return
+            if (!isCurrent() || stopRequested) return
             if (result.isSimulation) {
                 showFeedback({ message: t("model.simulationFormat"), type: "info" })
                 return
             }
             if (result.expressions.length !== expressions.length) throw new Error(t("model.formatCountMismatch"))
             const displayExpressions = result.expressions.map(measureExpressionForEditor)
-            const batchEdits = !creating.value && !current.value ? editItems(fields.value) : []
-            const items = creating.value
-                ? createItems(displayExpressions)
-                : current.value
-                  ? editItems({ ...fields.value, expression: displayExpressions[0]! })
-                  : chosen.value.map((m, index) => ({
-                        ...batchEdits[index],
-                        action: "update" as const,
-                        table: m.table,
-                        name: m.name,
-                        expression: measureExpressionForSave(displayExpressions[index]!),
-                    }))
+            const items = creating.value ? createItems(displayExpressions) : editItems({ ...fields.value, expression: displayExpressions[0]! })
             // 两种布局新增的空白、JSON 转义、完整属性和基线开销都须能进入实际保存批次, 校验成功前不回填任何字段或预览.
             if (JSON.stringify(result.expressions).length > 30000 || (items.length > 0 && !measureBatchAllowed(props.project.baselineId, items)))
                 throw new Error(t("model.formatBounds"))
@@ -347,12 +448,11 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                 drafts.value.forEach((d, index) => {
                     d.fields.expression = displayExpressions[index]!
                 })
-            else if (current.value) fields.value.expression = displayExpressions[0]!
-            else formatted.value = items
+            else fields.value.expression = displayExpressions[0]!
         } catch (e) {
-            if (!disposed && epoch === generation && sameModelTarget(original, props.project))
-                error.value = e instanceof Error ? e.message : t("model.formatFailed")
+            if (isCurrent()) error.value = e instanceof Error ? e.message : t("model.formatFailed")
         } finally {
+            formatProgress.value = undefined
             requestId.value = ""
             setBusy(false)
         }
@@ -360,13 +460,14 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     /** 离开时取消未提交请求, 已提交操作由宿主完成并保留最终状态. */
     async function cancel(): Promise<void> {
         if (!requestId.value || cancelling.value || committed.value) return
+        const id = requestId.value
         stopRequested = true
         cancelling.value = true
         try {
-            const result = await props.bridge.request("request.cancel", { requestId: requestId.value }).promise
-            if (!result.accepted) cancelling.value = false
+            const result = await props.bridge.request("request.cancel", { requestId: id }).promise
+            if (requestId.value === id && !result.accepted) cancelling.value = false
         } catch {
-            cancelling.value = false
+            if (requestId.value === id) cancelling.value = false
         }
     }
     onUnmounted(() => {
@@ -402,9 +503,9 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         addDraft,
         startCreate,
         backToEdit,
-        save,
         saveEdits,
         saveCreates,
+        saveFormatted,
         deleteSelected,
         format,
         t,

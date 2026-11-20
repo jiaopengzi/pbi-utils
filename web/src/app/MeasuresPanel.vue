@@ -6,6 +6,8 @@
  * Description : 度量值单选回填、多选批量增删改和本地 DAX 格式化预览.
 -->
 <script setup lang="ts">
+import { computed, ref, watch } from "vue"
+import type { CollapseModelValue } from "element-plus"
 import type { ProjectSnapshot } from "@/bridge/client"
 import CodeBlock from "@/features/code/CodeBlock.vue"
 import UiIcon from "@/ui/UiIcon.vue"
@@ -46,14 +48,20 @@ const {
     addDraft,
     startCreate,
     backToEdit,
-    save,
     saveEdits,
     saveCreates,
+    saveFormatted,
     deleteSelected,
     format,
     t,
     hostText,
 } = useMeasuresEditor(props, emit)
+// 只在展开时渲染表达式, 避免大批预览同时执行高亮和布局.
+const expandedPreview = ref<CollapseModelValue>([])
+const expandedPreviewKeys = computed(() => new Set(Array.isArray(expandedPreview.value) ? expandedPreview.value : [expandedPreview.value]))
+watch(formatted, (preview) => {
+    if (!preview) expandedPreview.value = []
+})
 const listResize = useMeasureListResize(() => busy.value)
 const { width, resizing, minWidth, maxWidth, startResize, autoFit, onKeydown } = listResize
 useMessageNotices("measures-panel", () => [
@@ -166,7 +174,7 @@ useMessageNotices("measures-panel", () => [
 
                     <div class="actions">
                         <el-button
-                            :disabled="blocked || !fieldsChanged || formatted.length > 0"
+                            :disabled="blocked || !fieldsChanged || !!formatted"
                             :loading="busy && activeOperation === 'save'"
                             type="primary"
                             @click="saveEdits"
@@ -184,23 +192,24 @@ useMessageNotices("measures-panel", () => [
                         v-model:enabled="enabled"
                         :batch="!current"
                         :display-folders="displayFolders"
-                        :disabled="blocked || formatted.length > 0"
+                        :disabled="blocked || !!formatted"
                     />
 
-                    <div v-if="formatted.length" class="format-preview">
-                        <h3>{{ t("model.formattedCount", { count: formatted.length }) }}</h3>
-                        <el-collapse
-                            ><el-collapse-item v-for="item in formatted" :key="keyOf(item)" :title="`${item.table} · ${item.name}`" :name="keyOf(item)"
-                                ><CodeBlock :code="measureExpressionForEditor(item.expression!)" language="dax" /></el-collapse-item
+                    <div v-if="formatted" class="format-preview">
+                        <h3>{{ t("model.formattedCount", { count: formatted.items.length }) }}</h3>
+                        <p v-if="formatted.skippedCount">{{ t("model.formatSkipped", { count: formatted.skippedCount }) }}</p>
+                        <el-collapse v-model="expandedPreview"
+                            ><el-collapse-item v-for="item in formatted.items" :key="keyOf(item)" :title="`${item.table} · ${item.name}`" :name="keyOf(item)"
+                                ><CodeBlock
+                                    v-if="expandedPreviewKeys.has(keyOf(item))"
+                                    :code="measureExpressionForEditor(item.expression!)"
+                                    language="dax" /></el-collapse-item
                         ></el-collapse>
                         <div class="actions">
-                            <el-button
-                                :disabled="blocked"
-                                :loading="busy && activeOperation === 'formatted'"
-                                type="primary"
-                                @click="save(formatted, 'formatted')"
-                                >{{ t("model.saveFormatted") }}</el-button
-                            ><el-button :disabled="busy || locked" @click="formatted = []">{{ t("model.discardFormatted") }}</el-button>
+                            <el-button :disabled="blocked" :loading="busy && activeOperation === 'formatted'" type="primary" @click="saveFormatted">{{
+                                t("model.saveFormatted")
+                            }}</el-button
+                            ><el-button :disabled="busy || locked" @click="formatted = undefined">{{ t("model.discardFormatted") }}</el-button>
                         </div>
                     </div>
                 </template>

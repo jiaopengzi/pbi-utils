@@ -14,7 +14,7 @@ namespace PbiUtils.Infrastructure.Mcp;
 
 public static class McpModelEdit
 {
-    private static readonly string[] Operations = ["table.set", "measure.batch", "table.deleteBatch", "udf.deleteUnused"];
+    private static readonly string[] Operations = ["table.set", "measure.batch", "measure.format", "table.deleteBatch", "udf.deleteUnused"];
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false,

@@ -48,6 +48,17 @@
     }
   },
   {
+    "id": "model-format-measures-contract",
+    "method": "model.formatMeasures",
+    "params": {
+      "projectId": "contract",
+      "baselineId": "before",
+      "style": "long",
+      "targets": null
+    },
+    "expectedField": "skippedCount"
+  },
+  {
     "id": "export-unavailable-contract",
     "method": "model.exportTables",
     "params": {

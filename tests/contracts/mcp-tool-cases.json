@@ -418,6 +418,25 @@
       "nonEmpty": []
     },
     {
+      "name": "desktop_model_formatMeasures",
+      "readOnly": true,
+      "category": "prerequisite-rejected",
+      "arguments": {
+        "parameters": {
+          "projectId": "mcp-test-missing",
+          "baselineId": "0000000000000000000000000000000000000000000000000000000000000000",
+          "style": "long",
+          "targets": null
+        }
+      },
+      "errorCode": "STALE_CONNECTION",
+      "fields": [],
+      "note": "Preview requires a current model observed in the same session.",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
       "name": "desktop_model_openExportDirectory",
       "readOnly": false,
       "category": "write-denied",

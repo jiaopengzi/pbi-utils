@@ -55,6 +55,33 @@ public sealed class McpWriteModelTests
         fixture.AssertReceipt("model.edit", true);
     }
 
+    /// <summary>预览通过同一 MCP 连接读取原模型; 保存仅提交紧凑选择并核验真实文件与精确授权.</summary>
+    [Fact]
+    public async Task MeasureFormattingPreviewsThenSavesExactSelection()
+    {
+        await using var fixture = await ModelFixture.CreateAsync();
+        var before = await fixture.InspectAsync();
+        var request = Json(new { before.ProjectId, before.BaselineId, style = "short", targets = (object?)null, description = "格式预览验收" });
+        var preview = Assert.IsType<MeasureFormatResult>(await fixture.CallAsync("model.formatMeasures", request));
+        var item = Assert.Single(preview.Items);
+        Assert.Equal(0, preview.SkippedCount);
+        Assert.StartsWith("\n", item.Expression);
+        Assert.Empty(fixture.Proposals);
+        Assert.Equal(before.BaselineId, (await fixture.Reader.ReadAsync(fixture.Entry, default)).BaselineId);
+
+        var parameters = Json(new { operation = "measure.format", objectName = "selection", property = "items", value = request.GetRawText(), table = "" });
+        var saved = Assert.IsType<ProjectSnapshot>(await fixture.CallAsync("model.edit", parameters));
+        var actual = await fixture.Reader.ReadAsync(fixture.Entry, default);
+        var measure = Assert.Single(actual.Model.Measures);
+        Assert.Equal(item.Expression, measure.Expression.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal(item.Description, measure.Description);
+        Assert.NotEqual(before.BaselineId, actual.BaselineId);
+        Assert.Equal(actual.BaselineId, saved.BaselineId);
+        var proposal = Assert.Single(fixture.Proposals);
+        Assert.Equal(request.GetRawText(), proposal.Request.Value);
+        fixture.AssertReceipt("model.edit", true);
+    }
+
     /// <summary>每类模型删除均须精确确认, 并在同一观察基线消费授权、提交与权威回读.</summary>
     /// <param name="operation">当前桌面支持的模型删除操作.</param>
     [Theory]

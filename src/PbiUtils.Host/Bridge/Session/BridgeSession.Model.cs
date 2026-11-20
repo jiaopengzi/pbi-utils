@@ -5,6 +5,7 @@
 // Description : 分发显式模型编辑、保存、放弃及本地 DAX 格式化.
 
 using PbiUtils.Application.Models;
+using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Code.Dax;
 using System.Text.Json;
 using PbiUtils.Application;
@@ -48,6 +49,8 @@ public sealed partial class BridgeSession
                 };
                 result = new { expressions = DaxFormatter.FormatMeasures(StructuredInput.Parse<string[]>(daxInput["value"]), daxStyle, flight.Cancellation.Token) };
                 break;
+            case "model.formatMeasures":
+                return await PreviewMeasureFormatAsync(parameters, id, flight);
             case "model.udfLint":
                 var lintInput = Strings(parameters, ["projectId", "baselineId"], 200);
                 if (edits is null) throw new AppException("UNSUPPORTED", "当前宿主未提供模型分析", 3);
@@ -81,5 +84,46 @@ public sealed partial class BridgeSession
             default: throw new AppException("UNKNOWN_METHOD", "未注册的方法");
         }
         return result;
+    }
+
+    /// <summary>从当前完整基线读取并批量预览度量值格式, 不向客户端索取原 DAX, 不创建模型草稿.</summary>
+    /// <param name="parameters">模型身份、格式样式及选定目标; null 目标列表代表完整模型.</param>
+    /// <param name="id">当前预览请求身份, 仅用于关联安全进度计数.</param>
+    /// <param name="flight">控制取消与进度终止的当前请求.</param>
+    /// <returns>完整格式化结果和空表达式跳过数量.</returns>
+    /// <exception cref="AppException">无效或过期基线、单条表达式无法安全格式化、预览超过传输预算时整批失败.</exception>
+    private async Task<MeasureFormatResult> PreviewMeasureFormatAsync(JsonElement parameters, string id, Flight flight)
+    {
+        var request = MeasureFormatRequest.Parse(parameters.GetRawText());
+        if (edits is null) throw new AppException("UNSUPPORTED", "当前宿主未提供度量值格式化预览", 3);
+        if (!await projectGate.WaitAsync(0, flight.Cancellation.Token)) throw new AppException("BUSY", "模型操作正在执行", 3);
+        try
+        {
+            var sequence = 0;
+            var lastPercent = -1L;
+            return await edits.ExecuteReadAsync(request.ProjectId, request.BaselineId, (snapshot, token) => Task.Run(() =>
+            {
+                var result = MeasureFormatting.Preview(snapshot, request, token, flight.IsMcp ? null : ReportProgress);
+                token.ThrowIfCancellationRequested();
+                // 保留现有业务结果传输余量, 大模型不会因本机管道无法发送而失去终态.
+                if (JsonSerializer.SerializeToUtf8Bytes(result, json).Length > 16 * 1024 * 1024)
+                    throw new AppException("OUTPUT_TOO_LARGE", "度量值格式化预览超过传输上限, 原内容已保留");
+                return result;
+            }, token), flight.Cancellation.Token);
+
+            /// <summary>每个百分比最多发送一次真实计数, 且仅发往仍在执行的当前文档请求.</summary>
+            void ReportProgress(int completed, int total)
+            {
+                var percent = total == 0 ? 0 : completed * 100L / total;
+                if (percent == lastPercent) return;
+                lock (sync)
+                {
+                    if (disposed || flight.Reason is not null || !flights.TryGetValue(id, out var active) || !ReferenceEquals(active, flight)) return;
+                    lastPercent = percent;
+                    Send(new { protocolVersion = 1, @event = new OperationEvent(id, ++sequence, "measureFormatProgress", DateTimeOffset.UtcNow.ToString("O"), new { completed, total }) });
+                }
+            }
+        }
+        finally { projectGate.Release(); }
     }
 }

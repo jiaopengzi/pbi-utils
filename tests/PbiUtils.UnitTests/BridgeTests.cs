@@ -53,6 +53,47 @@ public sealed class BridgeTests
         }
     }
 
+    /// <summary>真实桥接从当前模型分批预览, 按请求关联报告进度, 原目标没有写入.</summary>
+    [Fact]
+    public async Task LargeMeasurePreviewReportsProgressWithoutWriting()
+    {
+        var source = "/*" + new string('x', 300) + "*/ 1+2";
+        var measures = Enumerable.Range(0, 130).Select(index => new MeasureInfo("Sales", $"Measure {index}", source, null, null, null, false)).ToArray();
+        ConcurrentQueue<JsonElement> output = new();
+        var reader = new ContractModel(measures);
+        using var edits = new ModelEditService(reader, reader);
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()),
+            message => output.Enqueue(JsonSerializer.Deserialize<JsonElement>(message)), "test", projects: new(edits),
+            selectProject: _ => Task.FromResult<string?>("contract.pbip"), connections: new TestLocalFileConnection(reader).Service(), edits: edits);
+        await session.ReceiveAsync(OriginPolicy.Production, Request("open", "project.open"));
+        await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new
+        {
+            protocolVersion = 1,
+            id = "format-selection",
+            method = "model.formatMeasures",
+            @params = new { projectId = "contract", baselineId = "before", style = "long", targets = (object?)null },
+            connectionRevision = output.Last().GetProperty("connectionRevision").GetInt64()
+        }));
+
+        var events = output.Where(message => message.TryGetProperty("event", out _)).Select(message => message.GetProperty("event")).ToArray();
+        Assert.All(events, item =>
+        {
+            Assert.Equal("format-selection", item.GetProperty("requestId").GetString());
+            Assert.Equal("measureFormatProgress", item.GetProperty("type").GetString());
+            Assert.Equal(130, item.GetProperty("payload").GetProperty("total").GetInt32());
+        });
+        Assert.Equal(Enumerable.Range(1, events.Length), events.Select(item => item.GetProperty("sequence").GetInt32()));
+        var completed = events.Select(item => item.GetProperty("payload").GetProperty("completed").GetInt32()).ToArray();
+        Assert.Equal(0, completed[0]);
+        Assert.Contains(completed, count => count is > 0 and < 130);
+        Assert.Equal(130, completed[^1]);
+        var items = output.Last().GetProperty("result").GetProperty("items");
+        Assert.Equal(130, items.GetArrayLength());
+        Assert.EndsWith("1 + 2", items[129].GetProperty("expression").GetString());
+        Assert.Equal("before", (await reader.ReadAsync("contract.pbip", default)).BaselineId);
+        Assert.False(edits.HasPendingChanges);
+    }
+
     /// <summary>应用信息和诊断的真实桥接响应都使用精确构建标签.</summary>
     [Fact]
     public async Task SettingsVersionResponsesUseTheSameReleaseTag()
@@ -79,9 +120,9 @@ public sealed class BridgeTests
         else Assert.True(JsonElement.DeepEquals(expected, actual), $"契约值不一致: {expected} / {actual}");
     }
 
-    private sealed class ContractModel : IProjectReader, IModelEditWorkspace
+    private sealed class ContractModel(IReadOnlyList<MeasureInfo>? measures = null) : IProjectReader, IModelEditWorkspace
     {
-        private ProjectSnapshot snapshot = new("contract.pbip", "contract", "before", "TMDL", "PBIR", "4.2", "4.0", new("contract", 1606, "en-US", [new("Sales", "before", false, [], [])], [], [], 0, 0), [], [], []);
+        private ProjectSnapshot snapshot = new("contract.pbip", "contract", "before", "TMDL", "PBIR", "4.2", "4.0", new("contract", 1606, "en-US", [new("Sales", "before", false, [], [])], measures ?? [new("Sales", "Total", "1+2", null, null, null, false)], [], 0, 0), [], [], []);
         public Task<ProjectSnapshot> ReadAsync(string path, CancellationToken token) => Task.FromResult(snapshot);
         public Task<IModelDraft> CreateDraftAsync(ProjectSnapshot baseline, CancellationToken token) => Task.FromResult<IModelDraft>(new ContractDraft(baseline, this));
         private sealed class ContractDraft(ProjectSnapshot initial, ContractModel owner) : IModelDraft

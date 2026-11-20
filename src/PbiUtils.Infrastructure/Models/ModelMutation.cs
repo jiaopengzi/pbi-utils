@@ -29,6 +29,8 @@ public static class ModelMutation
         var model = db.Model;
         if (request.Operation == "configuration.apply") ModelConfigurationMutation.Apply(db, request.Configuration ?? throw new AppException("CONFIGURATION_PLAN_REQUIRED", "配置必须由宿主准备", 3));
         else if (request.Operation == "measure.batch") ApplyMeasures(db, MeasureBatch.Parse(request.Value));
+        else if (request.Operation == "measure.format") ApplyMeasures(db, request.FormattedMeasures
+            ?? throw new AppException("MEASURE_FORMAT_PLAN_REQUIRED", "批量格式化必须由宿主使用当前模型准备", 3));
         else if (request.Operation == "table.deleteBatch") ApplyTableDeletion(model, TableDeleteBatch.Parse(request.Value));
         else if (request.Operation == "udf.deleteUnused") UdfModelLint.Delete(db, UdfDeleteBatch.Parse(request.Value));
         else if (request.Operation == "calendar.create") CalendarModelWriter.Calendar(model, request.ObjectName, CalendarTemplates.Parse<CalendarOptions>(request.Value));

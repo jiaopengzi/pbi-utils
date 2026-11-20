@@ -53,6 +53,7 @@
         "remote.mutate",
         "project.connectService",
         "dax.format",
+        "model.formatMeasures",
         "model.udfLint",
         "model.exportTables",
         "model.edit",
@@ -873,6 +874,139 @@
             "required": [
               "value",
               "style"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
+            "const": "model.formatMeasures"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "baselineId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "style": {
+                "type": "string",
+                "enum": [
+                  "short",
+                  "long"
+                ]
+              },
+              "targets": {
+                "description": "Use null for all measures at this baseline, or select exact table/name pairs.",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "table": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "table",
+                        "name"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "targetMask": {
+                "description": "Optional canonical Base64 bit mask in ordinal table/name order, least-significant bit first. Requires targets=null. Omit for all measures or exact targets.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 4,
+                "maxLength": 30000,
+                "contentEncoding": "base64"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 30000
+              },
+              "formatString": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 30000
+              },
+              "displayFolder": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 30000
+              },
+              "isHidden": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "projectId",
+              "baselineId",
+              "style",
+              "targets"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "targetMask"
+                  ],
+                  "properties": {
+                    "targetMask": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "targets": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
             ]
           }
         }

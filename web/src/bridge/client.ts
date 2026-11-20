@@ -292,7 +292,15 @@ export class BridgeClient {
                 return
             }
             const expire = () => {
-                if (["model.exportTables", "model.tableStatistics", "model.openExportDirectory", "powerbi.serviceModelSummary"].includes(method)) {
+                if (
+                    [
+                        "model.formatMeasures",
+                        "model.exportTables",
+                        "model.tableStatistics",
+                        "model.openExportDirectory",
+                        "powerbi.serviceModelSummary",
+                    ].includes(method)
+                ) {
                     const entry = this.pending.get(id)
                     if (!entry || entry.expiring || entry.committing) return
                     entry.expiring = true
@@ -317,6 +325,7 @@ export class BridgeClient {
                                 "powerbi.serviceSignIn",
                                 "model.edit",
                                 "model.save",
+                                "model.formatMeasures",
                                 "model.exportTables",
                                 "model.tableStatistics",
                                 "model.openExportDirectory",

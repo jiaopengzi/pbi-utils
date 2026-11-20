@@ -94,6 +94,13 @@ export class MockWorkspace {
             reply({ expressions: JSON.parse(params.value ?? "[]"), isSimulation: true })
             return true
         }
+        if (method === "model.formatMeasures") {
+            if (!this.connected) fail("PROJECT_NOT_SELECTED")
+            else if (params.projectId !== this.currentProject.projectId || params.baselineId !== this.currentProject.baselineId) fail("STALE_BASELINE")
+            else if (params.style !== "short" && params.style !== "long") fail("VALIDATION_ERROR")
+            else reply({ items: [], skippedCount: 0, isSimulation: true })
+            return true
+        }
         if (method === "model.udfLint") {
             if (params.projectId !== this.currentProject.projectId || params.baselineId !== this.currentProject.baselineId) fail("STALE_BASELINE")
             else
@@ -144,7 +151,7 @@ export class MockWorkspace {
                 return true
             }
             if (method === "model.edit") {
-                if (params.operation === "udf.deleteUnused") {
+                if (params.operation === "udf.deleteUnused" || params.operation === "measure.format") {
                     fail("UNSUPPORTED")
                     return true
                 }

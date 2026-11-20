@@ -56,6 +56,7 @@ public static class BridgeMethods
         { "project.connectRemote", BridgeDomain.Connections },
         { "project.connectService", BridgeDomain.Connections },
         { "dax.format", BridgeDomain.Model },
+        { "model.formatMeasures", BridgeDomain.Model },
         { "model.udfLint", BridgeDomain.Model },
         { "model.exportTables", BridgeDomain.Model },
         { "model.tableStatistics", BridgeDomain.Model },

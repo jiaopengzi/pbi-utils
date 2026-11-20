@@ -13,6 +13,8 @@ import type {
     ConfigurationContext,
     PowerBiSnapshot,
     ModelEditRequest,
+    MeasureChange,
+    MeasureFormatRequest,
     UdfLintResult,
     ModelExportLocation,
     ModelTableExportRequest,
@@ -67,6 +69,7 @@ export interface Methods extends ScaffoldMethods {
     "app.resetUserData": { params: Record<string, never>; result: { scheduled: boolean; isSimulation?: boolean } }
     "ui.saveSettings": { params: Partial<Pick<UiSettings, "locale" | "showRecentFiles" | "daxFormatStyle">>; result: UiSettings }
     "dax.format": { params: { value: string; style: "short" | "long" }; result: { expressions: string[]; isSimulation?: boolean } }
+    "model.formatMeasures": { params: MeasureFormatRequest; result: { items: MeasureChange[]; skippedCount: number; isSimulation?: boolean } }
     "model.edit": { params: ModelEditRequest; result: ProjectSnapshot }
     "model.udfLint": { params: { projectId: string; baselineId: string }; result: UdfLintResult }
     "model.exportTables": { params: ModelTableExportRequest; result: ModelTableExportResult }
