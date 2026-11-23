@@ -5,6 +5,8 @@
 // Description : 绑定已创建工程和当前模型的配置上下文, 共用原模型确认与保存通道.
 
 using PbiUtils.Infrastructure.Projects;
+using PbiUtils.Application.TemplateMeasures;
+using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using System.Text.Json;
@@ -28,8 +30,10 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
     Func<ProjectSnapshot, int, CancellationToken, Task<bool>>? confirmUpgrade = null,
     IModelEditWorkspace? currentWorkspace = null,
     Func<string, CancellationToken, Task<bool>>? confirmCalendarReplacement = null,
-    Func<string[], CancellationToken, Task<bool>>? confirmAuxiliaryReplacement = null) : IDisposable, IAsyncDisposable
+    Func<string[], CancellationToken, Task<bool>>? confirmAuxiliaryReplacement = null,
+    LocalTemplateMeasurePreferencesStore? measurePreferences = null) : IDisposable, IAsyncDisposable
 {
+    private TemplateMeasureDefinition[]? templateDefaults;
     private readonly Lock sync = new();
     /// <summary>本配置独占的编辑服务或只读预览会话及其最近一次清理结果, 不接受 borrowed alias.</summary>
     private sealed record OwnedDisposal(IAsyncDisposable Owner, Task Completion);
@@ -172,22 +176,31 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
                 created = snapshot;
             }
             var assets = await ReadMeasureAssetsAsync(snapshot, workspace, token, display: true);
+            await ReadDefaultsAsync(snapshot, token);
             lock (sync) EnsureEpoch(epoch);
-            return ModelConfigurationContext.Create(identity, snapshot, true, assets);
+            return ModelConfigurationContext.Create(identity, snapshot, true, assets, defaults: templateDefaults);
         }
         if (target != "current") throw ModelConfigurationParameters.Invalid();
         if (current is null) throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
         int currentEpoch;
         lock (sync) currentEpoch = generation;
         token.ThrowIfCancellationRequested();
+        await ReadDefaultsAsync(current, token);
         var measureAssets = await ReadMeasureAssetsAsync(current, currentWorkspace ?? workspace, token, display: true);
         lock (sync)
         {
             EnsureEpoch(currentEpoch);
             var identity = Identity(current);
             if (identity != currentIdentity) { currentIdentity = identity; currentId = Guid.NewGuid().ToString("N"); }
-            return ModelConfigurationContext.Create(currentId!, current, false, measureAssets);
+            return ModelConfigurationContext.Create(currentId!, current, false, measureAssets, defaults: templateDefaults);
         }
+    }
+
+    /// <summary>目标没有自己的模板清单时读取当前用户的偏好, 供同客户端的上下文与提交回执投影使用.</summary>
+    private async Task ReadDefaultsAsync(ProjectSnapshot snapshot, CancellationToken token)
+    {
+        if (snapshot.Model.TemplateMeasureConfiguration is null && measurePreferences is not null)
+            templateDefaults = (await Task.Run(measurePreferences.Read, token)).Measures;
     }
 
     /// <summary>严格解析单个功能配置, 准备后只提交一次已冻结的变更, 取消与待核验遵守原保存边界.</summary>
@@ -329,7 +342,7 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
             // 成功提交后的展示事实来自已核验冻结回执, 不再发新的文件/引擎请求把成功误报成失败.
             // 外部编辑发生在提交后时, 客户端仍保留本轮 AfterHash, 下一次读取会发现新修订而不是覆盖它.
             var savedAssets = AppliedMeasureAssets(assetCapability, prepared.Configuration!);
-            return ModelConfigurationContext.Create(input.TargetId, saved, isCreated, savedAssets) with { NoChanges = noChanges };
+            return ModelConfigurationContext.Create(input.TargetId, saved, isCreated, savedAssets, defaults: templateDefaults) with { NoChanges = noChanges };
         }
         finally
         {
@@ -358,7 +371,7 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
             : await service.SaveAsync(token, committing);
         if (isCreated) { created = result; createdBaseline = result.BaselineId; if (!service.HasPendingChanges) createdTargetEdits = null; }
         // 恢复结果已权威回读; 不在成功后追加可失败/取消的文件探测, 来源由下次独立读取或写入预检核实.
-        return ModelConfigurationContext.Create(input.TargetId, result, isCreated, measureSourceRead: false);
+        return ModelConfigurationContext.Create(input.TargetId, result, isCreated, measureSourceRead: false, defaults: templateDefaults);
     }
 
     /// <summary>source 只来自宿主已绑定的工作区; 返回只读文件配置事实, 不从后缀发权限, display 仅将归属错误降为不可用而不吞身份变化.</summary>

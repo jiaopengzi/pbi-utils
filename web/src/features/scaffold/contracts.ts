@@ -6,11 +6,13 @@
  * Description : 精确映射共享脚手架与函数包 DTO, 不提供任意文件路径能力.
  */
 import type { ProjectSnapshot, SampleDataOptions } from "@/bridge/client"
-/** 模板参数写入 TMDL 常量或由项目 Config 导入表读取, 不表示模型写授权. */
+/** 选择模板存储模式; 公式在两种模式中均直接写入度量正文. */
 export type TemplateMeasureMode = "tmdl" | "config"
 export interface TemplateMeasureDefinition {
     name: string
     value: string
+    /** true 将 value 直接写入模型的 DAX 正文, 省略或 false 表示文本. */
+    isExpression?: boolean
     dataCategory: string
     enabled: boolean
     description: string

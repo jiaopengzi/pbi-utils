@@ -182,6 +182,19 @@ it("初次绑定读取有效 Config 文件六字段, 不以旧引擎参数替代
     })
 })
 
+it("Config 草稿保留公式类型, 切到 TMDL 读取模型中的最新公式并按原类型提交", async () => {
+    const current = sourceContext()
+    const formula = { ...measure("refresh_time", "SELECTEDVALUE ( RefreshTime[RefreshTime] )"), enabled: true, isExpression: true }
+    current.tmdlMeasures = [formula]
+    current.measureConfiguration!.measures = [{ ...formula, value: "42" }]
+    const view = await harness(current)
+    expect(view.draft().measures[0]).toMatchObject({ isExpression: true, value: "42" })
+    await view.wrapper.get('input[value="tmdl"]').setValue(true)
+    expect(view.draft().measures).toEqual([formula])
+    await view.apply()
+    expect(view.applied[0]).toMatchObject({ measuresMode: "tmdl", measures: [formula] })
+})
+
 it("TMDL 第一次切到 Config 读取有效文件, 两种来源来回切换保留各自本次编辑", async () => {
     const current = sourceContext()
     current.project.model.templateMeasureConfiguration!.mode = "tmdl"
@@ -220,6 +233,18 @@ it("有编辑的草稿保留旧值和读取修订, 提交前发现文件漂移�
     await view.apply()
     expect(view.applied).toEqual([])
     expect(document.body.textContent).toContain("重新读取模板配置")
+})
+
+it("模板公式编辑期间只有模型基线变化时也拒绝覆盖", async () => {
+    const view = await harness()
+    view.draft().measures[0]!.isExpression = true
+    view.draft().measures[0]!.value = "42"
+    await view.refresh()
+    await view.apply()
+    expect(view.applied).toEqual([])
+    expect(view.draft().measures[0]).toMatchObject({ isExpression: true, value: "42" })
+    await view.reload()
+    expect(view.draft().measures).toEqual(view.current.measureConfiguration!.measures)
 })
 
 it("预检后文件再漂移被宿主拒绝时, 失败回读仍保留原编辑和旧修订且不重放写入", async () => {

@@ -9,7 +9,7 @@ import type { SampleDataOptions } from "@/bridge/client"
 import type { TemplateMeasureDefinition, UdfSelection } from "./contracts"
 import type { ScaffoldValidationIssue } from "./validationTypes"
 import { isTemplateMeasureCategory } from "./dataCategories"
-import { absent, date, digest, integer, issue, nameKey, objectName, semver, text } from "./validationRules"
+import { absent, blank, date, digest, integer, issue, nameKey, objectName, semver, text } from "./validationRules"
 /** 复用示例日期解析并逐字段对应共享生成服务的整数、60天窗口与生日偏移边界. */
 export function sampleIssue(sample: SampleDataOptions | null): ScaffoldValidationIssue | undefined {
     if (absent(sample)) return undefined
@@ -40,6 +40,7 @@ export function measuresIssue(measures: TemplateMeasureDefinition[] | null): Sca
         const key = nameKey(item.name)
         if (names.has(key)) return issue("measures", "name", "Duplicate", row)
         names.add(key)
+        if (item.isExpression && blank(item.value)) return issue("measures", "value", "Formula", row)
         if (!isTemplateMeasureCategory(item.dataCategory)) return issue("measures", "dataCategory", "Category", row)
         for (const [field, max] of [
             ["value", 32768],

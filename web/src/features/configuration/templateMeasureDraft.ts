@@ -9,7 +9,7 @@ import type { ConfigurationContext } from "@/bridge/client"
 import type { TemplateMeasureDefinition, TemplateMeasureMode } from "@/features/scaffold/contracts"
 import type { ConfigurationDraft } from "./draft"
 
-type ModeDraft = { measures: TemplateMeasureDefinition[]; baseline: string; revision: string | null }
+type ModeDraft = { measures: TemplateMeasureDefinition[]; baseline: string; modelBaseline: string; revision: string | null }
 type SourceState = { mode: TemplateMeasureMode; modes: Record<TemplateMeasureMode, ModeDraft> }
 const sources = new WeakMap<ConfigurationDraft, SourceState>()
 
@@ -51,9 +51,15 @@ export function bindTemplateMeasureDraft(
     }
     const effective = context.measureConfiguration ?? { mode: "tmdl", measures: defaults }
     const mode = sourceUnavailable ? "tmdl" : effective.mode
-    const tmdl = effective.mode === "tmdl" ? effective.measures : (context.project.model.templateMeasureConfiguration?.measures ?? defaults)
+    const tmdl =
+        effective.mode === "tmdl" ? effective.measures : (context.tmdlMeasures ?? context.project.model.templateMeasureConfiguration?.measures ?? defaults)
     const revision = context.measureConfigurationRevision ?? null
-    const modeDraft = (values: TemplateMeasureDefinition[]): ModeDraft => ({ measures: copy(values), baseline: JSON.stringify(values), revision })
+    const modeDraft = (values: TemplateMeasureDefinition[]): ModeDraft => ({
+        measures: copy(values),
+        baseline: JSON.stringify(values),
+        modelBaseline: context.project.baselineId,
+        revision,
+    })
     const state: SourceState = {
         mode,
         modes: { tmdl: modeDraft(tmdl), config: modeDraft(effective.mode === "config" ? effective.measures : (context.configMeasures ?? tmdl)) },
@@ -67,7 +73,8 @@ export function bindTemplateMeasureDraft(
             state.modes[otherMode] =
                 context.canUseMeasureConfig &&
                 other.revision === (draft.measureConfigurationRevision ?? null) &&
-                (context.noChanges !== true || revision === other.revision)
+                other.modelBaseline === existing.modes[submittedMode].modelBaseline &&
+                (context.noChanges !== true || (revision === other.revision && context.project.baselineId === other.modelBaseline))
                     ? { ...state.modes[otherMode], measures: other.measures }
                     : other
         }
@@ -93,5 +100,9 @@ export function selectTemplateMeasureMode(draft: ConfigurationDraft, mode: Templ
 /** 比较模板草稿读取修订和宿主最新修订; 不更新草稿, 防止用新修订提交旧编辑. */
 export function isTemplateMeasureDraftStale(draft: ConfigurationDraft, context: ConfigurationContext): boolean {
     if (!context.canUseMeasureConfig && !context.measureConfigUnavailableReason) return false
-    return draft.measureConfigurationRevision !== (context.measureConfigurationRevision ?? null)
+    const active = sources.get(draft)?.modes[draft.measuresMode]
+    return (
+        (!!active && active.modelBaseline !== context.project.baselineId) ||
+        draft.measureConfigurationRevision !== (context.measureConfigurationRevision ?? null)
+    )
 }

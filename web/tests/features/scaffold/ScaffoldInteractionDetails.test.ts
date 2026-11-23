@@ -6,7 +6,7 @@
  * Description : 验证辅助表独立折叠与日期业务禁用、临时锁和迟到事件的交互边界.
  */
 import { expect, it } from "vitest"
-import { mount, flushPromises } from "@vue/test-utils"
+import { DOMWrapper, mount, flushPromises } from "@vue/test-utils"
 import { markRaw, reactive } from "vue"
 import { BridgeClient } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
@@ -19,6 +19,87 @@ import CalendarTableFields from "@/features/scaffold/CalendarTableFields.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { createConfigurationDraft } from "@/features/configuration/draft"
+import type { TemplateMeasureDefinition } from "@/features/scaffold/contracts"
+
+it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时处理属性、类型和正文 (save=%s)", async (save) => {
+    const row = reactive<TemplateMeasureDefinition>({
+        name: "version",
+        value: "1",
+        dataCategory: "WebUrl",
+        enabled: true,
+        description: "项目版本",
+        displayFolder: "模板",
+    })
+    const wrapper = mount(MeasuresEditor, { attachTo: document.body, props: { modelValue: [row], disabled: false } })
+    try {
+        expect(
+            wrapper
+                .findAll("thead th")
+                .slice(-5)
+                .map((cell) => cell.text()),
+        ).toEqual(["数据分类", "描述", "显示文件夹", "启用", "操作"])
+        const enabledCell = wrapper.get("tbody td:nth-last-child(2)")
+        const rowEnabled = enabledCell.get<HTMLInputElement>('input[type="checkbox"]')
+        await rowEnabled.setValue(false)
+        expect(row.enabled).toBe(false)
+        await rowEnabled.setValue(true)
+        const type = wrapper.get<HTMLInputElement>('input[role="switch"][aria-label="DAX 公式 1"]')
+        await type.setValue(true)
+        expect(row.value).toBe("1")
+        expect(row.isExpression).toBe(true)
+        const edit = wrapper.get(".scaffold-value button")
+        await edit.trigger("click")
+        await flushPromises()
+        const dialog = new DOMWrapper(document.body.querySelector<HTMLElement>('[role="dialog"]')!)
+        const code = wrapper.getComponent(CodeEditor)
+        expect(dialog.get(".measure-value-type .el-switch__core").text()).toBe("DAX")
+        expect(code.props("language")).toBe("dax")
+        await dialog.get('input[aria-label="DAX 公式"]').setValue(false)
+        expect(dialog.get(".measure-value-type .el-switch__core").text()).toBe("文本")
+        expect(code.props("language")).toBe("plaintext")
+        const select = dialog.get(".el-select")
+        expect(select.text()).toContain("Web URL")
+        await select.get(".el-select__wrapper").trigger("click")
+        await flushPromises()
+        const listId = select.get('[role="combobox"]').attributes("aria-controls")
+        expect.assert(listId)
+        const list = new DOMWrapper(document.getElementById(listId)!)
+        await list
+            .findAll('[role="option"]')
+            .find((option) => option.text() === "图像 URL")!
+            .trigger("click")
+        const folder = dialog.get<HTMLInputElement>('input[aria-label="显示文件夹"]')
+        const description = dialog.get<HTMLTextAreaElement>('textarea[aria-label="描述"]')
+        const enabled = dialog.get<HTMLInputElement>('.measure-edit-fields input[type="checkbox"]')
+        expect(description.element.value).toBe("项目版本")
+        expect(folder.element.value).toBe("模板")
+        expect(enabled.element.checked).toBe(true)
+        await description.setValue("更新说明")
+        await folder.setValue("报表")
+        await enabled.setValue(false)
+        code.vm.insertText("v")
+        await flushPromises()
+        expect(row.value).toBe("1")
+        expect(row).toMatchObject({ enabled: true, displayFolder: "模板", description: "项目版本", dataCategory: "WebUrl" })
+        expect(type.element.checked).toBe(true)
+        await dialog
+            .findAll("button")
+            .find((button) => button.text() === (save ? "保存" : "取消"))!
+            .trigger("click")
+        await flushPromises()
+        expect(row.value).toBe(save ? "v1" : "1")
+        expect(type.element.checked).toBe(!save)
+        expect(rowEnabled.element.checked).toBe(!save)
+        expect(row).toMatchObject({
+            enabled: !save,
+            displayFolder: save ? "报表" : "模板",
+            description: save ? "更新说明" : "项目版本",
+            dataCategory: save ? "ImageUrl" : "WebUrl",
+        })
+    } finally {
+        wrapper.unmount()
+    }
+})
 
 it("辅助表默认全部折叠, 独立展开与关闭且锁定时保持原状态", async () => {
     const wrapper = mount(TemplateQueries, { props: { queries: templateQueries, modelValue: [], groups: {}, disabled: false } })

@@ -1806,6 +1806,11 @@
                             "maxLength": 32768,
                             "type": "string"
                           },
+                          "isExpression": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Write value as a DAX measure expression in either mode."
+                          },
                           "dataCategory": {
                             "enum": [
                               "Uncategorized",
@@ -2251,6 +2256,11 @@
                                 "value": {
                                   "maxLength": 32768,
                                   "type": "string"
+                                },
+                                "isExpression": {
+                                  "type": "boolean",
+                                  "default": false,
+                                  "description": "Write value as a DAX measure expression in either mode."
                                 },
                                 "dataCategory": {
                                   "enum": [
@@ -3245,6 +3255,11 @@
                         "value": {
                           "maxLength": 32768,
                           "type": "string"
+                        },
+                        "isExpression": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Write value as a DAX measure expression in either mode."
                         },
                         "dataCategory": {
                           "enum": [

@@ -112,7 +112,7 @@ it.each(["measures", "calendar", "periods", "udfs"] as const)("旧草稿关闭�
     if (operation === "measures") {
         const row = wrapper.get(".scaffold-measures tbody tr")
         expect(row.get("input").attributes("disabled")).toBeUndefined()
-        expect((row.get('input[role="switch"]').element as HTMLInputElement).checked).toBe(false)
+        expect((row.get('[aria-label="启用 1"] input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
         await row.get("input").setValue("EditedDraft")
     } else if (operation === "udfs") expect(wrapper.getComponent(UdfStep).props("disabled")).toBe(false)
     else expect(wrapper.getComponent(CalendarStep).props(operation === "calendar" ? "calendarEnabled" : "periodsEnabled")).toBe(true)
@@ -130,7 +130,7 @@ it.each(["measures", "calendar", "periods", "udfs"] as const)("旧草稿关闭�
 it("新模型的模板度量直接启用, 每行启用开关仍保留", async () => {
     const { wrapper, button } = await harness("measures", "editable", false)
     expect(wrapper.getComponent(MeasuresEditor).props("disabled")).toBe(false)
-    expect(wrapper.findAll('.scaffold-measures input[role="switch"]').length).toBeGreaterThan(0)
+    expect(wrapper.findAll('.scaffold-measures .el-checkbox input[type="checkbox"]').length).toBeGreaterThan(0)
     expect(button.attributes("disabled")).toBeUndefined()
 })
 

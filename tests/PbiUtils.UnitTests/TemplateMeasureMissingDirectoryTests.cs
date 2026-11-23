@@ -5,6 +5,7 @@
 // Description : 验证无预建目录的 PBIP/PBIX 配置能力、首次创建和双模式完整往返.
 
 using PbiUtils.Infrastructure.Projects;
+using PbiUtils.Infrastructure.Code.PowerQuery;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Host.Bridge.Configuration;
 using PbiUtils.Application.Models.Editing;
@@ -30,7 +31,7 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-measure-missing-" + Guid.NewGuid().ToString("N"));
     private static readonly TemplateMeasureDefinition[] Definitions = [new("author", "new value", "Uncategorized", true, "说明", "目录")];
 
-    /// <summary>缺少目录时只读取得 missing 修订, 普通和 pbip 布局均通过真实桥接完成 Config/TMDL/Config 往返.</summary>
+    /// <summary>缺少目录时从实际模型回填同名偏好, 在两种 PBIP 布局中通过真实桥接切换模式并独立回读文本和公式.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -44,19 +45,33 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
         var snapshot = await reader.ReadAsync(entry, default);
         using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
         using var compiler = new ModelConfigurationCompiler();
-        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler);
+        var preferences = new LocalTemplateMeasurePreferencesStore(Path.Combine(root, "user"));
+        var preset = new TemplateMeasureDefinition("销售额", "偏好文本", "Uncategorized", true, "", "");
+        preferences.Save([preset], preferences.Read().Baseline, default);
+        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, measurePreferences: preferences);
         using var edits = new ModelEditService(reader, workspace); edits.Select(snapshot);
 
         var context = await bridge.ContextAsync("current", snapshot, default);
         Assert.True(context.CanUseMeasureConfig);
         Assert.Equal("missing", context.MeasureConfigurationRevision);
         Assert.False(Directory.Exists(directory));
+        var existing = Assert.Single(context.MeasureConfiguration!.Measures);
+        Assert.True(existing.IsExpression);
+        Assert.Equal("1", existing.Value);
+        var formula = existing with { Value = "COUNTROWS ( '销售' )" };
+        TemplateMeasureDefinition[] mixed = [.. Definitions, formula];
 
         foreach (var mode in new[] { "config", "tmdl", "config" })
         {
-            var request = new ModelConfigurationRequest(Measures: Definitions, MeasuresMode: mode, MeasureConfigurationRevision: context.MeasureConfigurationRevision);
+            var request = new ModelConfigurationRequest(Measures: mixed, MeasuresMode: mode, MeasureConfigurationRevision: context.MeasureConfigurationRevision);
             var input = JsonSerializer.SerializeToElement(new { context.TargetId, context.Project.BaselineId, Section = "measures", Request = request }, JsonSerializerOptions.Web);
             context = await bridge.ApplyAsync(input, context.Project, edits, default);
+            var reopened = await reader.ReadAsync(entry, default);
+            var actual = Assert.Single(reopened.Model.Measures, item => item.Name == formula.Name);
+            Assert.Equal("销售", actual.Table);
+            Assert.Equal("\n" + formula.Value, actual.Expression);
+            var reread = await bridge.ContextAsync("current", reopened, default);
+            Assert.Equal(mixed, reread.MeasureConfiguration!.Measures);
             Assert.Equal(mode, context.Project.Model.TemplateMeasureConfiguration!.Mode);
             Assert.True(context.CanUseMeasureConfig);
             Assert.Equal(mode == "config", File.Exists(path));
@@ -69,7 +84,7 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
                 Assert.Contains("FILTER", measure.Expression);
                 using var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(project, nested ? "pbip/model/model.bim" : "model/model.bim")));
                 Assert.True(database.Model.Tables["PbiUtilsTemplateMeasures"].IsHidden);
-                Assert.Contains(project, database.Model.Expressions["PbiUtilsProjectRoot"].Expression);
+                Assert.StartsWith(PowerQueryLiterals.Text(project) + " meta ", database.Model.Expressions["PbiUtilsProjectRoot"].Expression, StringComparison.Ordinal);
             }
             else Assert.Equal("\n\"new value\"", measure.Expression);
         }

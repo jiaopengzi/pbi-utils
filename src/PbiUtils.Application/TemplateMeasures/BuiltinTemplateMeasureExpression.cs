@@ -71,8 +71,8 @@ public static partial class BuiltinTemplateMeasureExpression
                 Result
             """;
         if (!Equivalent(expression, expected) && !Equivalent(expression, image)) return null;
-        var value = values.FirstOrDefault(value => value.Name.Equals(key, StringComparison.OrdinalIgnoreCase))?.Value ?? "";
-        return TemplateMeasureExpressions.ForTmdl(value, dataCategory);
+        var row = values.FirstOrDefault(value => value.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
+        return row is { IsExpression: true } ? TemplateMeasureExpressions.ForModel(row) : TemplateMeasureExpressions.ForTmdl(row?.Value ?? "", dataCategory);
     }
 
     /// <summary>格式化只用于完整词元比较, 失败即拒绝把表达式视为已知模板.</summary>

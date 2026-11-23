@@ -9,6 +9,7 @@ using PbiUtils.Windows.Desktop.Files;
 using PbiUtils.Windows.Desktop.Discovery;
 using PbiUtils.Windows.Connections.PowerBiService;
 using PbiUtils.Infrastructure.Settings;
+using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Models.Export;
@@ -89,7 +90,8 @@ internal sealed partial class BusinessContext
                     (path, identity, token) => OpenDirectoryAsync(HostPlatformActions.CreatedDirectory(path, identity), token),
                     (path, identity, token) => HostPlatformActions.OpenCreatedDesktopAsync(path, identity, connections, token)),
                 configuration: new ModelConfigurationBridge(new ProjectReader(), workspace, scaffold.Configuration,
-                    HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync, ConfirmAuxiliaryReplacementAsync),
+                    HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync, ConfirmAuxiliaryReplacementAsync,
+                    new LocalTemplateMeasurePreferencesStore(userData)),
                 tableExports: new ModelTableExportService(reader, reader, new ModelTableFileWriter()), chooseTableExportFile: gui is null ? null : gui.SelectExportAsync,
                 tableStatistics: reader, exportLocations: new LocalModelExportLocationStore(userData), openExportDirectory: OpenDirectoryAsync,
                 updateLearningView: gui is null ? null : gui.UpdateLearningAsync, closeLearningView: gui is null ? null : gui.CloseLearningAsync, openLearningSite: gui is null ? HostPlatformActions.OpenLearningSiteAsync : gui.OpenLearningAsync,

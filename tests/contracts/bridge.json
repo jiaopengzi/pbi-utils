@@ -233,7 +233,17 @@
       "baselineId": "before",
       "section": "measures",
       "request": {
-        "measures": [],
+        "measures": [
+          {
+            "name": "Refresh time",
+            "value": "SELECTEDVALUE ( RefreshTime[RefreshTime] )",
+            "isExpression": true,
+            "dataCategory": "Uncategorized",
+            "enabled": true,
+            "description": "",
+            "displayFolder": ""
+          }
+        ],
         "measuresMode": "config",
         "measureConfigurationRevision": "missing"
       }

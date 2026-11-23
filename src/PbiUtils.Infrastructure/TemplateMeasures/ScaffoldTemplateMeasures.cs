@@ -17,7 +17,7 @@ internal static class ScaffoldTemplateMeasures
     /// <summary>显式配置覆盖同名度量的六字段元数据; 不存在时创建, 不以历史生成归属限制本次授权.</summary>
     /// <param name="model">调用方拥有的当前 TOM 对象, 本方法不执行服务器提交.</param>
     /// <param name="definitions">显式配置, null 保留原定义; 禁用条目隐藏既有对象且不生成新对象.</param>
-    /// <param name="mode">tmdl 使用字符串常量, config 仅从当前固定参数表查值.</param>
+    /// <param name="mode">公式在两种模式直接生成, 文本在 tmdl 中作为常量, 在 config 中从参数表查值.</param>
     /// <param name="configTable">由宿主角色归属决定的参数表名, 不作为文件访问授权.</param>
     /// <param name="reservedTableNames">本轮稍后生成的表名, 与当前表及参数表一起约束 DAX 变量命名.</param>
     /// <exception cref="AppException">同名度量有多个实际对象时拒绝模糊目标.</exception>
@@ -53,7 +53,7 @@ internal static class ScaffoldTemplateMeasures
             }
             var measure = matches.SingleOrDefault() ?? new TOM.Measure { Name = definition.Name };
             measure.Expression = mode == "config" ? TemplateMeasureExpressions.ForConfig(configName, definition, tableNames!)
-                : TemplateMeasureExpressions.ForTmdl(definition.Value, definition.DataCategory);
+                : TemplateMeasureExpressions.ForModel(definition);
             measure.DataCategory = TemplateMeasureCategories.ToModelCategory(definition.DataCategory);
             measure.Description = definition.Description;
             measure.DisplayFolder = definition.DisplayFolder;

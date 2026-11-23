@@ -115,7 +115,7 @@ export class ConfigurationMock {
                 const next = {
                     table: old?.table ?? "Measure",
                     name: item.name,
-                    expression: JSON.stringify(item.value),
+                    expression: item.isExpression ? item.value : JSON.stringify(item.value),
                     description: item.description,
                     formatString: "",
                     displayFolder: item.displayFolder,

@@ -53,7 +53,7 @@ it("新建四段往返和重挂保留关闭草稿, 模型开启不串入新建, 
         expect([draft.measuresEnabled, draft.calendarEnabled, draft.periodsEnabled, draft.udfsEnabled]).toEqual([false, false, false, false])
         await toggle("measures", true)
         await wrapper.get(".scaffold-measures tbody tr input").setValue("NewDraftMeasure")
-        await wrapper.get('.scaffold-measures tbody tr input[role="switch"]').setValue(false)
+        await wrapper.get('.scaffold-measures tbody tr [aria-label="启用 1"] input[type="checkbox"]').setValue(false)
         await toggle("measures", false)
         await toggle("calendar", true)
         await wrapper.get('[data-scaffold-field="tableName"] input').setValue("NewDraftCalendar")

@@ -28,6 +28,69 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-config-dax-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>真实新建两种模式并从磁盘重新打开, 同样的输入按显式类型生成公式或文本查值.</summary>
+    [Theory]
+    [InlineData("tmdl")]
+    [InlineData("config")]
+    public async Task FormulaAndTextRemainDistinctAfterReopening(string mode)
+    {
+        const string formula = "SELECTEDVALUE ( RefreshTime[RefreshTime] )";
+        TemplateMeasureDefinition[] rows = [new("refresh_time", formula, "Uncategorized", true, "", "", true),
+            new("author", formula, "Uncategorized", true, "", "")];
+        var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
+        var project = Directory.CreateDirectory(Path.Combine(root, "mixed")).FullName;
+        var composition = await new ScaffoldModelWriter().ComposeAsync(template,
+            new(1, template.Info.Id, template.Info.Baseline, "Mixed", "zh-cn", rows, null, null, null, null, MeasuresMode: mode,
+                TemplateQueries: ["RefreshTime"]), project, project, null, default);
+        var snapshot = await new ProjectReader().ReadAsync(Path.Combine(project, composition.EntryFile), default);
+        var actual = snapshot.Model.Measures.Single(measure => measure.Name == "refresh_time");
+        Assert.Equal("\n" + formula, actual.Expression);
+        var text = snapshot.Model.Measures.Single(measure => measure.Name == "author").Expression;
+        if (mode == "config")
+        {
+            Assert.Contains("FILTER (", text);
+            var file = TemplateMeasureConfigurationFile.Parse(File.ReadAllBytes(Path.Combine(project, "pbi-utils", "config.json")));
+            Assert.Equal(rows, file.Measures);
+        }
+        else Assert.Equal("\n\"" + formula + "\"", text);
+        Assert.Equal(rows, new TemplateMeasureProjection(snapshot.Model).Read(rows));
+
+        // 模拟 Desktop 用户改写同名度量, 无需修改模板注解; 另一行沿用文件外部更新的原文.
+        var changed = snapshot.Model with
+        {
+            Measures = [.. snapshot.Model.Measures.Select(item => item.Name == "author" ? item with { Expression = "42" } : item)]
+        };
+        var fromFile = rows[0] with { Value = "TODAY ()" };
+        var projected = new TemplateMeasureProjection(changed).Read([fromFile, rows[1]]);
+        Assert.Equal(fromFile, projected[0]);
+        Assert.True(projected[1].IsExpression);
+        Assert.Equal("42", projected[1].Value);
+    }
+
+    /// <summary>名称匹配跨父表且忽略大小写, 只将完整单字符串还原为文本, 保留其他模型对象和缺失项.</summary>
+    [Fact]
+    public void CurrentModelOverridesMatchingPreferencesWithoutAnAnnotation()
+    {
+        using var db = new TOM.Database { Name = "projection", CompatibilityLevel = 1606, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "Business" };
+        db.Model.Tables.Add(table);
+        table.Measures.Add(new TOM.Measure { Name = "REFRESH_TIME", Expression = "SELECTEDVALUE ( RefreshTime[RefreshTime] )" });
+        table.Measures.Add(new TOM.Measure { Name = "author", Expression = "\"a\"\"b\"", Description = "模型说明" });
+        table.Measures.Add(new TOM.Measure { Name = "version", Expression = "\"a\" & \"b\"" });
+        table.Measures.Add(new TOM.Measure { Name = "Other", Expression = "42" });
+        var original = TemplateMeasureValidation.DefaultMeasures();
+        var rows = new TemplateMeasureProjection(ModelSnapshotMapper.Map(db)).Read(original);
+        Assert.Equal(original.Length, rows.Length);
+        Assert.Equal("SELECTEDVALUE ( RefreshTime[RefreshTime] )", rows[0].Value);
+        Assert.True(rows[0].IsExpression);
+        Assert.Equal("\"a\" & \"b\"", rows[1].Value);
+        Assert.True(rows[1].IsExpression);
+        Assert.Equal("a\"b", rows[2].Value);
+        Assert.Equal("模型说明", rows[2].Description);
+        Assert.False(rows[2].IsExpression);
+        Assert.Equal(original[3], rows[3]);
+    }
+
     /// <summary>名称引号按 DAX 规则转义, value 使用限定列以免模型同名度量改变拼接含义.</summary>
     [Fact]
     public void ConfigEscapesNamesAndQualifiesValueColumn()

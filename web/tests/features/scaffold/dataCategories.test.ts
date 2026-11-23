@@ -13,6 +13,7 @@ import { mount } from "@vue/test-utils"
 import { ElOption } from "element-plus"
 import { setLocale } from "@/i18n"
 import { measureError } from "@/features/scaffold/draft"
+import ScaffoldField from "@/features/scaffold/ScaffoldField.vue"
 import MeasuresEditor from "@/features/scaffold/MeasuresEditor.vue"
 import { templateMeasureCategories } from "@/features/scaffold/dataCategories"
 
@@ -63,7 +64,10 @@ it.each(["zh-cn", "en-us"] as const)("分类下拉按Desktop顺序显示14项%s�
         },
     })
     try {
-        const options = wrapper.findAllComponents(ElOption)
+        const options = wrapper
+            .findAllComponents(ScaffoldField)
+            .find((field) => field.props("field") === "dataCategory")!
+            .findAllComponents(ElOption)
         expect(options.map((option) => option.props("value"))).toEqual(supported)
         expect(options.map((option) => option.props("label"))).toEqual(
             locale === "zh-cn"

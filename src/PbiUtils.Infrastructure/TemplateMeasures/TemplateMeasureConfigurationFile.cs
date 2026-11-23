@@ -53,7 +53,7 @@ internal static class TemplateMeasureConfigurationFile
         { return new(false, null, null, "invalid"); }
     }
 
-    /// <summary>严格读取 MeasureTemplates 六字段, 重复键、未知字段、非法配置或超限均失败.</summary>
+    /// <summary>严格读取 MeasureTemplates 的必需字段及可选公式标记, 重复键、未知字段、非法配置或超限均失败.</summary>
     /// <param name="bytes">本轮完整 UTF-8 文件内容.</param>
     /// <returns>Config 模式的完整显式配置, 包括禁用条目.</returns>
     /// <exception cref="AppException">内容超过预算或配置字段不满足共享输入契约.</exception>
@@ -70,13 +70,14 @@ internal static class TemplateMeasureConfigurationFile
         var values = new List<TemplateMeasureDefinition>();
         foreach (var row in rows.EnumerateArray())
         {
-            if (row.ValueKind != JsonValueKind.Object || row.EnumerateObject().Count() != 6
-                || row.EnumerateObject().Any(field => !TemplateMeasureConfigurationStorage.Columns.Contains(field.Name, StringComparer.Ordinal))) throw new JsonException();
+            if (row.ValueKind != JsonValueKind.Object || TemplateMeasureConfigurationStorage.Columns.Any(name => !row.TryGetProperty(name, out _))
+                || row.EnumerateObject().Any(field => field.Name != "isExpression" && !TemplateMeasureConfigurationStorage.Columns.Contains(field.Name, StringComparer.Ordinal))) throw new JsonException();
             /// <summary>读取六字段中必需的非 null 字符串, 不进行隐式类型转换.</summary>
             string Text(string name) => row.GetProperty(name).ValueKind == JsonValueKind.String ? row.GetProperty(name).GetString()! : throw new JsonException();
             var status = row.GetProperty("status");
             if (status.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new JsonException();
-            values.Add(new(Text("name"), Text("value"), Text("dataCategory"), status.GetBoolean(), Text("description"), Text("displayFolder")));
+            if (row.TryGetProperty("isExpression", out var kind) && kind.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new JsonException();
+            values.Add(new(Text("name"), Text("value"), Text("dataCategory"), status.GetBoolean(), Text("description"), Text("displayFolder"), kind.ValueKind == JsonValueKind.True));
         }
         var definitions = values.ToArray();
         TemplateMeasureValidation.Validate(definitions);

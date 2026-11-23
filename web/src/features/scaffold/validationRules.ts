@@ -17,6 +17,7 @@ type Message =
     | "Count"
     | "Duplicate"
     | "Category"
+    | "Formula"
     | "Date"
     | "DateGap"
     | "YearOrder"

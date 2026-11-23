@@ -118,27 +118,68 @@
     th {
         white-space: normal;
     }
-    // fixed 布局从首行确定列宽, 为值输入和默认尺寸编辑按钮预留同一行空间.
+    // 类型独立成列, 让正文输入和编辑按钮共享剩余空间并保持各行对齐.
     th:nth-child(1) {
         width: 15%;
     }
     th:nth-child(2) {
-        width: 32%;
+        width: 78px;
     }
     th:nth-child(3) {
-        width: 16%;
+        width: 31%;
     }
-    th:nth-child(4),
-    td:nth-child(4) {
-        width: 80px;
+    th:nth-child(4) {
+        width: 14%;
+    }
+    th:nth-last-child(2) {
+        width: 68px;
     }
     th:last-child,
     td:last-child {
-        width: 96px;
+        width: 86px;
     }
     .el-button,
     .el-button > span {
         white-space: nowrap;
+    }
+}
+.el-switch.measure-value-type {
+    --el-switch-off-color: var(--el-text-color-regular);
+}
+.measure-value-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+    strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .el-switch {
+        flex-shrink: 0;
+    }
+}
+.measure-edit-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: 12px 20px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--el-border-color-lighter);
+    > label:not(.el-checkbox) {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+    }
+    > .el-checkbox {
+        align-self: end;
+        justify-self: start;
+    }
+    @media (max-width: 560px) {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 .scaffold-value {
@@ -159,7 +200,7 @@
         }
     }
 }
-// 小于完整七列表格的可读宽度时按记录换行, 标签来自同一双语字段键, 不产生横向滚动.
+// 小于完整表格的可读宽度时按记录换行, 标签来自同一双语字段键, 不产生横向滚动.
 @container scaffold-table (max-width: 919px) {
     .scaffold-records {
         display: block;

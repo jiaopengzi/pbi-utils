@@ -6,7 +6,7 @@
 
 namespace PbiUtils.Application.TemplateMeasures;
 
-/// <summary>模板度量值的完整可编辑字段; Enabled 表示开启生成或保留既有对象并隐藏.</summary>
-public sealed record TemplateMeasureDefinition(string Name, string Value, string DataCategory, bool Enabled, string Description, string DisplayFolder);
-/// <summary>模型生成状态或有效公共配置文件的存储模式及六字段, 不携带磁盘路径.</summary>
+/// <summary>模板度量值的完整可编辑字段; IsExpression 表示将 Value 作为 DAX 正文; Enabled 控制生成或隐藏既有对象.</summary>
+public sealed record TemplateMeasureDefinition(string Name, string Value, string DataCategory, bool Enabled, string Description, string DisplayFolder, bool IsExpression = false);
+/// <summary>模型生成状态或有效公共配置文件的存储模式及模板项, 不携带磁盘路径.</summary>
 public sealed record TemplateMeasureConfiguration(string Mode, TemplateMeasureDefinition[] Measures);

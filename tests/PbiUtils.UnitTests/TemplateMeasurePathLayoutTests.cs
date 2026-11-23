@@ -5,6 +5,7 @@
 // Description : 验证模板配置与 PBIP 固定平级, staging/最终根分离和离线保存不污染嵌套目录.
 
 using PbiUtils.Infrastructure.Projects;
+using PbiUtils.Infrastructure.Code.PowerQuery;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Infrastructure.Scaffolding.Templates;
@@ -32,7 +33,7 @@ public sealed class TemplateMeasurePathLayoutTests : IDisposable
     {
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         var staging = Path.Combine(root, "staging"); Directory.CreateDirectory(staging);
-        var final = Path.Combine(root, "final");
+        var final = Path.Combine(root, "final#project");
 
         var result = await new ScaffoldModelWriter().ComposeAsync(template,
             new(1, template.Info.Id, template.Info.Baseline, "Layout", "zh-cn", Definitions, null, null, null, null, MeasuresMode: "config"),
@@ -43,7 +44,7 @@ public sealed class TemplateMeasurePathLayoutTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(staging, "pbip", "pbi-utils")));
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(staging, "pbip", "Layout.SemanticModel", "definition"));
         var expression = database.Model.Expressions["PbiUtilsProjectRoot"].Expression;
-        Assert.Equal("\"" + final.Replace("\"", "\"\"", StringComparison.Ordinal) + "\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]", expression);
+        Assert.Equal(PowerQueryLiterals.Text(final) + " meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]", expression);
         Assert.DoesNotContain(staging, expression, StringComparison.OrdinalIgnoreCase);
         using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(staging, "pbi-utils", "config.json")));
         Assert.Equal("layout_value", document.RootElement.GetProperty("MeasureTemplates")[0].GetProperty("name").GetString());

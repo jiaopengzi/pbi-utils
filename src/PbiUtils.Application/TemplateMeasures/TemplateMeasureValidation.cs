@@ -32,7 +32,7 @@ public static class TemplateMeasureValidation
         foreach (var item in measures)
         {
             ModelNames.Validate(item.Name);
-            if (!TemplateMeasureCategories.IsSupported(item.DataCategory)
+            if (item.IsExpression && string.IsNullOrWhiteSpace(item.Value) || !TemplateMeasureCategories.IsSupported(item.DataCategory)
                 || !InputValidation.Text(item.Value, 32768) || !InputValidation.Text(item.Description, 8192) || !InputValidation.Text(item.DisplayFolder, 200)) throw Invalid();
         }
     }

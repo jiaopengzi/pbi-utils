@@ -24,13 +24,17 @@ public static class ModelSnapshotMapper
     public static ModelInfo Map(TOM.Database db, string? displayName = null)
     {
         var m = db.Model;
-        return new(displayName ?? db.Name, db.CompatibilityLevel, m.Culture,
+        var templates = TemplateMeasureConfigurationStorage.Display(m);
+        return new ModelInfo(displayName ?? db.Name, db.CompatibilityLevel, m.Culture,
             m.Tables.Select(MapTable).ToArray(),
-            m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden))).ToArray(),
+            m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden, v.DataCategory))).ToArray(),
             m.Functions.Select(f => new FunctionInfo(f.Name, f.Expression, f.Description)).ToArray(), m.Relationships.Count, m.Roles.Count,
-            ScaffoldPeriodConfiguration.Read(m), TemplateMeasureConfigurationStorage.Display(m),
+            ScaffoldPeriodConfiguration.Read(m), templates,
             ScaffoldTemplateQueries.All.Where(item => m.Tables.ContainsName(item.Id) || m.Expressions.ContainsName(item.Id))
-                .Select(item => item.Id).ToArray());
+                .Select(item => item.Id).ToArray())
+        {
+            TemplateConfigTable = templates?.Mode == "config" ? TemplateMeasureConfigurationStorage.ConfigTableName(m) : null
+        };
     }
 
     /// <summary>已核验的生成日期表按持久显示顺序展示, 其他表沿用原列顺序.</summary>

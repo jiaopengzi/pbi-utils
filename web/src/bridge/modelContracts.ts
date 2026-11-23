@@ -44,11 +44,13 @@ export interface ConfigurationContext {
     canGenerateSample: boolean
     /** 仅宿主确认可信 PBIP 资产可参与当前事务时允许 Config; 缺失按不可用处理. */
     canUseMeasureConfig?: boolean
-    /** 宿主按当前可用来源读取的模式和六字段, 与 project.model 的引擎事实分开. */
+    /** 宿主按当前可用来源读取的模式和模板项, 与 project.model 的引擎事实分开. */
     measureConfiguration?: { mode: TemplateMeasureMode; measures: TemplateMeasureDefinition[] } | null
     /** 配置文件的 SHA-256 修订或 missing, 不可读取的来源为 null. */
     measureConfigurationRevision?: string | null
-    /** 有效 Config 文件的六字段; 空数组有效, null 表示尚无文件值. */
+    /** Config 活动时供切换的模型模板草稿, 包含当前同名度量的实际表达式. */
+    tmdlMeasures?: TemplateMeasureDefinition[] | null
+    /** 有效 Config 文件的模板行; 空数组有效, null 表示尚无文件值. */
     configMeasures?: TemplateMeasureDefinition[] | null
     measureConfigUnavailableReason?: "layout" | "invalid" | null
     isCreatedTarget: boolean
@@ -282,6 +284,7 @@ export interface ProjectSnapshot {
             table: string
             name: string
             expression: string
+            dataCategory?: string | null
             description: string | null
             formatString: string | null
             displayFolder: string | null

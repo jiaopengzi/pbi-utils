@@ -67,9 +67,13 @@ public static class TemplateMeasureConfigurationStorage
                 throw new AppException("STALE_BASELINE", "业务配置在读取后已变化, 请重新读取后重试", 3);
         }
         return new(root, new Dictionary<string, string>(ownership.Assets, StringComparer.Ordinal), Verify,
-            ownership.Roles.Where(pair => pair.Value == "measure-config").OrderByDescending(pair => database.Model.Tables.ContainsName(pair.Key))
-                .ThenBy(pair => pair.Key, StringComparer.Ordinal).FirstOrDefault().Key, state.Configuration, state.Available, state.Revision, state.UnavailableReason);
+            ConfigTableName(database.Model, ownership), state.Configuration, state.Available, state.Revision, state.UnavailableReason);
     }
+
+    /// <summary>读取已记录的实际参数表角色, 不因同名用户表推定生成归属.</summary>
+    internal static string? ConfigTableName(TOM.Model model, ConfigurationOwnership? ownership = null)
+        => (ownership ?? ModelConfigurationOwnership.ReadForTemplate(model)).Roles.Where(pair => pair.Value == "measure-config")
+            .OrderByDescending(pair => model.Tables.ContainsName(pair.Key)).ThenBy(pair => pair.Key, StringComparer.Ordinal).FirstOrDefault().Key;
 
     /// <summary>读取模板清单供显示和显式列表删除使用, 不以父表的历史归属限制用户本轮覆盖.</summary>
     internal static TemplateMeasureConfiguration? Read(TOM.Model model)
@@ -131,6 +135,7 @@ public static class TemplateMeasureConfigurationStorage
                 {
                     name = value.Name,
                     value = value.Value,
+                    isExpression = value.IsExpression,
                     dataCategory = value.DataCategory,
                     status = value.Enabled,
                     description = value.Description,
@@ -193,13 +198,14 @@ public static class TemplateMeasureConfigurationStorage
     /// <summary>读写共用字节预算错误, 不泄露业务正文或文件路径.</summary>
     private static AppException AssetLimit() => new("CONFIGURATION_ASSET_LIMIT", "模板配置 JSON 超过允许大小, 请减少条目或内容", 2);
 
-    /// <summary>固定六字段 JSON 直接加载, 空数组仍保留完整列与类型, 不读取其他业务段.</summary>
+    /// <summary>只将参数表的业务字段加载为列, 公式类型由模型写入端处理; 空数组仍保留完整列与类型.</summary>
     /// <returns>完整固定 M 查询, 不附加尾换行或在此执行文件读取.</returns>
     internal static string Partition() => """
         let
             Source = Json.Document(File.Contents(PbiUtilsProjectRoot & "/pbi-utils/config.json")),
             Rows = Source[MeasureTemplates],
-            Result = Table.FromRecords(Rows, type table [name = text, value = text, dataCategory = text, status = logical, description = text, displayFolder = text])
+            DataRows = List.Transform(Rows, each Record.RemoveFields(_, {"isExpression"}, MissingField.Ignore)),
+            Result = Table.FromRecords(DataRows, type table [name = text, value = text, dataCategory = text, status = logical, description = text, displayFolder = text])
         in
             Result
         """;

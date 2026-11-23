@@ -22,11 +22,12 @@ namespace PbiUtils.Host.Bridge.Configuration;
 public sealed record ModelConfigurationContext(string TargetId, ProjectSnapshot Project, ScaffoldTemplateDetails Details,
     bool CanWrite, bool CanGenerateSample, bool IsCreatedTarget, bool NoChanges = false, bool CanUseMeasureConfig = false,
     TemplateMeasureConfiguration? MeasureConfiguration = null, string? MeasureConfigurationRevision = null,
-    TemplateMeasureDefinition[]? ConfigMeasures = null, string? MeasureConfigUnavailableReason = null)
+    TemplateMeasureDefinition[]? ConfigMeasures = null, string? MeasureConfigUnavailableReason = null,
+    TemplateMeasureDefinition[]? TmdlMeasures = null)
 {
     /// <summary>由 snapshot 生成引擎目录, assets 提供已核实的磁盘配置; measureSourceRead=false 表示恢复后尚未探测来源, 不伪报目录失效.</summary>
     internal static ModelConfigurationContext Create(string id, ProjectSnapshot snapshot, bool isCreated, ModelConfigurationAssetContext? assets = null,
-        bool measureSourceRead = true)
+        bool measureSourceRead = true, TemplateMeasureDefinition[]? defaults = null)
     {
         var tables = snapshot.Model.Tables.Select(table => new ScaffoldTemplateTable(table.Name,
             table.Columns.Select(column => new ScaffoldTemplateColumn(column.Name, column.DataType)).ToArray(),
@@ -42,11 +43,13 @@ public sealed record ModelConfigurationContext(string TargetId, ProjectSnapshot 
         var available = writable && assets?.CanUseMeasureConfig == true;
         var engine = snapshot.Model.TemplateMeasureConfiguration;
         var file = available ? assets?.ExistingConfiguration : null;
-        var effective = engine;
-        if (writable && measureSourceRead && engine is not null)
-            effective = engine.Mode == "config" && file is not null ? file : engine with { Mode = "tmdl" };
+        var projection = new TemplateMeasureProjection(snapshot.Model);
+        var tmdl = projection.Read(engine?.Measures ?? defaults ?? TemplateMeasureValidation.DefaultMeasures());
+        var config = file is null ? null : projection.Read(file.Measures);
+        var mode = engine?.Mode == "config" && (config is not null || !writable || !measureSourceRead) ? "config" : "tmdl";
+        var effective = new TemplateMeasureConfiguration(mode, mode == "config" && config is not null ? config : tmdl);
         return new(id, snapshot, details, writable, writable && hasFile, isCreated, CanUseMeasureConfig: available,
             MeasureConfiguration: effective, MeasureConfigurationRevision: available ? assets?.ConfigurationRevision : null,
-            ConfigMeasures: file?.Measures, MeasureConfigUnavailableReason: writable && measureSourceRead && !available ? assets?.UnavailableReason ?? "layout" : null);
+            TmdlMeasures: mode == "config" ? tmdl : null, ConfigMeasures: config, MeasureConfigUnavailableReason: writable && measureSourceRead && !available ? assets?.UnavailableReason ?? "layout" : null);
     }
 }

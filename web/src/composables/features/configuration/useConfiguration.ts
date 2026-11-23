@@ -254,7 +254,9 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             }
             if (
                 operation === "measures" &&
-                ((requestedMeasureMode === "config" && !current.canUseMeasureConfig) || measureRevision !== (current.measureConfigurationRevision ?? null))
+                ((requestedMeasureMode === "config" && !current.canUseMeasureConfig) ||
+                    measureRevision !== (current.measureConfigurationRevision ?? null) ||
+                    isTemplateMeasureDraftStale(draft.value, current))
             ) {
                 error.value = t("configuration.measureConfigurationChanged")
                 emit("updated", current.project)

@@ -17,7 +17,7 @@ namespace PbiUtils.Application.Models;
 /// <summary>已读取文件的相对路径和内容指纹, 不含缓存或凭据.</summary>
 public sealed record ProjectFile(string Path, string Sha256);
 /// <summary>度量值完整表达式与展示属性.</summary>
-public sealed record MeasureInfo(string Table, string Name, string Expression, string? Description, string? FormatString, string? DisplayFolder, bool IsHidden);
+public sealed record MeasureInfo(string Table, string Name, string Expression, string? Description, string? FormatString, string? DisplayFolder, bool IsHidden, string? DataCategory = null);
 /// <summary>列的实际类型与显示属性.</summary>
 public sealed record ColumnInfo(string Name, string Kind, string DataType, bool IsHidden, string? Description);
 /// <summary>表结构, 分区只返回类型, 不暴露连接信息.</summary>
@@ -29,7 +29,12 @@ public sealed record FunctionInfo(string Name, string Expression, string? Descri
 public sealed record ModelInfo(string Name, int CompatibilityLevel, string Culture, IReadOnlyList<TableInfo> Tables,
     IReadOnlyList<MeasureInfo> Measures, IReadOnlyList<FunctionInfo> Functions, int RelationshipCount, int RoleCount,
     ScaffoldPeriodOptions? Periods = null, TemplateMeasureConfiguration? TemplateMeasureConfiguration = null,
-    IReadOnlyList<string>? ExistingAuxiliaryIds = null);
+    IReadOnlyList<string>? ExistingAuxiliaryIds = null)
+{
+    /// <summary>当前模型中的配置表角色, 仅用于识别生成的查值公式, 不提供文件能力.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? TemplateConfigTable { get; init; }
+}
 /// <summary>报表视觉对象, 坐标缺失时保持 null.</summary>
 public sealed record VisualInfo(string Id, string Type, double? X, double? Y, double? Width, double? Height);
 /// <summary>PBIR 页面及对象清单.</summary>

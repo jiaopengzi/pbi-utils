@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 生成 TMDL 常量和 Config 查值度量, 仅完整识别的旧查值表达式可物化.
+// Description : 生成直接 DAX、TMDL 文本常量和 Config 文本查值度量, 仅完整识别的旧查值表达式可物化.
 
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -29,24 +29,38 @@ public static partial class TemplateMeasureExpressions
     public static bool TryMaterializeConfigExpression(string? actual, string table, TemplateMeasureDefinition definition, out string? expression, bool sourceRowExists = true)
     {
         expression = null;
-        if (string.IsNullOrWhiteSpace(actual)) return false;
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (Match match in ConfigVariable().Matches(actual))
-            if (!names.TryAdd(match.Groups["basis"].Value, match.Groups["name"].Value)) return false;
-        // 变量后缀来自旧表达式的完整声明, 不依赖已经变化的当前表集合; 最终仍必须整式匹配.
-        string VariableName(string preferred) => names.GetValueOrDefault(preferred, preferred);
+        if (!MatchesConfigLookup(actual, table, definition, out var variable)) return false;
         try
         {
-            if (DaxFormatter.FormatMeasure(actual) != ConfigExpression(table, definition, VariableName)) return false;
             // 零行 CONCATENATEX 返回 BLANK, 存在空值行返回空字符串; 不以六字段中的哨兵值混淆两者.
             var value = sourceRowExists ? DaxLiterals.Text(definition.Value) : "BLANK()";
             // 图像的 SEARCH/LEFT 由模型继续求值, 不用 C# 的 StartsWith 近似 DAX 通配符及排序规则.
-            expression = definition.DataCategory == "ImageUrl" ? ConfigExpression(table, definition, VariableName, materializedValue: value)
+            expression = definition.DataCategory == "ImageUrl" ? ConfigExpression(table, definition, variable, materializedValue: value)
                 : sourceRowExists ? LiteralMeasure(definition.Value) : "\nBLANK ()";
             return true;
         }
         catch (AppException) { return false; }
     }
+
+    /// <summary>完整匹配当前配置查值模板, 返回已验证的变量名称映射, 读取草稿时无需物化配置文本.</summary>
+    internal static bool MatchesConfigLookup(string? actual, string table, TemplateMeasureDefinition definition, out Func<string, string> variable)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        variable = preferred => names.GetValueOrDefault(preferred, preferred);
+        if (definition.IsExpression || string.IsNullOrWhiteSpace(actual)) return false;
+        // 后缀来自实际声明, 即使模型后来增加表名也能识别原查值模板.
+        foreach (Match match in ConfigVariable().Matches(actual))
+            if (!names.TryAdd(match.Groups["basis"].Value, match.Groups["name"].Value)) return false;
+        try { return DaxFormatter.FormatMeasure(actual) == ConfigExpression(table, definition, variable); }
+        catch (AppException) { return false; }
+    }
+
+    /// <summary>生成直接保存的度量正文; 公式走共享 Long 格式化, 普通文本沿用分类与转义规则.</summary>
+    /// <param name="definition">显式标记文本或 DAX 的模板项.</param>
+    /// <returns>带起始 LF 的模型度量正文.</returns>
+    /// <exception cref="AppException">公式为空、结构不完整或格式化超限.</exception>
+    public static string ForModel(TemplateMeasureDefinition definition) => definition.IsExpression
+        ? DaxFormatter.FormatMeasure(definition.Value) : ForTmdl(definition.Value, definition.DataCategory);
 
     /// <summary>按既有 TMDL 分类规则生成字符串常量, SVG 补前缀且已有 URI 原样保留.</summary>
     /// <param name="value">本轮模板文本或已核验的内置模板原值.</param>
@@ -68,14 +82,14 @@ public static partial class TemplateMeasureExpressions
     [GeneratedRegex(@"\A\s*(?:<\?xml\s[^<>]*\?>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*<svg(?:\s|/?>)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex RawSvg();
 
-    /// <summary>筛选并拼接同名配置行, 完整 SVG 在返回处补前缀, 格式化后交给模型及 TMDL 保存.</summary>
+    /// <summary>公式直接生成 DAX 正文; 文本按名称读取配置行, 完整 SVG 在返回处补前缀.</summary>
     /// <param name="table">宿主确定的参数表名, 按 DAX 标识符规则转义.</param>
-    /// <param name="definition">本轮模板键及分类, 不将配置值内嵌进表达式.</param>
+    /// <param name="definition">本轮模板项, 文本从参数表读取, 公式使用其 Value 正文.</param>
     /// <param name="tableNames">当前及本轮稍后生成的完整表名集合, 按大小写无关规则查询.</param>
     /// <returns>本地格式化的多行 DAX; ImageUrl 保留已有 data URI, 其他值按配置表原文返回.</returns>
     /// <exception cref="AppException">生成表达式无法安全格式化时拒绝返回未格式化结果.</exception>
     public static string ForConfig(string table, TemplateMeasureDefinition definition, IReadOnlySet<string> tableNames)
-        => ConfigExpression(table, definition, preferred => Variable(preferred, tableNames));
+        => definition.IsExpression ? ForModel(definition) : ConfigExpression(table, definition, preferred => Variable(preferred, tableNames));
 
     /// <summary>生成和整式识别共用固定 DAX 模板, 变量名由已核实的当前表集合或旧式声明提供.</summary>
     /// <param name="table">实际参数表名称, 按 DAX 标识符转义.</param>
