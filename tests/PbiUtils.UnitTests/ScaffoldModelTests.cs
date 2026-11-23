@@ -423,7 +423,7 @@ public sealed class ScaffoldModelTests : IDisposable
         Assert.True(result.ProjectCreated);
         Assert.True(result.Verified);
         using var database = ReadDatabase(final);
-        Assert.Contains(final, database.Model.Expressions["PbiUtilsProjectRoot"].Expression, StringComparison.Ordinal);
+        Assert.Contains(final.Replace("#", "#(#)", StringComparison.Ordinal), database.Model.Expressions["PbiUtilsProjectRoot"].Expression, StringComparison.Ordinal);
         Assert.Equal("User preserved instructions", await File.ReadAllTextAsync(Path.Combine(final, "README.scaffold.txt")));
         Assert.NotNull(database.Model.Annotations.Find(ModelConfigurationOwnership.RolesStamp));
         Assert.False(File.Exists(Path.Combine(final, "pbi-utils.scaffold.json")));

@@ -120,7 +120,9 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
                 roles.FirstOrDefault(role => role.Value == "calendar" && (request.Calendar is null || role.Key == request.Calendar.TableName)).Key);
         if (request.Calendar is { } calendar) roles[calendar.TableName] = "calendar";
         ScaffoldTemplateQueryWriter.Apply(model, request.TemplateQueries, builtin, request.TemplateQueryGroups, unitMarker: request.UnitMarker);
-        if (sample is not null) ScaffoldSampleModel.ApplyDefinitions(model, roles, warnings);
+        var sampleCalendar = sample is null ? null : model.Tables.Find(request.Calendar?.TableName
+            ?? roles.FirstOrDefault(role => role.Value == "calendar").Key ?? "Calendar");
+        if (sample is not null) ScaffoldSampleModel.ApplyDefinitions(model, roles, sampleCalendar, warnings);
         // 模板和样例先合并基础度量, 用户本次显式配置最后覆盖或隐藏同表对象.
         var measureDefinitions = request.Measures ?? (builtin && roles.Any(pair => pair.Value == "measure-config") ? TemplateMeasureValidation.DefaultMeasures() : null);
         var measureMode = request.Measures is null ? "tmdl" : request.MeasuresMode;
@@ -213,6 +215,7 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
         }
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new(90, "scaffold.preparing"));
+        if (sample is not null) ScaffoldSampleDiagramLayout.Write(modelDirectory, model, sampleCalendar, budget, cancellationToken);
         ModelConfigurationOwnership.StampCreated(database, roles, previousOwnership.Retail, builtin, request, resolution, preservedTables);
         var originalAssets = template.Files.Select(file => file.RelativePath).Where(path => !generatedAssets.Contains(path));
         ModelConfigurationOwnership.SetRoles(model, ModelConfigurationOwnership.ReadRoles(model) with { Assets = previousOwnership.Assets });

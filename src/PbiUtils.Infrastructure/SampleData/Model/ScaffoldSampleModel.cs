@@ -75,9 +75,10 @@ internal static class ScaffoldSampleModel
 
     /// <summary>读取固定资源定义, 关系只绑定真实端点; 基础度量同表覆盖、跨表同名拒绝, 缺少日期字段在摘要说明.</summary>
     /// <param name="model">已完成日期字段规划的隔离模型.</param>
-    /// <param name="roles">已有生成角色, 用于定位实际日期表.</param>
+    /// <param name="roles">记录辅助表与度量值表的生成角色.</param>
+    /// <param name="calendar">与关系视图共享的实际日期表, 缺失时省略相关关系.</param>
     /// <param name="warnings">关系缺失及覆盖摘要.</param>
-    internal static void ApplyDefinitions(TOM.Model model, Dictionary<string, string> roles, List<string> warnings)
+    internal static void ApplyDefinitions(TOM.Model model, Dictionary<string, string> roles, TOM.Table? calendar, List<string> warnings)
     {
         using var source = LoadSource();
         var measures = model.Tables.Find("Measure");
@@ -86,8 +87,6 @@ internal static class ScaffoldSampleModel
             throw new AppException("SCAFFOLD_OBJECT_CONFLICT", "模拟数据基础度量值名称与其他表已有对象冲突, 未发布工程", 2);
         AddAuxiliary(model, source.Model.Tables["MQHY"], roles);
         AddAuxiliary(model, source.Model.Tables["RefreshTime"], roles);
-        var calendarName = roles.FirstOrDefault(pair => pair.Value == "calendar").Key;
-        var calendar = calendarName is null ? model.Tables.Find("Calendar") : model.Tables.Find(calendarName);
         TOM.Column? CalendarColumn(string name)
         {
             if (calendar is null) return null;

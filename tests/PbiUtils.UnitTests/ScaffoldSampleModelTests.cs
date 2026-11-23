@@ -63,6 +63,52 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         });
     }
 
+    /// <summary>回读生成布局及 TOM 日期关系, 验证各页按示例定位实际表, 保留视口和节点几何.</summary>
+    [Fact]
+    public async Task SampleDiagramsBindRenamedCalendarAndSelectedAuxiliaries()
+    {
+        var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
+        var request = SampleRequest(template) with
+        {
+            Calendar = new("full", 2024, 2024, TableName: "订单日历", NumberedColumns: true),
+            TemplateQueries = ["Unit", "Hour24"]
+        };
+        var stage = await Compose(template, request);
+        using var database = ReadDatabase(stage);
+        var model = database.Model;
+        var delivery = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
+            relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_04_送货日期");
+        Assert.Same(model.Tables["订单日历"].Columns["C01_Dates"], delivery.ToColumn);
+        using var expected = JsonDocument.Parse(SampleResources.Read("pbip/demo.SemanticModel/diagramLayout.json"));
+        using var actual = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
+        Assert.Equal(expected.RootElement.GetProperty("defaultDiagram").GetString(), actual.RootElement.GetProperty("defaultDiagram").GetString());
+        Assert.Equal(expected.RootElement.GetProperty("selectedDiagram").GetString(), actual.RootElement.GetProperty("selectedDiagram").GetString());
+        var reference = expected.RootElement.GetProperty("diagrams");
+        var diagrams = actual.RootElement.GetProperty("diagrams");
+        Assert.Equal(reference.GetArrayLength(), diagrams.GetArrayLength());
+        foreach (var (source, output) in reference.EnumerateArray().Zip(diagrams.EnumerateArray()))
+        {
+            foreach (var property in source.EnumerateObject().Where(property => property.Name != "nodes"))
+                Assert.True(JsonElement.DeepEquals(property.Value, output.GetProperty(property.Name)));
+            var nodes = output.GetProperty("nodes");
+            Assert.Equal(source.GetProperty("nodes").GetArrayLength(), nodes.GetArrayLength());
+            foreach (var (original, node) in source.GetProperty("nodes").EnumerateArray().Zip(nodes.EnumerateArray()))
+            {
+                var name = original.GetProperty("nodeIndex").GetString() switch
+                {
+                    "Calendar" => "订单日历",
+                    "02_Unit" => "Unit",
+                    var other => other!
+                };
+                Assert.Equal(model.Tables[name].Name, node.GetProperty("nodeIndex").GetString());
+                if (node.TryGetProperty("nodeLineageTag", out var tag)) Assert.Equal(model.Tables[name].LineageTag, tag.GetString());
+                Assert.True(JsonElement.DeepEquals(original.GetProperty("location"), node.GetProperty("location")));
+                Assert.True(JsonElement.DeepEquals(original.GetProperty("size"), node.GetProperty("size")));
+                Assert.Equal(original.GetProperty("zIndex").GetInt32(), node.GetProperty("zIndex").GetInt32());
+            }
+        }
+    }
+
     /// <summary>用户同名表接入本轮样例, 原额外列及度量身份仍可被关系和表达式引用.</summary>
     [Fact]
     public async Task SameNameTemplateTableIsReplacedAndCompatibilityReferencesSurvive()
@@ -107,6 +153,9 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         using var database = ReadDatabase(stage);
         Assert.Equal(SampleTables.HeaderProduct.Count, database.Model.Tables[name].Columns.Count);
         Assert.Equal("F_05_产品成本价格", database.Model.Tables[name].Columns[0].Name);
+        using var layout = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
+        Assert.Contains(layout.RootElement.GetProperty("diagrams")[1].GetProperty("nodes").EnumerateArray(),
+            node => node.GetProperty("nodeIndex").GetString() == name);
         Assert.Contains("PbiUtilsProjectRoot", Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables[name].Partitions).Source).Expression, StringComparison.Ordinal);
     }
 
@@ -120,6 +169,8 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         Assert.False(database.Model.Tables.ContainsName("Measure"));
         Assert.False(database.Model.Tables.ContainsName("T00_产品表"));
         Assert.False(database.Model.Tables.ContainsName("MQHY"));
+        Assert.Equal(template.Files.Single(file => file.RelativePath.EndsWith("/diagramLayout.json", StringComparison.Ordinal)).Content,
+            await File.ReadAllBytesAsync(LayoutPath(stage)));
     }
 
     /// <summary>基础度量跨表同名按全模型大小写不敏感规则拒绝, 不发布重名模型.</summary>
@@ -175,6 +226,12 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         using var database = ReadDatabase(stage);
         Assert.Equal(10, database.Model.Relationships.Count);
         Assert.Contains(result.Warnings, warning => warning.Contains("11 条关系未生成", StringComparison.Ordinal));
+        using var layout = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
+        var diagrams = layout.RootElement.GetProperty("diagrams").EnumerateArray().ToArray();
+        Assert.All(diagrams.SelectMany(view => view.GetProperty("nodes").EnumerateArray()),
+            node => Assert.True(database.Model.Tables.ContainsName(node.GetProperty("nodeIndex").GetString())));
+        var period = Assert.Single(diagrams, view => view.GetProperty("name").GetString() == "MQHY");
+        Assert.Equal("MQHY", Assert.Single(period.GetProperty("nodes").EnumerateArray()).GetProperty("nodeIndex").GetString());
     }
 
     /// <summary>未知同名辅助对象缺少真实端点时明确失败, 不生成无法计算的基础度量.</summary>
@@ -221,6 +278,9 @@ public sealed class ScaffoldSampleModelTests : IDisposable
     /// <summary>构造小规模确定性样例请求, 关闭其他可选生成段.</summary>
     private static ScaffoldRequest SampleRequest(ResolvedPbipTemplate template) => new(1, template.Info.Id, template.Info.Baseline, "project", "zh-cn",
         null, new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42), null, null, null);
+
+    /// <summary>获取测试工程绑定的关系视图文件路径.</summary>
+    private static string LayoutPath(string stage) => Path.Combine(stage, "pbip", "project.SemanticModel", "diagramLayout.json");
 
     /// <summary>使用官方反序列化器回读测试唯一语义模型.</summary>
     private static TOM.Database ReadDatabase(string stage) => TOM.TmdlSerializer.DeserializeDatabaseFromFolder(
