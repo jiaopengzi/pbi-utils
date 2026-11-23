@@ -51,8 +51,24 @@ function Remove-PbiEmptyInstallationDirectories([string]$Root, [string[]]$Files)
     }
 }
 
+<# .SYNOPSIS 对照卸载器内嵌清单验证备份应用目录的精确文件集合与内容, 不信任用户可写的安装身份; 不一致抛错. #>
+function Assert-PbiCleanupApplication([string]$App, [string]$Manifest) {
+    $published = (Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).files
+    $expected = @{ 'manifest.json' = (Get-PbiInstallHash $manifest) }
+    foreach ($file in $published) { $expected.Add($file.file, $file.sha256) }
+    $actual = @(Get-PbiInstallFiles $app)
+    if ($actual.Count -ne $expected.Count) { throw '清理程序的依赖与卸载器内嵌清单不一致' }
+    foreach ($file in $actual) {
+        $relative = $file.FullName.Substring($app.Length + 1).Replace('\', '/')
+        if (!$expected.ContainsKey($relative) -or (Get-PbiInstallHash $file.FullName) -ine $expected[$relative]) {
+            throw '清理程序文件未通过卸载器内嵌清单校验'
+        }
+    }
+}
+
 <# .SYNOPSIS 以当前用户运行已验证的事务备份入口, 等待清理终态; 无运行时、占用或清理失败时抛错. #>
 function Remove-PbiInstallationUserData([string]$Executable) {
+    Assert-PbiCleanupApplication ([IO.Path]::GetDirectoryName($Executable)) (Join-Path $PSScriptRoot 'cleanup-manifest.json')
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Executable
     $start.Arguments = '--uninstall-remove-user-data'
@@ -81,15 +97,27 @@ function Remove-PbiInstallationUserData([string]$Executable) {
 .PARAMETER CreateStartMenuShortcut Install 时创建开始菜单入口, 默认 true; Uninstall 始终核验并清理两处自有入口.
 .PARAMETER RegistrationNonInteractive true 时外部工具登记不得申请 UAC, 权限不足返回前置错误.
 .PARAMETER RemoveUserData 仅在交互式卸载明确选择后清理当前用户数据根, 失败时恢复程序和入口.
+.PARAMETER CloseRunning 用户确认后关闭此安装的客户端并等待后台排空.
 .PARAMETER Adapters 测试可注入身份、进程和系统适配; ApplyShell 接收捕获快照限定修改范围, 安装时接收载荷验证过的发布标签, 正式 CLI 不暴露此参数.
 .OUTPUTS 动作和数字版本, 安装身份文件记录完整发布标签; 并发、占用、身份错误、降级或事务失败时抛错. 不承诺断电原子性或用户数据回滚.
 #>
 function Invoke-PbiApplicationInstallation {
     [CmdletBinding()]
     param([ValidateSet('Install', 'Uninstall')][string]$Operation, [string]$InstallRoot, [string]$PayloadRoot, [hashtable]$Adapters,
-        [bool]$CreateDesktopShortcut = $true, [bool]$CreateStartMenuShortcut = $true, [bool]$RegistrationNonInteractive = $false, [bool]$RemoveUserData = $false)
+        [bool]$CreateDesktopShortcut = $true, [bool]$CreateStartMenuShortcut = $true, [bool]$RegistrationNonInteractive = $false, [bool]$RemoveUserData = $false,
+        [bool]$CloseRunning = $false)
+    if ($CloseRunning -and $RegistrationNonInteractive) { throw '静默维护不能关闭运行中的客户端' }
     if ($RemoveUserData -and ($Operation -cne 'Uninstall' -or $RegistrationNonInteractive)) { throw '只能在交互式卸载中选择删除用户数据' }
+    $backupParent = [IO.Path]::GetTempPath().TrimEnd('\')
     if ($null -eq $Adapters) {
+        # 提升后执行清理程序时, 备份只从管理员可写的目录加载.
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        try {
+            $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+                $backupParent = [Environment]::GetFolderPath('ProgramFiles')
+            }
+        } finally { $identity.Dispose() }
         $Adapters = Get-PbiInstallationAdapters
         $Adapters.RemoveUserData = ${function:Remove-PbiInstallationUserData}
     }
@@ -131,7 +159,7 @@ function Invoke-PbiApplicationInstallation {
             }
             $allFiles[$relative] = $path
         }
-        & $Adapters.AssertIdle $root
+        & $Adapters.AssertIdle $root ($CloseRunning -and $null -ne $state) (!$RegistrationNonInteractive -and $null -ne $state)
         $sourceRoot = if ($null -ne $payload) { $payload.Root } else { '' }
         $shellSnapshot = & $Adapters.CaptureShell $root ($null -ne $state) $CreateDesktopShortcut $CreateStartMenuShortcut $sourceRoot $RegistrationNonInteractive
         # 入口先锁, 其他自有文件随后锁. 即使进程在首次检查后启动, 写租约也会明确失败.
@@ -141,8 +169,8 @@ function Invoke-PbiApplicationInstallation {
             catch { throw "安装文件被占用或无法锁定, 请关闭本软件后重试: $relative" }
             if ((Get-PbiLeaseHash $leases[$relative]) -cne $owned[$relative]) { throw "安装文件在预检后发生改变: $relative" }
         }
-        & $Adapters.AssertIdle $root
-        $backupRoot = Join-Path ([IO.Path]::GetTempPath()) ('pbi-utils-install-transaction-' + [Guid]::NewGuid().ToString('N'))
+        & $Adapters.AssertIdle $root $false $false
+        $backupRoot = Join-Path $backupParent ('pbi-utils-install-transaction-' + [Guid]::NewGuid().ToString('N'))
         $null = [IO.Directory]::CreateDirectory($backupRoot)
         foreach ($relative in $owned.Keys) {
             $backup = Join-PbiOwnedInstallPath $backupRoot $relative
@@ -239,7 +267,7 @@ function Invoke-PbiApplicationInstallation {
             if ($mutationStarted) { Remove-PbiEmptyInstallationDirectories $root @($allFiles.Keys) }
             if ($backupRoot -and !$keepBackup) {
                 $absoluteBackup = Resolve-PbiInstallPath $backupRoot
-                if ([IO.Path]::GetDirectoryName($absoluteBackup) -ine [IO.Path]::GetTempPath().TrimEnd('\') -or [IO.Path]::GetFileName($absoluteBackup) -notmatch '^pbi-utils-install-transaction-[0-9a-f]{32}$') { throw '安装临时备份清理路径越界' }
+                if ([IO.Path]::GetDirectoryName($absoluteBackup) -ine $backupParent -or [IO.Path]::GetFileName($absoluteBackup) -notmatch '^pbi-utils-install-transaction-[0-9a-f]{32}$') { throw '安装临时备份清理路径越界' }
                 $null = @(Get-PbiInstallFiles $absoluteBackup)
                 Remove-Item -LiteralPath $absoluteBackup -Recurse -Force -ErrorAction Stop
             }

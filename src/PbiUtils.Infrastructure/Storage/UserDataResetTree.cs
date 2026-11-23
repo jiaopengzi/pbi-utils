@@ -70,7 +70,7 @@ internal sealed partial class UserDataResetTree : IDisposable
                 read += count;
             }
             if (isMcp) ExecutionJournal.ValidateResetReceipt(bytes, Path.GetFileNameWithoutExtension(entry.Path));
-            else ScaffoldPlanStore.ValidateResetReceipt(ScaffoldPlanStore.Parse(bytes, Path.GetFileNameWithoutExtension(entry.Path)));
+            else ScaffoldPlanStore.ValidateResetReceipt(bytes, Path.GetFileNameWithoutExtension(entry.Path), preservedRuntime is null);
         }
     }
 

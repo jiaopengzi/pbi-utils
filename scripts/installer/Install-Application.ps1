@@ -13,23 +13,25 @@
 .PARAMETER CreateStartMenuShortcut 开始菜单入口选择, 仅接受 0 或 1, 默认 1.
 .PARAMETER RegistrationNonInteractive 静默安装或卸载使用 1, 登记权限不足直接失败, 不请求 UAC.
 .PARAMETER RemoveUserData 交互式卸载复选框的 0 或 1, 默认 0; 只删除当前用户的固定产品数据根.
+.PARAMETER CloseRunning 仅在用户确认关闭本次安装的客户端后为 1.
 .NOTES 使用整数跨越 Windows PowerShell 5.1 -File 原生参数边界, 进入事务前转换为布尔值.
 #>
 param([Parameter(Mandatory = $true)][ValidateSet('Install', 'Uninstall')][string]$Operation,
     [Parameter(Mandatory = $true)][string]$InstallRoot, [string]$PayloadRoot,
     [ValidateSet(0, 1)][int]$CreateDesktopShortcut = 1, [ValidateSet(0, 1)][int]$CreateStartMenuShortcut = 1,
-    [ValidateSet(0, 1)][int]$RegistrationNonInteractive = 0, [ValidateSet(0, 1)][int]$RemoveUserData = 0)
+    [ValidateSet(0, 1)][int]$RegistrationNonInteractive = 0, [ValidateSet(0, 1)][int]$RemoveUserData = 0,
+    [ValidateSet(0, 1)][int]$CloseRunning = 0)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 try {
     Import-Module (Join-Path $PSScriptRoot 'Installation.psm1') -Force
     $result = Invoke-PbiApplicationInstallation -Operation $Operation -InstallRoot $InstallRoot -PayloadRoot $PayloadRoot `
         -CreateDesktopShortcut ([bool]$CreateDesktopShortcut) -CreateStartMenuShortcut ([bool]$CreateStartMenuShortcut) `
-        -RegistrationNonInteractive ([bool]$RegistrationNonInteractive) -RemoveUserData ([bool]$RemoveUserData)
+        -RegistrationNonInteractive ([bool]$RegistrationNonInteractive) -RemoveUserData ([bool]$RemoveUserData) -CloseRunning ([bool]$CloseRunning)
     Write-Output ($result | ConvertTo-Json -Compress)
     exit 0
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
-    if ($_.Exception.Data.Contains('ExitCode') -and $_.Exception.Data['ExitCode'] -in @(2, 3, 4, 130)) { exit $_.Exception.Data['ExitCode'] }
+    if ($_.Exception.Data.Contains('ExitCode') -and $_.Exception.Data['ExitCode'] -in @(2, 3, 4, 10, 130)) { exit $_.Exception.Data['ExitCode'] }
     exit 4
 }

@@ -64,6 +64,7 @@ public static class Program
                 await new UserDataReset().RemoveForUninstallAsync(cancellation.Token);
                 return 0;
             }
+            using var maintenanceClose = new MaintenanceCloseSignal(cancellation);
             logging = new LoggingRuntime(RuntimeEnvironment.UserDataDirectory(), "cli");
             logging.EnableDiagnostics();
             var logs = logging.Factory;

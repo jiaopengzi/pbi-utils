@@ -84,7 +84,7 @@ public sealed class UserDataReset
             }
         }
         Visit(root);
-        new ScaffoldPlanStore(root).RequireResetSafe(token);
+        new ScaffoldPlanStore(root).RequireResetSafe(includeRuntime, token);
         new ExecutionJournal(root).RequireResetSafe();
     }
 }

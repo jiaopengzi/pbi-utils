@@ -10,15 +10,85 @@ Import-Module (Join-Path $PSScriptRoot 'ExternalToolRegistration.psm1') -Force
 $script:ProductKey = 'Software\pbi-utils\Desktop'
 $script:UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\pbi-utils-desktop'
 
-<# .SYNOPSIS 核验三个入口没有在目标目录运行, 参数为安装根; 无法核验或仍运行时拒绝, 不结束进程. #>
-function Assert-PbiInstallationIdle([string]$Root) {
-    $processes = @(Get-CimInstance Win32_Process -Filter "Name='PbiUtils.Desktop.exe' OR Name='PbiUtils.Host.exe' OR Name='pbi-utils.exe'" -ErrorAction Stop)
-    foreach ($process in $processes) {
-        if (!$process.ExecutablePath -or ![IO.Path]::IsPathRooted($process.ExecutablePath)) { throw '无法核验 pbi-utils 进程的真实路径, 请关闭本软件及 MCP 客户端后重试' }
-        if ([IO.Path]::GetFullPath($process.ExecutablePath).StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'pbi-utils 仍在运行, 请暂停 MCP 接入并等待操作完成, 关闭桌面、CLI 和后台后重试'
+<# .SYNOPSIS 通过已固定的进程句柄读取真实用户 SID; 令牌查询失败抛错, 不按可复用的 PID 授权. #>
+function Get-PbiInstallationProcessUser([Diagnostics.Process]$Process) {
+    if (!('PbiUtils.Installer.ProcessIdentity' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+namespace PbiUtils.Installer {
+    public static class ProcessIdentity {
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out SafeFileHandle token);
+
+        // 从查询令牌读取用户 SID, 返回前释放令牌及 Windows 身份.
+        public static string ReadUser(IntPtr process) {
+            SafeFileHandle token;
+            if (!OpenProcessToken(process, 8, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            using (token)
+            using (var identity = new WindowsIdentity(token.DangerousGetHandle())) return identity.User.Value;
         }
     }
+}
+'@
+    }
+    return [PbiUtils.Installer.ProcessIdentity]::ReadUser($Process.Handle)
+}
+
+<# .SYNOPSIS 在已验证的安装根核验三个固定入口, 交互确认后关闭桌面及 CLI 客户端, 等待 Host 排空. 无法确认身份或超时抛错. #>
+function Assert-PbiInstallationIdle([string]$Root, [bool]$CloseRunning, [bool]$CanPrompt) {
+    $targets = New-Object 'Collections.Generic.List[Diagnostics.Process]'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try { $sid = $identity.User.Value } finally { $identity.Dispose() }
+    try {
+        foreach ($name in @('PbiUtils.Desktop', 'pbi-utils', 'PbiUtils.Host')) {
+            $expected = Join-Path $Root "app\$name.exe"
+            foreach ($process in [Diagnostics.Process]::GetProcessesByName($name)) {
+                $retained = $false
+                try {
+                    # 持有进程句柄直到退出, 后续操作不按 PID 或前缀路径重新选择进程.
+                    $null = $process.Handle
+                    if ($process.HasExited -or $process.MainModule.FileName -ine $expected) { continue }
+                    if ((Get-PbiInstallationProcessUser $process) -cne $sid) { throw '其他 Windows 用户正在使用此安装, 请等待其退出' }
+                    $targets.Add($process)
+                    $retained = $true
+                } catch {
+                    if (!$process.HasExited) { throw }
+                } finally { if (!$retained) { $process.Dispose() } }
+            }
+        }
+        if (!$targets.Count) { return }
+        if (!$CloseRunning) {
+            $failure = [InvalidOperationException]::new('此安装的 pbi-utils 正在运行, 需要关闭客户端并等待后台结束')
+            $failure.Data['ExitCode'] = if ($CanPrompt) { 10 } else { 3 }
+            throw $failure
+        }
+        foreach ($process in $targets) {
+            if ($process.HasExited) { continue }
+            try {
+                if ($process.ProcessName -ieq 'PbiUtils.Desktop') { $null = $process.CloseMainWindow() }
+                elseif ($process.ProcessName -ieq 'pbi-utils') {
+                    $name = 'Global\pbi-utils-close-' + $process.Id
+                    $signal = $null
+                    if ([Threading.EventWaitHandle]::TryOpenExisting($name, [ref]$signal)) {
+                        try { $null = $signal.Set() } finally { $signal.Dispose() }
+                    } elseif (!$process.HasExited) {
+                        throw '此 CLI 尚未就绪或不支持关闭请求, 请退出该 CLI 或断开对应 MCP 客户端后重试'
+                    }
+                }
+                # CLI/MCP 断开触发独立 Host 排空. 不终止 Host、Power BI、WebView2 或进程树.
+            } catch { if (!$process.HasExited) { throw } }
+        }
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($process in $targets) {
+            if (!$process.WaitForExit([int][Math]::Max(0, 180000 - $deadline.ElapsedMilliseconds))) {
+                throw '等待 pbi-utils 关闭超时, 请检查窗口中的草稿提示及后台操作后重试'
+            }
+        }
+    } finally { foreach ($process in $targets) { $process.Dispose() } }
 }
 
 <# .SYNOPSIS 按 Desktop 和 StartMenu 名称返回本安装器管理的用户快捷方式路径, 不依赖枚举顺序且无副作用. #>
@@ -207,7 +277,7 @@ function Restore-PbiInstallationShell($Snapshot) {
 function Get-PbiInstallationAdapters {
     return @{
         UserId = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        AssertIdle = { param($root) Assert-PbiInstallationIdle $root }
+        AssertIdle = { param($root, $closeRunning, $canPrompt) Assert-PbiInstallationIdle $root $closeRunning $canPrompt }
         CaptureShell = { param($root, $installed, $desktop, $startMenu, $payloadRoot, $nonInteractive) Get-PbiInstallationShellSnapshot $root $installed $desktop $startMenu $payloadRoot $nonInteractive }
         ApplyShell = { param($root, $version, $operation, $snapshot, $releaseTag) Set-PbiInstallationShell $root $version $operation $snapshot $releaseTag }
         RestoreShell = { param($snapshot) Restore-PbiInstallationShell $snapshot }

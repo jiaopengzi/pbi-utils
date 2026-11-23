@@ -7,6 +7,7 @@
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Input;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PbiUtils.Application.Scaffolding;
@@ -51,17 +52,18 @@ internal sealed class ScaffoldPlanStore(string userRoot)
     }
 
     /// <summary>验证规范记录及其不可变内容摘要.</summary>
-    internal ScaffoldPlanReceipt Read(string digest)
+    internal ScaffoldPlanReceipt Read(string digest) => Parse(ReadBytes(FilePath(digest)), digest);
+
+    /// <summary>按已核验的路径读取有界计划回执, 缺失或超限时拒绝.</summary>
+    private static byte[] ReadBytes(string path)
     {
-        var path = FilePath(digest);
         UserDataStore.Check(path);
-        if (!File.Exists(path)) throw Invalid();
-        if (new FileInfo(path).Length > 32 * 1024 * 1024) throw Invalid();
-        return Parse(File.ReadAllBytes(path), digest);
+        if (!File.Exists(path) || new FileInfo(path).Length > 32 * 1024 * 1024) throw Invalid();
+        return File.ReadAllBytes(path);
     }
 
-    /// <summary>从正式读取或重置持锁句柄取得的完整字节核验同一计划协议, 不另外打开路径.</summary>
-    internal static ScaffoldPlanReceipt Parse(byte[] bytes, string digest)
+    /// <summary>业务读取与应用内重置按当前请求模型验证完整计划, 不另外打开路径.</summary>
+    private static ScaffoldPlanReceipt Parse(byte[] bytes, string digest)
     {
         if (!InputValidation.IsDigest(digest) || bytes.Length > 32 * 1024 * 1024) throw Invalid();
         try
@@ -79,21 +81,63 @@ internal sealed class ScaffoldPlanStore(string userRoot)
     }
 
     /// <summary>完整重置前检查全部持久计划, prepared 可以放弃, committing 必须先恢复核验; 无效记录不能删除追溯材料.</summary>
-    internal void RequireResetSafe(CancellationToken token)
+    internal void RequireResetSafe(bool uninstall, CancellationToken token)
     {
         UserDataStore.Check(root);
         if (!Directory.Exists(root)) return;
         foreach (var file in Directory.EnumerateFiles(root, "*.json", SearchOption.TopDirectoryOnly))
         {
             token.ThrowIfCancellationRequested();
-            ValidateResetReceipt(Read(Path.GetFileNameWithoutExtension(file)));
+            ValidateResetReceipt(ReadBytes(file), Path.GetFileNameWithoutExtension(file), uninstall);
         }
     }
 
-    /// <summary>未知发布不能通过清除应用计划绕过恢复, 不检查外部工程或重放发布.</summary>
-    internal static void ValidateResetReceipt(ScaffoldPlanReceipt receipt)
+    /// <summary>清理只读取回执状态并核验落盘时的原始计划摘要, 当前请求模板的字段变化不影响已完成的发布.</summary>
+    /// <param name="bytes">预检或固定句柄读取的有界回执.</param>
+    /// <param name="digest">文件名绑定的计划摘要. 损坏、未知状态或未决提交均阻止清理.</param>
+    /// <param name="uninstall">卸载仅判断能否删除回执; 应用内重置继续核验当前完整请求.</param>
+    internal static void ValidateResetReceipt(byte[] bytes, string digest, bool uninstall)
     {
-        if (receipt.State == "committing") throw new AppException("EXECUTION_NEEDS_VERIFICATION", "仍有模型或文件执行结果待核验或待保存, 请先完成核验再重置", 3);
+        var state = uninstall ? ReadStoredState(bytes, digest) : Parse(bytes, digest).State;
+        if (state == "committing") throw new AppException("EXECUTION_NEEDS_VERIFICATION", "仍有模型或文件执行结果待核验或待保存, 请先完成核验再重置", 3);
+    }
+
+    /// <summary>读取已绑定文件名、计划身份及原始摘要的回执状态, 未知格式或状态抛错.</summary>
+    private static string ReadStoredState(byte[] bytes, string digest)
+    {
+        if (!InputValidation.IsDigest(digest) || bytes.Length > 32 * 1024 * 1024) throw Invalid();
+        try
+        {
+            using var document = JsonDocument.Parse(bytes);
+            var receipt = document.RootElement;
+            JsonInputValidation.RejectDuplicates(receipt);
+            if (receipt.ValueKind != JsonValueKind.Object || !receipt.TryGetProperty("schemaVersion", out var version)
+                || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var schema) || schema != 1
+                || !receipt.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String
+                || !receipt.TryGetProperty("plan", out var plan) || plan.ValueKind != JsonValueKind.Object
+                || !plan.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String
+                || !Guid.TryParseExact(id.GetString(), "N", out _) || !MatchesStoredDigest(plan, digest)) throw Invalid();
+            var value = state.GetString();
+            return value is "prepared" or "published" or "discarded" or "committing" ? value : throw Invalid();
+        }
+        catch (JsonException) { throw Invalid(); }
+    }
+
+    /// <summary>仅清空原始计划顶层 digest 的字符串内容, 保留其他字节和属性顺序重算写入时的 SHA256.</summary>
+    private static bool MatchesStoredDigest(JsonElement plan, string digest)
+    {
+        var bytes = Encoding.UTF8.GetBytes(plan.GetRawText());
+        var reader = new Utf8JsonReader(bytes);
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth != 1 || reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("digest")) continue;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.String || reader.ValueIsEscaped || !reader.ValueTextEquals(digest)) return false;
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            hash.AppendData(bytes.AsSpan(0, checked((int)reader.TokenStartIndex + 1)));
+            hash.AppendData(bytes.AsSpan(checked((int)reader.BytesConsumed - 1)));
+            return Convert.ToHexStringLower(hash.GetHashAndReset()) == digest;
+        }
+        return false;
     }
 
     /// <summary>调用方持锁时原子写回状态, 不覆盖未知格式.</summary>

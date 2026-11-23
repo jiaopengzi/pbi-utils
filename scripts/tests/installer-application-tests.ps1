@@ -5,7 +5,7 @@
 # Description : 在隔离目录和内存系统适配中验证安装升级、降级拒绝、租约与失败回滚, 不修改真实注册表或快捷方式.
 
 <# .SYNOPSIS 默认验证完整安装行为; 测试套件可分别验证原生入口参数和安装事务. #>
-param([ValidateSet('All', 'EntryOptions', 'Transactions')][string]$Scenario = 'All')
+param([ValidateSet('All', 'EntryOptions', 'Transactions', 'Maintenance')][string]$Scenario = 'All')
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -124,8 +124,8 @@ function Test-EntryOptions {
 # Description : 隔离维护入口测试替身, 只返回真实调用参数, 不执行安装.
 <# .SYNOPSIS 返回入口传递的布尔选择, 参数与生产安装事务一致, 不修改系统或文件. #>
 function Invoke-PbiApplicationInstallation {
-    param($Operation, $InstallRoot, $PayloadRoot, [bool]$CreateDesktopShortcut = $true, [bool]$CreateStartMenuShortcut = $true, [bool]$RegistrationNonInteractive = $false, [bool]$RemoveUserData = $false)
-    return @{ desktop = $CreateDesktopShortcut; startMenu = $CreateStartMenuShortcut; registrationNonInteractive = $RegistrationNonInteractive; removeUserData = $RemoveUserData }
+    param($Operation, $InstallRoot, $PayloadRoot, [bool]$CreateDesktopShortcut = $true, [bool]$CreateStartMenuShortcut = $true, [bool]$RegistrationNonInteractive = $false, [bool]$RemoveUserData = $false, [bool]$CloseRunning = $false)
+    return @{ desktop = $CreateDesktopShortcut; startMenu = $CreateStartMenuShortcut; registrationNonInteractive = $RegistrationNonInteractive; removeUserData = $RemoveUserData; closeRunning = $CloseRunning }
 }
 Export-ModuleMember -Function Invoke-PbiApplicationInstallation
 '@ | Set-Content -LiteralPath (Join-Path $entryDirectory 'Installation.psm1') -Encoding UTF8
@@ -154,18 +154,96 @@ Export-ModuleMember -Function Invoke-PbiApplicationInstallation
         $choices = $entryResult.Output | ConvertFrom-Json
         Assert ($choices.removeUserData -is [bool] -and $choices.removeUserData -eq [bool]$optionValue) '数据清理选项必须保持真实布尔值'
     }
-    foreach ($option in @('CreateDesktopShortcut', 'CreateStartMenuShortcut', 'RegistrationNonInteractive', 'RemoveUserData')) {
+    $choices = (Invoke-EntryOptions $entry '-CloseRunning 1').Output | ConvertFrom-Json
+    Assert ($choices.closeRunning -eq $true) '关闭确认须跨真实维护入口传递'
+    foreach ($option in @('CreateDesktopShortcut', 'CreateStartMenuShortcut', 'RegistrationNonInteractive', 'RemoveUserData', 'CloseRunning')) {
         $entryResult = Invoke-EntryOptions $entry ('-' + $option + ' 2')
         Assert ($entryResult.ExitCode -ne 0 -and !$entryResult.Output -and $entryResult.Error) '非法创建选项必须在执行业务模块前被拒绝'
     }
     Write-Output 'PASS installer Windows PowerShell entry options'
 }
 
+<# .SYNOPSIS 启动两份随机目录中的同名测试客户端, 核对提示、静默拒绝、授权关闭和副本隔离, 最后仅释放夹具进程. #>
+function Test-RunningClients {
+    $module = Get-Module -All InstallationShell | Select-Object -First 1
+    $children = New-Object 'Collections.Generic.List[Diagnostics.Process]'
+    $target = Join-Path $sandbox 'process-test'
+    try {
+        # 夹具仅在收到本进程的协作关闭事件后返回 73, 区分正常退出和被强制终止.
+        $source = Join-Path $sandbox 'MaintenanceClient.cs'
+        $fixture = Join-Path $sandbox 'MaintenanceClient.exe'
+        @'
+using System;
+using System.Diagnostics;
+using System.Threading;
+internal static class MaintenanceClient {
+    private static int Main() {
+        using (var close = new EventWaitHandle(false, EventResetMode.AutoReset,
+            @"Global\pbi-utils-close-" + Process.GetCurrentProcess().Id)) {
+            Console.WriteLine("ready");
+            return close.WaitOne(TimeSpan.FromMinutes(1)) ? 73 : 1;
+        }
+    }
+}
+'@ | Set-Content -LiteralPath $source -Encoding UTF8
+        $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+        & $compiler /nologo /target:exe "/out:$fixture" $source
+        Assert ($LASTEXITCODE -eq 0) '协作关闭测试程序编译失败'
+        foreach ($root in @($target, ($target + '-other'))) {
+            $app = [IO.Directory]::CreateDirectory((Join-Path $root 'app')).FullName
+            $exe = Join-Path $app 'pbi-utils.exe'
+            [IO.File]::Copy($fixture, $exe)
+            $start = [Diagnostics.ProcessStartInfo]::new($exe)
+            $start.CreateNoWindow = $true
+            $start.UseShellExecute = $false
+            $start.RedirectStandardInput = $true
+            $start.RedirectStandardOutput = $true
+            $child = [Diagnostics.Process]::Start($start)
+            $children.Add($child)
+            $ready = $child.StandardOutput.ReadLineAsync()
+            Assert ($ready.Wait(10000) -and $ready.Result -ceq 'ready') '测试进程未开始监听维护关闭请求'
+        }
+        foreach ($prompt in @($false, $true)) {
+            $code = 0
+            try { & $module { param($root, $prompt) Assert-PbiInstallationIdle $root $false $prompt } $target $prompt }
+            catch { $code = $_.Exception.Data['ExitCode'] }
+            $expected = if ($prompt) { 10 } else { 3 }
+            Assert ($code -eq $expected -and !$children[0].HasExited) '未确认或静默时应报告占用并保留进程'
+        }
+        & $module { param($root) Assert-PbiInstallationIdle $root $true $false } $target
+        Assert ($children[0].HasExited -and $children[0].ExitCode -eq 73 -and !$children[1].HasExited) '确认后只能正常关闭本次安装的客户端'
+        & $module { param($root) Assert-PbiInstallationIdle $root $false $false } $target
+    } finally {
+        foreach ($child in $children) {
+            if (!$child.HasExited) { $child.StandardInput.Close(); if (!$child.WaitForExit(3000)) { $child.Kill(); $child.WaitForExit() } }
+            $child.Dispose()
+        }
+    }
+}
+
 try {
     # 原生入口总由同一个系统解释器执行, 无需随两个安装事务宿主重复.
-    if ($Scenario -ne 'Transactions') { Test-EntryOptions }
+    if ($Scenario -in @('All', 'EntryOptions')) { Test-EntryOptions }
     if ($Scenario -eq 'EntryOptions') { return }
+    Test-RunningClients
+    Write-Output 'PASS installer close confirmation and process ownership'
     $bundled = New-Payload 'payload-bundled' '1.0.0' -DeploymentMode 'self-contained'
+    $manifest = Join-Path $sandbox 'cleanup-manifest.json'
+    $app = Join-Path $bundled 'app'
+    Copy-Item -LiteralPath (Join-Path $app 'manifest.json') -Destination $manifest
+    $verifyCleanup = { & (Get-Module Installation) { param($app, $manifest) Assert-PbiCleanupApplication $app $manifest } $app $manifest }
+    & $verifyCleanup
+    $extra = Join-Path $app 'unexpected.dll'
+    [IO.File]::WriteAllText($extra, 'test')
+    Reject $verifyCleanup '内嵌清单'
+    [IO.File]::Delete($extra)
+    $entry = Join-Path $app 'pbi-utils.exe'
+    $original = [IO.File]::ReadAllBytes($entry)
+    [IO.File]::WriteAllText($entry, 'changed')
+    Reject $verifyCleanup '内嵌清单'
+    [IO.File]::WriteAllBytes($entry, $original)
+    Write-Output 'PASS installer embedded cleanup manifest'
+    if ($Scenario -eq 'Maintenance') { return }
     $bundledRoot = Join-Path $sandbox 'installed-bundled'
     $null = Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $bundled -InstallRoot $bundledRoot -Adapters $adapters -RegistrationNonInteractive $true
     Assert ($environment.RegistrationNonInteractive -eq $true) '静默安装必须将无 UAC 约束传入权威 Shell 快照'

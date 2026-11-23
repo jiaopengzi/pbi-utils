@@ -105,8 +105,10 @@ UninstPage custom un.UninstallConfirmCreate un.UninstallConfirmLeave
 SetFont /LANG=${LANG_SIMPCHINESE} "Microsoft YaHei UI" 10
 SetFont /LANG=${LANG_ENGLISH} "Segoe UI" 9
 
-LangString WelcomeDescription ${LANG_SIMPCHINESE} "此向导将安装 ${PBI_DISPLAY_NAME}。$\r$\n$\r$\n继续前，请关闭正在运行的 pbi-utils 窗口，并断开其 MCP 客户端。$\r$\n$\r$\n安装程序会检查所需运行环境，并创建你选择的快捷方式。$\r$\n$\r$\n点击“下一步”继续。"
-LangString WelcomeDescription ${LANG_ENGLISH} "This wizard will install ${PBI_DISPLAY_NAME}.$\r$\n$\r$\nBefore continuing, close running pbi-utils windows and disconnect its MCP clients.$\r$\n$\r$\nSetup will check the required runtimes and create the shortcuts you select.$\r$\n$\r$\nClick Next to continue."
+LangString WelcomeDescription ${LANG_SIMPCHINESE} "此向导将安装 ${PBI_DISPLAY_NAME}。$\r$\n$\r$\n请先保存正在编辑的内容。如果本次安装的 pbi-utils 仍在运行，向导会在关闭它之前询问你。$\r$\n$\r$\n点击“下一步”继续。"
+LangString WelcomeDescription ${LANG_ENGLISH} "This wizard will install ${PBI_DISPLAY_NAME}.$\r$\n$\r$\nSave your work. If this copy of pbi-utils is running, Setup will ask before closing it.$\r$\n$\r$\nClick Next to continue."
+LangString CloseRunning ${LANG_SIMPCHINESE} "此安装的 pbi-utils 正在运行。要关闭其桌面窗口、结束 CLI 和 MCP 连接，并等待后台操作结束后继续吗？请先保存草稿。选择“否”将取消本次操作。"
+LangString CloseRunning ${LANG_ENGLISH} "This copy of pbi-utils is running. Close its windows, end its CLI and MCP connections, and wait for background operations to finish? Save your drafts first. Choose No to cancel."
 LangString LicenseTitle ${LANG_SIMPCHINESE} "许可与声明"
 LangString LicenseTitle ${LANG_ENGLISH} "Licenses and notices"
 LangString LicenseSubtitle ${LANG_SIMPCHINESE} "pbi-utils 的 MIT 许可及随包分发的第三方许可。"
@@ -216,8 +218,8 @@ LangString Installing ${LANG_SIMPCHINESE} "正在安装程序文件、快捷方�
 LangString Installing ${LANG_ENGLISH} "Installing files, shortcuts and the Power BI external tool. Administrator permission may be requested for registration..."
 LangString Failed ${LANG_SIMPCHINESE} "安装未完成. 请查看上方详情; 如提示程序占用, 请正常关闭本软件及其 MCP 连接后重试."
 LangString Failed ${LANG_ENGLISH} "Installation did not complete. Review the details above; if files are in use, close pbi-utils and its MCP connections normally, then retry."
-LangString UninstallFailed ${LANG_SIMPCHINESE} "卸载未完成. 请查看详情并正常关闭本软件及其 MCP 连接后重试."
-LangString UninstallFailed ${LANG_ENGLISH} "Uninstall did not complete. Review the details and close pbi-utils and its MCP connections normally before retrying."
+LangString UninstallFailed ${LANG_SIMPCHINESE} "卸载未完成，请查看上方详情。若仅用户数据清理受阻，可以取消勾选数据清理后重新卸载。"
+LangString UninstallFailed ${LANG_ENGLISH} "Uninstall did not complete. Review the details above. If data cleanup was blocked, you can run uninstall again and keep your user data."
 LangString RestartRequired ${LANG_SIMPCHINESE} "运行环境安装需要重启 Windows. 请重启后使用 pbi-utils."
 LangString RestartRequired ${LANG_ENGLISH} "A prerequisite requires a Windows restart. Restart before using pbi-utils."
 
@@ -601,6 +603,30 @@ Function ShortcutOptionsFailed
     Quit
 FunctionEnd
 
+; 首次执行始终不关闭进程. 仅事务的占用预检可返回 10, 用户明确同意后再核验归属并执行.
+!macro RunMaintenance Args
+    StrCpy $RegistrationNonInteractive 0
+    IfSilent 0 +2
+        StrCpy $RegistrationNonInteractive 1
+    StrCpy $1 0
+    maintenance_retry:
+    nsExec::ExecToLog '"$PowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ${Args} -RegistrationNonInteractive $RegistrationNonInteractive -CloseRunning $1'
+    Pop $0
+    ${If} $0 == 10
+        ${If} $RegistrationNonInteractive == 1
+        ${OrIf} $1 == 1
+            SetErrorLevel 3
+            Abort
+        ${EndIf}
+        MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "$(CloseRunning)" /SD IDNO IDYES maintenance_close
+        SetErrorLevel 130
+        Abort
+        maintenance_close:
+        StrCpy $1 1
+        Goto maintenance_retry
+    ${EndIf}
+!macroend
+
 Section "pbi-utils" Main
     ; 静默和交互路径均在释放应用载荷前独立复检, 不自动安装依赖.
     Call CheckPrerequisites
@@ -617,11 +643,7 @@ Section "pbi-utils" Main
     ; 卸载器先生成在 staging, 跟随程序文件一起由维护事务交付.
     WriteUninstaller "$PLUGINSDIR\payload\uninstall.exe"
     DetailPrint "$(Installing)"
-    StrCpy $RegistrationNonInteractive 0
-    IfSilent 0 +2
-        StrCpy $RegistrationNonInteractive 1
-    nsExec::ExecToLog '"$PowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\payload\maintenance\Install-Application.ps1" -Operation Install -PayloadRoot "$PLUGINSDIR\payload" -InstallRoot "$INSTDIR" -CreateDesktopShortcut $CreateDesktopShortcut -CreateStartMenuShortcut $CreateStartMenuShortcut -RegistrationNonInteractive $RegistrationNonInteractive'
-    Pop $0
+    !insertmacro RunMaintenance '-File "$PLUGINSDIR\payload\maintenance\Install-Application.ps1" -Operation Install -PayloadRoot "$PLUGINSDIR\payload" -InstallRoot "$INSTDIR" -CreateDesktopShortcut $CreateDesktopShortcut -CreateStartMenuShortcut $CreateStartMenuShortcut'
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "$(Failed)" /SD IDOK
         ${If} $0 == "error"
@@ -641,14 +663,14 @@ SectionEnd
 ; 用户在完成页显式选择后启动 GUI; 需要重启时不抢先启动.
 Function LaunchApplication
     ${If} $RequiresReboot == 0
-        ExecShell "open" "$INSTDIR\app\PbiUtils.Desktop.exe"
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\app\PbiUtils.Desktop.exe"'
     ${EndIf}
 FunctionEnd
 
-; 完成页显式选择后以系统记事本打开已安装声明, 不依赖 Markdown 文件关联; 启动失败给出文件位置.
+; 完成页通过桌面 Shell 打开纯文本声明, 避免阅读器继承向导的提升权限.
 Function OpenLicenseNotices
     ClearErrors
-    Exec '"$WINDIR\System32\notepad.exe" "$INSTDIR\app\THIRD-PARTY-NOTICES.txt"'
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\app\THIRD-PARTY-NOTICES.txt"'
     ${If} ${Errors}
         MessageBox MB_ICONEXCLAMATION "$(OpenNoticesFailed)" /SD IDOK
     ${EndIf}
@@ -707,12 +729,15 @@ Function un.UninstallConfirmFailed
 FunctionEnd
 
 Section "Uninstall"
-    SetOutPath "$TEMP"
-    StrCpy $RegistrationNonInteractive 0
-    IfSilent 0 +2
-        StrCpy $RegistrationNonInteractive 1
-    nsExec::ExecToLog '"$PowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\maintenance\Install-Application.ps1" -Operation Uninstall -InstallRoot "$INSTDIR" -RegistrationNonInteractive $RegistrationNonInteractive -RemoveUserData $RemoveUserData'
-    Pop $0
+    ; 维护代码和应用清单由卸载器自身释放, 不以提升后的权限导入安装目录中的脚本.
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR\maintenance"
+    File "${PBI_PAYLOAD}\maintenance\*.psm1"
+    File "${PBI_PAYLOAD}\maintenance\Install-Application.ps1"
+    File "${PBI_PAYLOAD}\maintenance\ExternalTool-Worker.ps1"
+    File /oname=cleanup-manifest.json "${PBI_PAYLOAD}\app\manifest.json"
+    SetOutPath "$SYSDIR"
+    !insertmacro RunMaintenance '-File "$PLUGINSDIR\maintenance\Install-Application.ps1" -Operation Uninstall -InstallRoot "$INSTDIR" -RemoveUserData $RemoveUserData'
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "$(UninstallFailed)" /SD IDOK
         ${If} $0 == "error"

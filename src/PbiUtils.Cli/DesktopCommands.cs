@@ -85,7 +85,8 @@ internal static class DesktopCommands
         var buffer = new char[4096];
         var line = new StringBuilder();
         int count;
-        while ((count = await input.ReadAsync(buffer.AsMemory(), token)) != 0)
+        // Windows 控制台和重定向管道可能仍在等待下一次输入, 维护取消时及时退出会话并释放 Host 连接.
+        while ((count = await input.ReadAsync(buffer.AsMemory(), token).AsTask().WaitAsync(token)) != 0)
         {
             for (var i = 0; i < count; i++)
             {

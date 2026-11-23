@@ -8,6 +8,8 @@ using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Logging;
 using PbiUtils.Infrastructure.Hosting;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
@@ -213,6 +215,31 @@ public sealed class UserDataResetTests : IDisposable
         Assert.Equal("INVALID_SCAFFOLD_PLAN", (await Assert.ThrowsAsync<AppException>(() => new UserDataReset(Root).ResetAsync(default))).Code);
         Assert.Equal("original", await File.ReadAllTextAsync(preserved));
         Assert.Equal("not-json", await File.ReadAllTextAsync(plan));
+    }
+
+    /// <summary>清理旧模板生成的回执只依赖原始摘要和发布状态, 损坏或仍在提交时保留全部数据.</summary>
+    [Theory]
+    [InlineData("published", false, null)]
+    [InlineData("published", true, "INVALID_SCAFFOLD_PLAN")]
+    [InlineData("committing", false, "EXECUTION_NEEDS_VERIFICATION")]
+    public async Task UninstallChecksStoredPlanWithoutReplayingRequest(string state, bool changed, string? errorCode)
+    {
+        const string original = """{"id":"0123456789abcdef0123456789abcdef","digest":"","request":{"previousTemplateOption":true}}""";
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(original)));
+        var stored = original.Replace("\"digest\":\"\"", $"\"digest\":\"{digest}\"", StringComparison.Ordinal);
+        if (changed) stored = stored.Replace("true", "false", StringComparison.Ordinal);
+        var receipt = Write($"scaffold/plans/{digest}.json", $$"""{"schemaVersion":1,"plan":{{stored}},"state":"{{state}}"}""");
+        if (errorCode is null)
+        {
+            await new UserDataReset(Root).RemoveForUninstallAsync(default);
+            Assert.False(Directory.Exists(Root));
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<AppException>(() => new UserDataReset(Root).RemoveForUninstallAsync(default));
+            Assert.Equal(errorCode, failure.Code);
+            Assert.True(File.Exists(receipt));
+        }
     }
 
     /// <summary>目录联接不会被递归跟随; 失败发生在第一项删除前, 相邻真实目录与目标文件保持原字节.</summary>
