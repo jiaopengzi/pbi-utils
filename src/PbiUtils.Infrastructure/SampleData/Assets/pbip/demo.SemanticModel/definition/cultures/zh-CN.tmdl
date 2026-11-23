@@ -3762,11 +3762,11 @@ cultureInfo zh-CN
 			        }
 			      ]
 			    },
-			    "T06_销售目标表.F_01_省ID": {
+			    "T06_销售目标表.F_01_门店编号": {
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "T06_销售目标表",
-			          "ConceptualProperty": "F_01_省ID"
+			          "ConceptualProperty": "F_01_门店编号"
 			        }
 			      },
 			      "State": "Generated",
@@ -3775,12 +3775,12 @@ cultureInfo zh-CN
 			      },
 			      "Terms": [
 			        {
-			          "F 01 省ID": {
+			          "F 01 门店编号": {
 			            "State": "Generated"
 			          }
 			        },
 			        {
-			          "F_01_省ID": {
+			          "F_01_门店编号": {
 			            "Type": "Noun",
 			            "State": "Generated",
 			            "Weight": 0.99
@@ -3788,22 +3788,22 @@ cultureInfo zh-CN
 			        }
 			      ]
 			    },
-			    "T06_销售目标表.F_02_省简称": {
+			    "T06_销售目标表.F_02_门店名称": {
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "T06_销售目标表",
-			          "ConceptualProperty": "F_02_省简称"
+			          "ConceptualProperty": "F_02_门店名称"
 			        }
 			      },
 			      "State": "Generated",
 			      "Terms": [
 			        {
-			          "F 02 省简称": {
+			          "F 02 门店名称": {
 			            "State": "Generated"
 			          }
 			        },
 			        {
-			          "F_02_省简称": {
+			          "F_02_门店名称": {
 			            "Type": "Noun",
 			            "State": "Generated",
 			            "Weight": 0.99
@@ -4687,7 +4687,7 @@ cultureInfo zh-CN
 			        }
 			      ]
 			    },
-			    "T06_销售目标表_has_F_02_省简称": {
+			    "T06_销售目标表_has_F_02_门店名称": {
 			      "Binding": {
 			        "ConceptualEntity": "T06_销售目标表"
 			      },
@@ -4698,9 +4698,9 @@ cultureInfo zh-CN
 			            "Entity": "T06_销售目标表"
 			          }
 			        },
-			        "T06_销售目标表.F_02_省简称": {
+			        "T06_销售目标表.F_02_门店名称": {
 			          "Target": {
-			            "Entity": "T06_销售目标表.F_02_省简称"
+			            "Entity": "T06_销售目标表.F_02_门店名称"
 			          }
 			        }
 			      },
@@ -4711,12 +4711,12 @@ cultureInfo zh-CN
 			              "Role": "T06_销售目标表"
 			            },
 			            "Object": {
-			              "Role": "T06_销售目标表.F_02_省简称"
+			              "Role": "T06_销售目标表.F_02_门店名称"
 			            }
 			          },
 			          "State": "Generated",
 			          "Weight": 0.99,
-			          "ID": "T06_销售目标表_have_F_02_省简称"
+			          "ID": "T06_销售目标表_have_F_02_门店名称"
 			        }
 			      ]
 			    },
@@ -8000,7 +8000,7 @@ cultureInfo zh-CN
 			        }
 			      ]
 			    },
-			    "T06_销售目标表_has_D01_省份表": {
+			    "T06_销售目标表_has_T01_门店表": {
 			      "Binding": {
 			        "ConceptualEntity": "T06_销售目标表"
 			      },
@@ -8011,9 +8011,9 @@ cultureInfo zh-CN
 			            "Entity": "T06_销售目标表"
 			          }
 			        },
-			        "D01_省份表": {
+			        "T01_门店表": {
 			          "Target": {
-			            "Entity": "D01_省份表"
+			            "Entity": "T01_门店表"
 			          }
 			        }
 			      },
@@ -8024,17 +8024,17 @@ cultureInfo zh-CN
 			              "Role": "T06_销售目标表"
 			            },
 			            "Object": {
-			              "Role": "D01_省份表"
+			              "Role": "T01_门店表"
 			            }
 			          },
 			          "State": "Generated",
 			          "Weight": 0.99,
-			          "ID": "T06_销售目标表_have_D01_省份表"
+			          "ID": "T06_销售目标表_have_T01_门店表"
 			        },
 			        {
 			          "Attribute": {
 			            "Subject": {
-			              "Role": "D01_省份表"
+			              "Role": "T01_门店表"
 			            },
 			            "Object": {
 			              "Role": "T06_销售目标表"
@@ -8042,7 +8042,7 @@ cultureInfo zh-CN
 			          },
 			          "State": "Generated",
 			          "Weight": 0.99,
-			          "ID": "D01_省份表_have_T06_销售目标表"
+			          "ID": "T01_门店表_have_T06_销售目标表"
 			        }
 			      ]
 			    }

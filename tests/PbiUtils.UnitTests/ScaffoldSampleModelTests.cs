@@ -49,6 +49,11 @@ public sealed class ScaffoldSampleModelTests : IDisposable
             relation.FromTable.Name == "T05_订单子表" && relation.ToTable.Name == "T00_产品表");
         Assert.Equal("F_02_产品编号", details.FromColumn.Name);
         Assert.Equal("F_01_产品编号", details.ToColumn.Name);
+        var target = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
+            relation.FromTable.Name == "T06_销售目标表" && relation.ToTable.Name == "T01_门店表");
+        Assert.True(target.IsActive);
+        Assert.Equal("F_01_门店编号", target.FromColumn.Name);
+        Assert.Equal("F_01_门店编号", target.ToColumn.Name);
         var delivery = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
             relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_04_送货日期");
         Assert.False(delivery.IsActive);

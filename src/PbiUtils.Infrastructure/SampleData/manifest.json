@@ -161,8 +161,8 @@
       "path": "pbip/demo.SemanticModel/definition.pbism"
     },
     {
-      "sha256": "77a88800917979b47a4899a4430800ab851435f89425626ce3ae6345b9daeef5",
-      "bytes": 220200,
+      "sha256": "22ba2b5eba4c2109c08fb36c88ce930346a835f5ca3c25b2b90715d392e37685",
+      "bytes": 220255,
       "path": "pbip/demo.SemanticModel/definition/cultures/zh-CN.tmdl"
     },
     {
@@ -181,8 +181,8 @@
       "path": "pbip/demo.SemanticModel/definition/model.tmdl"
     },
     {
-      "sha256": "2f5c9e0b4c9b603bd124ec94be5b8b8239621820ab78f876e697b7929e638c9e",
-      "bytes": 2852,
+      "sha256": "ab3aac4c90300e831ef4812c4a1a75f592cf463fedf412ef680f2ea5eec31e97",
+      "bytes": 2866,
       "path": "pbip/demo.SemanticModel/definition/relationships.tmdl"
     },
     {
@@ -261,8 +261,8 @@
       "path": "pbip/demo.SemanticModel/definition/tables/T05_订单子表.tmdl"
     },
     {
-      "sha256": "cd3dd5c2786aa02b3864afcba1b3b921a3695e114c82b79367e9a01325f7e0b4",
-      "bytes": 1862,
+      "sha256": "2fb689441ff4adfa93c78ecfa8724b5f45baea50e5fef7e547b1a167dea1aba6",
+      "bytes": 1904,
       "path": "pbip/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
     },
     {

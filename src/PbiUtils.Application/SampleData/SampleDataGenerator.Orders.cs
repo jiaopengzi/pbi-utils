@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 完整移植流式订单, 折扣, 库存结算与实绩锚定销售目标规则.
+// Description : 流式生成订单与折扣, 结算库存并累计门店销售实绩.
 
 namespace PbiUtils.Application.SampleData;
 
@@ -128,7 +128,7 @@ public sealed partial class SampleDataGenerator
             _nItems = checked(_nItems + 1);
             if (!quantities.ContainsKey(product.Code)) keys.Add(product.Code);
             quantities[product.Code] = checked(quantities.GetValueOrDefault(product.Code) + quantity);
-            AccumulateProvinceSales(store.CityId, date, amount);
+            AccumulateStoreSales(store.Code, date, (decimal)amount);
         }
     }
 
@@ -217,75 +217,4 @@ public sealed partial class SampleDataGenerator
     /// <summary>年景 x 月度噪声 x 星期 x 客流 x 大区季节 x 省份双通道权重.</summary>
     private double OrderVolumeFactor(Store store, DateOnly date) => YearTrend[date.Year % YearTrend.Length] * MonthNoise[(date.Year * 12 + date.Month) % MonthNoise.Length] *
         WeekdayFactor[(int)date.DayOfWeek] * store.Traffic * RegionOrderSeasonFactor(store, date.Year, date.Month) * ProvinceBaseFactor(store);
-
-    /// <summary>省 x 年 x 月汇总实绩, 同时维护事实月份区间.</summary>
-    private void AccumulateProvinceSales(int cityId, DateOnly date, double amount)
-    {
-        if (!_cityToProvince.TryGetValue(cityId, out var pid)) return;
-        var key = new MonthKey(pid, date.Year, date.Month);
-        _provinceMonth[key] = _provinceMonth.GetValueOrDefault(key) + amount;
-        TrackFactMonth(date.Year * 100 + date.Month);
-    }
-
-    /// <summary>记录事实最早及最晚年月.</summary>
-    private void TrackFactMonth(int ym)
-    {
-        if (_factMinYm == 0 || ym < _factMinYm) _factMinYm = ym;
-        if (ym > _factMaxYm) _factMaxYm = ym;
-    }
-
-    /// <summary>从事实首年次年一月到末年十二月生成目标; 单年度退化为全年.</summary>
-    private void GenerateSaleTargets(ISampleTableStorage storage)
-    {
-        using var writer = storage.Create(SampleTables.FileSaleTarget, SampleTables.HeaderSaleTarget);
-        var startYear = _factMinYm / 100 + 1;
-        var endYear = _factMaxYm / 100;
-        if (startYear > endYear) startYear = endYear;
-        var id = 0;
-        foreach (var pid in _provinceMonth.Keys.Select(k => k.ProvinceId).Distinct().Order())
-        {
-            var shortName = _provinceById[pid].Short2;
-            var recent = ProvinceRecentMean(pid);
-            for (var year = startYear; year <= endYear; year++)
-                for (var month = 1; month <= 12; month++)
-                {
-                    _cancellationToken.ThrowIfCancellationRequested();
-                    id++;
-                    writer.Write([I(id), I(pid), shortName, D(new DateOnly(year, month, 1)), F(SaleTargetValue(pid, year, month, recent))]);
-                }
-        }
-    }
-
-    /// <summary>事实期以实绩锚定; 计划期以近 12 个月有实绩月均 x 淡旺季外推.</summary>
-    private double SaleTargetValue(int pid, int year, int month, double recent)
-    {
-        var factor = (0.92 + TargetFactorUniform(pid, year * 100 + month) * 0.12) * (1 + TargetYearBias[year % TargetYearBias.Length]);
-        return Round(year * 100 + month <= _factMaxYm ? _provinceMonth.GetValueOrDefault(new(pid, year, month)) * factor : recent * MonthTrend[month - 1] * factor, 0);
-    }
-
-    /// <summary>省/年月确定性目标系数, 保留上游无符号 64 位溢出语义.</summary>
-    internal static double TargetFactorUniform(int pid, int ym)
-    {
-        var x = unchecked((ulong)pid * 2654435761 + (ulong)ym * 40503);
-        x ^= x >> 13;
-        x = unchecked(x * 1274126177);
-        x ^= x >> 16;
-        return (x % 1000003) / 1000003.0;
-    }
-
-    /// <summary>指定省近 12 个事实月份的非空月均, 无近月记录时退化为全部非空月均.</summary>
-    private double ProvinceRecentMean(int pid)
-    {
-        var monthIndex = _factMaxYm / 100 * 12 + _factMaxYm % 100 - 1 - 11;
-        var start = monthIndex / 12 * 100 + monthIndex % 12 + 1;
-        double recentSum = 0, allSum = 0;
-        var recentCount = 0; var allCount = 0;
-        foreach (var (key, amount) in _provinceMonth)
-        {
-            if (key.ProvinceId != pid) continue;
-            allSum += amount; allCount++;
-            if (key.Year * 100 + key.Month >= start) { recentSum += amount; recentCount++; }
-        }
-        return recentCount > 0 ? recentSum / recentCount : allCount > 0 ? allSum / allCount : 0;
-    }
 }

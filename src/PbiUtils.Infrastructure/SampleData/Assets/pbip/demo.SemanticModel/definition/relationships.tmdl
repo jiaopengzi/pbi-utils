@@ -78,8 +78,8 @@ relationship 522e03e4-11cf-41f3-8979-50cb2c44ef96
 	toColumn: MQHY.MQHY
 
 relationship 5e55031c-00ec-f245-4c44-d44b700c1066
-	fromColumn: T06_销售目标表.F_01_省ID
-	toColumn: D01_省份表.F_02_省ID
+	fromColumn: T06_销售目标表.F_01_门店编号
+	toColumn: T01_门店表.F_01_门店编号
 
 relationship 1e5a3bfc-db1f-606d-ff74-92b092d9662f
 	fromColumn: T01_门店表.F_05_城市ID

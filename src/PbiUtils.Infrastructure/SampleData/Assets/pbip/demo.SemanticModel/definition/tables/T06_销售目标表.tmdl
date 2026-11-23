@@ -10,20 +10,19 @@ table T06_销售目标表
 
 		annotation SummarizationSetBy = Automatic
 
-	column F_01_省ID
-		dataType: int64
-		formatString: 0
+	column F_01_门店编号
+		dataType: string
 		lineageTag: cd0dc4ac-859e-4123-a6c1-49da0d3b7443
 		summarizeBy: none
-		sourceColumn: F_01_省ID
+		sourceColumn: F_01_门店编号
 
 		annotation SummarizationSetBy = Automatic
 
-	column F_02_省简称
+	column F_02_门店名称
 		dataType: string
 		lineageTag: 3a4f9934-0a4e-41d4-b0a9-e4d6afe2f989
 		summarizeBy: none
-		sourceColumn: F_02_省简称
+		sourceColumn: F_02_门店名称
 
 		annotation SummarizationSetBy = Automatic
 
@@ -53,7 +52,7 @@ table T06_销售目标表
 				let
 				  源 = Csv.Document(File.Contents(Path&"\T06_销售目标表.csv"), [Delimiter = ",", Columns = 5, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
 				    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true]),
-				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_01_省ID", Int64.Type}, {"F_03_月份", type date}, {"F_04_销售目标", Int64.Type}})
+				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_01_门店编号", type text}, {"F_02_门店名称", type text}, {"F_03_月份", type date}, {"F_04_销售目标", Int64.Type}})
 				in
 				    更改的类型
 

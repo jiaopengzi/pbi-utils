@@ -164,43 +164,51 @@ public sealed class SampleDataAlgorithmTests
         Assert.True(rows.Select(r => r[2]).Distinct().Count() >= 8);
     }
 
-    /// <summary>目标覆盖首事实年次年至末年年末, 月度完成率为 90–120%, 无实绩月目标为零.</summary>
+    /// <summary>从订单明细独立计算店月实绩, 核对开关店月份、零销售月、年末计划及唯一性.</summary>
     [Fact]
-    public void SaleTargetsUseActualSalesAnchorsAndPlanToYearEnd()
+    public void SaleTargetsUseStoreMonthSalesAndPlanToYearEnd()
     {
         var storage = new MemoryStorage();
-        new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
-        var cityProvince = Dataset.Cities.ToDictionary(c => c.CityId, c => c.ProvinceId);
-        var storeProvince = storage.Tables[SampleTables.FileStore].ToDictionary(r => r[1], r => cityProvince[Integer(r[5])]);
-        var orderLocations = storage.Tables[SampleTables.FileOrder].ToDictionary(r => r[1], r => (Pid: storeProvince[r[2]], Date: Date(r[3])));
-        var min = orderLocations.Values.Min(l => l.Date);
-        var max = orderLocations.Values.Max(l => l.Date);
-        var startYear = Math.Min(min.Year + 1, max.Year);
-        var actual = storage.Tables[SampleTables.FileOrderItem].GroupBy(r => (orderLocations[r[1]].Pid, Ym(orderLocations[r[1]].Date))).ToDictionary(g => g.Key, g => g.Sum(r => Number(r[6])));
-        var plan = 0.0;
-        foreach (var row in storage.Tables[SampleTables.FileSaleTarget])
+        var options = Options with { EndDate = "2026-11-15" };
+        new SampleDataGenerator(options, Dataset).GenerateAll(storage);
+        var orders = storage.Tables[SampleTables.FileOrder].ToDictionary(r => r[1]);
+        var actual = storage.Tables[SampleTables.FileOrderItem]
+            .GroupBy(r => (orders[r[1]][2], Ym(Date(orders[r[1]][3]))))
+            .ToDictionary(g => g.Key, g => g.Sum(r => Number(r[6])));
+        var targets = storage.Tables[SampleTables.FileSaleTarget].ToDictionary(r => (r[1], Ym(Date(r[3]))));
+        var expectedRows = 0;
+        foreach (var store in storage.Tables[SampleTables.FileStore])
         {
-            var date = Date(row[3]);
-            Assert.InRange(date.Year, startYear, max.Year);
-            Assert.Equal(1, date.Day);
-            var value = Number(row[4]);
-            if (Ym(date) > Ym(max)) plan += value;
-            else if (value > 0) Assert.InRange(actual.GetValueOrDefault((Integer(row[1]), Ym(date))) / value, 0.9, 1.2);
-            else Assert.Equal(0, actual.GetValueOrDefault((Integer(row[1]), Ym(date))));
+            var open = Date(store[4]);
+            var last = store[9].Length > 0 ? Date(store[9]) : new DateOnly(2026, 12, 31);
+            for (var month = new DateOnly(open.Year, open.Month, 1); month <= last; month = month.AddMonths(1))
+            {
+                var key = (store[1], Ym(month));
+                var row = targets[key];
+                Assert.Equal(store[2], row[2]);
+                Assert.Equal(month, Date(row[3]));
+                var target = Number(row[4]);
+                if (month > Date(options.EndDate)) Assert.True(target > 0);
+                else if (actual.TryGetValue(key, out var sales)) Assert.InRange(sales / target, 0.8, 1.2);
+                else Assert.Equal(0, target);
+                expectedRows++;
+            }
         }
-        Assert.True(plan > 0);
-        Assert.All(storage.Tables[SampleTables.FileSaleTarget].GroupBy(r => Integer(r[1])), g => Assert.Equal((max.Year - startYear + 1) * 12, g.Count()));
+        Assert.Equal(expectedRows, targets.Count);
     }
 
-    /// <summary>单年度事实仍生成该年全年目标.</summary>
+    /// <summary>跨年首日截止时一月没有全量订单, 向前追加也必须保留该零目标和随后到十二月的计划.</summary>
     [Fact]
-    public void SingleYearTargetsCoverTwelveMonths()
+    public void EarlierAppendPreservesYearEndPlanWhenLastObservedMonthHasNoOrders()
     {
         var storage = new MemoryStorage();
-        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-05-15" }, Dataset).GenerateAll(storage);
-        Assert.NotEmpty(storage.Tables[SampleTables.FileSaleTarget]);
-        Assert.All(storage.Tables[SampleTables.FileSaleTarget], row => Assert.Equal(2025, Date(row[3]).Year));
-        Assert.All(storage.Tables[SampleTables.FileSaleTarget].GroupBy(r => r[1]), group => Assert.Equal(12, group.Count()));
+        new SampleDataGenerator(Options with { StartDate = "2025-06-01", EndDate = "2026-01-01" }, Dataset).GenerateAll(storage);
+        var targets = storage.Tables[SampleTables.FileSaleTarget];
+        Assert.All(targets.Where(row => row[3] == "2026-01-01"), row => Assert.Equal("0", row[4]));
+        var plans = targets.Where(row => Date(row[3]).Year == 2026).Select(row => string.Join('|', row)).ToArray();
+        Assert.Contains(targets, row => row[3] == "2026-12-01" && Number(row[4]) > 0);
+        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
+        Assert.Equal(plans, storage.Tables[SampleTables.FileSaleTarget].Where(row => Date(row[3]).Year == 2026).Select(row => string.Join('|', row)));
     }
 
     /// <summary>增量支持前置或后置窗口, 端点包含, 已关店跳过, 全量排除结束日.</summary>
@@ -227,6 +235,9 @@ public sealed class SampleDataAlgorithmTests
         endpointStorage.Tables[SampleTables.FileStore][0][9] = endpoint.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         new SampleDataGenerator(options, Dataset).AppendIncremental(endpointStorage);
         Assert.Contains(endpointStorage.Tables[SampleTables.FileOrder].Skip(before), row => Date(row[3]) == endpoint);
+        var targetDates = storage.Tables[SampleTables.FileSaleTarget].Select(row => Date(row[3])).ToArray();
+        Assert.Equal(new DateOnly(2024, 1, 1), targetDates.Min());
+        Assert.Equal(new DateOnly(2025, 7, 1), targetDates.Max());
         var zero = new SampleDataGenerator(options with { StartDate = "2025-09-01", EndDate = "2025-11-15" }, Dataset).AppendIncremental(storage);
         Assert.Equal(0, zero.Orders);
         var prior = new SampleDataGenerator(options with { StartDate = "2024-01-01", EndDate = "2024-05-01" }, Dataset).AppendIncremental(storage);

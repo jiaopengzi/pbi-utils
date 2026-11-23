@@ -35,14 +35,15 @@ internal static class ScaffoldDataWriter
         ["stock"] = SampleTables.FileInventory,
         ["orders"] = SampleTables.FileOrder,
         ["order-details"] = SampleTables.FileOrderItem,
-        ["targets-month-to-day"] = SampleTables.FileSaleTarget,
+        ["store-month-targets"] = SampleTables.FileSaleTarget,
     };
     private static readonly string[][] SampleTypes = [ ["I", "S", "S", "S", "N", "N"], ["I", "S", "S", "S", "D", "I", "S", "N", "N", "D"],
         ["I", "S", "S", "D", "S", "D", "S", "S"], ["I", "S", "I", "S", "D"], ["I", "S", "S", "D", "D", "S", "S"],
-        ["I", "S", "S", "N", "N", "I", "N"], ["I", "I", "S", "D", "N"], ["I", "I", "S", "S", "I", "S", "N", "N"],
+        ["I", "S", "S", "N", "N", "I", "N"], ["I", "S", "S", "D", "I"], ["I", "I", "S", "S", "I", "S", "N", "N"],
         ["I", "I", "I", "S", "S", "S", "N", "N"], ["I", "I", "I", "S", "N", "N"], ["I", "I", "I", "S", "N", "N"] ];
     private static readonly Dictionary<string, string?[]> RetailColumns = new(StringComparer.Ordinal)
     {
+        ["store-month-targets"] = [null, "门店编号", "门店名称", "月份", "销售目标"],
         ["regions"] = [null, null, "简称", null, "办公地城市ID", "办公地城市", "纬度", "经度"],
         ["provinces"] = [null, null, "省ID", "省全称", "省简称1", "省简称2", "纬度", "经度"],
         ["cities"] = [null, "省ID", "城市ID", "城市", "纬度", "经度"],
@@ -76,7 +77,6 @@ internal static class ScaffoldDataWriter
     internal static IEnumerable<string[]> MapRows(TOM.Table table, string role, SampleCsvStorage? storage, bool retail, List<string> warnings)
     {
         if (storage is null || !RoleFiles.TryGetValue(role, out var file)) return [];
-        if (role == "targets-month-to-day") return TargetRows(table, storage.Read(file));
         var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
         var header = SampleTables.Header(file);
         var indexes = columns.Select(column => retail ? Array.IndexOf(RetailColumns[role], column.SourceColumn) : Index(header, column.SourceColumn)).ToArray();
@@ -121,31 +121,6 @@ internal static class ScaffoldDataWriter
                     if (columns[i].DataType == TOM.DataType.Int64 && row[i].Length > 0 && decimal.TryParse(row[i], NumberStyles.Number, Invariant, out var number) && number != decimal.Truncate(number))
                         throw new AppException("SCAFFOLD_COLUMN_TYPE_MISMATCH", "示例数值与模板整数列不兼容, 请调整映射类型", 2);
                 yield return row;
-            }
-        }
-    }
-
-    /// <summary>沿用月初至月末均摊并保留两位小数的模板规则.</summary>
-    private static IEnumerable<string[]> TargetRows(TOM.Table table, IEnumerable<string[]> rows)
-    {
-        var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
-        foreach (var source in rows)
-        {
-            var month = DateOnly.Parse(source[3], Invariant);
-            var days = DateTime.DaysInMonth(month.Year, month.Month);
-            var amount = Math.Round(decimal.Parse(source[4], Invariant) / days, 2, MidpointRounding.ToEven).ToString(Invariant);
-            for (var day = 1; day <= days; day++)
-            {
-                var date = new DateOnly(month.Year, month.Month, day).ToString("yyyy-MM-dd", Invariant);
-                yield return columns.Select(column => column.SourceColumn switch
-                {
-                    "F_00_自动编号" => source[0],
-                    "F_01_省ID" or "省ID" => source[1],
-                    "F_02_省简称" or "省简称" => source[2],
-                    "F_03_目标日期" or "目标日期" => date,
-                    "F_04_每日目标" or "每日目标" => amount,
-                    _ => throw new AppException("SCAFFOLD_COLUMN_MAPPING", "销售目标表存在未知字段", 2),
-                }).ToArray();
             }
         }
     }

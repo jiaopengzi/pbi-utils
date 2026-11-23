@@ -28,13 +28,24 @@ public sealed partial class SampleDataGenerator
         _idOrder = id;
         _idInventory = ScanMaxAutoId(storage, SampleTables.FileInventory);
         _idItem = ScanMaxAutoId(storage, SampleTables.FileOrderItem);
-        GenerateOrders(storage, true, number);
-        // 用户删除目标表时保持 "无目标表" 状态, 不偷偷重新创建.
-        if (storage.Exists(SampleTables.FileSaleTarget))
+        // 核对目标文件表头后读取历史订单, 新增明细使用相同的门店累计入口.
+        var hasTargets = storage.Exists(SampleTables.FileSaleTarget);
+        var observedThrough = max is { } latest && latest > _end ? latest : _end;
+        if (hasTargets)
         {
-            LoadProvinceMonthSales(storage);
-            if (_factMinYm != 0) GenerateSaleTargets(storage);
+            // 有成交月份由最后订单定位. 零目标代表已观察但无销售的月份, 前置追加时也须保留该截止期.
+            // 未来月计划始终为正, 不能把上一轮排到十二月的计划误认成实绩.
+            foreach (var row in storage.Read(SampleTables.FileSaleTarget))
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                if (row[4] != "0") continue;
+                var month = ParseRequiredDate(row[3]);
+                if (month > observedThrough) observedThrough = month;
+            }
+            LoadStoreMonthSales(storage);
         }
+        GenerateOrders(storage, true, number);
+        if (hasTargets) GenerateSaleTargets(storage, observedThrough);
         Report(100, "stageDone");
         return Result();
     }
@@ -111,21 +122,15 @@ public sealed partial class SampleDataGenerator
         return max;
     }
 
-    /// <summary>先建立轻量订单→省月索引, 再逐行读取明细累计, 不缓存整张事实表.</summary>
-    private void LoadProvinceMonthSales(ISampleTableStorage storage)
+    /// <summary>先建立轻量订单到门店和下单日期的索引, 再逐行读取明细累计, 不缓存整张事实表.</summary>
+    private void LoadStoreMonthSales(ISampleTableStorage storage)
     {
-        _provinceMonth.Clear();
-        _factMinYm = 0; _factMaxYm = 0;
-        var storeCity = _stores.ToDictionary(s => s.Code, s => s.CityId);
-        Dictionary<string, (int Pid, int Ym)> locations = [];
+        Dictionary<string, (string Store, DateOnly Date)> locations = [];
         foreach (var row in storage.Read(SampleTables.FileOrder))
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var (_, code, store, text) = OrderRowParts(row);
-            if (code.Length == 0 || !storeCity.TryGetValue(store, out var cityId) || !_cityToProvince.TryGetValue(cityId, out var pid) || ParseDate(text) is not { } date) continue;
-            var ym = date.Year * 100 + date.Month;
-            locations[code] = (pid, ym);
-            TrackFactMonth(ym);
+            if (code.Length > 0 && ParseDate(text) is { } date) locations[code] = (store, date);
         }
         foreach (var row in storage.Read(SampleTables.FileOrderItem))
         {
@@ -134,8 +139,7 @@ public sealed partial class SampleDataGenerator
             var code = row[1];
             var amount = row[6];
             if (!locations.TryGetValue(code, out var location) || amount.Length == 0) continue;
-            var key = new MonthKey(location.Pid, location.Ym / 100, location.Ym % 100);
-            _provinceMonth[key] = _provinceMonth.GetValueOrDefault(key) + ParseFloat(amount);
+            AccumulateStoreSales(location.Store, location.Date, (decimal)ParseFloat(amount));
         }
     }
 

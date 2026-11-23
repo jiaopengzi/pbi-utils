@@ -26,15 +26,13 @@ public sealed partial class SampleDataGenerator
     private readonly List<Product> _products = [];
     private readonly List<Store> _stores = [];
     private readonly List<Customer> _customers = [];
-    private readonly Dictionary<MonthKey, double> _provinceMonth = [];
+    private readonly Dictionary<(string Store, DateOnly Month), decimal> _storeSales = [];
     private Dictionary<int, double>? _provinceQuotaWeight;
     private Dictionary<int, double> _provinceVolumeWeight = [];
     private readonly Dictionary<int, double> _provinceStoreComp = [];
     private double _provinceVolumeScale;
     private int[][] _provinceBlocks = [];
     private ProvinceWeightModel? _provinceWeightModel;
-    private int _factMinYm;
-    private int _factMaxYm;
     private int _nOrders;
     private int _nItems;
     private int _nInventory;
@@ -61,7 +59,6 @@ public sealed partial class SampleDataGenerator
         public int DiscountClass { get; set; }
         public double Traffic { get; set; }
     }
-    private readonly record struct MonthKey(int ProvinceId, int Year, int Month);
 
     private static readonly double[] AgeDistribution = [0, 0.1, 0.2, 0.3, 0.3, 0.3, 0.3, 0.8, 0.8, 0.8, 0.9, 1];
     private static readonly string[] Industries = ["建筑业", "制造业", "互联网", "农业", "餐饮", "物流", "汽车"];
@@ -80,7 +77,6 @@ public sealed partial class SampleDataGenerator
     private static readonly double[] MonthNoise = [0.97, 1.03, 0.99, 1.05, 0.95, 1.02, 0.98, 1.06, 0.93, 1.01, 0.96, 1.04, 0.99, 1.02, 0.94, 1.05, 0.98, 1.03, 0.97, 1.01, 0.95, 1.06, 0.99, 1.02, 0.96, 1.04, 0.98, 1.03, 0.94, 1.05, 0.97, 1.01, 0.99, 1.04, 0.96, 1.02, 1];
     private static readonly double[] WeekdayFactor = [1.05, 0.9, 0.9, 0.9, 0.95, 1.1, 1.2];
     private static readonly double[] ProductPopularity = [0.7, 0.74, 0.78, 0.82, 0.86, 0.9, 0.94, 0.98, 1.02, 1.06, 1.1, 1.14, 1.18, 1.22, 1.26, 1.22, 1.18, 1.14, 1.1, 1.06, 1.02, 0.98, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.7];
-    private static readonly double[] TargetYearBias = [-0.05, 0.06, -0.02, 0.04, -0.04];
 
     /// <summary>创建独立任务; 配置和基础资源非法时在写入前失败.</summary>
     /// <param name="options">经统一范围校验的配置.</param>
@@ -123,7 +119,7 @@ public sealed partial class SampleDataGenerator
         Report(55, "stageCustomers");
         GenerateOrders(storage, false, 0);
         Report(90, "stageOrders");
-        GenerateSaleTargets(storage);
+        GenerateSaleTargets(storage, _end);
         Report(100, "stageDone");
         return Result();
     }

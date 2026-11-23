@@ -2,11 +2,11 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 完整保留上游 11 张 CSV 的固定文件名和字段顺序.
+// Description : 示例 11 张 CSV 的固定文件名和字段顺序.
 
 namespace PbiUtils.Application.SampleData;
 
-/// <summary>与上游 Access 字段及 PBIP 分区一致的 CSV 结构.</summary>
+/// <summary>与当前示例 PBIP 分区一致的 CSV 结构.</summary>
 public static class SampleTables
 {
     public const string FileProduct = "T00_产品表.csv";
@@ -28,7 +28,7 @@ public static class SampleTables
     public static IReadOnlyList<string> HeaderInventory { get; } = Array.AsReadOnly<string>([AutoId, "F_01_入库产品编号", "F_02_入库产品数量", "F_03_入库门店编号", "F_04_入库日期"]);
     public static IReadOnlyList<string> HeaderOrder { get; } = Array.AsReadOnly<string>([AutoId, "F_01_订单编号", "F_02_门店编号", "F_03_下单日期", "F_04_送货日期", "F_05_客户编号", "F_06_销售渠道"]);
     public static IReadOnlyList<string> HeaderOrderItem { get; } = Array.AsReadOnly<string>([AutoId, "F_01_订单编号", "F_02_产品编号", "F_03_产品销售价格", "F_04_折扣比例", "F_05_产品销售数量", "F_06_产品销售金额"]);
-    public static IReadOnlyList<string> HeaderSaleTarget { get; } = Array.AsReadOnly<string>([AutoId, "F_01_省ID", "F_02_省简称", "F_03_月份", "F_04_销售目标"]);
+    public static IReadOnlyList<string> HeaderSaleTarget { get; } = Array.AsReadOnly<string>([AutoId, "F_01_门店编号", "F_02_门店名称", "F_03_月份", "F_04_销售目标"]);
     public static IReadOnlyList<string> HeaderRegion { get; } = Array.AsReadOnly<string>([AutoId, "F_01_大区ID", "F_02_大区", "F_03_大区负责人", "F_04_办公地城市ID", "F_05_办公地城市", "F_06_纬度", "F_07_经度"]);
     public static IReadOnlyList<string> HeaderProvince { get; } = Array.AsReadOnly<string>([AutoId, "F_01_大区ID", "F_02_省ID", "F_03_省全称", "F_04_省简称1", "F_05_省简称2", "F_06_纬度", "F_07_经度"]);
     public static IReadOnlyList<string> HeaderCity { get; } = Array.AsReadOnly<string>([AutoId, "F_01_省ID", "F_02_城市ID", "F_03_城市", "F_04_纬度", "F_05_经度"]);

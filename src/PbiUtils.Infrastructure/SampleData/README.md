@@ -8,7 +8,7 @@
 
 # 示例资源
 
-资源迁自用户本地上游 `Power-BI-custom-sample-data`, 固定提交 `197aaf4b6c3fac28990814851640c21796d49263`。PBIP 表名在此来源上统一为 `Measure`、`Calendar`、`Hour24`、`MQHY` 和 `RefreshTime`, 同步文件名、分区、关系、度量、Q&A、报表与图表引用, 保留原有 GUID、BOM、换行和其他业务内容。`manifest.json` 记录当前全部 56 个文件的相对路径、实际字节数与 SHA-256, 其中 5 个是地理/姓名数据, 51 个是完整语义模型和报表模板。上游地址为 https://github.com/jiaopengzi/Power-BI-custom-sample-data 。没有迁入 Fyne、Go 工具链、上游界面字体或原生可执行程序。
+资源迁自用户本地上游 `Power-BI-custom-sample-data`, 固定提交 `197aaf4b6c3fac28990814851640c21796d49263`。PBIP 表名在此来源上统一为 `Measure`、`Calendar`、`Hour24`、`MQHY` 和 `RefreshTime`, 同步文件名、分区、关系、度量、Q&A、报表与图表引用, 保留原有 GUID、BOM 和换行。销售目标按门店编号关联门店、城市及省份维度，分区与语言元数据采用相同字段。`manifest.json` 记录当前全部 56 个文件的相对路径、实际字节数与 SHA-256, 其中 5 个是地理/姓名数据, 51 个是完整语义模型和报表模板。上游地址为 https://github.com/jiaopengzi/Power-BI-custom-sample-data 。没有迁入 Fyne、Go 工具链、上游界面字体或原生可执行程序。
 
 模板保留 `.platform` 与 `.pbi/editorSettings.json` 等必要隐藏资源。`cache.abf`、`localSettings.json`、`.mimosa` 不在清单, 也被资源声明明确排除。JSON 和来源模板不添加源文件注释, 避免破坏格式。测试对照当前清单与实际程序集资源验证每个文件的哈希、大小和必要隐藏条目。
 
