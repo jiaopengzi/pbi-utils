@@ -20,7 +20,7 @@ public sealed record ModelConfigurationRequest(TemplateMeasureDefinition[]? Meas
     ScaffoldCalendarOptions? Calendar = null, ScaffoldPeriodOptions? Periods = null, UdfSelection[]? Udfs = null,
     bool AllowCompatibilityUpgrade = false, string Locale = "zh-cn", string MeasuresMode = "tmdl", string? MeasureConfigurationRevision = null,
     bool AllowCalendarReplacement = false, string[]? TemplateQueries = null, Dictionary<string, string>? TemplateQueryGroups = null,
-    bool AllowAuxiliaryReplacement = false, string? UnitMarker = null);
+    bool AllowAuxiliaryReplacement = false, string? UnitMarker = null, CalendarRelationshipResolution[]? CalendarRelationships = null);
 
 /// <summary>资产只来自受信编译器的私有目录, 路径不得通过网页参数构造.</summary>
 public sealed record ModelConfigurationAsset(string RelativePath, string? SourceFile, string? BeforeHash, string? AfterHash, long Bytes);

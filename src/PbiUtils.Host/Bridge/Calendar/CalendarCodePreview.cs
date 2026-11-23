@@ -47,7 +47,7 @@ internal sealed record CalendarPreviewInput(JsonElement Context, ScaffoldCalenda
 }
 
 internal sealed record CalendarPreviewResult(string FunctionName, string FunctionExpression, string InvocationExpression,
-    string InputDigest, string ContextBaseline, string GeneratorVersion)
+    string InputDigest, string ContextBaseline, string GeneratorVersion, IReadOnlyList<CalendarRelationshipConflict> RelationshipConflicts)
 {
     /// <summary>两个代码文本只返回一次; 摘要关联当前输入和宿主核定基线, 不提供提交授权.</summary>
     internal static CalendarPreviewResult Create(CalendarPreviewInput input, ScaffoldCalendarProgram program)
@@ -63,6 +63,6 @@ internal sealed record CalendarPreviewResult(string FunctionName, string Functio
             program.FunctionName,
             program.GeneratorVersion
         })));
-        return new(program.FunctionName, program.FunctionExpression, program.InvocationExpression, digest, baseline, program.GeneratorVersion);
+        return new(program.FunctionName, program.FunctionExpression, program.InvocationExpression, digest, baseline, program.GeneratorVersion, program.RelationshipConflicts);
     }
 }

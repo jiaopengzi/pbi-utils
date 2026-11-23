@@ -140,12 +140,15 @@ internal sealed partial class BusinessContext
 
     /// <summary>显示替换现有日期数据来源的独立确认, 只允许回答当前弹窗.</summary>
     /// <param name="table">宿主目标快照中的精确表名, 仅用于展示.</param>
+    /// <param name="removeCount">本次明确选择解除的关系数.</param>
+    /// <param name="replaceCount">本次明确选择更换端点的关系数.</param>
     /// <param name="token">本次应用请求的取消令牌.</param>
     /// <returns>本次弹窗明确确认时为 true.</returns>
     /// <exception cref="OperationCanceledException">等待确认期间原请求取消.</exception>
-    private async Task<bool> ConfirmCalendarReplacementAsync(string table, CancellationToken token)
+    private async Task<bool> ConfirmCalendarReplacementAsync(string table, int removeCount, int replaceCount, CancellationToken token)
     {
-        var answer = await dialogs!.ShowAsync(new("confirm", "configuration.calendarReplaceTitle", "configuration.calendarReplaceMessage", new { table }), token);
+        var answer = await dialogs!.ShowAsync(new("confirm", "configuration.calendarReplaceTitle",
+            removeCount + replaceCount == 0 ? "configuration.calendarReplaceMessage" : "configuration.calendarRelationsConfirm", new { table, removeCount, replaceCount }), token);
         token.ThrowIfCancellationRequested();
         return answer.Action == "confirm";
     }

@@ -172,12 +172,20 @@ public sealed class ModelConfigurationCompiler(UdfDependencyResolver? resolver =
                 var existing = snapshot.Model.Tables.SingleOrDefault(table => table.Name == memoryCalendar.TableName);
                 // 快照由权威模型产生, 原 TOM 会话仍单独核实分区、绑定和实际列映射.
                 var capability = existing?.CalendarCapability;
+                if (frozen.CalendarRelationships is not null && capability?.Mode != "replace")
+                    throw new AppException("INVALID_CALENDAR_RELATIONSHIPS", "当前日期表没有对应的覆盖冲突", 3);
                 var prior = capability?.OutputColumns;
                 if (existing is not null && prior is null)
-                    throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "已有表不能保留日期键、列或导入分区, 未替换", 3);
+                    throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "覆盖需要日期类型的 dates 列和单一 M 导入分区", 3);
                 if (capability?.Mode == "replace" && !frozen.AllowCalendarReplacement) throw CalendarTableReplacement.ApprovalRequired();
+                memoryCalendar = CalendarColumnPlanner.IncludeRelationshipFields(memoryCalendar, frozen.CalendarRelationships);
                 var columns = CalendarColumnPlanner.PlanColumns(memoryCalendar, prior ?? [], requiredFields:
                     capability?.Mode == "replace" ? null : capability?.RequiredOutputFields ?? capability?.LockedFields.Select(field => field.Field).ToHashSet(StringComparer.Ordinal));
+                if (capability?.Mode == "replace")
+                {
+                    var oldNames = existing!.Columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
+                    columns = columns.Select(column => column with { Added = !oldNames.Contains(column.Name) }).ToArray();
+                }
                 var program = ScaffoldCalendarM.Compile(memoryCalendar,
                     columns.Select(column => new ScaffoldCalendarColumn(column.SourceColumn, column.Field)).ToArray(), frozen.Locale,
                     cancellationToken: token);

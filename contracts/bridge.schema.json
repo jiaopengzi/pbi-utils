@@ -3621,6 +3621,82 @@
                   "allowCompatibilityUpgrade": {
                     "type": "boolean"
                   },
+                  "calendarRelationships": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1024,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "name",
+                        "action"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "action": {
+                          "enum": [
+                            "remove",
+                            "replace"
+                          ]
+                        },
+                        "fromColumn": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "toColumn": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "oneOf": [
+                        {
+                          "properties": {
+                            "action": {
+                              "const": "remove"
+                            }
+                          },
+                          "not": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "fromColumn"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "toColumn"
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "properties": {
+                            "action": {
+                              "const": "replace"
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": [
+                                "fromColumn"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "toColumn"
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
                   "allowCalendarReplacement": {
                     "type": "boolean",
                     "description": "Explicit approval for replacing the selected existing date table in an MCP request. The desktop UI obtains confirmation independently."

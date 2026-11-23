@@ -55,7 +55,7 @@ const numbered = computed(() => props.calendar.numberedColumns !== false)
 const capabilityWarning = computed(() => {
     if (props.capability?.mode === "replace") return t("configuration.calendarReplaceWarning")
     const warning = props.capability?.warning
-    return warning === "已有表的日期键、列或分区无法在替换时保留" ? t("scaffold.calendarReplacementUnavailable") : hostText(warning)
+    return warning === "覆盖需要日期类型的 dates 列和单一 M 导入分区" ? t("scaffold.calendarReplacementUnavailable") : hostText(warning)
 })
 /** 宿主固定原因码使用共享字典, 其他诊断原文保留以免隐藏实际目标限制. */
 function lockedReason(reason: string): string {

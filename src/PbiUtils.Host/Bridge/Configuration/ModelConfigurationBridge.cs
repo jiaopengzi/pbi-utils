@@ -29,7 +29,7 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
     Func<ProjectSnapshot, CancellationToken, Task>? verifyCreatedWritable = null,
     Func<ProjectSnapshot, int, CancellationToken, Task<bool>>? confirmUpgrade = null,
     IModelEditWorkspace? currentWorkspace = null,
-    Func<string, CancellationToken, Task<bool>>? confirmCalendarReplacement = null,
+    Func<string, int, int, CancellationToken, Task<bool>>? confirmCalendarReplacement = null,
     Func<string[], CancellationToken, Task<bool>>? confirmAuxiliaryReplacement = null,
     LocalTemplateMeasurePreferencesStore? measurePreferences = null) : IDisposable, IAsyncDisposable
 {
@@ -268,7 +268,8 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
         {
             if (silentMcp && !input.Request.AllowCalendarReplacement)
                 throw new AppException("CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED", "替换现有日期表需要在本次请求中明确设置 allowCalendarReplacement", 3);
-            if (!silentMcp && (confirmCalendarReplacement is null || !await confirmCalendarReplacement(calendar.TableName, token)))
+            if (!silentMcp && (confirmCalendarReplacement is null || !await confirmCalendarReplacement(calendar.TableName,
+                    request.CalendarRelationships?.Count(item => item?.Action == "remove") ?? 0, request.CalendarRelationships?.Count(item => item?.Action == "replace") ?? 0, token)))
                 throw new AppException("CANCELLED", "已取消替换日期表", 130);
             VerifyConfirmationTarget();
             // 确认只授权本次精确请求. 编辑服务会在暂存前再次核验权威目标和完整基线.

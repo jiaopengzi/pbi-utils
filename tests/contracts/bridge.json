@@ -267,6 +267,9 @@
           "startYear": 2024,
           "endYear": 2024
         },
+        "calendarRelationships": [
+          { "name": "calendar-month", "action": "replace", "fromColumn": "MonthM" }
+        ],
         "allowCalendarReplacement": true
       }
     },

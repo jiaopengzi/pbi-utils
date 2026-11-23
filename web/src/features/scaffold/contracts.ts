@@ -84,6 +84,7 @@ export type CalendarPreviewContext =
     | { kind: "model"; targetId: string; baselineId: string }
 /** 函数和调用均为宿主生成的完整原文, 摘要只对应此次输入而非写入授权. */
 export interface CalendarCodeProgram {
+    relationshipConflicts?: CalendarRelationshipConflict[]
     functionName: string
     functionExpression: string
     invocationExpression: string
@@ -91,6 +92,24 @@ export interface CalendarCodeProgram {
     contextBaseline: string
     generatorVersion: string
     isSimulation?: boolean
+}
+/** 仅失去端点的一侧提供完整目录中的实际输出名. */
+export interface CalendarRelationshipEndpoint {
+    table: string
+    column: string
+    candidates?: string[] | null
+}
+export interface CalendarRelationshipConflict {
+    name: string
+    from: CalendarRelationshipEndpoint
+    to: CalendarRelationshipEndpoint
+    definitionTmdl: string
+}
+export interface CalendarRelationshipResolution {
+    name: string
+    action: "remove" | "replace"
+    fromColumn?: string
+    toColumn?: string
 }
 export interface ScaffoldPeriodOptions {
     dateTable: string

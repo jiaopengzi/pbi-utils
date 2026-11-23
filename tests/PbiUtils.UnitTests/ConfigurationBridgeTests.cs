@@ -82,7 +82,7 @@ public sealed class ConfigurationBridgeTests
         using var edits = new ModelEditService(reader, workspace);
         using var compiler = new ModelConfigurationCompiler();
         ModelConfigurationBridge? activeBridge = null;
-        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, confirmCalendarReplacement: async (table, token) =>
+        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, confirmCalendarReplacement: async (table, _, _, token) =>
         {
             Assert.Equal("Calendar", table);
             await activeBridge!.ContextAsync("current", Snapshot("model://other", "other"), token);

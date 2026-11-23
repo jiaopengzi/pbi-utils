@@ -18,7 +18,7 @@ import { configurationRecoveryKey } from "@/features/configuration/saveStatus"
 import { scaffoldValidationKey, scaffoldValidationPrefixKey } from "@/features/scaffold/validationContext"
 import { auxiliaryTableRequest } from "@/features/scaffold/auxiliaryTables"
 import { auxiliaryTableIssue, validateConfiguration, type ScaffoldValidationIssue } from "@/features/scaffold/validation"
-import type { TemplateMeasureMode } from "@/features/scaffold/contracts"
+import type { CalendarRelationshipConflict, CalendarRelationshipResolution, TemplateMeasureMode } from "@/features/scaffold/contracts"
 import { sameModelTarget } from "@/features/model/modelTarget"
 import { useConfigurationTarget } from "./useConfigurationTarget"
 import { useConfigurationFeedback } from "./useConfigurationFeedback"
@@ -62,6 +62,14 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         requestId = ref(""),
         committed = ref(false),
         cancelling = ref(false)
+    const relationshipWarning = shallowRef<{ table: string; conflicts: CalendarRelationshipConflict[] }>()
+    let resolveWarning: ((value?: CalendarRelationshipResolution[]) => void) | undefined
+    /** 手动关闭取消本次应用, 提交方案仅恢复发起预检的操作. */
+    function finishWarning(value?: CalendarRelationshipResolution[]) {
+        relationshipWarning.value = undefined
+        resolveWarning?.(value)
+        resolveWarning = undefined
+    }
     const formLocked = computed(() => busy.value || childBusy.value || props.externalLocked === true)
     const locked = computed(() => formLocked.value || dialog.value)
     /** 只隐藏恢复入口正在呈现的同一格式化消息, 独立异常保留并随语言重读. */
@@ -122,7 +130,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         { deep: true, flush: "sync" },
     )
     useOperationMessage(() =>
-        busy.value
+        busy.value && !relationshipWarning.value
             ? {
                   message: t(committed.value ? "configuration.committing" : "configuration.working"),
                   cancel: requestId.value ? cancel : undefined,
@@ -145,6 +153,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         if (hasCurrentContext()) return
         const own = ++generation
         const original = props.project
+        finishWarning()
         clearForLoad()
         busy.value = true
         error.value = ""
@@ -292,6 +301,32 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 control?.focus({ preventScroll: true })
                 return
             }
+            if (
+                operation === "calendar" &&
+                request.calendar &&
+                current.details.calendarCapabilities?.some((item) => item.tableName === request.calendar!.tableName && item.mode === "replace")
+            ) {
+                const calendar: typeof request.calendar = JSON.parse(JSON.stringify(request.calendar))
+                request.calendar = calendar
+                const preview = props.bridge.request("calendar.preview", {
+                    context: { kind: "model", targetId: current.targetId, baselineId: current.project.baselineId },
+                    calendar,
+                    locale: locale.value,
+                })
+                requestId.value = preview.id
+                const result = await preview.promise
+                if (disposed || own !== generation || cancelling.value || !props.active || props.section !== "calendar") return
+                if (result.contextBaseline !== current.project.baselineId) throw new BridgeError("STALE_BASELINE", t("configuration.measureTargetChanged"))
+                if (result.relationshipConflicts?.length) {
+                    requestId.value = ""
+                    relationshipWarning.value = { table: calendar.tableName, conflicts: result.relationshipConflicts }
+                    const choices = await new Promise<CalendarRelationshipResolution[] | undefined>((resolve) => {
+                        resolveWarning = resolve
+                    })
+                    if (!choices || disposed || own !== generation || cancelling.value || !props.active) return
+                    request.calendarRelationships = choices
+                }
+            }
             const pending = props.bridge.request(
                 "configuration.apply",
                 { targetId: current.targetId, baselineId: current.project.baselineId, section: props.section, request },
@@ -391,7 +426,20 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         },
         { immediate: true },
     )
+    watch(
+        () => [
+            props.active,
+            props.section,
+            props.project.projectId,
+            props.project.baselineId,
+            props.project.connection?.instanceId,
+            props.project.connection?.modelId,
+        ],
+        () => finishWarning(),
+        { flush: "sync" },
+    )
     onBeforeUnmount(() => {
+        finishWarning()
         disposed = true
         generation++
         if (requestId.value && !committed.value) void props.bridge.request("request.cancel", { requestId: requestId.value }).promise.catch(() => undefined)
@@ -406,6 +454,8 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         formLocked,
         locked,
         visibleError,
+        relationshipWarning,
+        finishWarning,
         canWrite,
         previewContext,
         canApply,

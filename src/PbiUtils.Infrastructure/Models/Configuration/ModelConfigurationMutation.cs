@@ -167,7 +167,9 @@ internal static class ModelConfigurationMutation
             if (table is not null)
                 replacement = CalendarProgramPlanner.PrepareExisting(table, request.AllowCalendarReplacement, token);
             else { table = new TOM.Table { Name = calendar.TableName, DataCategory = "Time" }; model.Tables.Add(table); }
-            ScaffoldCalendarWriter.Write(table, calendar, true, stage, [], warnings, token, request.Locale, replacement);
+            if (request.CalendarRelationships is not null && replacement is null)
+                throw new AppException("INVALID_CALENDAR_RELATIONSHIPS", "当前日期表没有对应的覆盖冲突", 3);
+            ScaffoldCalendarWriter.Write(table, calendar, true, stage, [], warnings, token, request.Locale, replacement, request.CalendarRelationships);
             roles[table.Name] = "calendar"; changedTables.Add(table.Name);
         }
         // 父表指纹包含其度量值; 只延续变更前仍有效的归属, 不替人工修改重新背书.
@@ -226,7 +228,11 @@ internal static class ModelConfigurationMutation
             foreach (var expected in plan.CalendarOutputs)
             {
                 var actual = ScaffoldCalendarWriter.CaptureOutput(model.Tables[expected.TableName], calendarBefore[expected.TableName]);
-                if (!expected.Columns.SequenceEqual(actual.Columns) || expected.Function != actual.Function)
+                // 原位复用同名列时 TOM 集合保持原顺序; 显示顺序由 DisplayOrdinal 和冻结的 M 定义确定.
+                var columnsMatch = request.AllowCalendarReplacement && request.Calendar?.TableName == expected.TableName
+                    ? expected.Columns.OrderBy(column => column.Name, StringComparer.Ordinal).SequenceEqual(actual.Columns.OrderBy(column => column.Name, StringComparer.Ordinal))
+                    : expected.Columns.SequenceEqual(actual.Columns);
+                if (!columnsMatch || expected.Function != actual.Function)
                     throw new AppException("CONFIGURATION_CALENDAR_MAPPING_CHANGED", "日期输出映射与冻结摘要不一致, 未提交", 3);
             }
         }

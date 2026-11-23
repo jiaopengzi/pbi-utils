@@ -25,7 +25,8 @@ public static class ScaffoldCalendarCapabilities
         var annotation = table.Annotations.Find("PbiUtils.Configuration.Calendar.v1");
         if (!freshBuiltin && annotation is null && !table.Columns.Any(column => column.DataType == TOM.DataType.DateTime)) return null;
         var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
-        var mapping = columns.Select(column => new ScaffoldCalendarColumn(column.Name, Semantic(column.Name))).ToArray();
+        ScaffoldCalendarColumn[] mapping = freshBuiltin
+            ? [.. columns.Select(column => new ScaffoldCalendarColumn(column.Name, Semantic(column.Name)))] : [];
         var verified = freshBuiltin || annotation is not null && ModelConfigurationOwnership.IsOwned(table, table.Annotations) && KnownVersion(annotation.Value);
         if (verified && !freshBuiltin)
         {
@@ -43,11 +44,9 @@ public static class ScaffoldCalendarCapabilities
         if (!verified || !known)
         {
             if (allowReplacement && CalendarTableReplacement.Read(table) is { } replacement)
-                return new(table.Name, "replace", [], replacement.Columns.Select(column => new ScaffoldCalendarColumn(column.Name, column.Field)).ToArray(),
-                    replacement.Columns.Select(column => column.Field).Distinct(StringComparer.Ordinal)
-                        .Select(field => new ScaffoldCalendarLockedField(field, "existingReference")).ToArray(), replacement.DateColumn,
-                    OutputColumns: replacement.Columns);
-            return new(table.Name, "existing", [], [], [], Warning: "已有表的日期键、列或分区无法在替换时保留");
+                return new(table.Name, "replace", [], [new(replacement.Key.Name, "Dates")],
+                    [new("Dates", "existingReference")], replacement.Key.Name, OutputColumns: [replacement.Key]);
+            return new(table.Name, "existing", [], [], [], Warning: "覆盖需要日期类型的 dates 列和单一 M 导入分区");
         }
         var publicMapping = mapping.Where(column => column.Field != CalendarColumnPlanner.RetiredHoliday).ToArray();
         var required = freshBuiltin ? new HashSet<string>(StringComparer.Ordinal) { "Dates" } : CalendarColumnProtection.RequiredFields(table);

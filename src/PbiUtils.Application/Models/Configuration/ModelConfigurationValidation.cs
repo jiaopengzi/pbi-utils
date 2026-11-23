@@ -23,6 +23,13 @@ public static class ModelConfigurationValidation
     {
         if (request is null || request.Locale is not ("zh-cn" or "en-us") || request.AllowCalendarReplacement && request.Calendar is null)
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "脚手架参数无效, 请检查模板、名称、日期及选择内容");
+        if (request.CalendarRelationships is { } relationships && (request.Calendar is null || !request.AllowCalendarReplacement
+            || relationships.Length is 0 or > 1024 || relationships.Any(item => item is null || string.IsNullOrWhiteSpace(item.Name)
+                || item.Name.Length > 512 || item.Action is not ("remove" or "replace")
+                || item.Action == "remove" && (item.FromColumn is not null || item.ToColumn is not null)
+                || item.Action == "replace" && item.FromColumn is null && item.ToColumn is null)
+            || relationships.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != relationships.Length))
+            throw new AppException("INVALID_CALENDAR_RELATIONSHIPS", "日期关系处理方案无效", 2);
         if (request.TemplateQueries is { } selected)
         {
             if (selected.Length == 0 || request.Measures is not null || request.Calendar is not null || request.Periods is not null

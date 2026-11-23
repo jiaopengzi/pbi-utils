@@ -18,6 +18,7 @@ using PbiUtils.Application;
 using PbiUtils.Infrastructure;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Infrastructure.Scaffolding;
+using PbiUtils.Infrastructure.SampleData;
 using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using PbiUtils.Application.Udf;
@@ -68,7 +69,7 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal("\n\"v2\"", snapshot.Model.Measures.Single(measure => measure.Name == "owned").Expression);
     }
 
-    /// <summary>离线工程显式替换日期表后, 重新读取实际文件核验日期源与原列身份; 普通事实和非导入分区不得覆盖.</summary>
+    /// <summary>离线工程显式替换日期表后, 重新读取实际文件核验日期源与原列身份; 缺少 dates 键和非导入分区不得覆盖.</summary>
     [Theory]
     [InlineData(TOM.ModeType.Import, false)]
     [InlineData(TOM.ModeType.Import, true)]
@@ -82,11 +83,11 @@ public sealed class ModelConfigurationTests : IDisposable
         using (var database = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile)))
         {
             var table = new TOM.Table { Name = "Calendar", Description = "业务日期表", DataCategory = hasFactColumn ? null : "Time" };
-            table.Columns.Add(new TOM.DataColumn { Name = "Date", SourceColumn = "Date", DataType = TOM.DataType.DateTime, IsKey = !hasFactColumn, LineageTag = keyLineage });
+            table.Columns.Add(new TOM.DataColumn { Name = hasFactColumn ? "Date" : "dates", SourceColumn = "dates", DataType = TOM.DataType.DateTime, IsKey = !hasFactColumn, LineageTag = keyLineage });
             table.Columns.Add(new TOM.DataColumn { Name = "Year", SourceColumn = "Year", DataType = TOM.DataType.Int64 });
             if (hasFactColumn) table.Columns.Add(new TOM.DataColumn { Name = "Amount", SourceColumn = "Amount", DataType = TOM.DataType.Double });
-            var expression = hasFactColumn ? """#table({"Date", "Year", "Amount"}, {{#date(2024, 1, 1), 2024, 100}})"""
-                : """#table({"Date", "Year"}, {{#date(2024, 1, 1), 2024}})""";
+            var expression = hasFactColumn ? """#table({"dates", "Year", "Amount"}, {{#date(2024, 1, 1), 2024, 100}})"""
+                : """#table({"dates", "Year"}, {{#date(2024, 1, 1), 2024}})""";
             table.Partitions.Add(new TOM.Partition
             {
                 Name = partitionName,
@@ -136,8 +137,8 @@ public sealed class ModelConfigurationTests : IDisposable
         var calendar = persisted.Model.Tables["Calendar"];
         Assert.Equal("业务日期表", calendar.Description);
         Assert.Equal("Time", calendar.DataCategory);
-        Assert.True(calendar.Columns["Date"].IsKey);
-        Assert.Equal(keyLineage, calendar.Columns["Date"].LineageTag);
+        Assert.True(calendar.Columns["dates"].IsKey);
+        Assert.Equal(keyLineage, calendar.Columns["dates"].LineageTag);
         Assert.Equal(2025, ScaffoldCalendarWriter.ReadOptions(calendar).StartYear);
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(calendar));
         var partition = Assert.Single(calendar.Partitions);
@@ -146,6 +147,92 @@ public sealed class ModelConfigurationTests : IDisposable
         var invocation = Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression;
         Assert.Equal(output.Function!.InvocationHash, CalendarProgramPlanner.CodeHash(invocation));
         Assert.Equal(output.Function.DefinitionHash, CalendarProgramPlanner.CodeHash(persisted.Model.Expressions[output.Function.FunctionName].Expression));
+    }
+
+    /// <summary>从完整示例 PBIP 预览并显式替换日期分区, 回读验证原源列、关系与预览代码.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SampleCalendarPreviewMatchesExplicitReplacement(bool removeAll)
+    {
+        var project = Path.Combine(root, "project");
+        SampleResources.Install(project, Path.Combine(root, "data"), new("zh-cn", 1, 1, 7, "2022-01-01", "2026-12-31"), default);
+        var entry = Path.Combine(project, "demo.pbip");
+        var definition = Path.Combine(project, "demo.SemanticModel", "definition");
+        var reader = new ProjectReader();
+        var snapshot = await reader.ReadAsync(entry, default);
+        using var original = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
+        var calendar = original.Model.Tables["Calendar"];
+        var capability = Assert.Single(snapshot.Model.Tables, table => table.Name == calendar.Name).CalendarCapability!;
+        Assert.Equal("replace", capability.Mode);
+        Assert.Equal("dates", Assert.Single(capability.OutputColumns!).Name);
+        var options = new ScaffoldCalendarOptions("full", 2022, 2026, calendar.Name, Fields: [.. ScaffoldCalendarFields.Recommended]);
+        var preview = CalendarProgramPlanner.Preview(original, options, "zh-cn", default, previewReplacement: true);
+        Assert.DoesNotContain(original.Model.Expressions, expression => expression.Name == preview.FunctionName);
+        var request = new ModelConfigurationRequest(Calendar: options);
+        using var compiler = new ModelConfigurationCompiler();
+        var denied = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(request, snapshot, default));
+        Assert.Equal("CONFIGURATION_CALENDAR_REPLACEMENT_REQUIRED", denied.Code);
+        var before = snapshot.BaselineId;
+        var blocked = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(request with { AllowCalendarReplacement = true }, snapshot, default));
+        Assert.Equal("CONFIGURATION_CALENDAR_RELATIONSHIPS_IN_USE", blocked.Code);
+        var links = original.Model.Relationships.OfType<TOM.SingleColumnRelationship>()
+            .Where(link => link.FromTable == calendar && link.FromColumn != calendar.Columns["dates"]).ToArray();
+        Assert.Equal(4, links.Length);
+        foreach (var link in links)
+        {
+            Assert.Contains($"{link.Name}: {link.FromTable.Name}[{link.FromColumn.Name}] → {link.ToTable.Name}[{link.ToColumn.Name}]", blocked.Message, StringComparison.Ordinal);
+            var conflict = Assert.Single(preview.RelationshipConflicts, item => item.Name == link.Name);
+            Assert.Equal(TOM.TmdlSerializer.SerializeObject(link, qualifyObject: false), conflict.DefinitionTmdl);
+            Assert.StartsWith("relationship ", conflict.DefinitionTmdl, StringComparison.Ordinal);
+            Assert.Contains("fromColumn:", conflict.DefinitionTmdl, StringComparison.Ordinal);
+            Assert.Equal(ScaffoldCalendarFields.All.Select(field => field.Id == "Dates" ? "dates" : ScaffoldCalendarFields.ColumnName(field.Id, true)), conflict.From.Candidates);
+            Assert.Null(conflict.To.Candidates);
+        }
+        var rebound = preview.RelationshipConflicts.Single(item => item.From.Column == "M");
+        var target = ScaffoldCalendarFields.ColumnName("MonthM", true);
+        Assert.Contains(target, rebound.From.Candidates!);
+        var choices = preview.RelationshipConflicts.Select(item => item == rebound && !removeAll
+            ? new CalendarRelationshipResolution(item.Name, "replace", FromColumn: target)
+            : new CalendarRelationshipResolution(item.Name, "remove")).ToArray();
+        var confirmed = request with { AllowCalendarReplacement = true, CalendarRelationships = choices };
+        var invalid = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(confirmed with
+        {
+            CalendarRelationships = [.. choices.Skip(1)],
+        }, snapshot, default));
+        Assert.Equal("INVALID_CALENDAR_RELATIONSHIPS", invalid.Code);
+        Assert.Equal(before, (await reader.ReadAsync(entry, default)).BaselineId);
+        var edit = await compiler.PrepareAsync(confirmed, snapshot, default);
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var edits = new ModelEditService(reader, workspace);
+        edits.Select(snapshot);
+        await edits.EditConfigurationAndSaveAsync(edit, default, beforeCommit: token => compiler.VerifyAsync(edit, token));
+
+        using var saved = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
+        var replaced = saved.Model.Tables[calendar.Name];
+        var effective = removeAll ? options : options with { Fields = [.. ScaffoldCalendarFields.Recommended, "MonthM"] };
+        var expectedPreview = CalendarProgramPlanner.Preview(original, effective, "zh-cn", default, previewReplacement: true);
+        Assert.Equal(expectedPreview.FunctionExpression, saved.Model.Expressions[preview.FunctionName].Expression);
+        Assert.Equal(expectedPreview.InvocationExpression, Assert.IsType<TOM.MPartitionSource>(replaced.Partitions[calendar.Partitions[0].Name].Source).Expression);
+        Assert.True(replaced.Columns["dates"].IsKey);
+        var expectedNames = ScaffoldCalendarFields.Resolve(effective).Select(column => column.Field == "Dates" ? "dates" : column.Name);
+        Assert.Equal(expectedNames.Order(StringComparer.Ordinal), replaced.Columns.OfType<TOM.DataColumn>().Select(column => column.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(calendar.Columns["dates"].LineageTag, replaced.Columns["dates"].LineageTag);
+        foreach (var relationship in original.Model.Relationships.OfType<TOM.SingleColumnRelationship>())
+        {
+            var choice = choices.SingleOrDefault(item => item.Name == relationship.Name);
+            if (choice?.Action == "remove")
+            {
+                Assert.Null(saved.Model.Relationships.Find(relationship.Name));
+                continue;
+            }
+            var actual = Assert.IsType<TOM.SingleColumnRelationship>(saved.Model.Relationships[relationship.Name]);
+            if (choice is null) Assert.Equal(relationship.FromColumn.LineageTag, actual.FromColumn.LineageTag);
+            else Assert.Equal(target, actual.FromColumn.Name);
+            Assert.Equal(relationship.CrossFilteringBehavior, actual.CrossFilteringBehavior);
+            Assert.Equal(relationship.IsActive, actual.IsActive);
+            Assert.Equal(relationship.ToColumn.LineageTag, actual.ToColumn.LineageTag);
+        }
     }
 
     /// <summary>未知同名原始 CSV 不覆盖, 已归属 CSV 外部改写后也不覆盖.</summary>

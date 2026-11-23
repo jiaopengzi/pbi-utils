@@ -6,13 +6,14 @@
  * Description : 使用真实模型配置表单验证日期字段连续切换、宿主锁、预览及应用参数一致性.
  */
 import { afterEach, expect, it, vi } from "vitest"
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils"
+import { DOMWrapper, flushPromises, mount, type VueWrapper } from "@vue/test-utils"
 import { markRaw } from "vue"
 import { setLocale } from "@/i18n"
 import * as messageUi from "@/ui/message"
-import { ElCheckbox, ElOption } from "element-plus"
+import { ElButton, ElCheckbox, ElOption, ElSelect } from "element-plus"
 import { BridgeClient, type ConfigurationContext, type Methods, type Transport } from "@/bridge/client"
 import { previewProject } from "@/bridge/preview"
+import CalendarRelationshipWarning from "@/features/configuration/CalendarRelationshipWarning.vue"
 import ConfigurationPanel from "@/features/configuration/ConfigurationPanel.vue"
 import CalendarStep from "@/features/scaffold/CalendarStep.vue"
 import ConfigurationFields from "@/features/configuration/ConfigurationFields.vue"
@@ -21,7 +22,7 @@ import UiTabs from "@/ui/UiTabs.vue"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import { calendarColumnName, calendarFields, recommendedFields, simpleFields } from "@/features/scaffold/calendarFields"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
-import type { CalendarCapability, CalendarPreferences } from "@/features/scaffold/contracts"
+import type { CalendarCapability, CalendarPreferences, CalendarRelationshipConflict } from "@/features/scaffold/contracts"
 
 type HostRequest = { id: string; method: keyof Methods; params: Record<string, unknown> }
 const fullFields = calendarFields.map((field) => field.id)
@@ -83,6 +84,7 @@ class CalendarTransport implements Transport {
     applications: Methods["configuration.apply"]["params"][] = []
     holdPreview = false
     heldPreview?: { request: HostRequest; result: unknown }
+    conflicts: CalendarRelationshipConflict[] = []
     holdApply = false
     noChanges = false
     heldApply?: HostRequest
@@ -132,6 +134,7 @@ class CalendarTransport implements Transport {
                     contextBaseline: params.context.kind === "model" ? params.context.baselineId : params.context.templateBaseline,
                     generatorVersion: "calendar-test",
                     isSimulation: true,
+                    relationshipConflicts: this.conflicts,
                 }
                 if (this.holdPreview) this.heldPreview = { request, result }
                 else this.reply(request, result)
@@ -446,4 +449,71 @@ it("日期应用合并 Desktop 后续步骤, 跳过快照常驻说明且在切�
     await flushPromises()
     expect(sent.mock.calls).toHaveLength(3)
     expect(sent.mock.calls.at(-1)).toEqual(["Configuration unchanged", "success"])
+})
+
+it("关系警告等待用户处理, 复制与关闭不提交, 可批量解除或替换指定端点", async () => {
+    const { button, transport, wrapper } = await harness(["Dates"], [], "replace")
+    transport.conflicts = ["M", "Q"].map((column) => ({
+        name: column,
+        from: { table: "Calendar", column, candidates: [...fullFields] },
+        to: { table: "MQHY", column: "MQHY", candidates: null },
+        definitionTmdl: `relationship ${column}\r\n\tisActive: false\r\n\tfromColumn: Calendar.${column}\r\n\ttoColumn: MQHY.MQHY\r\n`,
+    }))
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+    async function open() {
+        await button("应用日期表").trigger("click")
+        await flushPromises()
+        return wrapper.getComponent(CalendarRelationshipWarning)
+    }
+    let warning = await open()
+    const action = (name: string) => warning.findAllComponents(ElButton).find((item) => item.text() === name)!
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(wrapper.findComponent(CalendarRelationshipWarning).exists()).toBe(true)
+    expect(action("继续应用日期表").attributes("disabled")).toBeDefined()
+    await action("复制关系备份").trigger("click")
+    expect(writeText).toHaveBeenCalledWith(
+        "createOrReplace\n\trelationship M\n\t\tisActive: false\n\t\tfromColumn: Calendar.M\n\t\ttoColumn: MQHY.MQHY\n\n\trelationship Q\n\t\tisActive: false\n\t\tfromColumn: Calendar.Q\n\t\ttoColumn: MQHY.MQHY",
+    )
+    await action("关闭").trigger("click")
+    await flushPromises()
+    expect(wrapper.findComponent(CalendarRelationshipWarning).exists()).toBe(false)
+    expect(transport.applications).toHaveLength(0)
+
+    warning = await open()
+    const checkboxes = warning.findAllComponents(ElCheckbox).map((item) => item.get<HTMLInputElement>("input"))
+    await action("全选").trigger("click")
+    expect(checkboxes.map((item) => item.element.checked)).toEqual([true, true])
+    await action("反选").trigger("click")
+    expect(checkboxes.map((item) => item.element.checked)).toEqual([false, false])
+    await checkboxes[0]!.setValue(true)
+    await action("全选").trigger("click")
+    expect(checkboxes.map((item) => item.element.checked)).toEqual([true, true])
+    expect(transport.applications).toHaveLength(0)
+    await warning.findAllComponents(ElCheckbox)[0]!.get("input").setValue(false)
+    const select = warning.getComponent(ElSelect)
+    const fieldCaption = new DOMWrapper(select.element.closest(".relation-field")!.querySelector("span")!)
+    await fieldCaption.trigger("click")
+    expect(select.get('[role="combobox"]').attributes("aria-expanded")).toBe("false")
+    await select.get(".el-select__wrapper").trigger("click")
+    const input = select.get('input[role="combobox"]')
+    const list = new DOMWrapper(document.getElementById(input.attributes("aria-controls")!)!)
+    expect(list.findAll('[role="option"]')).toHaveLength(fullFields.length)
+    await input.setValue("monthm")
+    await vi.advanceTimersByTimeAsync(350)
+    const month = list.findAll('[role="option"]').find((option) => option.text() === "MonthM")!
+    expect(month.get("mark").text()).toBe("MonthM")
+    await month.trigger("click")
+    await flushPromises()
+    const selected = select.get<HTMLInputElement>("input[readonly]")
+    await selected.trigger("click")
+    selected.element.setSelectionRange(1, 5)
+    expect(selected.element.value.slice(selected.element.selectionStart!, selected.element.selectionEnd!)).toBe("onth")
+    expect(input.attributes("aria-expanded")).toBe("false")
+    await action("继续应用日期表").trigger("click")
+    await flushPromises()
+    expect(transport.applications).toHaveLength(1)
+    expect(transport.applications[0]?.request.calendarRelationships).toEqual([
+        { name: "M", action: "replace", fromColumn: "MonthM" },
+        { name: "Q", action: "remove" },
+    ])
 })

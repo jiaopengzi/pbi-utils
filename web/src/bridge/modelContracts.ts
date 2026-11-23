@@ -11,6 +11,7 @@ import type {
     TemplateMeasureDefinition,
     TemplateMeasureMode,
     ScaffoldCalendarOptions,
+    CalendarRelationshipResolution,
     ScaffoldPeriodOptions,
     UdfSelection,
 } from "@/features/scaffold/contracts"
@@ -33,6 +34,7 @@ export interface ModelConfigurationRequest {
     allowCompatibilityUpgrade?: boolean
     /** 仅后台请求用此字段明确同意替换; 桌面界面由宿主弹窗独立确认. */
     allowCalendarReplacement?: boolean
+    calendarRelationships?: CalendarRelationshipResolution[]
     locale?: string
 }
 /** 宿主绑定的配置上下文, 能力仅供展示, 后端仍独立复核权限与基线. */

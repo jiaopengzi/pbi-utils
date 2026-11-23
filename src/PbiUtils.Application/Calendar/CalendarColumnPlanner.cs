@@ -17,6 +17,18 @@ public static class CalendarColumnPlanner
     /// <summary>模型能力提示与拒绝移除旧字段共用的原因.</summary>
     public const string RetiredHolidayInUse = "旧日期列 Holiday 仍被模型引用, 请先解除相关引用再应用日期配置";
 
+    /// <summary>将显式选作关系端点的目录字段并入原选集, 供连接模型冻结和实际写入共用. 日期键已在原选集中.</summary>
+    public static ScaffoldCalendarOptions IncludeRelationshipFields(ScaffoldCalendarOptions options, CalendarRelationshipResolution[]? choices)
+    {
+        if (choices is null) return options;
+        var targets = choices.Where(choice => choice.Action == "replace")
+            .SelectMany(choice => new[] { choice.FromColumn, choice.ToColumn }).ToHashSet(StringComparer.Ordinal);
+        var selected = ScaffoldCalendarFields.Resolve(options).Select(column => column.Field).ToHashSet(StringComparer.Ordinal);
+        foreach (var field in ScaffoldCalendarFields.All)
+            if (targets.Contains(ScaffoldCalendarFields.ColumnName(field.Id, options.NumberedColumns ?? true))) selected.Add(field.Id);
+        return options with { Fields = [.. ScaffoldCalendarFields.All.Where(field => selected.Contains(field.Id)).Select(field => field.Id)] };
+    }
+
     /// <summary>规划当前显式或 kind 默认选集及宿主保护字段; 标准列仅按明确编号选项覆盖, 未指定及业务别名保持, 名称冲突抛错.</summary>
     /// <param name="options">本轮选择的日期类型、字段及编号选项.</param>
     /// <param name="prior">按当前顺序读取的真实显示名、源列名与稳定语义.</param>

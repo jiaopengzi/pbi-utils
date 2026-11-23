@@ -11,6 +11,7 @@ import type { ProjectSnapshot } from "@/bridge/client"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import TemplateQueries from "../scaffold/TemplateQueries.vue"
+import CalendarRelationshipWarning from "./CalendarRelationshipWarning.vue"
 import ConfigurationRecovery from "./ConfigurationRecovery.vue"
 import ConfigurationFields from "./ConfigurationFields.vue"
 import "../scaffold/scaffold.scss"
@@ -36,6 +37,8 @@ const {
     selectMeasureMode,
     finish,
     t,
+    relationshipWarning,
+    finishWarning,
     childBusy,
     udfValid,
     dialog,
@@ -43,6 +46,13 @@ const {
 </script>
 <template>
     <section ref="root" class="scaffold-panel configuration-panel" :aria-busy="locked">
+        <CalendarRelationshipWarning
+            v-if="relationshipWarning"
+            :table="relationshipWarning.table"
+            :conflicts="relationshipWarning.conflicts"
+            @close="finishWarning()"
+            @resolve="finishWarning"
+        />
         <UiPanel
             ><el-button v-if="!context" :disabled="locked" @click="load"><UiIcon name="refresh-cw" monochrome />{{ t("configuration.reloadModel") }}</el-button>
             <ConfigurationRecovery

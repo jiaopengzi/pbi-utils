@@ -196,19 +196,19 @@ internal static partial class ScaffoldCalendarWriter
         return (start, end);
     }
 
-    /// <summary>编译 M 并更新日期表; 显式替换时保留已核实的全部原列与元数据, 映射或归属失败抛错.</summary>
+    /// <summary>编译 M 并更新日期表; 显式替换按本次配置生成字段并核实关系列, 映射或归属失败抛错.</summary>
     internal static void Write(TOM.Table table, ScaffoldCalendarOptions options, bool addSelected, string? stage,
-        List<ScaffoldTableResult> results, List<string> warnings, CancellationToken token, string? locale = null, CalendarTableReplacement? replacement = null)
+        List<ScaffoldTableResult> results, List<string> warnings, CancellationToken token, string? locale = null, CalendarTableReplacement? replacement = null,
+        CalendarRelationshipResolution[]? calendarRelationships = null)
     {
         token.ThrowIfCancellationRequested();
         if (options.TableName != table.Name) throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "日期目标名称与实际表不一致", 2);
         CalendarProgramPlanner.RequireTableName(table.Model ?? throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "日期表必须属于当前模型", 2), table.Name);
-        var selected = ScaffoldCalendarFields.Resolve(options);
         var binding = replacement is null ? FunctionBinding(table) : replacement.Binding;
         CalendarProgramPlanner.RequireName(table.Model!, ScaffoldCalendarM.FunctionName, table, binding);
         CalendarProgramPlanner.RequireSingleBinding(table.Model!, table, binding, token);
         var prior = table.Columns.OfType<TOM.DataColumn>().ToArray();
-        var priorMapping = replacement?.Columns ?? CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
+        IReadOnlyList<ModelConfigurationCalendarColumn> priorMapping = replacement is not null ? [replacement.Key] : CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
         IReadOnlySet<string>? required = null;
         if (replacement is null && addSelected && table.Annotations.Find(OptionsAnnotation) is not null)
         {
@@ -220,28 +220,43 @@ internal static partial class ScaffoldCalendarWriter
         var rename = required is null ? null : CalendarColumnRename.Prepare(table, options, priorMapping, planned, token);
         if (required is not null) CalendarGeneratedLinguisticMetadata.Apply(table, priorMapping, planned);
         rename?.Apply();
-        foreach (var item in planned)
-            if (table.Columns.Find(item.Name) is TOM.DataColumn existing) existing.SourceColumn = item.SourceColumn;
+        Action? rebind = null;
+        if (replacement is not null)
+        {
+            rebind = CalendarRelationshipChanges.Inspect(table, planned, options).Prepare(calendarRelationships, locale ?? "zh-cn");
+            if (calendarRelationships is not null)
+            {
+                options = CalendarColumnPlanner.IncludeRelationshipFields(options, calendarRelationships);
+                planned = CalendarColumnPlanner.PlanColumns(options, priorMapping, addSelected, required);
+            }
+        }
+        var selected = ScaffoldCalendarFields.Resolve(options);
         var names = planned.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
-        var removed = prior.Where(column => !names.Contains(column.Name)).ToArray();
+        var removed = replacement is not null ? CalendarRelationshipChanges.RemovedColumns(table, planned)
+            : [.. prior.Where(column => !names.Contains(column.Name))];
         // 生成排序只在辅助列同时输出时有效; 先解除指向待删除列的引用, 避免 TOM 留下已移除对象.
         foreach (var column in table.Columns.OfType<TOM.DataColumn>().Where(column => column.SortByColumn is not null && removed.Contains(column.SortByColumn))) column.SortByColumn = null;
         foreach (var column in removed) table.Columns.Remove(column);
-        foreach (var item in planned.Where(value => value.Added))
+        foreach (var item in planned)
         {
-            // 更名后的可见名称也属于本轮新增映射, 但必须保留原列对象和 lineage.
-            if (table.Columns.Find(item.Name) is { } existing)
+            // 同名同类型的导入列原位更新, 保留模型关系端点及 lineage.
+            if (table.Columns.Find(item.Name) is TOM.DataColumn existing)
             {
-                if (prior.Contains(existing)) continue;
-                throw new AppException("SCAFFOLD_COLUMN_TYPE_MISMATCH", "日期新增字段与已有对象冲突", 2);
+                if (replacement is not null && existing.Name != item.Name) existing.Name = item.Name;
+                if (replacement is not null && item.Field != "Dates" && existing.IsKey) existing.IsKey = false;
+                existing.SourceColumn = item.SourceColumn;
+                continue;
             }
+            if (!item.Added || table.Columns.ContainsName(item.Name))
+                throw new AppException("SCAFFOLD_COLUMN_TYPE_MISMATCH", "日期字段与已有对象冲突", 2);
             table.Columns.Add(new TOM.DataColumn { Name = item.Name, SourceColumn = item.SourceColumn, DataType = Enum.Parse<TOM.DataType>(ScaffoldCalendarFields.Get(item.Field).DataType) });
         }
+        rebind?.Invoke();
         var mapping = planned.Select(value => new CalendarMapping(value.Name, value.SourceColumn, value.Field)).ToList();
         if (prior.Length == 0) table.Columns[mapping.First(value => value.Field == "Dates").Name].IsKey = true;
         if (replacement is not null)
         {
-            table.Columns[replacement.DateColumn].IsKey = true;
+            table.Columns[replacement.Key.Name].IsKey = true;
             table.DataCategory = "Time";
         }
         if (mapping.Any(item => !selected.Any(value => value.Field == item.Field)))
@@ -258,7 +273,7 @@ internal static partial class ScaffoldCalendarWriter
             locale ?? binding?.Locale ?? "zh-cn", cancellationToken: token);
         WriteFunction(table, program, binding);
         ModelImportPartition.Set(table, program.InvocationExpression, nativeDate: true);
-        var applyFieldOrder = replacement is null && addSelected && (options.NumberedColumns == true
+        var applyFieldOrder = replacement is not null || addSelected && (options.NumberedColumns == true
             || mapping.Any(item => item.Field == "Description" || item.Field.EndsWith("Short", StringComparison.Ordinal)));
         if (applyFieldOrder)
         {
@@ -270,7 +285,7 @@ internal static partial class ScaffoldCalendarWriter
         foreach (var item in mapping)
         {
             var column = table.Columns[item.Name];
-            if (replacement is not null && prior.Contains(column)) continue;
+            if (replacement?.Key.Name == column.Name) continue;
             ApplyYearFormat(column, item.Field);
             // 英文年月标签跨百年重复, 不能绑定多个不同的完整年月排序键.
             var sortField = item.Field == "YearMonthUS" && options.EndYear - options.StartYear >= 100 ? null : ScaffoldCalendarFields.Get(item.Field).SortBy;

@@ -35,7 +35,7 @@ public static class CalendarProgramPlanner
             else RequireCurrentStorage(table);
         }
         var prior = table is null ? [] : freshBuiltin && table.Name == "Calendar" ? BuiltinColumns(table, options)
-            : replacement?.Columns ?? ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
+            : replacement is not null ? [replacement.Key] : ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
         var mapping = CalendarColumnPlanner.PlanColumns(options, prior,
             requiredFields: replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null
                 ? CalendarColumnProtection.RequiredFields(table) : null);
@@ -46,7 +46,10 @@ public static class CalendarProgramPlanner
             locale, cancellationToken: token);
         RequireName(model, program.FunctionName, table, binding);
         RequireSingleBinding(model, table, binding, token);
-        return program;
+        return replacement is null ? program : program with
+        {
+            RelationshipConflicts = CalendarRelationshipChanges.Inspect(table!, mapping, options).Describe()
+        };
     }
 
     /// <summary>完整归属有效时沿用常规更新; 否则只允许精确替换受支持的日期表, 独立核实函数与其他查询的依赖.</summary>

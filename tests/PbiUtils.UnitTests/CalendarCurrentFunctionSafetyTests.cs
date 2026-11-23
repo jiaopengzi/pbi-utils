@@ -36,9 +36,14 @@ public sealed class CalendarCurrentFunctionSafetyTests
         using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model { DefaultMode = TOM.ModeType.Import } };
         var table = new TOM.Table { Name = "Dates", DataCategory = "Time", LineageTag = "calendar-lineage" };
         database.Model.Tables.Add(table);
-        var key = new TOM.DataColumn { Name = "Business Date", SourceColumn = "date_key", DataType = TOM.DataType.DateTime, IsKey = true, LineageTag = "column-lineage" };
+        var key = new TOM.DataColumn { Name = "dAtEs", SourceColumn = "date_key", DataType = TOM.DataType.DateTime, IsKey = true, LineageTag = "column-lineage" };
         table.Columns.Add(key);
         table.Columns.Add(new TOM.DataColumn { Name = "Year", SourceColumn = "year", DataType = TOM.DataType.Int64 });
+        table.Columns.Add(new TOM.DataColumn { Name = "自定义标签", SourceColumn = "anything", DataType = TOM.DataType.String });
+        table.Columns.Add(new TOM.CalculatedColumn { Name = "旧计算列", Expression = "1", DataType = TOM.DataType.Int64 });
+        var monthName = ScaffoldCalendarFields.ColumnName("Month", true);
+        var month = new TOM.DataColumn { Name = monthName.ToLowerInvariant(), SourceColumn = "custom_month", DataType = TOM.DataType.Int64 };
+        table.Columns.Add(month);
         var partition = new TOM.Partition { Name = "Original query", Mode = mode, Source = new TOM.MPartitionSource { Expression = "#table({}, {})" } };
         table.Partitions.Add(partition);
         var fact = new TOM.Table { Name = "Facts" };
@@ -47,6 +52,10 @@ public sealed class CalendarCurrentFunctionSafetyTests
         fact.Columns.Add(factDate);
         var relationship = new TOM.SingleColumnRelationship { Name = "Calendar relationship", FromColumn = factDate, ToColumn = key };
         database.Model.Relationships.Add(relationship);
+        var factMonth = new TOM.DataColumn { Name = "Month", SourceColumn = "Month", DataType = TOM.DataType.Int64 };
+        fact.Columns.Add(factMonth);
+        var monthLink = new TOM.SingleColumnRelationship { Name = "Month relationship", FromColumn = factMonth, ToColumn = month };
+        database.Model.Relationships.Add(monthLink);
         var snapshot = new ProjectSnapshot("model://current", "project", "baseline", "TMDL", "PBIR", "1.0", null,
             ModelSnapshotMapper.Map(database), [], [], [], Connection: new("desktop", "fixture"));
         var options = new ScaffoldCalendarOptions("simple", 2025, 2025, "Dates", Fields: ["Dates", "Month"], NumberedColumns: true);
@@ -66,14 +75,16 @@ public sealed class CalendarCurrentFunctionSafetyTests
         Assert.Same(key, table.Columns[key.Name]);
         Assert.Same(key, relationship.ToColumn);
         Assert.Equal("column-lineage", key.LineageTag);
-        Assert.Equal("date_key", key.SourceColumn);
+        Assert.Equal(key.Name, key.SourceColumn);
         Assert.True(key.IsKey);
         Assert.Same(partition, table.Partitions[partition.Name]);
         Assert.Equal(mode, partition.Mode);
         Assert.Equal(preview.InvocationExpression, Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression);
         Assert.Equal(preview.FunctionExpression, database.Model.Expressions[FixedName].Expression);
         Assert.Equal("existing", ScaffoldCalendarCapabilities.Describe(table)!.Mode);
-        Assert.Contains(table.Columns, column => column.Name == "Year");
+        Assert.Equal(2, table.Columns.Count);
+        Assert.Same(month, monthLink.ToColumn);
+        Assert.Equal((monthName, monthName), (month.Name, month.SourceColumn));
     }
 
     /// <summary>原生成表的业务元数据变更后仍可显式替换, 复用独立核验的原函数和列对象.</summary>
