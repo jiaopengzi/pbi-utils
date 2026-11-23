@@ -35,24 +35,34 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
     public async Task FormulaAndTextRemainDistinctAfterReopening(string mode)
     {
         const string formula = "SELECTEDVALUE ( RefreshTime[RefreshTime] )";
-        TemplateMeasureDefinition[] rows = [new("refresh_time", formula, "Uncategorized", true, "", "", true),
-            new("author", formula, "Uncategorized", true, "", "")];
+        var rows = TemplateMeasureValidation.DefaultMeasures();
+        rows[0] = rows[0] with { Value = formula, IsExpression = true };
+        rows[2] = rows[2] with { Value = formula };
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         var project = Directory.CreateDirectory(Path.Combine(root, "mixed")).FullName;
         var composition = await new ScaffoldModelWriter().ComposeAsync(template,
             new(1, template.Info.Id, template.Info.Baseline, "Mixed", "zh-cn", rows, null, null, null, null, MeasuresMode: mode,
                 TemplateQueries: ["RefreshTime"]), project, project, null, default);
         var snapshot = await new ProjectReader().ReadAsync(Path.Combine(project, composition.EntryFile), default);
-        var actual = snapshot.Model.Measures.Single(measure => measure.Name == "refresh_time");
+        var actual = snapshot.Model.Measures.Single(measure => measure.Name == "refresh.time");
         Assert.Equal("\n" + formula, actual.Expression);
         var text = snapshot.Model.Measures.Single(measure => measure.Name == "author").Expression;
+        var logo = snapshot.Model.Measures.Single(measure => measure.Name == "logo");
+        Assert.Equal("ImageUrl", logo.DataCategory);
         if (mode == "config")
         {
             Assert.Contains("FILTER (", text);
+            Assert.Contains("\"logo\"", logo.Expression);
             var file = TemplateMeasureConfigurationFile.Parse(File.ReadAllBytes(Path.Combine(project, "pbi-utils", "config.json")));
             Assert.Equal(rows, file.Measures);
         }
-        else Assert.Equal("\n\"" + formula + "\"", text);
+        else
+        {
+            Assert.Equal("\n\"" + formula + "\"", text);
+            Assert.Equal(TemplateMeasureExpressions.ForModel(rows[3]), logo.Expression);
+            Assert.Contains("%231E2858", logo.Expression);
+        }
+        Assert.Equal(rows, snapshot.Model.TemplateMeasureConfiguration!.Measures);
         Assert.Equal(rows, new TemplateMeasureProjection(snapshot.Model).Read(rows));
 
         // 模拟 Desktop 用户改写同名度量, 无需修改模板注解; 另一行沿用文件外部更新的原文.
@@ -61,7 +71,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
             Measures = [.. snapshot.Model.Measures.Select(item => item.Name == "author" ? item with { Expression = "42" } : item)]
         };
         var fromFile = rows[0] with { Value = "TODAY ()" };
-        var projected = new TemplateMeasureProjection(changed).Read([fromFile, rows[1]]);
+        var projected = new TemplateMeasureProjection(changed).Read([fromFile, rows[2]]);
         Assert.Equal(fromFile, projected[0]);
         Assert.True(projected[1].IsExpression);
         Assert.Equal("42", projected[1].Value);
@@ -74,7 +84,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
         using var db = new TOM.Database { Name = "projection", CompatibilityLevel = 1606, Model = new TOM.Model() };
         var table = new TOM.Table { Name = "Business" };
         db.Model.Tables.Add(table);
-        table.Measures.Add(new TOM.Measure { Name = "REFRESH_TIME", Expression = "SELECTEDVALUE ( RefreshTime[RefreshTime] )" });
+        table.Measures.Add(new TOM.Measure { Name = "REFRESH.TIME", Expression = "SELECTEDVALUE ( RefreshTime[RefreshTime] )" });
         table.Measures.Add(new TOM.Measure { Name = "author", Expression = "\"a\"\"b\"", Description = "模型说明" });
         table.Measures.Add(new TOM.Measure { Name = "version", Expression = "\"a\" & \"b\"" });
         table.Measures.Add(new TOM.Measure { Name = "Other", Expression = "42" });
@@ -136,7 +146,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
             DaxAssert.Contains("VAR Result1 = IF(", expression);
             DaxAssert.Contains("ISBLANK(SvgMatchPosition1)", expression);
             DaxAssert.Contains("LEFT(ConfigValue1, 5)", expression);
-            DaxAssert.Contains("SvgStartImage1 & ConfigValue1", expression);
+            DaxAssert.Contains("SvgStartImage1 & SUBSTITUTE(SUBSTITUTE(ConfigValue1, \"%\", \"%25\"), \"#\", \"%23\")", expression);
             Assert.EndsWith("\nRETURN\n    Result1", expression, StringComparison.Ordinal);
         }
         else Assert.EndsWith("\nRETURN\n    Result1", expression, StringComparison.Ordinal);
@@ -185,7 +195,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
         Assert.StartsWith("\nVAR SvgStartImage = \"data:image/svg+xml;utf8,\"\n", expression, StringComparison.Ordinal);
         DaxAssert.Contains("SEARCH(\"<svg*</svg>\", ConfigValue, 1, BLANK())", expression);
         DaxAssert.Contains("LEFT(ConfigValue, 5) = \"data:\"", expression);
-        DaxAssert.Contains("ConfigValue, SvgStartImage & ConfigValue)", expression);
+        DaxAssert.Contains("ConfigValue, SvgStartImage & SUBSTITUTE(", expression);
         Assert.EndsWith("\nRETURN\n    Result", expression, StringComparison.Ordinal);
         Assert.Equal(DaxFormatter.FormatMeasure(expression, DaxFormattingStyle.Long), expression);
         Assert.Equal(value, definition.Value);
@@ -204,7 +214,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
         var expression = database.Model.Tables["Measure"].Measures["logo"].Expression;
         DaxAssert.Contains("VAR SvgMatchPosition = COALESCE(SEARCH(\"<svg*</svg>\", ConfigValue, 1, BLANK()), SEARCH(\"<svg*/>\", ConfigValue, 1, BLANK()))", expression);
         DaxAssert.Contains("ISBLANK(SvgMatchPosition)", expression);
-        DaxAssert.Contains("ConfigValue, SvgStartImage & ConfigValue)", expression);
+        DaxAssert.Contains("ConfigValue, SvgStartImage & SUBSTITUTE(", expression);
     }
 
     /// <summary>图像表达式不声明被真实 Desktop 引擎拒绝的 Status 变量, 仍通过完整 SVG 搜索决定前缀.</summary>
@@ -232,7 +242,7 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
         var expression = database.Model.Tables["Measure"].Measures["logo"].Expression;
         DaxAssert.Contains("|| LEFT(ConfigValue, 7) = \"http://\"", expression);
         DaxAssert.Contains("|| LEFT(ConfigValue, 8) = \"https://\"", expression);
-        DaxAssert.Contains("ConfigValue, SvgStartImage & ConfigValue)", expression);
+        DaxAssert.Contains("ConfigValue, SvgStartImage & SUBSTITUTE(", expression);
     }
 
     /// <summary>字符串模式允许完整 XML 声明和注释前导的裸 SVG, 保留已有 URI、无效前导和普通文本.</summary>
@@ -243,6 +253,9 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
     [InlineData("<?xml version='1.0'?>\n<!-- logo -->\n<svg/>", "data:image/svg+xml;utf8,<?xml version='1.0'?>\n<!-- logo -->\n<svg/>")]
     [InlineData("data:image/svg+xml;utf8,<svg><path/></svg>", "data:image/svg+xml;utf8,<svg><path/></svg>")]
     [InlineData("data:image/png;base64,iVBORw0KGgo=", "data:image/png;base64,iVBORw0KGgo=")]
+    [InlineData("data:image/svg+xml;base64,PHN2Zy8+", "data:image/svg+xml;utf8,<svg/>")]
+    [InlineData("data:image/svg+xml;base64,?", "data:image/svg+xml;base64,?")]
+    [InlineData("<svg fill='#abc' width='50%'/>", "data:image/svg+xml;utf8,<svg fill='%23abc' width='50%25'/>")]
     [InlineData("http://example.com/logo.png", "http://example.com/logo.png")]
     [InlineData("https://example.com/logo.svg", "https://example.com/logo.svg")]
     [InlineData("https://example.com/image?svg=<svg></svg>", "https://example.com/image?svg=<svg></svg>")]
@@ -259,6 +272,23 @@ public sealed class TemplateMeasureConfigGenerationTests : IDisposable
         ScaffoldTemplateMeasures.Apply(database.Model, [new("logo", value, "ImageUrl", true, "", "")]);
 
         Assert.Equal("\n\"" + expected + "\"", database.Model.Tables["Measure"].Measures["logo"].Expression);
+    }
+
+    /// <summary>两种输入生成相同的品牌图像, 模式切换时内嵌值与参数行一致, 普通文本仍保留原地址.</summary>
+    [Fact]
+    public void Base64BrandLogoMatchesSvgSourceAcrossModes()
+    {
+        var logo = TemplateMeasureValidation.DefaultMeasures().Single(row => row.Name == "logo");
+        var encoded = logo with { Value = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(logo.Value)) };
+        var uri = TemplateMeasureExpressions.ConfigSourceValue(encoded);
+        const string prefix = "data:image/svg+xml;utf8,";
+        Assert.StartsWith(prefix, uri, StringComparison.Ordinal);
+        Assert.Equal(logo.Value, Uri.UnescapeDataString(uri[prefix.Length..]));
+        Assert.Equal(TemplateMeasureExpressions.ForModel(logo), TemplateMeasureExpressions.ForModel(encoded));
+        var lookup = TemplateMeasureExpressions.ForConfig("Config", encoded, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        Assert.True(TemplateMeasureExpressions.TryMaterializeConfigExpression(lookup, "Config", encoded, out var materialized));
+        Assert.Contains(DaxLiterals.Text(uri), materialized);
+        Assert.Equal(encoded.Value, TemplateMeasureExpressions.ConfigSourceValue(encoded with { DataCategory = "Uncategorized" }));
     }
 
     /// <summary>模板值允许 32768 字符, Config 格式化不把用户值送入 30000 字符限制的编辑器格式化入口.</summary>

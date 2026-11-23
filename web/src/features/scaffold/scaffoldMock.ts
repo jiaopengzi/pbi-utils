@@ -12,6 +12,12 @@ import { CalendarMock } from "./calendarMock"
 import { UdfMock } from "./udfMock"
 import { mockTemplateQueries as templateQueries } from "./mockTemplateQueries"
 import { absent, validUnitMarker } from "./validationRules"
+import brandSvg from "../../../public/branding/logo.svg?raw"
+
+/** 用名称、文本、说明和数据分类构建独立的浏览器模拟默认行. */
+function defaultMeasure(name: string, value: string, description: string, dataCategory = "Uncategorized"): TemplateMeasureDefinition {
+    return { name, value, description, dataCategory, enabled: true, displayFolder: "模板" }
+}
 /** 提供显式模拟专用状态机, 不作为缺失宿主时的回退. */
 export class ScaffoldMock {
     private calendar = new CalendarMock()
@@ -45,14 +51,15 @@ export class ScaffoldMock {
                     description: `PBIP · ${id}`,
                     warnings: [],
                 })),
-                defaultMeasures: ["refresh_time", "version", "author", "weburl_text", "weburl", "weburl_tip"].map((name) => ({
-                    name,
-                    value: "",
-                    dataCategory: "Uncategorized",
-                    enabled: true,
-                    description: "",
-                    displayFolder: "",
-                })),
+                defaultMeasures: [
+                    defaultMeasure("refresh.time", "", "数据刷新时间"),
+                    defaultMeasure("version", "v1.0.0", "项目版本"),
+                    defaultMeasure("author", "", "项目作者"),
+                    defaultMeasure("logo", brandSvg.replace(/\r\n?/g, "\n"), "品牌标识", "ImageUrl"),
+                    defaultMeasure("weburl", "https://jiaopengzi.com", "网站链接", "WebUrl"),
+                    defaultMeasure("weburl.text", "焦棚子", "网站文字"),
+                    defaultMeasure("weburl.tip", "https://jiaopengzi.com", "网站提示"),
+                ],
                 periods: [7, 10, 10, 10, 10, 4].flatMap((count, group) =>
                     Array.from({ length: count }, (_, index) => ({
                         id: `${["D", "W", "M", "Q", "H", "Y"][group]}${index + 1}`,

@@ -229,7 +229,7 @@ internal static class ScaffoldTemplateMeasureMode
 
     /// <summary>将本轮六字段配置物化为独立 M 表, 仅供 TMDL 模式保留仍有用户引用的参数表.</summary>
     private static string Snapshot(TemplateMeasureDefinition[] definitions) => "#table(type table [name = text, value = text, dataCategory = text, status = logical, description = text, displayFolder = text], {"
-        + string.Join(", ", definitions.Select(value => "{" + string.Join(", ", new[] { PowerQueryLiterals.Text(value.Name), PowerQueryLiterals.Text(value.Value),
+        + string.Join(", ", definitions.Select(value => "{" + string.Join(", ", new[] { PowerQueryLiterals.Text(value.Name), PowerQueryLiterals.Text(TemplateMeasureExpressions.ConfigSourceValue(value)),
             PowerQueryLiterals.Text(value.DataCategory), value.Enabled ? "true" : "false", PowerQueryLiterals.Text(value.Description), PowerQueryLiterals.Text(value.DisplayFolder) }) + "}")) + "})";
 
     /// <summary>仅清理成功退休参数表的查询顺序; 无效的无关注解不阻止模板切换.</summary>

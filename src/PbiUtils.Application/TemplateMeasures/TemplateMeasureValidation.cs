@@ -13,6 +13,19 @@ namespace PbiUtils.Application.TemplateMeasures;
 /// <summary>独立校验模板度量段, 不需要创建请求或访问外部环境.</summary>
 public static class TemplateMeasureValidation
 {
+    private static readonly Lazy<string> DefaultLogo = new(ReadLogoSvg);
+
+    /// <summary>读取随程序集分发的品牌 SVG 供模板编辑, 保留注释、颜色和路径.</summary>
+    /// <returns>使用 LF 换行的 SVG 源码.</returns>
+    /// <exception cref="InvalidOperationException">构建时没有嵌入品牌资源.</exception>
+    private static string ReadLogoSvg()
+    {
+        using var stream = typeof(TemplateMeasureValidation).Assembly.GetManifestResourceStream("PbiUtils.Branding.Logo.svg")
+            ?? throw new InvalidOperationException("缺少模板度量值品牌 SVG 资源.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().ReplaceLineEndings("\n");
+    }
+
     /// <summary>验证当前实际支持的模板度量存储模式, 不访问模型或配置文件.</summary>
     /// <param name="mode">精确的 tmdl 或 config 模式标识.</param>
     /// <exception cref="AppException">模式不受支持.</exception>
@@ -38,15 +51,16 @@ public static class TemplateMeasureValidation
     }
 
     /// <summary>构造独立默认配置, 不共享可变数组或写入用户偏好.</summary>
-    /// <returns>包含当前六个默认业务度量的新数组.</returns>
+    /// <returns>包含默认业务度量和品牌标识的新数组.</returns>
     public static TemplateMeasureDefinition[] DefaultMeasures() =>
     [
-        new("refresh_time", "", "Uncategorized", true, "数据刷新时间", "模板"),
+        new("refresh.time", "", "Uncategorized", true, "数据刷新时间", "模板"),
         new("version", "v1.0.0", "Uncategorized", true, "项目版本", "模板"),
         new("author", "", "Uncategorized", true, "项目作者", "模板"),
-        new("weburl_text", "焦棚子", "Uncategorized", true, "网站文字", "模板"),
+        new("logo", DefaultLogo.Value, "ImageUrl", true, "品牌标识", "模板"),
         new("weburl", "https://jiaopengzi.com", "WebUrl", true, "网站链接", "模板"),
-        new("weburl_tip", "https://jiaopengzi.com", "Uncategorized", true, "网站提示", "模板")
+        new("weburl.text", "焦棚子", "Uncategorized", true, "网站文字", "模板"),
+        new("weburl.tip", "https://jiaopengzi.com", "Uncategorized", true, "网站提示", "模板")
     ];
 
     /// <summary>保留原创建及配置入口的稳定输入错误, 不包含任意用户内容.</summary>

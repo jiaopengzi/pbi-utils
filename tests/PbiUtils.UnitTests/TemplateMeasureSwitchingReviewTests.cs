@@ -127,7 +127,7 @@ public sealed class TemplateMeasureSwitchingReviewTests
             VAR SvgStartImage1 = "data:image/svg+xml;utf8,"
             VAR ConfigValue1 = {DaxLiterals.Text(value)}
             VAR SvgMatchPosition1 = COALESCE(SEARCH("<svg*</svg>", ConfigValue1, 1, BLANK()), SEARCH("<svg*/>", ConfigValue1, 1, BLANK()))
-            VAR Result1 = IF(ISBLANK(SvgMatchPosition1) || LEFT(ConfigValue1, 5) = "data:" || LEFT(ConfigValue1, 7) = "http://" || LEFT(ConfigValue1, 8) = "https://", ConfigValue1, SvgStartImage1 & ConfigValue1)
+            VAR Result1 = IF(ISBLANK(SvgMatchPosition1) || LEFT(ConfigValue1, 5) = "data:" || LEFT(ConfigValue1, 7) = "http://" || LEFT(ConfigValue1, 8) = "https://", ConfigValue1, SvgStartImage1 & SUBSTITUTE(SUBSTITUTE(ConfigValue1, "%", "%25"), "#", "%23"))
             RETURN Result1
             """) : TemplateMeasureExpressions.LiteralMeasure(value);
 
@@ -245,7 +245,7 @@ public sealed class TemplateMeasureSwitchingReviewTests
                 VAR SvgStartImage = "data:image/svg+xml;utf8,"
                 VAR ConfigValue = {scalar}
                 VAR SvgMatchPosition = COALESCE(SEARCH("<svg*</svg>", ConfigValue, 1, BLANK()), SEARCH("<svg*/>", ConfigValue, 1, BLANK()))
-                VAR Result = IF(ISBLANK(SvgMatchPosition) || LEFT(ConfigValue, 5) = "data:" || LEFT(ConfigValue, 7) = "http://" || LEFT(ConfigValue, 8) = "https://", ConfigValue, SvgStartImage & ConfigValue)
+                VAR Result = IF(ISBLANK(SvgMatchPosition) || LEFT(ConfigValue, 5) = "data:" || LEFT(ConfigValue, 7) = "http://" || LEFT(ConfigValue, 8) = "https://", ConfigValue, SvgStartImage & SUBSTITUTE(SUBSTITUTE(ConfigValue, "%", "%25"), "#", "%23"))
                 RETURN Result
                 """) : "\n" + (sourceRowExists ? scalar : "BLANK ()");
 

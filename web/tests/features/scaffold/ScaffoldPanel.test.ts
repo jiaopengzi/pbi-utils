@@ -426,7 +426,18 @@ it("可选步骤初始跳过, 模板六字段平铺且可编辑, 切语言保留
     expect(switches.every((node) => !(node.element as HTMLInputElement).checked && node.attributes("aria-label") === "启用此步骤")).toBe(true)
     await wrapper.get('[data-test="project-name"] input').setValue("KeepMe")
     await wrapper.get('[data-step="scaffold-measures"]').trigger("click")
-    expect(wrapper.findAll(".scaffold-measures tbody tr")).toHaveLength(6)
+    const rows = wrapper.findAll(".scaffold-measures tbody tr")
+    expect(rows.map((row, index) => row.get<HTMLInputElement>(`input[aria-label="名称 ${index + 1}"]`).element.value)).toEqual([
+        "refresh.time",
+        "version",
+        "author",
+        "logo",
+        "weburl",
+        "weburl.text",
+        "weburl.tip",
+    ])
+    const logo = rows[3]!.get<HTMLInputElement>('input[aria-label="值 4"]').element.value
+    expect(new DOMParser().parseFromString(logo, "image/svg+xml").documentElement.id).toBe("jiaopengzi-logo-svg")
     setLocale("en-us")
     await wrapper.get('[data-step="scaffold-template"]').trigger("click")
     expect((wrapper.get('[data-test="project-name"] input').element as HTMLInputElement).value).toBe("KeepMe")

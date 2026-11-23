@@ -5,6 +5,7 @@
 // Description : 生成直接 DAX、TMDL 文本常量和 Config 文本查值度量, 仅完整识别的旧查值表达式可物化.
 
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using PbiUtils.Application.Code.Dax;
 using PbiUtils.Core;
@@ -14,6 +15,9 @@ namespace PbiUtils.Application.TemplateMeasures;
 /// <summary>根据模板内容、分类与宿主提供的表名生成确定的 DAX.</summary>
 public static partial class TemplateMeasureExpressions
 {
+    private const string SvgBase64Prefix = "data:image/svg+xml;base64,";
+    private const string SvgTextPrefix = "data:image/svg+xml;utf8,";
+
     /// <summary>将已转义的单个模板常量放在度量定义头下一行, 不缩进字符串内部换行且保留 32768 字符配置容量.</summary>
     /// <param name="value">模板的原始业务文本, 不作为 DAX 片段执行.</param>
     /// <returns>含起始 LF 且常量顶格的完整度量表达式.</returns>
@@ -33,7 +37,7 @@ public static partial class TemplateMeasureExpressions
         try
         {
             // 零行 CONCATENATEX 返回 BLANK, 存在空值行返回空字符串; 不以六字段中的哨兵值混淆两者.
-            var value = sourceRowExists ? DaxLiterals.Text(definition.Value) : "BLANK()";
+            var value = sourceRowExists ? DaxLiterals.Text(ConfigSourceValue(definition)) : "BLANK()";
             // 图像的 SEARCH/LEFT 由模型继续求值, 不用 C# 的 StartsWith 近似 DAX 通配符及排序规则.
             expression = definition.DataCategory == "ImageUrl" ? ConfigExpression(table, definition, variable, materializedValue: value)
                 : sourceRowExists ? LiteralMeasure(definition.Value) : "\nBLANK ()";
@@ -71,12 +75,33 @@ public static partial class TemplateMeasureExpressions
         return LiteralMeasure(dataCategory == "ImageUrl" ? ImageValue(value) : value);
     }
 
-    /// <summary>为裸 SVG 添加图片前缀, 允许 XML 声明和注释在根元素之前, 不改写已有 URI 或原文.</summary>
+    /// <summary>保留配置表的业务文本, 仅将声明为 Base64 SVG 的图像文本转为显示地址, 与 Config 分区刷新一致.</summary>
+    /// <param name="definition">带数据分类和公式标记的配置行.</param>
+    /// <returns>可写入参数表快照或物化查值的文本.</returns>
+    public static string ConfigSourceValue(TemplateMeasureDefinition definition) =>
+        definition.DataCategory == "ImageUrl" && !definition.IsExpression ? DecodeSvgUri(definition.Value) : definition.Value;
+
+    /// <summary>为裸 SVG 添加图片前缀, 允许 XML 声明和注释在根元素之前.</summary>
     /// <param name="value">模板中的完整图像文本, 不解析外部资源或执行 XML.</param>
-    /// <returns>已有 URI 和非 SVG 文本原样返回, 裸 SVG 仅在原文前补充 data URI 前缀.</returns>
+    /// <returns>SVG 使用文本数据 URI, 其他地址保留原文.</returns>
     private static string ImageValue(string value) => !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
         && !Uri.TryCreate(value, UriKind.Absolute, out _) && RawSvg().IsMatch(value)
-        ? "data:image/svg+xml;utf8," + value : value;
+        ? SvgTextUri(value) : DecodeSvgUri(value);
+
+    /// <summary>解码完整的 Base64 SVG 地址, 无效 Base64 或其他地址保留原文.</summary>
+    private static string DecodeSvgUri(string value)
+    {
+        if (!value.StartsWith(SvgBase64Prefix, StringComparison.OrdinalIgnoreCase)) return value;
+        try
+        {
+            var bytes = Convert.FromBase64String(value[SvgBase64Prefix.Length..]);
+            return SvgTextUri(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));
+        }
+        catch (FormatException) { return value; }
+    }
+
+    /// <summary>保留 SVG 的可读 XML, 转义可能被 URL 解析为转义序列或片段的字符.</summary>
+    private static string SvgTextUri(string svg) => SvgTextPrefix + svg.Replace("%", "%25", StringComparison.Ordinal).Replace("#", "%23", StringComparison.Ordinal);
 
     /// <summary>只识别根元素前的空白、XML 声明与完整注释, 不把注释内的 SVG 字样当作根元素.</summary>
     [GeneratedRegex(@"\A\s*(?:<\?xml\s[^<>]*\?>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*<svg(?:\s|/?>)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
@@ -136,7 +161,7 @@ public static partial class TemplateMeasureExpressions
             // Status 被引擎拒绝作为变量名; SEARCH 也会命中 URI 内的 SVG, 已有地址必须原样保留.
             expression = $"""
                 VAR {svgStart} =
-                    "data:image/svg+xml;utf8,"
+                    "{SvgTextPrefix}"
 
                 {basis}
 
@@ -172,7 +197,7 @@ public static partial class TemplateMeasureExpressions
                                 8
                             ) = "https://",
                         {configValue},
-                        {svgStart} & {configValue}
+                        {svgStart} & SUBSTITUTE ( SUBSTITUTE ( {configValue}, "%", "%25" ), "#", "%23" )
                     )
 
                 RETURN

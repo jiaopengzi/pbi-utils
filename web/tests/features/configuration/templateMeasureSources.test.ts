@@ -184,7 +184,7 @@ it("初次绑定读取有效 Config 文件六字段, 不以旧引擎参数替代
 
 it("Config 草稿保留公式类型, 切到 TMDL 读取模型中的最新公式并按原类型提交", async () => {
     const current = sourceContext()
-    const formula = { ...measure("refresh_time", "SELECTEDVALUE ( RefreshTime[RefreshTime] )"), enabled: true, isExpression: true }
+    const formula = { ...measure("refresh.time", "SELECTEDVALUE ( RefreshTime[RefreshTime] )"), enabled: true, isExpression: true }
     current.tmdlMeasures = [formula]
     current.measureConfiguration!.measures = [{ ...formula, value: "42" }]
     const view = await harness(current)

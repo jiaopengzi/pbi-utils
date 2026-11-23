@@ -40,7 +40,9 @@ public sealed class TemplateMeasureTextNormalizationTests
         var expression = database.Model.Tables["Measure"].Measures[definition.Name].Expression;
         DaxAssert.Contains("VAR ConfigTable = FILTER(", expression);
         DaxAssert.Contains("VAR ConfigValue = CONCATENATEX(ConfigTable, 'PbiUtilsTemplateMeasures'[value])", expression);
-        Assert.DoesNotContain("SUBSTITUTE", expression);
+        if (category == "ImageUrl")
+            DaxAssert.Contains("SUBSTITUTE(SUBSTITUTE(ConfigValue, \"%\", \"%25\"), \"#\", \"%23\")", expression);
+        else Assert.DoesNotContain("SUBSTITUTE", expression);
         Assert.DoesNotContain("UNICHAR", expression);
         Assert.DoesNotContain("LOOKUPVALUE", expression);
         using var json = JsonDocument.Parse(TemplateMeasureConfigurationStorage.JsonBytes(null, "config", [definition])!);

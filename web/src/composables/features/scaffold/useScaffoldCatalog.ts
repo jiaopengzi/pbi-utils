@@ -88,7 +88,7 @@ export function useScaffoldCatalog(
             definitions.value = value.periods
             templateDirectory.value = value.templateDirectory
             simulation.value = value.isSimulation === true
-            // 空集也是用户显式配置, 往返/刷新不得以默认六项复活已删除条目.
+            // 空集也是用户显式配置, 往返/刷新不得以默认项复活已删除条目.
             if (!measuresLoaded.value) {
                 measures.value = value.defaultMeasures
                 measuresLoaded.value = true

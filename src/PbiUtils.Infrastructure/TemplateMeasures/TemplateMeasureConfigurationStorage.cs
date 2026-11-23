@@ -204,7 +204,21 @@ public static class TemplateMeasureConfigurationStorage
         let
             Source = Json.Document(File.Contents(PbiUtilsProjectRoot & "/pbi-utils/config.json")),
             Rows = Source[MeasureTemplates],
-            DataRows = List.Transform(Rows, each Record.RemoveFields(_, {"isExpression"}, MissingField.Ignore)),
+            Base64Prefix = "data:image/svg+xml;base64,",
+            DecodeSvg = (value as text) as text =>
+                let
+                    Bytes = Binary.FromText(Text.Range(value, Text.Length(Base64Prefix)), BinaryEncoding.Base64),
+                    Svg = Text.TrimStart(Text.FromBinary(Bytes, TextEncoding.Utf8), {Character.FromNumber(65279)})
+                in
+                    try "data:image/svg+xml;utf8," & Text.Replace(Text.Replace(Svg, "%", "%25"), "#", "%23") otherwise value,
+            DataRows = List.Transform(Rows, each
+                let
+                    Row = Record.RemoveFields(_, {"isExpression"}, MissingField.Ignore)
+                in
+                    if Row[dataCategory] = "ImageUrl" and not Record.FieldOrDefault(_, "isExpression", false)
+                        and Text.StartsWith(Row[value], Base64Prefix, Comparer.OrdinalIgnoreCase)
+                    then Record.TransformFields(Row, {"value", DecodeSvg})
+                    else Row),
             Result = Table.FromRecords(DataRows, type table [name = text, value = text, dataCategory = text, status = logical, description = text, displayFolder = text])
         in
             Result

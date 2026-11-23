@@ -20,13 +20,19 @@ public sealed class TemplateMeasurePreferencesTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-measure-preferences-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>增删和关闭条目按完整配置回读, 空配置不会恢复为默认六项.</summary>
+    /// <summary>首次使用含 SVG 标识的默认值, 增删和关闭条目按完整配置回读, 空配置不会恢复默认项.</summary>
     [Fact]
     public void RemembersAddedRemovedDisabledAndEmptyDefinitions()
     {
         var store = new LocalTemplateMeasurePreferencesStore(root);
         var initial = store.Read();
-        Assert.Equal(6, initial.Measures.Length);
+        var logo = Assert.Single(initial.Measures, item => item.Name == "logo");
+        Assert.True(logo.Enabled);
+        Assert.False(logo.IsExpression);
+        Assert.Equal("ImageUrl", logo.DataCategory);
+        var svg = System.Xml.Linq.XElement.Parse(logo.Value);
+        Assert.Equal("{http://www.w3.org/2000/svg}svg", svg.Name.ToString());
+        Assert.Equal("jiaopengzi-logo-svg", (string?)svg.Attribute("id"));
         TemplateMeasureDefinition[] definitions = [new("custom", "value", "WebUrl", false, "description", "folder")];
         var saved = store.Save(definitions, initial.Baseline, default);
         Assert.Equal(definitions, new LocalTemplateMeasurePreferencesStore(root).Read().Measures);

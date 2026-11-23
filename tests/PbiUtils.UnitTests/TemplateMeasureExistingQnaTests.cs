@@ -56,7 +56,7 @@ public sealed class TemplateMeasureExistingQnaTests : IDisposable
         Assert.Contains("#table", ((TOM.MPartitionSource)unchanged.Model.Tables[ConfigTable].Partitions.Single().Source).Expression);
         Assert.Equal(manual, unchanged.Model.Cultures.Single().LinguisticMetadata.Content);
         foreach (var definition in definitions)
-            Assert.Equal("\n\"" + definition.Value + "\"", unchanged.Model.Tables["Measure"].Measures[definition.Name].Expression);
+            Assert.Equal(TemplateMeasureExpressions.ForModel(definition), unchanged.Model.Tables["Measure"].Measures[definition.Name].Expression);
         using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(PbipProjectLayout.ProjectRoot(entry), "pbi-utils", "config.json")));
         Assert.False(json.RootElement.TryGetProperty("MeasureTemplates", out _));
         Assert.True(json.RootElement.GetProperty("Custom").GetProperty("keep").GetBoolean());

@@ -38,11 +38,11 @@ public sealed class ScaffoldValidationTests
         Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Request() with { TemplateBaseline = "not-a-hash" }));
     }
 
-    private static readonly string[] expected = ["refresh_time", "version", "author", "weburl_text", "weburl", "weburl_tip"];
+    private static readonly string[] expected = ["refresh.time", "version", "author", "logo", "weburl", "weburl.text", "weburl.tip"];
 
-    /// <summary>当前默认配置包含六个固定名称, 使用受支持类别且每次调用返回独立集合.</summary>
+    /// <summary>默认模板名称稳定, 使用受支持类别且每次调用返回独立集合.</summary>
     [Fact]
-    public void ProvidesSixCurrentTemplateDefinitions()
+    public void ProvidesCurrentTemplateDefinitions()
     {
         var definitions = TemplateMeasureValidation.DefaultMeasures();
         Assert.Equal(expected, definitions.Select(item => item.Name));
@@ -50,7 +50,7 @@ public sealed class ScaffoldValidationTests
         Assert.Equal("Uncategorized", definitions[0].DataCategory);
         Assert.Contains(definitions, item => item.DataCategory == "WebUrl");
         definitions[0] = definitions[0] with { Name = "changed" };
-        Assert.Equal("refresh_time", TemplateMeasureValidation.DefaultMeasures()[0].Name);
+        Assert.Equal("refresh.time", TemplateMeasureValidation.DefaultMeasures()[0].Name);
     }
 
     /// <summary>大小写重复指标或不支持的数据类别在准备文件前失败.</summary>
