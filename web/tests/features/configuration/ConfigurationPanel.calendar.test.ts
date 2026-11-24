@@ -470,7 +470,7 @@ it("关系警告等待用户处理, 复制与关闭不提交, 可批量解除或
     await vi.advanceTimersByTimeAsync(60000)
     expect(wrapper.findComponent(CalendarRelationshipWarning).exists()).toBe(true)
     expect(action("继续应用日期表").attributes("disabled")).toBeDefined()
-    await action("复制关系备份").trigger("click")
+    await action("复制关系").trigger("click")
     expect(writeText).toHaveBeenCalledWith(
         "createOrReplace\n\trelationship M\n\t\tisActive: false\n\t\tfromColumn: Calendar.M\n\t\ttoColumn: MQHY.MQHY\n\n\trelationship Q\n\t\tisActive: false\n\t\tfromColumn: Calendar.Q\n\t\ttoColumn: MQHY.MQHY",
     )
@@ -481,12 +481,12 @@ it("关系警告等待用户处理, 复制与关闭不提交, 可批量解除或
 
     warning = await open()
     const checkboxes = warning.findAllComponents(ElCheckbox).map((item) => item.get<HTMLInputElement>("input"))
-    await action("全选").trigger("click")
+    await action("解除全部").trigger("click")
     expect(checkboxes.map((item) => item.element.checked)).toEqual([true, true])
-    await action("反选").trigger("click")
+    await action("反选全部").trigger("click")
     expect(checkboxes.map((item) => item.element.checked)).toEqual([false, false])
     await checkboxes[0]!.setValue(true)
-    await action("全选").trigger("click")
+    await action("解除全部").trigger("click")
     expect(checkboxes.map((item) => item.element.checked)).toEqual([true, true])
     expect(transport.applications).toHaveLength(0)
     await warning.findAllComponents(ElCheckbox)[0]!.get("input").setValue(false)
