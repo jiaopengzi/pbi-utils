@@ -56,8 +56,8 @@ public sealed class PowerBiTests
             ReadFile = endpoint => endpoint.ProcessId == 1 ? throw new AppException("POWER_BI_INSTANCE_CLOSED", "实例已关闭", 3) : new(null, "unavailable")
         };
         var instances = (await new PowerBiService(reader, TimeProvider.System).ExecuteAsync()).Instances;
-        Assert.Equal(["unavailable", "starting"], instances.Select(instance => instance.Status));
-        Assert.Equal("POWER_BI_INSTANCE_CLOSED", instances[0].ErrorCode);
+        var live = Assert.Single(instances);
+        Assert.Equal((2, "starting"), (live.ProcessId, live.Status));
     }
 
     /// <summary>同名实例仍分别返回平台核验的完整路径, 未核验路径不伪造为成功身份.</summary>
@@ -75,6 +75,56 @@ public sealed class PowerBiTests
         Assert.Equal(["verified", "verified", "unavailable"], result.Instances.Select(instance => instance.FileIdentityStatus));
         Assert.Equal("DESKTOP_BRIDGE_UNSUPPORTED", result.Instances[2].FileIdentityErrorCode);
         Assert.NotEqual(result.Instances[0].InstanceId, result.Instances[1].InstanceId);
+    }
+
+    /// <summary>仍在运行的实例即使不能读取模型, 也返回独立核验过的文件位置.</summary>
+    [Fact]
+    public async Task UnreadableModelRetainsVerifiedReportPath()
+    {
+        var reader = new Reader
+        {
+            Endpoints = [new(1, "same", 10, 1, 1000)],
+            ReadFile = _ => new(@"C:\team\same.pbix", "verified"),
+            Read = (_, _) => throw new AppException("POWER_BI_CONNECTION_FAILED", "无法读取模型", 3)
+        };
+        var instance = Assert.Single((await new PowerBiService(reader, TimeProvider.System).ExecuteAsync()).Instances);
+        Assert.Equal(("unavailable", "verified", @"C:\team\same.pbix"), (instance.Status, instance.FileIdentityStatus, instance.FilePath));
+    }
+
+    /// <summary>后台核对重新枚举进程, 仅复用在时限内且身份未变的详情; 手动扫描强制读取.</summary>
+    [Fact]
+    public async Task PollDropsClosedInstancesAndRefreshesChangedOrExpiredDetails()
+    {
+        var first = new PowerBiEndpoint(1, "same", 10, 1, 1000);
+        var other = new PowerBiEndpoint(2, "same", 20, 1, 2000);
+        var reader = new Reader { Endpoints = [first, other] };
+        var clock = new ScanClock();
+        var service = new PowerBiService(reader, clock);
+        await service.ExecuteAsync();
+        reader.Endpoints = [first];
+        var remaining = Assert.Single((await service.ExecuteAsync(reuseRecentDetails: true)).Instances);
+        Assert.Equal(first.InstanceId, remaining.InstanceId);
+        Assert.Equal(2, reader.ReadCount);
+        reader.Endpoints = [first with { EngineStarted = 2 }];
+        var replacement = Assert.Single((await service.ExecuteAsync(reuseRecentDetails: true)).Instances);
+        Assert.NotEqual(remaining.InstanceId, replacement.InstanceId);
+        Assert.Equal(3, reader.ReadCount);
+        clock.Seconds = 15;
+        await service.ExecuteAsync(reuseRecentDetails: true);
+        Assert.Equal(4, reader.ReadCount);
+        await service.ExecuteAsync();
+        Assert.Equal(5, reader.ReadCount);
+        reader.Endpoints = [];
+        Assert.Empty((await service.ExecuteAsync(reuseRecentDetails: true)).Instances);
+        Assert.Equal(6, reader.DiscoveryCount);
+    }
+
+    /// <summary>以秒推进详情缓存的单调时钟, 测试不依赖机器速度.</summary>
+    private sealed class ScanClock : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
     }
 
     /// <summary>空列表真实表示没有实例, 不伪造模型结果.</summary>
@@ -100,14 +150,13 @@ public sealed class PowerBiTests
                 : Task.FromResult<IReadOnlyList<PowerBiModel>>([new("模型", 1600, 3, 7)])
         };
         var result = await new PowerBiService(reader, TimeProvider.System).ExecuteAsync();
-        Assert.Equal(["starting", "unavailable", "connected", "unavailable"], result.Instances.Select(i => i.Status));
-        Assert.Equal("POWER_BI_INSTANCE_CLOSED", result.Instances[1].ErrorCode);
-        Assert.Equal(7, Assert.Single(result.Instances[2].Models).MeasureCount);
+        Assert.Equal(["starting", "connected", "unavailable"], result.Instances.Select(i => i.Status));
+        Assert.DoesNotContain(result.Instances, item => item.ProcessId == reader.Endpoints[1].ProcessId);
+        Assert.Equal(7, Assert.Single(result.Instances[1].Models).MeasureCount);
         Assert.Equal(2, reader.ReadCount);
         Assert.Null(result.Instances[0].InstanceId);
-        Assert.Null(result.Instances[1].InstanceId);
-        Assert.Equal(reader.Endpoints[2].InstanceId, result.Instances[2].InstanceId);
-        Assert.Null(result.Instances[3].InstanceId);
+        Assert.Equal(reader.Endpoints[2].InstanceId, result.Instances[1].InstanceId);
+        Assert.Null(result.Instances[2].InstanceId);
     }
 
     /// <summary>展示身份忽略报表标题, 任一进程、引擎启动时间或端口变化均隔离旧连接.</summary>
@@ -177,7 +226,7 @@ public sealed class PowerBiTests
         };
         var service = new PowerBiService(reader, TimeProvider.System);
         using var cancellation = new CancellationTokenSource();
-        var pending = service.ExecuteAsync(cancellation.Token);
+        var pending = service.ExecuteAsync(cancellationToken: cancellation.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal("BUSY", (await Assert.ThrowsAsync<AppException>(() => service.ExecuteAsync())).Code);
         cancellation.Cancel();

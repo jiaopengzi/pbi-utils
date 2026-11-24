@@ -118,7 +118,7 @@ export interface Methods extends ScaffoldMethods {
             hasExternalToolTarget?: boolean
         }
     }
-    "powerbi.instances": { params: Record<string, never>; result: PowerBiSnapshot }
+    "powerbi.instances": { params: { reuseRecentDetails?: boolean }; result: PowerBiSnapshot }
     doctor: {
         params: Record<string, never>
         result: {

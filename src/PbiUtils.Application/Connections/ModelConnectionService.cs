@@ -28,6 +28,14 @@ public interface IConnectedModelReader : IProjectReader
         => throw new AppException("UNSUPPORTED", "当前宿主不支持外部工具启动连接", 3);
     /// <summary>复核已注册本机引擎身份, 平台适配器应拒绝父窗口不变但引擎已经重启的目标.</summary>
     Task VerifyLocalAsync(string id, CancellationToken token) => Task.CompletedTask;
+    /// <summary>只读验证既有注册仍指向原模型. 通用适配器通过实际读取验证身份, Windows 采用轻量探测.</summary>
+    async Task<bool?> VerifyConnectionAsync(string path, string projectId, CancellationToken token)
+    {
+        var snapshot = await ReadAsync(path, token);
+        if (snapshot.ProjectId != projectId)
+            throw new AppException("MODEL_DISCONNECTED", "模型身份已改变, 请重新连接", 3);
+        return snapshot.Connection?.DesktopHasUnsavedChanges;
+    }
     /// <summary>注册宿主校验并绑定的远端目标, 此步骤不联网.</summary>
     string RegisterRemote(RemoteModelAddress address);
     /// <summary>服务模型仅接受当前账号的后端句柄, 默认适配器明确拒绝.</summary>
@@ -131,6 +139,10 @@ public sealed class ModelConnectionService(IConnectedModelReader reader, ILogger
         try { return await reader.ReadAsync(id, token); }
         catch { reader.Forget(id); throw; }
     }
+    /// <summary>验证当前宿主句柄与模型身份; 目标失联时传播失败, 不重新注册或修改连接.</summary>
+    public Task<bool?> VerifyConnectionAsync(string path, string projectId, CancellationToken token)
+        => reader.VerifyConnectionAsync(path, projectId, token);
+
     /// <summary>释放所有当前窗口的在线目标身份.</summary>
     public void Disconnect() => BusinessLog.Run(log, "ModelConnection.Disconnect", () => { reader.Disconnect(); });
 }

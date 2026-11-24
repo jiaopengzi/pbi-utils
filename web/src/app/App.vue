@@ -8,6 +8,7 @@
 <!-- 导航只管理显示状态; 业务读取由共享 C# 服务完成. -->
 <script setup lang="ts">
 import { useTemplateRef } from "vue"
+import UiDialog from "@/ui/UiDialog.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 // 显式调用的确认框需要单独引入品牌 SCSS, 模板按需导入不会补齐其样式.
@@ -28,6 +29,12 @@ import { useProductUpdates } from "@/composables/app/useProductUpdates"
 const modelTableEditor = useTemplateRef("modelTableEditor")
 const auxiliaryOutlet = useTemplateRef<HTMLElement>("auxiliaryOutlet")
 const {
+    loss,
+    fileDirty,
+    recoveryPath,
+    checking,
+    copyLostDraft,
+    verifyLostConnection,
     modules,
     page,
     collapsed,
@@ -94,6 +101,24 @@ useMessageNotices("application-workspace", () => [
 <template>
     <el-config-provider :locale="elementLocale">
         <HostDialog :bridge="bridge" @active="hostDialogActive = $event" />
+        <UiDialog
+            v-if="loss"
+            :model-value="true"
+            :title="t('app.connectionLost', { name: loss.name })"
+            :busy="!!loss.draft"
+            @update:model-value="loss = undefined"
+        >
+            <p v-if="loss.pending">{{ t("app.lostPending") }}</p>
+            <p v-if="loss.checkFile">{{ t("app.lostReport") }}</p>
+            <template v-if="loss.draft">
+                <p>{{ t("app.lostDraftHint") }}</p>
+                <el-input type="textarea" readonly :rows="8" :aria-label="t('app.unsaved')" :model-value="loss.draft" />
+            </template>
+            <template #footer>
+                <el-button @click="loss = undefined">{{ t(loss.draft ? "app.closeDraftCopy" : "app.closeLoss") }}</el-button>
+                <el-button v-if="loss.draft" type="primary" @click="copyLostDraft">{{ t("app.copyDraft") }}</el-button>
+            </template>
+        </UiDialog>
         <a class="skip-link" href="#workspace-main">{{ t("app.skip") }}</a>
         <div :class="['shell', { collapsed }]">
             <aside class="sidebar">
@@ -133,6 +158,7 @@ useMessageNotices("application-workspace", () => [
                     <div class="header-actions">
                         <span class="project-name" :title="project?.projectPath">{{ projectName }}</span>
                         <el-tag :type="project ? 'primary' : 'info'">{{ connectionLabel }}</el-tag>
+                        <el-tag v-if="fileDirty" type="warning" role="status">{{ t("app.saveDesktopFile") }}</el-tag>
                         <el-tag v-if="pendingChanges" type="warning">{{
                             needsVerification ? t("app.verify") : project?.saveResult?.errorCode ? t("app.savePending") : t("app.unsaved")
                         }}</el-tag>
@@ -145,12 +171,15 @@ useMessageNotices("application-workspace", () => [
                             >{{ needsVerification ? t("app.saveVerify") : t("app.retrySave") }}</el-button
                         >
                         <el-button
-                            v-if="!connectedDesktop && pendingChanges"
+                            v-if="project && !connectedDesktop && pendingChanges"
                             :class="{ 'operation-lock': busy && !needsVerification }"
                             :disabled="busy || needsVerification"
                             @click="finishEdits(true)"
                             >{{ t("app.discard") }}</el-button
                         >
+                        <el-button v-if="recoveryPath" :disabled="busy || checking" :loading="checking" @click="verifyLostConnection">{{
+                            t("app.reloadModel")
+                        }}</el-button>
                         <el-button v-if="connectedDesktop && pendingChanges" :disabled="busy" @click="finishEdits(true)">{{ t("app.reloadModel") }}</el-button>
                         <el-button v-if="project" :class="{ 'operation-lock': busy }" :loading="projectInspecting" :disabled="busy" @click="openProject(true)"
                             ><UiIcon name="refresh-cw" monochrome />{{ t("app.refreshModel") }}</el-button

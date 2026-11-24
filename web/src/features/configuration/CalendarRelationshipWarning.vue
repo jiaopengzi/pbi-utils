@@ -9,6 +9,7 @@
 import { computed, ref } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
+import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import UiDialog from "@/ui/UiDialog.vue"
 import type { CalendarRelationshipConflict, CalendarRelationshipResolution } from "../scaffold/contracts"
 
@@ -17,6 +18,9 @@ const props = defineProps<{ table: string; conflicts: CalendarRelationshipConfli
 const emit = defineEmits<{ close: []; resolve: [items: CalendarRelationshipResolution[]] }>()
 const { t } = useI18n()
 const choices = ref<CalendarRelationshipResolution[]>(props.conflicts.map(({ name }) => ({ name, action: "replace" })))
+useConnectionDraft("calendarRelationships", () =>
+    choices.value.some((choice) => choice.action === "remove" || choice.fromColumn || choice.toColumn) ? choices.value : undefined,
+)
 const allSelected = computed(() => choices.value.length > 0 && choices.value.every((choice) => choice.action === "remove"))
 const sides = ["from", "to"] as const
 const copyStatus = ref("")

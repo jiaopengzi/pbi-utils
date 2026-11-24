@@ -499,7 +499,9 @@
       "readOnly": true,
       "category": "success",
       "arguments": {
-        "parameters": {}
+        "parameters": {
+          "reuseRecentDetails": true
+        }
       },
       "errorCode": "",
       "fields": [

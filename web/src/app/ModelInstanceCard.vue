@@ -16,6 +16,8 @@ import UiPanel from "@/ui/UiPanel.vue"
 const props = defineProps<{
     title: string
     metadata?: string
+    /** Desktop 进程信息下方的已核验文件路径或文件状态说明. */
+    fileLocation?: string
     summary?: ModelSummary | null
     current?: boolean
     disabled?: boolean
@@ -57,6 +59,7 @@ function requestReason() {
             <div class="instance-details">
                 <h2 :title="title">{{ title }}</h2>
                 <span v-if="metadata" class="instance-metadata hint" :title="metadata">{{ metadata }}</span>
+                <span v-if="fileLocation" class="instance-metadata instance-file-location hint" :title="fileLocation">{{ fileLocation }}</span>
             </div>
             <dl class="instance-summary">
                 <div v-for="stat in statistics" :key="stat.key" class="instance-stat" :data-stat="stat.key">

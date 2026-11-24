@@ -6,9 +6,10 @@
  * Description : 本地UDF列表管理、定义编辑和精确基线删除确认弹窗.
 -->
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, watch } from "vue"
 import UdfFunctionRow from "./UdfFunctionRow.vue"
 import { groupLocalUdfPackages, preferredLocalUdfEntry, type LocalUdfPackage } from "./udfLocalPackages"
+import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
@@ -26,6 +27,15 @@ const props = defineProps<{
     sourceLabel: UdfSources["sourceLabel"]
 }>()
 const { manager, busy, locals, deleteTarget, editor, target, definition, sources } = props.state
+let initialDefinition = ""
+watch(
+    editor,
+    (open) => {
+        if (open) initialDefinition = JSON.stringify(definition)
+    },
+    { immediate: true, flush: "sync" },
+)
+useConnectionDraft("localFunction", () => (editor.value && JSON.stringify(definition) !== initialDefinition ? definition : undefined))
 const { edit, save, remove } = props.actions
 const { t } = useI18n()
 const groups = computed(() => groupLocalUdfPackages(locals.value))

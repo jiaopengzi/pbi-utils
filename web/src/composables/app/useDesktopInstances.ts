@@ -7,7 +7,7 @@
  */
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { projectSummary, scannedSummary } from "@/features/model/modelSummary"
-import { computed, onActivated, onMounted, onUnmounted, ref, watch } from "vue"
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue"
 import { BridgeClient, type ProjectSnapshot, type PowerBiInstance, type PowerBiSnapshot } from "@/bridge/client"
 import { hostText } from "@/i18n"
 import { useI18n } from "@/composables/i18n/useI18n"
@@ -53,6 +53,53 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     let mounted = true
     let deferredRefresh = false
     let activatedOnce = false
+    let panelActive = true
+    let pollTimer: ReturnType<typeof setInterval> | undefined
+    let pollRequest: { id: string; promise: Promise<PowerBiSnapshot> } | undefined
+    let pollGeneration = 0
+
+    /** 采用同一完整扫描结果, 同步实例数量、可操作状态及文件位置. */
+    function applySnapshot(result: PowerBiSnapshot) {
+        snapshot.value = result
+        snapshotFresh.value = true
+        snapshotStale.value = false
+    }
+
+    /** 可见且空闲时重新枚举当前实例. 后台请求不占用操作栏, 前台动作优先, 隐藏或卸载后丢弃迟到结果. */
+    async function pollInstances() {
+        if (!mounted || !panelActive || document.hidden || loading.value || props.disabled || pollRequest) return
+        const generation = pollGeneration
+        const current = () => generation === pollGeneration && mounted && panelActive && !document.hidden && !loading.value && !props.disabled
+        const request = (pollRequest = props.bridge.request("powerbi.instances", { reuseRecentDetails: true }))
+        try {
+            const result = await request.promise
+            if (current()) {
+                if (snapshotStale.value && operation.value === "scan") error.value = ""
+                applySnapshot(result)
+            }
+        } catch {
+            // 自动核对失败保留上次卡片并标明过期, 用户主动刷新仍显示具体错误.
+            if (current()) {
+                snapshotFresh.value = false
+                snapshotStale.value = true
+            }
+        } finally {
+            pollRequest = undefined
+        }
+    }
+
+    /** 页面隐藏时停止定时器, 恢复可见时立即补查, 同一时刻至多一个后台枚举. */
+    function updatePolling() {
+        pollGeneration++
+        clearInterval(pollTimer)
+        if (panelActive && !document.hidden && mounted) {
+            pollTimer = setInterval(() => void pollInstances(), 3000)
+        }
+    }
+    function visibilityChanged() {
+        updatePolling()
+        if (!document.hidden) void pollInstances()
+    }
 
     useOperationMessage(() =>
         loading.value && operationMessageVisible.value
@@ -75,15 +122,15 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
         emit("busy", true)
         error.value = ""
         snapshotFresh.value = false
-        const request = props.bridge.request("powerbi.instances", {})
-        requestId.value = request.id
+        pollGeneration++
         try {
+            // 手动/重新激活的完整扫描等待后台请求退出共享门闩, 避免 BUSY 或旧卡片覆盖新快照.
+            if (pollRequest) await pollRequest.promise.catch(() => undefined)
+            if (!mounted) return
+            const request = props.bridge.request("powerbi.instances", {})
+            requestId.value = request.id
             const result = await request.promise
-            if (mounted) {
-                snapshot.value = result
-                snapshotFresh.value = true
-                snapshotStale.value = false
-            }
+            if (mounted) applySnapshot(result)
         } catch (e) {
             if (mounted) {
                 snapshotStale.value = true
@@ -133,7 +180,7 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
 
     /** 当前实例只导航到已绑定的模型; 其他实例保持原连接与宿主身份复核流程. */
     function activateInstance(instance: PowerBiInstance) {
-        if (loading.value || props.disabled || !snapshotFresh.value) return
+        if (loading.value || props.disabled || !snapshotFresh.value || !snapshot.value?.instances.includes(instance)) return
         if (isCurrentInstance(instance)) emit("viewModel")
         else void selectInstance(instance)
     }
@@ -141,6 +188,7 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     /** 仅选择含唯一可读模型的 Desktop 实例; 空模型/多模型不发请求, 后端继续复核身份, 当前连接不重复提交. */
     async function selectInstance(instance: PowerBiInstance) {
         if (loading.value || props.disabled || !snapshotFresh.value || !hasReadableModel(instance) || isCurrentInstance(instance)) return
+        pollGeneration++
         operationMessageVisible.value = true
         operation.value = "connect"
         loading.value = true
@@ -181,23 +229,31 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
 
     /** 文件连接成功后由父级更新刷新标记; 合并在途变更, 等待原请求排空和导航锁解除后只补一次扫描. */
     function refreshWhenAvailable() {
-        if (!mounted || props.disabled || loading.value || !deferredRefresh) return
+        if (!mounted || !panelActive || props.disabled || loading.value || !deferredRefresh) return
         deferredRefresh = false
         void refresh(false)
     }
 
     /** 面板在最近文件连接中挂载时延后首次扫描, 父请求结束后只补一次, 失败不循环重试. */
     onMounted(() => {
+        document.addEventListener("visibilitychange", visibilityChanged)
+        updatePolling()
         deferredRefresh = true
         refreshWhenAvailable()
     })
     /** 来源切回 Desktop 时复用卡片并重新核验; 首次挂载沿用原扫描, 不重复提交. */
     onActivated(() => {
+        panelActive = true
+        updatePolling()
         if (activatedOnce) {
             deferredRefresh = true
             refreshWhenAvailable()
         }
         activatedOnce = true
+    })
+    onDeactivated(() => {
+        panelActive = false
+        updatePolling()
     })
     watch(
         () => [props.disabled, props.refreshKey, loading.value] as const,
@@ -208,6 +264,12 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     )
     onUnmounted(() => {
         mounted = false
+        updatePolling()
+        document.removeEventListener("visibilitychange", visibilityChanged)
+        if (pollRequest) {
+            // 组件已卸载, 取消回执无展示目标; 原扫描自行排空并忽略迟到结果.
+            void props.bridge.request("request.cancel", { requestId: pollRequest.id }).promise.catch(() => undefined)
+        }
         void cancel()
     })
     return {

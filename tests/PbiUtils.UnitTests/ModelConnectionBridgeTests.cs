@@ -11,7 +11,9 @@ using PbiUtils.Host.Bridge.Session;
 using PbiUtils.Host.Bridge.Connections;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Connections;
+using PbiUtils.Application.Models.Editing;
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using PbiUtils.Application;
@@ -371,11 +373,93 @@ public sealed class ModelConnectionBridgeTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+    /// <summary>各在线来源均在空闲时核验原目标. 短暂故障恢复后重新计数, 连续失败后清空宿主并允许重新连接.</summary>
+    [Theory]
+    [InlineData("desktop")]
+    [InlineData("ssas-xmla")]
+    [InlineData("powerbi-service")]
+    public async Task IdleMonitorDisconnectsOnlyAfterConfirmedLoss(string kind)
+    {
+        var clock = new ManualClock();
+        using var fixture = new Fixture(clock: clock);
+        switch (kind)
+        {
+            case "desktop": await fixture.Call("project.connectLocal", new { processId = "100" }); break;
+            case "ssas-xmla": await fixture.Call("project.connectRemote", await fixture.RemoteParametersAsync()); break;
+            default: await fixture.Call("project.connectService", new { modelId = "service-model" }); break;
+        }
+        var path = fixture.Last.GetProperty("result").GetProperty("projectPath").GetString();
+        var poll = TimeSpan.FromSeconds(kind == "desktop" ? 2 : 15);
+        await clock.FireMonitorAsync(poll, () => fixture.Reader.Fail = true);
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2), () => fixture.Reader.Fail = false);
+        Assert.Equal(path, Assert.Single(fixture.Reader.Targets).Key);
+        await clock.FireMonitorAsync(poll, () => fixture.Reader.Fail = true);
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2));
+        var lost = await fixture.Lost.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(path, lost.GetProperty("projectPath").GetString());
+        Assert.False(lost.GetProperty("recoveryPending").GetBoolean());
+        await fixture.Call("project.inspect", new { });
+        Assert.Equal("PROJECT_NOT_SELECTED", fixture.Last.GetProperty("error").GetProperty("code").GetString());
+        Assert.Empty(fixture.Reader.Targets);
+        fixture.Reader.Fail = false;
+        await fixture.Call("project.connectLocal", new { processId = "101" });
+        Assert.NotEqual(path, fixture.Last.GetProperty("result").GetProperty("projectPath").GetString());
+    }
+
+    /// <summary>失联不丢弃待核验回执; 禁止新写入, 原目标回读成功后才能释放.</summary>
+    [Fact]
+    public async Task LossRetainsPendingCommitUntilVerified()
+    {
+        var clock = new ManualClock();
+        using var fixture = new Fixture(clock: clock, withEdits: true);
+        fixture.Reader.SaveResult = new(true, false, false, "核验", "EXECUTION_NEEDS_VERIFICATION");
+        await fixture.Call("project.connectLocal", new { processId = "100" });
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2), () => fixture.Reader.Fail = true);
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2));
+        Assert.True((await fixture.Lost.Task.WaitAsync(TimeSpan.FromSeconds(3))).GetProperty("recoveryPending").GetBoolean());
+        await fixture.Call("model.save", new { });
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", fixture.Last.GetProperty("error").GetProperty("code").GetString());
+        await fixture.Call("model.discard", new { });
+        Assert.Equal("TEST_READ_FAILED", fixture.Last.GetProperty("error").GetProperty("code").GetString());
+        Assert.Single(fixture.Reader.Targets);
+        fixture.Reader.Fail = false;
+        fixture.Reader.SaveResult = null;
+        await fixture.Call("model.discard", new { });
+        Assert.True(fixture.Last.TryGetProperty("result", out _));
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2));
+        await fixture.Released.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await fixture.Call("project.inspect", new { });
+        Assert.Equal("PROJECT_NOT_SELECTED", fixture.Last.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    /// <summary>旧探测即使忽略取消并迟到失败, 也无法撤销已切换的新目标; 关闭排空在途探测.</summary>
+    [Fact]
+    public async Task LateMonitorCannotDisconnectReplacement()
+    {
+        var clock = new ManualClock();
+        using var fixture = new Fixture(clock: clock);
+        await fixture.Call("project.connectLocal", new { processId = "100" });
+        fixture.Reader.Block = true;
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2));
+        await fixture.Reader.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        fixture.Reader.Block = false;
+        await fixture.Call("project.connectLocal", new { processId = "101" });
+        var replacement = fixture.Last.GetProperty("result").GetProperty("projectPath").GetString();
+        fixture.Reader.Release.TrySetResult();
+        await clock.FireMonitorAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(replacement, Assert.Single(fixture.Reader.Targets).Key);
+        Assert.False(fixture.Lost.Task.IsCompleted);
+        await fixture.Bridge.ShutdownAsync();
+        Assert.Empty(fixture.Reader.Targets);
+    }
+
     /// <summary>每个测试隔离桥接结果与模型状态.</summary>
     private sealed class Fixture : IDisposable
     {
         private readonly ConcurrentQueue<JsonElement> messages = new();
         public Reader Reader { get; } = new();
+        public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<JsonElement> Lost { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public BridgeSession Bridge { get; }
         public CapturingLogger Log { get; } = new();
         public int MessageCount => messages.Count;
@@ -384,11 +468,20 @@ public sealed class ModelConnectionBridgeTests
             .Select(message => message.GetProperty("requestPhase").GetProperty("phase").GetString()!)];
         /// <summary>使用真实共享服务创建单窗口桥接.</summary>
         public Fixture(IPowerBiServiceClient? cloud = null, TimeProvider? clock = null, Func<CancellationToken, Task<string?>>? selectFile = null,
-            IPowerBiRecentModelStore? recentModelStore = null, LocalRecentProjects? recentProjects = null)
+            IPowerBiRecentModelStore? recentModelStore = null, LocalRecentProjects? recentProjects = null, bool withEdits = false)
         {
             var remoteForm = new RemoteConnectionForm(new(Path.Combine(Path.GetTempPath(), "pbi-remote-bridge-" + Guid.NewGuid().ToString("N"))));
-            Bridge = new(new(false, null), new(new RuntimeEnvironment()), text => messages.Enqueue(JsonSerializer.Deserialize<JsonElement>(text)), "test",
-                projects: new(Reader), connections: new(Reader, localFiles: new TestLocalFileConnection(Reader)), selectProject: selectFile ?? (_ => Task.FromResult<string?>("file.pbip")), cloudConnection: new(cloud ?? new Cloud(), recentModelStore: recentModelStore), remoteForm: remoteForm, requestTimeProvider: clock, recentProjects: recentProjects, logger: Log);
+            Bridge = new(new(false, null), new(new RuntimeEnvironment()), text =>
+            {
+                var message = JsonSerializer.Deserialize<JsonElement>(text);
+                messages.Enqueue(message);
+                if (message.TryGetProperty("workspaceChanged", out var change) && change.TryGetProperty("connectionLost", out var lost))
+                {
+                    Lost.TrySetResult(lost);
+                    if (!lost.GetProperty("recoveryPending").GetBoolean()) Released.TrySetResult();
+                }
+            }, "test",
+                projects: new(Reader), connections: new(Reader, localFiles: new TestLocalFileConnection(Reader)), selectProject: selectFile ?? (_ => Task.FromResult<string?>("file.pbip")), cloudConnection: new(cloud ?? new Cloud(), recentModelStore: recentModelStore), remoteForm: remoteForm, requestTimeProvider: clock, recentProjects: recentProjects, logger: Log, edits: withEdits ? new ModelEditService(Reader, Reader) : null);
         }
         /// <summary>构造与真实网页相同的结构化请求.</summary>
         public Task Call(string method, object parameters, string? id = null) => Bridge.ReceiveAsync(OriginPolicy.Production,
@@ -398,7 +491,8 @@ public sealed class ModelConnectionBridgeTests
                 id = id ?? Guid.NewGuid().ToString("N"),
                 method,
                 @params = parameters,
-                connectionRevision = messages.Where(message => message.TryGetProperty("connectionRevision", out _)).Select(message => message.GetProperty("connectionRevision").GetInt64()).DefaultIfEmpty().Max()
+                connectionRevision = messages.Select(message => message.TryGetProperty("connectionRevision", out var revision) ? revision.GetInt64()
+                    : message.TryGetProperty("workspaceChanged", out var change) ? change.GetProperty("revision").GetInt64() : 0).DefaultIfEmpty().Max()
             }));
         /// <summary>读取实际宿主表单身份并构造无保存副作用的完整合成输入.</summary>
         public async Task<object> RemoteParametersAsync(bool windows = false)
@@ -425,10 +519,13 @@ public sealed class ModelConnectionBridgeTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             Messages.Add(formatter(state, exception) + exception);
     }
-    private sealed class Reader : IConnectedModelReader
+    private sealed class Reader : IConnectedModelReader, IModelEditWorkspace
     {
         public Dictionary<string, string> Targets { get; } = [];
         public bool Fail { get; set; }
+        public ModelSaveResult? SaveResult { get; set; }
+        /// <summary>监听与待核验回读不应创建写草稿.</summary>
+        public Task<IModelDraft> CreateDraftAsync(ProjectSnapshot snapshot, CancellationToken token) => throw new InvalidOperationException("Unexpected draft");
         public bool Block { get; set; }
         public CancellationToken Token { get; private set; }
         public RemoteWindowsCredential? LastCredential { get; private set; }
@@ -456,18 +553,31 @@ public sealed class ModelConnectionBridgeTests
             token.ThrowIfCancellationRequested();
             if (Fail) throw new AppException("TEST_READ_FAILED", "模拟读取失败");
             var source = Targets.GetValueOrDefault(path, "pbip");
-            return new(path, path, "baseline", source, "report", "1", null, new("Model", 1600, "en-US", [], [], [], 0, 0), [], [], [], new(source, source));
+            return new(path, path, "baseline", source, "report", "1", null, new("Model", 1600, "en-US", [], [], [], 0, 0), [], [], [], new(source, source), SaveResult: SaveResult);
         }
     }
     /// <summary>仅用于请求时限测试的手动时钟, 不依赖实际睡眠或外部服务.</summary>
     private sealed class ManualClock : TimeProvider
     {
         public List<ManualTimer> Timers { get; } = [];
+        private readonly Channel<(ManualTimer Timer, TimeSpan Delay)> monitorTimers = Channel.CreateUnbounded<(ManualTimer, TimeSpan)>();
         private TimeSpan now;
+
+        /// <summary>等待监听真正安排下一轮, 核对间隔后触发它; 请求时限计时器独立.</summary>
+        public async Task FireMonitorAsync(TimeSpan expected, Action? beforeFire = null)
+        {
+            var next = await monitorTimers.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(expected, next.Delay);
+            beforeFire?.Invoke();
+            next.Timer.FireStale();
+        }
         /// <summary>创建可由测试推进的单次计时器.</summary>
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            var timer = new ManualTimer(callback, state, now + dueTime); Timers.Add(timer); return timer;
+            var timer = new ManualTimer(callback, state, now + dueTime);
+            Timers.Add(timer);
+            if (dueTime.TotalSeconds is 2 or 15) monitorTimers.Writer.TryWrite((timer, dueTime));
+            return timer;
         }
         /// <summary>推进当前时刻并调用到期计时器.</summary>
         public void Advance(TimeSpan duration)

@@ -75,6 +75,11 @@ useMessageNotices("desktop-instances", () => [!!error.value && { key: "error", m
                 <ModelInstanceCard
                     :title="instance.title"
                     :metadata="`${t('powerbi.process')} ${instance.processId}${instance.port ? ` · localhost:${instance.port}` : ''}`"
+                    :file-location="
+                        instance.fileIdentityStatus === 'verified' && instance.filePath
+                            ? instance.filePath
+                            : t(instance.fileIdentityStatus === 'unsaved' ? 'powerbi.fileUnsaved' : 'powerbi.fileUnavailable')
+                    "
                     :summary="
                         isCurrentInstance(instance) && activeProject
                             ? projectSummary(activeProject)

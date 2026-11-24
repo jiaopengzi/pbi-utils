@@ -188,8 +188,7 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
                 var model = ModelSnapshotMapper.Map(db, target.Endpoint is { } local ? DesktopModelName(local.Title) : service?.ModelName ?? db.Name);
                 cancellationToken.ThrowIfCancellationRequested();
                 BusinessLog.ModelStage(log, "MetadataCompleted");
-                var accountIdentity = service?.AccountId ?? target.Credential?.Use((name, _) => name.ToUpperInvariant());
-                var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((service?.Server ?? target.Server) + "|" + db.ID + "|" + target.Endpoint?.EngineStarted + "|" + accountIdentity)));
+                var identity = ModelIdentity(target, service, db.ID);
                 var baseline = target.Endpoint is not null ? DesktopDefinitionFingerprint(db)
                     : Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(model)));
                 var kind = service is not null ? "powerbi-service" : target.Endpoint is null ? "ssas-xmla" : "desktop";
@@ -212,10 +211,17 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
         if (target.Endpoint is { } fileEndpoint)
         {
             var file = await discovery.ReadFileIdentityAsync(fileEndpoint, cancellationToken);
-            snapshot = snapshot with { Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode } };
+            snapshot = snapshot with { Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode, DesktopHasUnsavedChanges = file.HasUnsavedChanges } };
         }
         return target.Endpoint is null ? snapshot : await RetryCompletedConfigurationCleanupAsync(snapshot, target, cancellationToken);
     });
+    /// <summary>按已认证的服务器、实际数据库 ID、引擎启动时间和账号构造目标身份, 与模型定义变化独立.</summary>
+    private static string ModelIdentity(Target target, PowerBiServiceTarget? service, string databaseId)
+    {
+        var account = service?.AccountId ?? target.Credential?.Use((name, _) => name.ToUpperInvariant());
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((service?.Server ?? target.Server) + "|" + databaseId + "|" + target.Endpoint?.EngineStarted + "|" + account)));
+    }
+
     /// <summary>清除后端目标; 每次读取的 TOM 连接已由 using 释放.</summary>
     public void Disconnect()
     {

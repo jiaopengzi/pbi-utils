@@ -9,6 +9,7 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { ElMessageBox } from "element-plus"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, isReadOnlyProject, requiresModelVerification } from "@/bridge/modelAccess"
+import { useConnectionLoss } from "./useConnectionLoss"
 import { useRecentProjects } from "@/composables/app/useRecentProjects"
 import { reconcileProjectSnapshot } from "@/features/model/reconcileProjectSnapshot"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
@@ -114,7 +115,18 @@ export function useApplicationWorkspace() {
               }
             : undefined,
     )
-    const pendingChanges = computed(() => hasPendingModelUpdate(project.value))
+    const { loss, fileDirty, recoveryPath, checking, copyLostDraft, verifyLostConnection } = useConnectionLoss(bridge, project, modelEditSession, () => {
+        project.value = undefined
+        connectionNavigationPending.value = false
+        saveMessage.value = ""
+        error.value = ""
+        modelPanelBusy.value = false
+        modelEditorBusy.value = false
+        if (bridge.value) invalidateModelReads(bridge.value)
+        desktopRefreshKey.value++
+        if (page.value === "model") page.value = "connections"
+    })
+    const pendingChanges = computed(() => !!recoveryPath.value || hasPendingModelUpdate(project.value))
     const { preferenceSaving, recentDeleting, recentProjects, recentLocalItems, updateRecentVisibility, deleteRecentProject } = useRecentProjects(
         bridge,
         busy,
@@ -258,7 +270,7 @@ export function useApplicationWorkspace() {
     }
     /** 接收实际保存结果, 部分完成按警告展示, 不把引擎提交误报为文件保存. */
     function acceptEdit(snapshot: ProjectSnapshot) {
-        if (!mounted) return
+        if (!mounted || !project.value || project.value.projectPath !== snapshot.projectPath || project.value.projectId !== snapshot.projectId) return
         project.value = snapshot
         const result = snapshot.saveResult
         saveMessage.value =
@@ -361,6 +373,12 @@ export function useApplicationWorkspace() {
         bridge.value?.dispose()
     })
     return {
+        loss,
+        fileDirty,
+        recoveryPath,
+        checking,
+        copyLostDraft,
+        verifyLostConnection,
         modules,
         page,
         collapsed,

@@ -111,7 +111,7 @@ public sealed class PowerBiSchemaReader(Func<IPowerBiSchemaSession>? createSessi
         if (model.Measures.Count == 0) warnings.Add("服务架构未返回度量值; 请核对当前模型和架构读取权限, 不代表已确认模型没有度量值");
         if (model.Measures.Any(m => string.IsNullOrWhiteSpace(m.Expression))) warnings.Add("部分度量值 DAX 定义未提供, 只能查看实际返回的名称和属性");
         token.ThrowIfCancellationRequested();
-        var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(target.Server + "|" + target.DatabaseId + "|" + target.AccountId)));
+        var identity = ModelIdentity(target);
         var baseline = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(model)));
         return new(projectPath, identity, baseline, "Power BI Service / 架构", "在线模型不含报表布局", session.ServerVersion, null,
             model, [], [], warnings, new("powerbi-service", "Power BI Service", true, ModelId: modelId));
@@ -129,6 +129,10 @@ public sealed class PowerBiSchemaReader(Func<IPowerBiSchemaSession>? createSessi
             }
         }
     }
+    /// <summary>为受限架构的读取、统计和失联探测生成相同的云、数据库及账号身份.</summary>
+    internal static string ModelIdentity(PowerBiServiceTarget target)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(target.Server + "|" + target.DatabaseId + "|" + target.AccountId)));
+
     /// <summary>只采用当前目录的唯一有效值; 缺失或歧义时以模型内部的未知值0表示.</summary>
     /// <param name="catalogs">当前连接的可选固定目录行集.</param>
     /// <param name="catalog">已绑定并打开的目录名称.</param>

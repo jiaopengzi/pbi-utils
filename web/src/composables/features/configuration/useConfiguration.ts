@@ -343,6 +343,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 operation === "measures" && isModelUpdateComplete(value.project) && value.measureConfiguration?.mode === requestedMeasureMode
                     ? requestedMeasureMode
                     : undefined,
+                isModelUpdateComplete(value.project) ? operation : undefined,
             )
             emit("updated", value.project)
             await nextTick()

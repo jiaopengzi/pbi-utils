@@ -10,6 +10,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch 
 import type { InputInstance } from "element-plus"
 import type { BridgeClient } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
+import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import UiDialog from "@/ui/UiDialog.vue"
 import { localDate } from "@/features/sample/presentation"
 import type { WorkdayOverride } from "./contracts"
@@ -26,6 +27,7 @@ const text = ref(""),
     busy = ref(false),
     error = ref(""),
     parsed = ref<WorkdayOverride[]>()
+useConnectionDraft("workdayImport", () => (open.value && text.value ? { text: text.value, delimiter: delimiter.value, replace: replace.value } : undefined))
 const separator = computed(() => (delimiter.value === "tsv" ? "\t" : ","))
 const exampleHeader = computed(() => t("scaffold.importHeader").replaceAll(",", separator.value))
 const preview = computed(() => (parsed.value ? previewWorkdays(props.overrides, parsed.value) : []))

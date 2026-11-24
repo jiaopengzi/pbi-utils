@@ -1,0 +1,103 @@
+/**
+ * FilePath    : pbi-utils\web\src\composables\app\useConnectionLoss.ts
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 消费宿主失联通知, 在模型页面卸载前收集尚未保存的编辑输入.
+ */
+import { ref, shallowRef, watch, type Ref } from "vue"
+import type { BridgeClient, ProjectSnapshot } from "@/bridge/client"
+import type { ModelEditSession } from "@/features/model/modelEditSession"
+import { lostConfigurationDraft } from "@/features/configuration/session"
+import { useConnectionDrafts } from "./useConnectionDrafts"
+import { useI18n } from "@/composables/i18n/useI18n"
+import { useFeedback } from "@/composables/ui/useFeedback"
+
+/** 绑定当前客户端和目标, 仅对匹配的失联事件保留草稿并清空展示. 待核验提交继续使用原会话回读. */
+export function useConnectionLoss(
+    bridge: Ref<BridgeClient | undefined>,
+    project: Ref<ProjectSnapshot | undefined>,
+    editSession: Ref<ModelEditSession | undefined>,
+    clear: () => void,
+) {
+    const { t } = useI18n()
+    const { showFeedback } = useFeedback()
+    const collect = useConnectionDrafts()
+    const loss = shallowRef<{ name: string; draft: string; checkFile: boolean; pending: boolean }>()
+    const recoveryPath = ref("")
+    const checking = ref(false)
+    const fileDirty = ref<boolean>()
+    watch(
+        () => project.value?.projectPath,
+        () => {
+            fileDirty.value = project.value?.connection?.desktopHasUnsavedChanges ?? undefined
+        },
+        { flush: "sync" },
+    )
+    watch(
+        bridge,
+        (client, _, onCleanup) => {
+            if (!client) return
+            onCleanup(
+                client.onDesktopFileState((state) => {
+                    const current = project.value
+                    if (current?.connection?.kind === "desktop" && current.projectPath === state.projectPath && current.projectId === state.projectId)
+                        fileDirty.value = state.hasUnsavedChanges
+                }),
+            )
+            onCleanup(
+                client.onConnectionLost((event) => {
+                    if (recoveryPath.value === event.projectPath && !event.recoveryPending) {
+                        recoveryPath.value = ""
+                        if (loss.value) loss.value = { ...loss.value, pending: false }
+                        return true
+                    }
+                    const current = project.value
+                    if (!current || event.projectPath !== current.projectPath || event.projectId !== current.projectId) return false
+                    const drafts = collect()
+                    const table = editSession.value
+                    if (table && (table.value !== table.sourceValue || table.conflict))
+                        drafts.table = { table: table.table, object: table.objectName, property: table.property, value: table.value }
+                    const configuration = lostConfigurationDraft(client, current.projectPath)
+                    if (configuration) drafts.configuration = configuration
+                    const draft = Object.keys(drafts).length ? JSON.stringify(drafts, null, 2) : ""
+                    const checkFile =
+                        current.connection?.kind === "desktop" &&
+                        (fileDirty.value ?? (current.saveResult?.modelSaved === true && !current.saveResult.fileSaved))
+                    const name = current.model.name
+                    recoveryPath.value = event.recoveryPending ? current.projectPath : ""
+                    if (draft || checkFile || event.recoveryPending) loss.value = { name, draft, checkFile, pending: event.recoveryPending }
+                    else showFeedback({ message: t("app.connectionLost", { name }), type: "warning" })
+                    clear()
+                    return true
+                }),
+            )
+        },
+        { flush: "sync" },
+    )
+
+    /** 由用户显式复制, 剪贴板拒绝时保留可选中的完整原文供手动保存. */
+    async function copyLostDraft(): Promise<void> {
+        if (!loss.value?.draft) return
+        try {
+            await navigator.clipboard.writeText(loss.value.draft)
+            showFeedback({ message: t("model.copied"), type: "success" })
+        } catch {
+            showFeedback({ message: t("model.copyFailed"), type: "warning" })
+        }
+    }
+
+    /** 仅回读原模型以核验上次提交. 宿主在确认后通知释放恢复上下文, 失败仍可再次核验. */
+    async function verifyLostConnection(): Promise<void> {
+        if (!bridge.value || !recoveryPath.value || checking.value) return
+        checking.value = true
+        try {
+            await bridge.value.request("model.discard", {}).promise
+        } catch (error) {
+            showFeedback({ message: error instanceof Error ? error.message : t("app.connectionFailed"), type: "error" })
+        } finally {
+            checking.value = false
+        }
+    }
+    return { loss, fileDirty, recoveryPath, checking, copyLostDraft, verifyLostConnection }
+}

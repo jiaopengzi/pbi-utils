@@ -10,8 +10,6 @@ using PbiUtils.Windows.Connections.PowerBiService;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Logging;
 using PbiUtils.Application.Connections;
-using System.Security.Cryptography;
-using System.Text;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
@@ -84,7 +82,7 @@ public sealed partial class ConnectedModelReader
         var limited = service?.Server.StartsWith("pbiazure://", StringComparison.Ordinal) == true;
         if (limited)
         {
-            var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(service!.Server + "|" + service.DatabaseId + "|" + service.AccountId)));
+            var identity = PowerBiSchemaReader.ModelIdentity(service!);
             if (identity != snapshot.ProjectId) throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重新读取统计", 3);
         }
         var ssas = service is null && target.Endpoint is null && !target.Server.Contains("://", StringComparison.Ordinal);

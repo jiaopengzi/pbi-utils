@@ -128,7 +128,11 @@ public sealed partial class BridgeSession
             connections?.Retain(snapshot.ProjectPath.StartsWith("model://", StringComparison.Ordinal) ? snapshot.ProjectPath : null);
             var changed = flight.Method != "project.inspect" || projectPath != snapshot.ProjectPath || workspaceId != snapshot.ProjectId;
             projectPath = snapshot.ProjectPath; workspaceId = snapshot.ProjectId; connectionKind = snapshot.Connection?.Kind ?? "pbip";
-            if (changed) PublishWorkspaceChanged(snapshot, flight);
+            if (changed)
+            {
+                PublishWorkspaceChanged(snapshot, flight);
+                MonitorProject(snapshot);
+            }
         }
     }
     /// <summary>断开只清理本窗口当前模型, Power BI 登录可供下一次连接使用.</summary>
@@ -140,6 +144,7 @@ public sealed partial class BridgeSession
             BeginCommit(flight);
             RequireSavedModel(); edits?.Select(null);
             connections?.Disconnect(); projectPath = null; workspaceId = null; connectionKind = null;
+            MonitorProject(null);
             PublishWorkspaceChanged(null, flight);
         }
     }
@@ -199,6 +204,7 @@ public sealed partial class BridgeSession
                 return;
             }
             disposed = true;
+            MonitorProject(null);
             lifecycle = "Stopping";
             dialogs?.CancelActive();
             remoteForm?.Invalidate();
@@ -230,6 +236,7 @@ public sealed partial class BridgeSession
             await BusinessLog.RunAsync(log, "Bridge.Release", async () =>
             {
                 // 先启动各自拥有资源的独立清理; 共享文件工作区必须等它们全部结束后才能释放.
+                await ObserveAsync(monitorDrain);
                 connectionShutdown = RetryUnconfirmed(connectionShutdown, () => { connections?.Disconnect(); return Task.CompletedTask; });
                 configurationShutdown = RetryUnconfirmed(configurationShutdown, async () => { if (configuration is not null) await configuration.DisposeAsync(); });
                 modelShutdown = RetryUnconfirmed(modelShutdown, async () => { if (edits is not null) await edits.DisposeAsync(); });

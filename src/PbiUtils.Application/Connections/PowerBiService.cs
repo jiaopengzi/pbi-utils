@@ -34,7 +34,7 @@ public sealed record PowerBiModel(string Name, int CompatibilityLevel, int Table
 public sealed record PowerBiInstance(int ProcessId, string Title, int? Port, string Status, string? ErrorCode, string? Message, IReadOnlyList<PowerBiModel> Models, string? InstanceId = null,
     string? FilePath = null, string FileIdentityStatus = "unavailable", string? FileIdentityErrorCode = null);
 /// <summary>由平台权威文件接口取得的可观察身份, unavailable/unsaved 不伪造路径.</summary>
-public sealed record PowerBiFileIdentity(string? Path, string Status, string? ErrorCode = null);
+public sealed record PowerBiFileIdentity(string? Path, string Status, string? ErrorCode = null, bool? HasUnsavedChanges = null);
 /// <summary>一次实际扫描的结果, 空列表表示没有打开的实例.</summary>
 public sealed record PowerBiSnapshot(string Timestamp, IReadOnlyList<PowerBiInstance> Instances);
 
@@ -67,20 +67,31 @@ public sealed class PowerBiService(IPowerBiReader reader, TimeProvider clock, IL
 
     // 防止重复刷新或多个桥接请求无限堆积同步 TOM 工作.
     private readonly SemaphoreSlim gate = new(1, 1);
+    // 仅在扫描门闩内维护本客户端最近的完整身份和详情. 每轮仍向系统重新枚举进程及端口.
+    private Dictionary<PowerBiEndpoint, (long ReadAt, PowerBiInstance Detail)> recentDetails = [];
 
     /// <summary>扫描并读取模型概要; 并发刷新返回 BUSY, 取消向调用者传播.</summary>
+    /// <param name="reuseRecentDetails">自动刷新可短时复用同一引擎和标题的详情; 默认完整读取.</param>
     /// <param name="cancellationToken">调用者取消或桥接超时令牌.</param>
     /// <returns>带扫描时间和各实例状态的只读快照.</returns>
-    public async Task<PowerBiSnapshot> ExecuteAsync(CancellationToken cancellationToken = default) => await BusinessLog.RunAsync<PowerBiSnapshot>(log, "PowerBi.Execute", async () =>
+    public async Task<PowerBiSnapshot> ExecuteAsync(bool reuseRecentDetails = false, CancellationToken cancellationToken = default) => await BusinessLog.RunAsync<PowerBiSnapshot>(log, "PowerBi.Execute", async () =>
     {
         if (!await gate.WaitAsync(0, cancellationToken)) throw new AppException("BUSY", "正在读取 Power BI, 请稍后刷新", 4);
         try
         {
             var endpoints = await reader.DiscoverAsync(cancellationToken);
             List<PowerBiInstance> instances = [];
+            Dictionary<PowerBiEndpoint, (long ReadAt, PowerBiInstance Detail)> nextDetails = [];
             foreach (var endpoint in endpoints)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (reuseRecentDetails && recentDetails.TryGetValue(endpoint, out var cached)
+                    && clock.GetElapsedTime(cached.ReadAt) < TimeSpan.FromSeconds(15))
+                {
+                    instances.Add(cached.Detail);
+                    nextDetails[endpoint] = cached;
+                    continue;
+                }
                 if (endpoint.ErrorCode is { } code)
                 {
                     instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", code, "无法访问此实例, 请使用相同 Windows 用户和权限运行后刷新", []));
@@ -88,37 +99,47 @@ public sealed class PowerBiService(IPowerBiReader reader, TimeProvider clock, IL
                 }
                 try
                 {
+                    IReadOnlyList<PowerBiModel> models = [];
+                    AppException? modelFailure = null;
+                    if (endpoint.Port is not null)
+                    {
+                        try { models = await reader.ReadAsync(endpoint, cancellationToken); }
+                        catch (AppException ex) when (ex.Code != "POWER_BI_INSTANCE_CLOSED") { modelFailure = ex; }
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+                    // TOM 返回后再核对文件与实例身份. 仍在运行的报表即使不能读取模型也可显示自己的路径.
+                    var file = await reader.ReadFileIdentityAsync(endpoint, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (endpoint.Port is null)
                     {
-                        var fileState = await reader.ReadFileIdentityAsync(endpoint, cancellationToken);
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var verified = fileState.Status == "verified";
+                        var verified = file.Status == "verified";
                         instances.Add(new(endpoint.ProcessId, endpoint.Title, null, verified ? "unavailable" : "starting",
                             verified ? DesktopModelAvailability.NoLocalModelCode : null,
                             verified ? DesktopModelAvailability.NoLocalModelMessage : "尚未发现本地模型端口, 请打开报表后刷新", [],
-                            FilePath: fileState.Path, FileIdentityStatus: fileState.Status, FileIdentityErrorCode: fileState.ErrorCode));
+                            FilePath: file.Path, FileIdentityStatus: file.Status, FileIdentityErrorCode: file.ErrorCode));
                         continue;
                     }
-                    var models = await reader.ReadAsync(endpoint, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var file = await reader.ReadFileIdentityAsync(endpoint, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (models.Count == 0)
+                    if (modelFailure is not null)
                     {
-                        instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", DesktopModelAvailability.NoLocalModelCode,
-                            DesktopModelAvailability.NoLocalModelMessage, models, endpoint.InstanceId, file.Path, file.Status, file.ErrorCode));
+                        instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", modelFailure.Code, modelFailure.Message, [],
+                            FilePath: file.Path, FileIdentityStatus: file.Status, FileIdentityErrorCode: file.ErrorCode));
                         continue;
                     }
-                    instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "connected", null, null, models, endpoint.InstanceId,
-                        file.Path, file.Status, file.ErrorCode));
+                    var detail = new PowerBiInstance(endpoint.ProcessId, endpoint.Title, endpoint.Port, models.Count == 0 ? "unavailable" : "connected",
+                        models.Count == 0 ? DesktopModelAvailability.NoLocalModelCode : null, models.Count == 0 ? DesktopModelAvailability.NoLocalModelMessage : null,
+                        models, endpoint.InstanceId, file.Path, file.Status, file.ErrorCode);
+                    instances.Add(detail);
+                    if (detail.InstanceId is not null) nextDetails[endpoint] = (clock.GetTimestamp(), detail);
                 }
                 catch (AppException ex)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (ex.Code == "POWER_BI_INSTANCE_CLOSED") continue;
                     instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", ex.Code, ex.Message, []));
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
+            recentDetails = nextDetails;
             return new(clock.GetUtcNow().ToString("O", System.Globalization.CultureInfo.InvariantCulture), instances);
         }
         finally { gate.Release(); }

@@ -58,6 +58,8 @@ public sealed partial class BridgeSession
     /// <exception cref="AppException">目标已变化时必须由用户明确采用新快照后重新发起.</exception>
     private void RequireConnectionRevision(Flight flight)
     {
+        if (connectionRecoveryOnly && flight.BindsConnection && flight.Method is not ("model.discard" or "project.inspect"))
+            throw new AppException("EXECUTION_NEEDS_VERIFICATION", "模型已失联, 上次操作须先回读核验", 3);
         if (flight.BindsConnection && flight.ConnectionRevision != connectionRevision)
             throw new AppException("STALE_CONNECTION", "连接已改变, 请确认当前连接后重试", 3);
     }

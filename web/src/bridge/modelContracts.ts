@@ -261,6 +261,7 @@ export interface ProjectSnapshot {
         filePath?: string | null
         fileIdentityStatus?: "verified" | "unsaved" | "unavailable" | null
         fileIdentityErrorCode?: string | null
+        desktopHasUnsavedChanges?: boolean | null
         /** 宿主注册的 Service 目录句柄, 只用于当前模型展示匹配. */
         modelId?: string | null
     } | null

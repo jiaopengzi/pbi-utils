@@ -8,7 +8,10 @@
 - Desktop 文件入口与最近文件重开共用 `ModelConnectionService.FileAsync`. 由官方 Bridge 复核完整文件状态、PBIP/PBIR 绑定、PID、启动时间和引擎; 同文件已开时复用. 不凭标题、文件同名、单个 PID 或随机数据库名认定身份.
 - Power BI 外部工具启动由 GUI 接收 `--server`/`--database`, 复用共享连接用例; 核验当前 Windows 会话中的 Desktop、回环端点及数据库后才连接, 无效目标不自动改连其他模型. 此启动只连接读取, 不修改或保存报表. 开发/安装登记分别维护, 见 [release-and-updates.md](release-and-updates.md).
 - 当前 Desktop 模型只按宿主返回的完整非空 `instanceId` 匹配. 扫描仅关联当前会话 PBIDesktop 与 msmdsrv 父子进程和 IPv4/IPv6 回环端口, 连接前后复核身份. 歧义、多模型、缺失身份或失效快照不得合成成功连接.
+- Desktop 连接页可见且空闲时每 3 秒调用 `powerbi.instances` 重新枚举当前进程和端口. 可选 `reuseRecentDetails` 仅在相同完整引擎身份和标题下短时复用详情, 手动刷新完整读取. 卡片在进程下显示已核验路径, 未保存和不可读取分别提示.
 - 成功切换才替换旧工作区. 失败或提交前取消保留旧工作区; 取消等待原请求终态, 不自动关闭用户 Desktop. 待保存/待核验与在途状态继续阻止冲突操作. 当前模型的“查看模型”只导航, 不重新连接.
+- GUI、CLI 会话和 MCP 的在线目标由同一 `BridgeSession` 监听. 在前台模型操作空闲时对原句柄探测, 连续两次失败后清空当前连接并递增代际. Desktop 核对原实例, 远端使用原身份和实际数据库. 模型定义变化不等于断线; 待核验提交仅保留原目标回读.
+- Desktop 文件状态来自官方 Bridge 的 `hasUnsavedChanges`. 状态不可读时保持未知, 不将其视为失联. Vue 按原句柄处理通知, 编辑器卸载前为尚未提交的输入提供可复制副本, 不写入已关闭的模型.
 - 同步 SDK 调用在线程池执行, 在调用边界检查取消并释放连接. 不宣称 CancellationToken 能立即中断 SDK 内部同步调用.
 
 入口: `src/PbiUtils.Application/Connections/ModelConnectionService.cs`, `src/PbiUtils.Windows/Desktop/Files/DesktopModelFileOpener.cs`, `src/PbiUtils.Windows/Desktop/Files/DesktopModelFileIdentity.cs`, `src/PbiUtils.Windows/Desktop/Discovery/LocalPowerBiReader.cs`, `src/PbiUtils.Windows/Models/Connected/ConnectedModelReader.cs`.

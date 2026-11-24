@@ -12,6 +12,7 @@ import App from "@/app/App.vue"
 import ConnectionPanel from "@/app/ConnectionPanel.vue"
 import ModelPanel from "@/app/ModelPanel.vue"
 import { BridgeClient, BridgeError, type ProjectSnapshot } from "@/bridge/client"
+import lostNotice from "../../../tests/contracts/bridge-connection-lost.json"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
 
@@ -149,6 +150,52 @@ it("远端连接成功仍等待一次性上下文排空, 再进入模型且不�
         expect(wrapper.findAll("nav button").every((button) => button.attributes("disabled") === undefined)).toBe(true)
         expect(request.mock.calls.filter(([name]) => name === method)).toHaveLength(1)
         expect(request.mock.calls.filter(([name]) => name === "request.cancel")).toHaveLength(0)
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("空闲断开前保留真实编辑框的输入, 复制成功后可以重新连接", async () => {
+    const listen = vi.spyOn(MockTransport.prototype, "addEventListener")
+    const { wrapper, bridge, action } = await prepare("instance")
+    try {
+        await action()
+        await flushPromises()
+        const model = wrapper.getComponent(ModelPanel)
+        const input = model.get('textarea[aria-label="说明"]')
+        await input.setValue("未保存的测试说明")
+        const receive = listen.mock.calls[0]![1]
+        const fileState = { ...lostNotice.workspaceChanged.connectionLost, hasUnsavedChanges: true }
+        receive(new MessageEvent("message", { data: { protocolVersion: 1, desktopFileState: fileState } }))
+        await flushPromises()
+        expect(wrapper.get(".workspace-header").text()).toContain("请在 Power BI Desktop 中保存报表")
+        receive(new MessageEvent("message", { data: { protocolVersion: 1, desktopFileState: { ...fileState, hasUnsavedChanges: false } } }))
+        await flushPromises()
+        expect(wrapper.get(".workspace-header").text()).not.toContain("请在 Power BI Desktop 中保存报表")
+        // 其他句柄的通知不得清理当前页面.
+        const other = structuredClone(lostNotice)
+        other.workspaceChanged.connectionLost.projectPath = "model://other"
+        receive(new MessageEvent("message", { data: other }))
+        await flushPromises()
+        expect((input.element as HTMLTextAreaElement).value).toBe("未保存的测试说明")
+        receive(new MessageEvent("message", { data: lostNotice }))
+        await flushPromises()
+        expect(wrapper.get(".workspace-header").text()).toContain("未连接")
+        expect(wrapper.findComponent(ModelPanel).exists()).toBe(false)
+        const draft = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea[readonly]')!
+        expect(JSON.parse(draft.value).measures.fields.description).toBe("未保存的测试说明")
+        const clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+        const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        buttons.find((button) => button.textContent?.includes("复制草稿"))!.click()
+        await flushPromises()
+        expect(clipboard).toHaveBeenCalledWith(draft.value)
+        buttons.find((button) => button.textContent?.includes("关闭并清除草稿副本"))!.click()
+        await flushPromises()
+        const request = vi.spyOn(bridge, "request")
+        await wrapper.get(".instance-connect-button").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.some(([name]) => name === "project.connectLocal")).toBe(true)
+        expect(wrapper.findComponent(ModelPanel).exists()).toBe(true)
     } finally {
         wrapper.unmount()
     }

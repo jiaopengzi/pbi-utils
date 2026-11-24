@@ -53,9 +53,24 @@ export interface ModelTableExportProgress {
     tableIndex: number
     rowsRead: number
 }
+/** 原 Desktop 窗口在存活期间返回的报表保存状态. */
+export interface DesktopFileState {
+    projectPath: string
+    projectId: string
+    hasUnsavedChanges: boolean
+}
+
+/** 后台探测确认失联的原目标; 待核验时宿主仅保留原提交的恢复上下文. */
+export interface ConnectionLost {
+    projectPath: string
+    projectId: string
+    recoveryPending: boolean
+}
+
 /** 宿主发布的连接/模型代际; requestId 只用于区分本页面发起的操作, project 不含秘密. */
 export interface WorkspaceChanged {
     revision: number
     project: ProjectSnapshot | null
     requestId: string
+    connectionLost?: ConnectionLost
 }

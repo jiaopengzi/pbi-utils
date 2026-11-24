@@ -7,7 +7,16 @@
  */
 
 import type { Methods } from "./methods"
-import type { OperationEvent, BridgePhase, HostDialogRequest, ModelTableExportProgress, Transport, WorkspaceChanged } from "./protocol"
+import type {
+    OperationEvent,
+    BridgePhase,
+    HostDialogRequest,
+    ModelTableExportProgress,
+    Transport,
+    WorkspaceChanged,
+    ConnectionLost,
+    DesktopFileState,
+} from "./protocol"
 import { calendarEnvelopeAllowed } from "./calendarBudget"
 import { parseModelExportProgress } from "./modelExportProgress"
 import { usesWorkspace } from "./workspaceRevision"
@@ -59,6 +68,8 @@ export class BridgeClient {
     private dialogClosedListeners = new Set<(id: string) => void>()
     private currentDialog?: HostDialogRequest
     private retiredDialogIds = new Set<string>()
+    private fileStateListeners = new Set<(state: DesktopFileState) => void>()
+    private lostListeners = new Set<(lost: ConnectionLost) => boolean>()
     private connectionRevision = 0
     private latestConnectionChange?: Pick<WorkspaceChanged, "revision" | "requestId">
     /** 订阅单一消息监听器; transport 必须来自真实宿主或显式 mock. */
@@ -73,6 +84,17 @@ export class BridgeClient {
         if (this.closed) return
         const message = event.data
         if (!message || message.protocolVersion !== 1) return
+        if (message.desktopFileState) {
+            const state = message.desktopFileState as DesktopFileState
+            if (
+                typeof state.projectPath === "string" &&
+                state.projectPath.startsWith("model://") &&
+                typeof state.projectId === "string" &&
+                typeof state.hasUnsavedChanges === "boolean"
+            )
+                for (const listener of this.fileStateListeners) listener(state)
+            return
+        }
         if (message.workspaceChanged) {
             const change = message.workspaceChanged as WorkspaceChanged
             if (
@@ -82,6 +104,25 @@ export class BridgeClient {
                 (change.project !== null && (!change.project || typeof change.project.projectId !== "string" || typeof change.project.projectPath !== "string"))
             )
                 return
+            if (change.connectionLost !== undefined) {
+                const lost = change.connectionLost
+                if (
+                    !lost ||
+                    change.project !== null ||
+                    change.requestId !== "" ||
+                    typeof lost.projectId !== "string" ||
+                    !lost.projectId ||
+                    typeof lost.projectPath !== "string" ||
+                    !lost.projectPath.startsWith("model://") ||
+                    typeof lost.recoveryPending !== "boolean"
+                )
+                    return
+                if (Array.from(this.lostListeners).some((listener) => listener(lost))) {
+                    this.latestConnectionChange = { revision: change.revision, requestId: "" }
+                    this.connectionRevision = change.revision
+                }
+                return
+            }
             const entry = this.pending.get(change.requestId)
             const ownRequest =
                 entry?.workspaceBound &&
@@ -249,6 +290,16 @@ export class BridgeClient {
             if (oldest !== undefined) this.retiredDialogIds.delete(oldest)
         }
     }
+    /** 订阅 Desktop 的报表保存状态, 不改变模型代际或写入权限; 返回解除订阅函数. */
+    onDesktopFileState(listener: (state: DesktopFileState) => void): () => void {
+        this.fileStateListeners.add(listener)
+        return () => this.fileStateListeners.delete(listener)
+    }
+    /** 订阅宿主确认的在线目标失联, 返回解除订阅函数; 消费方按原句柄和身份保护草稿. */
+    onConnectionLost(listener: (lost: ConnectionLost) => boolean): () => void {
+        this.lostListeners.add(listener)
+        return () => this.lostListeners.delete(listener)
+    }
     /** 订阅独立于业务请求的宿主弹窗, 挂载时重放尚未关闭的当前弹窗; 返回解除订阅函数. */
     onDialog(listener: (dialog: HostDialogRequest) => void): () => void {
         this.dialogListeners.add(listener)
@@ -386,6 +437,8 @@ export class BridgeClient {
         if (this.currentDialog) for (const listener of this.dialogClosedListeners) listener(this.currentDialog.id)
         this.currentDialog = undefined
         this.retiredDialogIds.clear()
+        this.fileStateListeners.clear()
+        this.lostListeners.clear()
         this.dialogListeners.clear()
         this.dialogClosedListeners.clear()
         this.latestConnectionChange = undefined

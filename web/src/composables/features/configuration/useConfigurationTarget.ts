@@ -10,8 +10,8 @@ import type { BridgeClient, ConfigurationContext, Methods, ProjectSnapshot } fro
 import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { saveStateKey } from "@/features/configuration/context"
-import { createConfigurationDraft, initializeConfigurationCatalog } from "@/features/configuration/draft"
-import { configurationDrafts } from "@/features/configuration/session"
+import { createConfigurationDraft, initializeConfigurationCatalog, type ConfigurationOperation } from "@/features/configuration/draft"
+import { configurationDrafts, bindRecoveryDraft } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft } from "@/features/configuration/templateMeasureDraft"
 import { modelReadCache } from "@/features/model/modelReadCache"
 import { sameModelTarget } from "@/features/model/modelTarget"
@@ -65,7 +65,7 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         return draft.value.measuresMode === "tmdl" || value?.canUseMeasureConfig === true
     }
     /** 按宿主目标隔离输入; replaceMeasures 仅供显式重读, submittedMode 仅供已核同目标的成功回执, 其余段与行级开关保持. */
-    function bind(value: ConfigurationContext, replaceMeasures = false, submittedMode?: TemplateMeasureMode): void {
+    function bind(value: ConfigurationContext, replaceMeasures = false, submittedMode?: TemplateMeasureMode, applied?: ConfigurationOperation): void {
         if (context.value?.targetId !== value.targetId) udfValid.value = false
         context.value = value
         contextRevision = cache.revision.value
@@ -75,6 +75,7 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
             initializeConfigurationCatalog(saved, value.details)
             drafts.set(value.targetId, saved)
         }
+        const remember = bindRecoveryDraft(props.bridge, value.project, saved, replaceMeasures ? "measures" : applied)
         if (saved.auxiliaryBaselineId !== value.project.baselineId) {
             saved.templateQueries = []
             saved.auxiliaryBaselineId = value.project.baselineId
@@ -84,6 +85,7 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         saved.calendarEnabled = true
         saved.periodsEnabled = true
         saved.udfsEnabled = true
+        remember()
         draft.value = saved
         emit("capability", value.canGenerateSample)
     }

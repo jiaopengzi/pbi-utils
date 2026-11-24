@@ -6,6 +6,7 @@
  * Description : DAXLib 更新偏好、自定义 UDF 来源登记与精确基线删除确认弹窗.
 -->
 <script setup lang="ts">
+import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import { useI18n } from "@/composables/i18n/useI18n"
@@ -17,6 +18,9 @@ const props = defineProps<{
     actions: UdfSources
 }>()
 const { sourceManager, busy, sources, preferGitHub, sourceDeleteTarget, sourceName, sourceUrl, sourceGitRef } = props.state
+useConnectionDraft("udfSource", () =>
+    sourceName.value || sourceUrl.value || sourceGitRef.value ? { name: sourceName.value, url: sourceUrl.value, gitRef: sourceGitRef.value } : undefined,
+)
 const { sourceLabel, saveSource, removeSource, saveDaxLibPolicy } = props.actions
 const { t } = useI18n()
 const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"

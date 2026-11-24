@@ -1,0 +1,13 @@
+{
+  "protocolVersion": 1,
+  "workspaceChanged": {
+    "revision": 4,
+    "project": null,
+    "requestId": "",
+    "connectionLost": {
+      "projectId": "preview",
+      "projectPath": "model://preview",
+      "recoveryPending": false
+    }
+  }
+}

@@ -620,6 +620,11 @@ p {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+// 同名报表的区别可能位于路径末尾, 完整路径可在卡片内换行.
+.instance-file-location {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .instance-summary {
     display: flex;
     align-items: center;

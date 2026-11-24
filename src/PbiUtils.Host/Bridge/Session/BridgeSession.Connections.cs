@@ -29,9 +29,11 @@ public sealed partial class BridgeSession
         switch (method)
         {
             case "powerbi.instances":
-                RequireEmpty(parameters);
+                var reuseDetails = parameters.TryGetProperty("reuseRecentDetails", out var reuse);
+                if (parameters.EnumerateObject().Count() != (reuseDetails ? 1 : 0) || reuseDetails && reuse.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new AppException("VALIDATION_ERROR", "实例扫描仅接受可选布尔值 reuseRecentDetails");
                 if (powerBi is null) throw new AppException("POWER_BI_UNSUPPORTED", "当前宿主不支持本机 Power BI 发现", 3);
-                result = await powerBi.ExecuteAsync(flight.Cancellation.Token);
+                result = await powerBi.ExecuteAsync(reuseDetails && reuse.GetBoolean(), flight.Cancellation.Token);
                 break;
             case "powerbi.serviceStatus":
                 RequireEmpty(parameters);

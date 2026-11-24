@@ -118,7 +118,7 @@ public sealed class LocalPowerBiReader : IPowerBiReader
                 || !(await DiscoverAsync(cancellationToken)).Any(candidate => candidate.ProcessId == endpoint.ProcessId
                     && candidate.EngineProcessId == endpoint.EngineProcessId && candidate.EngineStarted == endpoint.EngineStarted && candidate.Port == endpoint.Port))
                 throw new AppException("POWER_BI_INSTANCE_CLOSED", "实例已关闭或重启, 请重新发现", 3);
-            return new(DesktopModelFileIdentity.Normalize(file.Path), "verified");
+            return new(DesktopModelFileIdentity.Normalize(file.Path), "verified", HasUnsavedChanges: file.HasUnsavedChanges);
         }
         catch (AppException error) when (error.Code == "DESKTOP_FILE_REQUIRED") { return new(null, "unsaved", error.Code); }
         catch (AppException error) when (error.Code != "POWER_BI_INSTANCE_CLOSED") { return new(null, "unavailable", error.Code); }

@@ -71,8 +71,9 @@ public sealed record ModelSaveResult(bool ModelSaved, bool FileSaved, bool Deskt
 /// <param name="FilePath">官方 Desktop Bridge 核验的当前文件路径; 不可核验时为空.</param>
 /// <param name="FileIdentityStatus">verified、unsaved 或 unavailable; 非 Desktop 来源为空.</param>
 /// <param name="FileIdentityErrorCode">文件身份不可核验时的稳定错误, 不影响只读模型连接.</param>
+/// <param name="DesktopHasUnsavedChanges">Desktop 最近一次真实返回的报表保存状态; 不可读取或远端为 null.</param>
 public sealed record ModelConnectionInfo(string Kind, string Label, bool IsLimited = false, string? InstanceId = null, string? ModelId = null,
-    string? FilePath = null, string? FileIdentityStatus = null, string? FileIdentityErrorCode = null)
+    string? FilePath = null, string? FileIdentityStatus = null, string? FileIdentityErrorCode = null, bool? DesktopHasUnsavedChanges = null)
 {
     /// <summary>比较稳定连接身份, 文件保存位置和 Bridge 可用性仅属观测信息, 不改变原引擎授权.</summary>
     /// <param name="left">原快照来源; null 表示离线来源.</param>

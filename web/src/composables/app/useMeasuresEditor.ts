@@ -23,6 +23,7 @@ import { measureBatchAllowed, measureBatchRequest } from "@/bridge/measureBatchB
 import { estimatedRequestBytes } from "@/bridge/requestEnvelope"
 import { formatDax } from "@/features/code/formatDax"
 import { measureExpressionForEditor, measureExpressionForSave } from "@/features/code/measureExpression"
+import { useConnectionDraft } from "./useConnectionDrafts"
 import { useMeasureDraftGuard, type MeasureNavigation } from "./useMeasureDraftGuard"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { readModelForOperation } from "@/features/model/operationFreshness"
@@ -176,6 +177,13 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     if (props.project.model.measures[0]) selected.value = [keyOf(props.project.model.measures[0])]
     loadSelection()
 
+    useConnectionDraft("measures", () => {
+        if (readOnly.value) return undefined
+        if (creating.value) return drafts.value
+        if (formatted.value) return formatted.value.items
+        if (fieldsChanged.value) return { measures: chosen.value.map(({ table, name }) => ({ table, name })), fields: fields.value, enabled: enabled.value }
+        return undefined
+    })
     const draftGuard = useMeasureDraftGuard({
         project: () => props.project,
         dirty: () => !readOnly.value && (creating.value || fieldsChanged.value || !!formatted.value),

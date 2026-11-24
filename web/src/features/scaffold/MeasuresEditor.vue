@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
+import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import MeasureTextCell from "./MeasureTextCell.vue"
 import MeasureRowDialog from "./MeasureRowDialog.vue"
 import { measureCategoryIssue, type MeasureTextField } from "./validationSections"
@@ -22,6 +23,11 @@ const emit = defineEmits<{ dialog: [value: boolean] }>()
 const { t } = useI18n()
 const target = shallowRef<TemplateMeasureDefinition>()
 const editing = ref<TemplateMeasureDefinition & { isExpression: boolean }>()
+useConnectionDraft("templateMeasure", () =>
+    editing.value && target.value && JSON.stringify(editing.value) !== JSON.stringify({ ...target.value, isExpression: target.value.isExpression === true })
+        ? editing.value
+        : undefined,
+)
 const field = ref<MeasureTextField>("value")
 const rowKeys = new WeakMap<TemplateMeasureDefinition, symbol>()
 watch(editing, (value) => emit("dialog", value !== undefined), { flush: "sync" })

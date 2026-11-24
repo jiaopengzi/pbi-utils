@@ -12,7 +12,6 @@ using PbiUtils.Application.Connections;
 using PbiUtils.Infrastructure.Models;
 using System.Data.Common;
 using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AnalysisServices.AdomdClient;
 using PbiUtils.Application;
 using PbiUtils.Core;
@@ -104,8 +103,7 @@ public sealed partial class ConnectedModelReader
     /// <summary>按与正常读取相同的完整身份和定义指纹复核新 SDK 会话, 不按表列形状猜测目标.</summary>
     private static void AssertExportBaseline(ProjectSnapshot snapshot, Target target, PowerBiServiceTarget? service, TOM.Database database)
     {
-        var account = service?.AccountId ?? target.Credential?.Use((name, _) => name.ToUpperInvariant());
-        var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((service?.Server ?? target.Server) + "|" + database.ID + "|" + target.Endpoint?.EngineStarted + "|" + account)));
+        var identity = ModelIdentity(target, service, database.ID);
         var model = ModelSnapshotMapper.Map(database, target.Endpoint is { } local ? DesktopModelName(local.Title) : service?.ModelName ?? database.Name);
         var baseline = target.Endpoint is not null ? DesktopDefinitionFingerprint(database) : Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(model)));
         if (identity != snapshot.ProjectId || baseline != snapshot.BaselineId) throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重新导出", 3);

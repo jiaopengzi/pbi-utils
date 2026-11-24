@@ -18,6 +18,54 @@ import { setLocale } from "@/i18n"
 
 afterEach(() => ElMessage.closeAll())
 
+/** 自动扫描保持可操作并移除已关闭的同名非当前实例; 离开后停止读取. */
+it("同名实例关闭后无需点击刷新并保留当前连接", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    const bridge = new BridgeClient(new MockTransport())
+    const rows: PowerBiInstance[] = [1, 2].map((processId) => ({
+        processId,
+        instanceId: String(processId),
+        title: "demo",
+        port: 5000 + processId,
+        status: "connected",
+        fileIdentityStatus: processId === 1 ? "unsaved" : "unavailable",
+        filePath: null,
+        errorCode: null,
+        message: null,
+        models: [{ name: "demo", compatibilityLevel: 1600, measureCount: 0, tableCount: 1 }],
+    }))
+    const scan = pendingResult<PowerBiSnapshot>()
+    const request = vi
+        .spyOn(bridge, "request")
+        .mockReturnValueOnce({ id: "initial", promise: Promise.resolve({ timestamp: new Date().toISOString(), instances: rows }) })
+        .mockReturnValueOnce({ id: "auto", promise: scan.promise })
+    const activeProject: ProjectSnapshot = { ...previewProject, connection: { kind: "desktop", label: "Desktop", instanceId: "1" } }
+    const wrapper = mount(PowerBiPanel, { props: { bridge, activeProject } })
+    try {
+        await flushPromises()
+        expect(wrapper.findAll(".instance-file-location").map((row) => row.text())).toEqual(["报表尚未保存", "文件路径不可用"])
+        await vi.advanceTimersByTimeAsync(9000)
+        expect(request.mock.calls).toEqual([
+            ["powerbi.instances", {}],
+            ["powerbi.instances", { reuseRecentDetails: true }],
+        ])
+        expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeUndefined()
+        expect(wrapper.get(".powerbi-panel").attributes("aria-busy")).toBe("false")
+        scan.resolve({ timestamp: new Date().toISOString(), instances: rows.slice(0, 1) })
+        await flushPromises()
+        expect(wrapper.findAll(".instance-card")).toHaveLength(1)
+        expect(wrapper.get(".instance-card.is-current").text()).toContain("查看模型")
+        expect(wrapper.get(".scan-summary").text()).toContain("发现 1 个实例")
+        expect(wrapper.emitted("connected")).toBeUndefined()
+    } finally {
+        wrapper.unmount()
+        await vi.advanceTimersByTimeAsync(9000)
+        bridge.dispose()
+        vi.useRealTimers()
+    }
+    expect(request).toHaveBeenCalledTimes(2)
+})
+
 /** 空模型不发连接请求或自动通知; 用户查看原因才通过共享反馈显示双语指引. */
 it.each(["zh-cn", "en-us"] as const)("%s 无本地模型实例禁用连接并给出 Service 指引", async (locale) => {
     setLocale(locale)
@@ -362,6 +410,8 @@ it.each(["zh-cn", "en-us"] as const)("%s 同名实例只标记精确当前身份
         processId,
         instanceId: `desktop-${processId}`,
         title: "同名报表",
+        fileIdentityStatus: "verified",
+        filePath: `C:\\reports\\${processId}\\同名报表.pbix`,
         port: 50000 + processId,
         status: "connected",
         message: null,
@@ -376,6 +426,8 @@ it.each(["zh-cn", "en-us"] as const)("%s 同名实例只标记精确当前身份
     const wrapper = mount(PowerBiPanel, { props: { bridge, activeProject } })
     await flushPromises()
     const cards = wrapper.findAll(".instance-card")
+    expect(cards.map((card) => card.get(".instance-file-location").text())).toEqual(instances.map((row) => row.filePath))
+    expect(cards[0]!.get(".instance-metadata").element.nextElementSibling?.textContent).toBe(instances[0]!.filePath)
     const current = locale === "zh-cn" ? "查看模型" : "View model"
     const switchLabel = locale === "zh-cn" ? "切换到此实例" : "Switch to this instance"
     expect(cards[0]!.text()).toContain(locale === "zh-cn" ? "已连接" : "Connected")

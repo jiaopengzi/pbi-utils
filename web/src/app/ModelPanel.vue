@@ -8,6 +8,7 @@
 <!-- 模型列表与代码展示, 不把高亮视为执行或验证. -->
 <script setup lang="ts">
 import { useI18n } from "@/composables/i18n/useI18n"
+import { provideConnectionDraftTarget } from "@/composables/app/useConnectionDrafts"
 import UiPanel from "@/ui/UiPanel.vue"
 
 import UiTabs from "@/ui/UiTabs.vue"
@@ -44,6 +45,7 @@ const emit = defineEmits<{
     "editor-state": [value: ModelEditorState]
     edit: []
 }>()
+provideConnectionDraftTarget(() => props.project)
 const readOnly = computed(() => isReadOnlyProject(props.project))
 const canGenerateSample = ref(false)
 const configurationSection = computed<ConfigurationSection>(() =>

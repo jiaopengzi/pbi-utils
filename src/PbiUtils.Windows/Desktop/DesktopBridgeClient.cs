@@ -25,17 +25,24 @@ public static partial class DesktopBridgeClient
     /// <summary>核实清单和当前文件状态, 不接受来自网页的 PID 或路径.</summary>
     public static async Task<DesktopFileTarget> InspectAsync(int processId, CancellationToken token)
     {
+        var (started, state) = await ReadApplicationStateAsync(processId, token);
+        var path = state.GetProperty("currentFilePath").GetString();
+        if (string.IsNullOrEmpty(path) || !System.IO.Path.IsPathFullyQualified(path) || !File.Exists(path)
+            || System.IO.Path.GetExtension(path).ToLowerInvariant() is not (".pbip" or ".pbir" or ".pbix"))
+            throw new AppException("DESKTOP_FILE_REQUIRED", "请先在 Power BI Desktop 将报表保存为本地 PBIX/PBIP 文件", 3);
+        return new(processId, started, System.IO.Path.GetFullPath(path), state.GetProperty("hasUnsavedChanges").GetBoolean());
+    }
+
+    /// <summary>复核进程启动身份并读取官方窗口状态; 未命名报表也可以报告未保存状态.</summary>
+    internal static async Task<(DateTime Started, JsonElement State)> ReadApplicationStateAsync(int processId, CancellationToken token)
+    {
         using var process = Process.GetProcessById(processId);
         var started = process.StartTime.ToUniversalTime();
         var manifest = await ReadAsync(processId, started, "bridge.manifest", new { }, token);
         if (!manifest.TryGetProperty("methods", out var methods) || !methods.EnumerateArray().Any(m => m.GetProperty("name").GetString() == "application.state.get/v1"))
             throw new AppException("DESKTOP_BRIDGE_UNSUPPORTED", "当前 Desktop 版本不支持文件状态接口, 未执行自动保存", 3);
         var state = await ReadAsync(processId, started, "application.state.get/v1", new { client = "pbi-utils", args = new { } }, token);
-        var path = state.GetProperty("currentFilePath").GetString();
-        if (string.IsNullOrEmpty(path) || !System.IO.Path.IsPathFullyQualified(path) || !File.Exists(path)
-            || System.IO.Path.GetExtension(path).ToLowerInvariant() is not (".pbip" or ".pbir" or ".pbix"))
-            throw new AppException("DESKTOP_FILE_REQUIRED", "请先在 Power BI Desktop 将报表保存为本地 PBIX/PBIP 文件", 3);
-        return new(processId, started, System.IO.Path.GetFullPath(path), state.GetProperty("hasUnsavedChanges").GetBoolean());
+        return (started, state);
     }
 
     /// <summary>每次动作前复核进程和完整文件路径, 同名报表不构成身份依据.</summary>

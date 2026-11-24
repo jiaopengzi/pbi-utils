@@ -480,7 +480,11 @@
           "params": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {},
+            "properties": {
+              "reuseRecentDetails": {
+                "type": "boolean"
+              }
+            },
             "required": []
           }
         }
