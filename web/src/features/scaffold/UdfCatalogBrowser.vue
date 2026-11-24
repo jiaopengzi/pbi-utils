@@ -6,7 +6,6 @@
  * Description : 包级 UDF 目录卡片分页, 精确版本与完整详情按需读取, 隐藏选择保持.
 -->
 <script setup lang="ts">
-import { computed } from "vue"
 import UdfLibraryCard from "./UdfLibraryCard.vue"
 import UdfLocalBrowser from "./UdfLocalBrowser.vue"
 import UdfFunctionPageActions from "./UdfFunctionPageActions.vue"
@@ -15,7 +14,6 @@ import UiIcon from "@/ui/UiIcon.vue"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { UdfCatalog } from "@/composables/features/scaffold/useUdfCatalog"
 import type { LocalUdfLibrary } from "@/composables/features/scaffold/useLocalUdfLibrary"
-import { matchUdfName } from "./udfSearch"
 /** 展示宿主返回的包摘要; 查询与分页以包为单位, 不预载全部函数正文. */
 const props = defineProps<{ state: UdfState; catalog: UdfCatalog; local: LocalUdfLibrary; operationLocked?: boolean }>()
 const emit = defineEmits<{ selectSource: [] }>()
@@ -40,7 +38,6 @@ const {
     uncertain,
 } = props.state
 const { t } = useI18n()
-const hasLocalMatches = computed(() => locals.value.some((item) => matchUdfName(item.definition.name, searchQuery.value) !== null))
 </script>
 <template>
     <div class="scaffold-toolbar udf-search">
@@ -131,12 +128,13 @@ const hasLocalMatches = computed(() => locals.value.some((item) => matchUdfName(
                 :busy="busy"
                 :operation-locked="operationLocked || busy"
                 embedded
+                :empty-label="catalogStatus?.initialized && !packageItems.length ? t('scaffold.noPackages') : undefined"
                 @select="local.toggleLocal"
                 @change-version="local.changeVersion"
                 @select-page="local.selectPage"
                 @edit="local.edit"
             />
         </section>
-        <p v-if="catalogStatus?.initialized && !packageItems.length && !hasLocalMatches" class="udf-empty" role="status">{{ t("scaffold.noPackages") }}</p>
+        <p v-if="catalogStatus?.initialized && !packageItems.length && !locals.length" class="udf-empty" role="status">{{ t("scaffold.noPackages") }}</p>
     </section>
 </template>

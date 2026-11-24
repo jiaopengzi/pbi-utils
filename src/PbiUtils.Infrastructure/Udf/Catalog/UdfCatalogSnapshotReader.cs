@@ -26,9 +26,7 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         ObjectDisposedException.ThrowIf(snapshot.Lease.SafeFileHandle.IsClosed, this);
         cancellationToken.ThrowIfCancellationRequested();
         if (query is null || query.Length > 256) throw Invalid();
-        IReadOnlyList<UdfPackageSummary> result = UdfCatalogSnapshotStore.LatestEntries(snapshot.Entries, includePrerelease)
-            .Where(package => Match(package.Id, query) || Match(package.Description!, query)
-                || package.Functions!.Any(function => Match(function.Name, query) || Match(function.Description, query)))
+        IReadOnlyList<UdfPackageSummary> result = Ranked(UdfCatalogSnapshotStore.LatestEntries(snapshot.Entries, includePrerelease), query.Trim(), cancellationToken)
             .Select(package => new UdfPackageSummary(package.Id, package.Version, package.Description!)).ToArray();
         return Task.FromResult(result);
     }
@@ -79,18 +77,15 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         var chosen = snapshot.Entries.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group => overrides.TryGetValue(group.Key, out var version) ? group.Single(item => item.Version == version)
                 : UdfCatalogSnapshotStore.LatestEntries(group.ToArray(), false).SingleOrDefault()
-                    ?? (query.IncludePrerelease ? UdfCatalogSnapshotStore.LatestEntries(group.ToArray(), true).SingleOrDefault() : null)).Where(item => item is not null);
-        var needle = query.Query.Trim();
-        var all = chosen.Where(package => PackageMatches(package!, needle))
-            .OrderBy(package => package!.Id, StringComparer.OrdinalIgnoreCase).ThenBy(package => package!.Id, StringComparer.Ordinal).ToArray();
+                    ?? (query.IncludePrerelease ? UdfCatalogSnapshotStore.LatestEntries(group.ToArray(), true).SingleOrDefault() : null)).OfType<UdfCatalogSnapshotStore.PackageFile>();
+        var all = Ranked(chosen, query.Query.Trim(), cancellationToken).ToArray();
         if (all.Length > 1024 || query.Offset > all.Length) throw Invalid();
         var items = new List<UdfCatalogPackage>();
         var page = new UdfPackagePage(items, all.Length, query.Offset < all.Length ? query.Offset : null, Status);
-        foreach (var entry in all.Skip(query.Offset).Take(query.Limit))
+        foreach (var package in all.Skip(query.Offset).Take(query.Limit))
         {
             ObjectDisposedException.ThrowIf(snapshot.Lease.SafeFileHandle.IsClosed, this);
             cancellationToken.ThrowIfCancellationRequested();
-            var package = entry!;
             // 日期来自同代已验证的精确版本目录最后修改提交, 未知保持 null, 不以仓库 HEAD 或缓存时间代替.
             items.Add(new(package.Id, package.Version, package.Hash!, package.Description!, package.Authors!, [.. package.Tags!], package.CommittedAt, package.IconKey, package.Functions!.Length));
             var next = query.Offset + items.Count;
@@ -106,11 +101,29 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         return Task.FromResult(page);
     }
 
-    /// <summary>包名、说明、作者、分类和包内函数均参与模糊匹配, 多次命中仍只返回同一个包.</summary>
-    private static bool PackageMatches(UdfCatalogSnapshotStore.PackageFile package, string query) =>
-        UdfFunctionNameMatch.Ranges(package.Id, query) is not null || UdfFunctionNameMatch.Ranges(package.Description!, query) is not null ||
-        UdfFunctionNameMatch.Ranges(package.Authors!, query) is not null || package.Tags!.Any(tag => UdfFunctionNameMatch.Ranges(tag, query) is not null) ||
-        package.Functions!.Any(function => UdfFunctionNameMatch.Ranges(function.Name, query) is not null || UdfFunctionNameMatch.Ranges(function.Description, query) is not null);
+    /// <summary>对每个可见精确版本只取最强命中, 先全目录排序再分页. 空查询与同分包使用确定的包名顺序.</summary>
+    private IEnumerable<UdfCatalogSnapshotStore.PackageFile> Ranked(IEnumerable<UdfCatalogSnapshotStore.PackageFile> packages, string query, CancellationToken token)
+    {
+        return packages.Select(package => (Package: package, Rank: Rank(package)))
+            .Where(item => item.Rank >= 0).OrderBy(item => item.Rank)
+            .ThenBy(item => item.Package.Id, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Package.Id, StringComparer.Ordinal)
+            .Select(item => item.Package);
+
+        // 函数名按连续/子序列匹配, 描述保留模糊查询. DAX 按字面包含, 避免长代码凑出零散字符.
+        int Rank(UdfCatalogSnapshotStore.PackageFile package)
+        {
+            token.ThrowIfCancellationRequested();
+            if (query.Length == 0) return 0;
+            var functions = package.Functions!;
+            if (functions.Any(function => function.Name.Contains(query, StringComparison.OrdinalIgnoreCase))) return 0;
+            if (functions.Any(function => Matches(function.Name))) return 1;
+            if (functions.Any(function => Matches(function.Description))) return 2;
+            if (snapshot.Expressions(package).Any(expression => expression.Contains(query, StringComparison.OrdinalIgnoreCase))) return 3;
+            return Matches(package.Id) || Matches(package.Description!) || Matches(package.Authors!) || package.Tags!.Any(Matches) ? 4 : -1;
+        }
+
+        bool Matches(string text) => UdfFunctionNameMatch.Ranges(text, query) is not null;
+    }
 
     /// <inheritdoc />
     public async Task<UdfCatalogIcon> GetIconAsync(string packageId, string version, string iconKey, string? expectedBaseline, CancellationToken cancellationToken)
@@ -131,8 +144,6 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         if (expected.Length != 64 || expected.Any(character => !char.IsAsciiHexDigitLower(character))) throw Invalid();
         if (expected != Status.Baseline) throw new AppException("UDF_CATALOG_CHANGED", "函数目录在读取期间已更新, 请重新读取并核验选择", 3);
     }
-    /// <summary>提供者完整搜索使用大小写不敏感的纯文本匹配.</summary>
-    private static bool Match(string text, string query) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
     /// <summary>非法分页或身份不通过裁剪/取整变为有效.</summary>
     private static AppException Invalid() => new("INVALID_ARGUMENT", "函数目录查询参数无效");
 }

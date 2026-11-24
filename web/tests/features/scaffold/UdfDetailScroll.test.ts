@@ -21,7 +21,7 @@ function pkg(id = "Package.A"): UdfPackage {
         version: "1.0.0",
         hash: "a".repeat(64),
         description: "Description",
-        readme: "# Documentation\n\n" + "Long document\n\n".repeat(30),
+        readme: `# ${id} Documentation\n\n` + "Long document\n\n".repeat(30),
         functions: [{ name: `${id}.Function`, expression: "() => 1", description: "", annotations: {} }],
         dependencies: [],
         licenseFiles: {},
@@ -34,7 +34,10 @@ function content(): HTMLElement {
 }
 it.each(["id", "version", "hash"] as const)("包%s变化重置真实正文, 已开窗的异步详情也从起点阅读", async (field) => {
     const value = pkg(),
-        wrapper = mount(UdfPackageDetailDialog, { attachTo: document.body, props: { modelValue: true, details: value } })
+        wrapper = mount(UdfPackageDetailDialog, {
+            attachTo: document.body,
+            props: { modelValue: true, readInstallTmdl: async () => undefined, details: value },
+        })
     cleanup.push(() => wrapper.unmount())
     await flushPromises()
     const original = content()
@@ -48,7 +51,10 @@ it.each(["id", "version", "hash"] as const)("包%s变化重置真实正文, 已�
 })
 it("关闭A后打开B以及同包重新打开均重置, 同包语言切换和对象重建保留阅读位置", async () => {
     const value = pkg(),
-        wrapper = mount(UdfPackageDetailDialog, { attachTo: document.body, props: { modelValue: true, details: value } })
+        wrapper = mount(UdfPackageDetailDialog, {
+            attachTo: document.body,
+            props: { modelValue: true, readInstallTmdl: async () => undefined, details: value },
+        })
     cleanup.push(() => wrapper.unmount())
     await flushPromises()
     const original = content()
@@ -70,7 +76,7 @@ it("关闭A后打开B以及同包重新打开均重置, 同包语言切换和对
     expect([original.scrollTop, original.scrollLeft]).toEqual([0, 0])
 })
 it("尚无详情时打开, 正文迟到和快速A到B切换只重置当前包", async () => {
-    const wrapper = mount(UdfPackageDetailDialog, { attachTo: document.body, props: { modelValue: true } })
+    const wrapper = mount(UdfPackageDetailDialog, { attachTo: document.body, props: { modelValue: true, readInstallTmdl: async () => undefined } })
     cleanup.push(() => wrapper.unmount())
     await flushPromises()
     const original = content()
@@ -85,7 +91,7 @@ it("尚无详情时打开, 正文迟到和快速A到B切换只重置当前包", 
         b = wrapper.setProps({ details: pkg("Package.B") })
     await Promise.all([a, b])
     await flushPromises()
-    expect(original.textContent).toContain("Package.B.Function")
+    expect(original.textContent).toContain("Package.B Documentation")
     expect([original.scrollTop, original.scrollLeft]).toEqual([0, 0])
 })
 it("本地详情复用正文时切函数和重新打开当前tag均归零", async () => {

@@ -15,12 +15,14 @@ import UdfStep from "@/features/scaffold/UdfStep.vue"
 import UdfFunctionRow from "@/features/scaffold/UdfFunctionRow.vue"
 import UdfLibraryCard from "@/features/scaffold/UdfLibraryCard.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
+import CodeEditor from "@/features/code/CodeEditor.vue"
 import type { LocalUdfDefinition, UdfCatalogStatus, UdfCatalogPackage, UdfPackage, UdfSelection } from "@/features/scaffold/contracts"
 import { matchUdfName } from "@/features/scaffold/udfSearch"
 import { setLocale } from "@/i18n"
 
 type Request = { id: string; method: string; params: Record<string, unknown> }
 const hash = "c".repeat(64)
+const installScript = "createOrReplace\n\tfunction 'SVG.First' = () => 1\n\n\tfunction 'SVG.Last' = () => 80\n"
 const cleanup: (() => void)[] = []
 afterEach(() => {
     cleanup.splice(0).forEach((close) => close())
@@ -170,6 +172,10 @@ class FunctionTransport implements Transport {
                 this.send({ id: request.id, result: { package: this.pkg(String(params.packageId), String(params.version)) } })
                 return
             }
+            if (action === "tmdl") {
+                this.send({ id: request.id, result: { id: params.packageId, version: params.version, hash, tmdl: installScript } })
+                return
+            }
         }
         // oxlint-disable-next-line unicorn/require-post-message-target-origin
         this.mock.postMessage(value)
@@ -267,8 +273,25 @@ it("查看才读取整包详情, README安全渲染Markdown且复制精确完整
     expect(dialog.text()).toContain("<img src=https://example.invalid/track>")
     expect(dialog.find(".udf-markdown h1").text()).toBe("Library")
     expect(dialog.find(".udf-markdown img,.udf-markdown script").exists()).toBe(false)
-    await dialog.find(".code-toolbar button").trigger("click")
-    expect(write).toHaveBeenCalledWith(transport.pkg("SVG", "1.0.0").functions[0]!.expression)
+    expect(transport.requests.some((item) => item.params.action === "tmdl")).toBe(false)
+    await dialog.get(".udf-install-action").trigger("click")
+    await flushPromises()
+    expect(transport.requests.find((item) => item.params.action === "tmdl")?.params).toMatchObject({
+        packageId: "SVG",
+        version: "1.0.0",
+        catalogBaseline: transport.status.baseline,
+    })
+    const install = new DOMWrapper(document.querySelector<HTMLElement>(".udf-install-dialog")!)
+    expect(wrapper.getComponent(CodeEditor).props("modelValue")).toBe(installScript)
+    const [toggle, copy] = install.findAll(".el-dialog__footer button")
+    await toggle!.trigger("click")
+    await copy!.trigger("click")
+    expect(write).toHaveBeenCalledExactlyOnceWith(installScript)
+    write.mockRejectedValueOnce(new Error("clipboard denied"))
+    await copy!.trigger("click")
+    await flushPromises()
+    expect(wrapper.getComponent(CodeEditor).props("modelValue")).toBe(installScript)
+    expect(wrapper.props("modelValue")).toEqual([])
     close()
     vi.restoreAllMocks()
 })

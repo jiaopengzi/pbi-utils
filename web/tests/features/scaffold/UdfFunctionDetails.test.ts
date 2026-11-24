@@ -55,9 +55,12 @@ it("共享弹窗保留默认宽度, 调用方可显式指定适应视口的文�
     expect(wrapper.findComponent(ElDialog).props("width")).toBe("min(1000px, calc(100vw - 32px))")
 })
 
-it("包详情使用1200px自适应弹窗, 优先README且展示全部函数且不再显示预发行许可开关", async () => {
+it("包详情在完整 README 前提供安装入口, 保留元数据且不展开逐函数代码", async () => {
     const value = details()
-    const wrapper = mount(UdfPackageDetailDialog, { props: { modelValue: true, details: value }, attachTo: document.body })
+    const wrapper = mount(UdfPackageDetailDialog, {
+        props: { modelValue: true, readInstallTmdl: async () => undefined, details: value },
+        attachTo: document.body,
+    })
     cleanup.push(() => wrapper.unmount())
     await flushPromises()
     expect(wrapper.findComponent(ElDialog).props("width")).toBe("min(1200px, calc(100vw - 32px))")
@@ -67,8 +70,11 @@ it("包详情使用1200px自适应弹窗, 优先README且展示全部函数且�
     expect(dialog.querySelector("h1")?.textContent).toBe("PQL.Assert")
     expect(dialog.querySelector("ol")?.children).toHaveLength(2)
     expect(dialog.querySelector("table td")?.textContent).toBe("Passed")
-    expect([...dialog.querySelectorAll(".code-block code")].map((item) => item.textContent)).toEqual(value.functions.map((item) => item.expression))
-    expect(dialog.textContent).toContain("PQL.Assert.Second")
+    const entry = dialog.querySelector(".udf-install-action")!
+    expect(entry.textContent).toContain("添加到 Power BI")
+    expect(entry.compareDocumentPosition(dialog.querySelector(".udf-detail-document")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(dialog.textContent).not.toContain("PQL.Assert.Second")
+    expect(dialog.textContent).not.toContain("包内全部函数")
     expect(dialog.querySelector(".udf-detail-document")?.textContent).not.toContain("A library for model testing.")
     expect(dialog.textContent).toContain("John Kerski")
     expect(dialog.querySelector("header .udf-detail-metadata")?.textContent).toContain("John Kerski")
@@ -86,10 +92,10 @@ it("包详情使用1200px自适应弹窗, 优先README且展示全部函数且�
     expect(value.functions[0]!.expression).toBe("() =>\n    UNION(\n        First(),\n        Second()\n    )")
 })
 
-it("没有README时渲染包说明, 右上角关闭详情卸载全部函数代码", async () => {
+it("没有README时渲染包说明, 右上角关闭详情", async () => {
     const value = { ...details(), readme: "" }
     const wrapper = mount(UdfPackageDetailDialog, {
-        props: { modelValue: true, details: value },
+        props: { modelValue: true, readInstallTmdl: async () => undefined, details: value },
         attachTo: document.body,
         global: { stubs: { transition: false } },
     })
@@ -106,7 +112,10 @@ it("没有README时渲染包说明, 右上角关闭详情卸载全部函数代�
 
 it("精确版本最后修改提交的提交者时间按本机时区显示完整日期时间, 不借用缓存获取时间", async () => {
     const value = { ...details(), committedAt: "2026-10-20T03:28:40.731292+08:00" }
-    const wrapper = mount(UdfPackageDetailDialog, { props: { modelValue: true, details: value }, attachTo: document.body })
+    const wrapper = mount(UdfPackageDetailDialog, {
+        props: { modelValue: true, readInstallTmdl: async () => undefined, details: value },
+        attachTo: document.body,
+    })
     cleanup.push(() => wrapper.unmount())
     await flushPromises()
     const formatter = new Intl.DateTimeFormat("sv-SE", {

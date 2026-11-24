@@ -333,7 +333,7 @@ export interface ScaffoldMethods {
     "scaffold.discard": { params: { digest: string }; result: { discarded: boolean } }
     "udf.catalog": {
         params: {
-            action: "status" | "search" | "versions" | "package" | "packages" | "icon"
+            action: "status" | "search" | "versions" | "package" | "packages" | "icon" | "tmdl"
             catalogBaseline?: string | null
             offset?: number
             limit?: number
@@ -357,6 +357,10 @@ export interface ScaffoldMethods {
             retrievedAt?: string | null
             packagePage?: UdfPackagePage
             icon?: UdfCatalogIcon
+            id?: string
+            version?: string
+            hash?: string
+            tmdl?: string
         }
     }
     "udf.catalogRefresh": { params: { source?: string; sourceBaseline?: string | null }; result: UdfCatalogStatus & { fellBackToMirror?: boolean } }

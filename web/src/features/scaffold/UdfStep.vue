@@ -236,7 +236,7 @@ onMounted(async () => {
         </section>
     </div>
     <UdfRevalidationDialog :actions="cache" />
-    <UdfPackageDetailDialog v-model="state.detailOpen.value" :details="state.detail.value" :busy="busy" />
+    <UdfPackageDetailDialog v-model="state.detailOpen.value" :details="state.detail.value" :busy="busy" :read-install-tmdl="catalog.readInstallTmdl" />
     <UdfTagDialog :state="state" :catalog="catalog" />
     <UdfSourceManager :state="state" :actions="sourceActions" />
     <UdfLocalManager :state="state" :actions="local" :source-label="sourceLabel" />

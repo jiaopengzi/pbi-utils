@@ -50,7 +50,9 @@ public sealed class McpCatalogWriteTests : IDisposable
         var versions = Success(await CallAsync(runtime, "udf_catalog_versions", new { arguments.source, arguments.sourceBaseline, packageId = "Example.One" }));
         Assert.NotEmpty(versions.GetProperty("versions").EnumerateArray());
         var package = Success(await CallAsync(runtime, "udf_catalog_show", new { arguments.source, arguments.sourceBaseline, packageId = "Example.One", version = "1.0.0" }));
-        Assert.Contains("Example.Helper", package.GetRawText(), StringComparison.Ordinal);
+        var script = package.GetProperty("installTmdl").GetString();
+        Assert.StartsWith("createOrReplace\n", script, StringComparison.Ordinal);
+        Assert.Contains("Example.Helper", script, StringComparison.Ordinal);
         Assert.Equal(countAfterRefresh, requests);
         var completed = new ExecutionJournal(root).List().Single(view => view.Record.Method == "udf_catalog_refresh");
         Assert.Equal("completed", completed.Record.State);

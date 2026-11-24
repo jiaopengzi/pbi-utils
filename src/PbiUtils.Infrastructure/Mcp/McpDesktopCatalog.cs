@@ -130,7 +130,7 @@ public static class McpDesktopCatalog
         Add("calendar.savePreferences", "Save calendar configuration preferences.");
         Add("calendar.parseWorkdays", "Parse and validate custom calendar overrides in CSV/TSV with date, status and description columns. Status must be 工作日, 周末, 补班, 调休 or 假期.");
         Add("calendar.preview", "Preview the date table function and invocation for the exact template or model baseline. For a model replacement, relationshipConflicts includes both endpoints, the full date field catalog and the original relationship definitionTmdl for backup. Newly chosen endpoint fields are included in the date table output.");
-        Add("udf.catalog", "Query locally cached third-party UDF packages, versions, dependencies and documentation.");
+        Add("udf.catalog", "Search cached UDF packages by function name, description or DAX. Use action tmdl with packageId and version to read a Power BI createOrReplace script for that exact package.");
         Add("udf.catalogRefresh", "Explicitly refresh the selected UDF source over the network. DAXLib defaults to Gitee. The GitHub preference tries GitHub first, with Gitee fallback on eligible network or access failures. usedMirror identifies Gitee content. fellBackToMirror identifies a fallback in this refresh. A failed refresh retains the current snapshot.");
         Add("udf.sources", "Read configured UDF sources, their baselines, and the saved DAXLib GitHub preference.");
         Add("udf.daxlibPolicySave", "Save the DAXLib download preference. Set preferGitHub to true to try GitHub before Gitee fallback, or false to use Gitee directly. Applies to subsequent explicit refreshes.");

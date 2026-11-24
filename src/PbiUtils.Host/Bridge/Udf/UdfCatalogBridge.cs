@@ -72,7 +72,15 @@ internal sealed partial class UdfCatalogBridge(IUdfPackageProvider? packages, IU
             retrievedAt = status?.RetrievedAt,
             status
         };
-        return new { package = await provider.GetAsync(String(input, "packageId"), String(input, "version"), token), status };
+        var package = await provider.GetAsync(String(input, "packageId"), String(input, "version"), token);
+        if (action == "tmdl") return new
+        {
+            package.Id,
+            package.Version,
+            package.Hash,
+            tmdl = package.InstallTmdl ?? throw new AppException("UDF_PACKAGE_INVALID", "函数包缺少安装脚本", 3)
+        };
+        return new { package = package with { InstallTmdl = null }, status };
     }
 
     /// <summary>仅显式更新访问远端, 参数仍只接受宿主持久来源身份, 发布边界交给目录存储负责.</summary>

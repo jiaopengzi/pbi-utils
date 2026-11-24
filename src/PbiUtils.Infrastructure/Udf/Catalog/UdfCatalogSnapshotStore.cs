@@ -70,12 +70,13 @@ internal sealed partial class UdfCatalogSnapshotStore
             using var document = UdfJson.Parse(manifestBytes);
             if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("schemaVersion", out var schema) || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var schemaVersion)) throw Invalid();
             var repository = ReadRepository(generation, current.RepositoryHash);
-            if (schemaVersion is 2 or 3 or 4) throw new AppException("UDF_CATALOG_UPDATE_REQUIRED", "函数缓存展示格式已更新, 请显式更新来源以建立包目录", 3);
+            if (schemaVersion is 2 or 3 or 4 or 5) throw new AppException("UDF_CATALOG_UPDATE_REQUIRED", "函数缓存展示格式已更新, 请显式更新来源以建立包目录", 3);
             var manifest = document.RootElement.Deserialize<Manifest>(Json) ?? throw Invalid();
-            if (manifest.SchemaVersion != 5 || manifest.Packages is null || manifest.Packages.Length > 4096) throw Invalid();
+            if (manifest.SchemaVersion != 6 || manifest.Packages is null || manifest.Packages.Length > 4096) throw Invalid();
             var entries = manifest.Packages;
             ValidateIndex(entries);
-            var snapshot = new Snapshot(current.Baseline, current.RetrievedAt, entries, item => LoadPackage(generation, item, current.RetrievedAt), repository, lease,
+            var snapshot = new Snapshot(current.Baseline, current.RetrievedAt, entries, item => LoadPackage(generation, item, current.RetrievedAt),
+                item => ReadExpressions(generation, item), repository, lease,
                 IsDaxLibMirror(repository));
             lease = null;
             return snapshot;
@@ -119,7 +120,7 @@ internal sealed partial class UdfCatalogSnapshotStore
                 || package.Description is null || package.Readme is null || package.Metadata is { Tags: null } || package.CommittedAt is { } committed && committed.Offset != TimeSpan.Zero) throw Invalid();
             if (item.Functions is not null)
             {
-                var actual = Index(package, item.Digest);
+                var actual = Index(package, item.Digest, item.ExpressionDigest);
                 if (actual.Description != item.Description || actual.IconKey != item.IconKey || actual.Authors != item.Authors || actual.CommittedAt != item.CommittedAt ||
                     !actual.Tags!.SequenceEqual(item.Tags!) || !actual.Functions!.SequenceEqual(item.Functions)) throw Invalid();
             }
@@ -147,9 +148,11 @@ internal sealed partial class UdfCatalogSnapshotStore
                 if ((total += bytes.Length) > MaxBytes) throw new AppException("UDF_CATALOG_LIMIT", "完整函数目录超出 256 MiB 限制");
                 var digest = Digest(bytes);
                 UserDataStore.Write(Path.Combine(generation, digest + ".json"), bytes);
-                files.Add(Index(normalized, digest));
+                var expressions = JsonSerializer.SerializeToUtf8Bytes(normalized.Functions.Select(function => function.Expression), Json);
+                UserDataStore.Write(Path.Combine(generation, digest + ".search"), expressions);
+                files.Add(Index(normalized, digest, Digest(expressions)));
             }
-            var manifest = JsonSerializer.SerializeToUtf8Bytes(new Manifest(5, [.. files]), Json);
+            var manifest = JsonSerializer.SerializeToUtf8Bytes(new Manifest(6, [.. files]), Json);
             if (manifest.Length > 16 * 1024 * 1024) throw new AppException("UDF_CATALOG_LIMIT", "完整函数目录索引超出限制");
             UserDataStore.Write(Path.Combine(generation, "manifest.json"), manifest);
             var hash = Digest(manifest);
@@ -211,7 +214,7 @@ internal sealed partial class UdfCatalogSnapshotStore
     }
 
     /// <summary>建立无表达式的受摘要保护索引, 图标本体仍留在精确包文件.</summary>
-    private static PackageFile Index(UdfPackage package, string digest) => new(package.Id, package.Version, digest, package.Hash, package.Description,
+    private static PackageFile Index(UdfPackage package, string digest, string expressionDigest) => new(package.Id, package.Version, digest, expressionDigest, package.Hash, package.Description,
         [.. package.Functions.Select(function => new FunctionFile(function.Name, function.Description))],
         package.Metadata?.IconDataUrl is { } icon ? Digest(Encoding.UTF8.GetBytes(icon)) : null,
         package.Metadata?.Authors ?? "", package.Metadata?.Tags is { } tags ? [.. tags] : [], package.CommittedAt);
@@ -242,7 +245,7 @@ internal sealed partial class UdfCatalogSnapshotStore
         foreach (var entry in entries)
         {
             UdfValidation.PackageIdentity(entry.Id, entry.Version);
-            if (!Hash(entry.Digest) || !Hash(entry.Hash) || entry.Description is null || entry.Authors is null || entry.Authors.Length > 1024 ||
+            if (!Hash(entry.Digest) || !Hash(entry.ExpressionDigest) || !Hash(entry.Hash) || entry.Description is null || entry.Authors is null || entry.Authors.Length > 1024 ||
                 entry.Tags is null || entry.Tags.Length > 64 || entry.Tags.Any(tag => tag is null || tag.Length > 64) || entry.CommittedAt is { } committed && committed.Offset != TimeSpan.Zero || entry.Functions is not { Length: > 0 and <= 128 }
                 || !identities.Add(entry.Id + "|" + entry.Version) || entry.IconKey is not null && !Hash(entry.IconKey)
                 || entry.Functions.Any(item => item is null || string.IsNullOrWhiteSpace(item.Name) || item.Name.Length > 512 || item.Description is null)
@@ -269,6 +272,19 @@ internal sealed partial class UdfCatalogSnapshotStore
         if (stream.Length > limit) throw Invalid();
         var bytes = new byte[(int)stream.Length]; stream.ReadExactly(bytes); return bytes;
     }
+    /// <summary>仅按需读取当前精确版本的 DAX 搜索文本, 校验索引摘要; 损坏或缺失不返回不完整结果.</summary>
+    private static string[] ReadExpressions(string generation, PackageFile item)
+    {
+        try
+        {
+            var bytes = ReadBounded(Path.Combine(generation, item.Digest + ".search"), MaxBytes);
+            if (Digest(bytes) != item.ExpressionDigest) throw Invalid();
+            var expressions = JsonSerializer.Deserialize<string[]>(bytes, Json);
+            return expressions is not null && expressions.Length == item.Functions!.Length && Array.TrueForAll(expressions, value => value is not null)
+                ? expressions : throw Invalid();
+        }
+        catch (Exception error) when (error is JsonException or IOException) { throw Invalid(); }
+    }
     /// <summary>重复JSON属性同样视为损坏.</summary>
     private static T Deserialize<T>(byte[] bytes) where T : class
     { using var document = UdfJson.Parse(bytes); return document.RootElement.Deserialize<T>(Json) ?? throw Invalid(); }
@@ -279,13 +295,13 @@ internal sealed partial class UdfCatalogSnapshotStore
     /// <summary>任何未知版本或损坏均保留原文件.</summary>
     private static AppException Invalid() => new("UDF_CATALOG_INVALID", "本地完整函数目录损坏或版本未知, 已保留原文件", 3);
     private sealed record Manifest(int SchemaVersion, PackageFile[] Packages);
-    internal sealed record PackageFile(string Id, string Version, string Digest, string? Hash = null, string? Description = null, FunctionFile[]? Functions = null,
+    internal sealed record PackageFile(string Id, string Version, string Digest, string ExpressionDigest, string? Hash = null, string? Description = null, FunctionFile[]? Functions = null,
         string? IconKey = null, string? Authors = null, string[]? Tags = null, [property: JsonRequired] DateTimeOffset? CommittedAt = null);
     internal sealed record FunctionFile(string Name, string Description);
 
     /// <summary>绑定不可变代和索引, 精确包按需读取并再次验证摘要.</summary>
     internal sealed record Snapshot(string Baseline, DateTimeOffset RetrievedAt, IReadOnlyList<PackageFile> Entries, Func<PackageFile, UdfPackage> Load,
-        UdfRepositoryRevision Repository, FileStream Lease, bool UsedMirror) : IDisposable
+        Func<PackageFile, string[]> Expressions, UdfRepositoryRevision Repository, FileStream Lease, bool UsedMirror) : IDisposable
     {
         /// <summary>释放固定代的共享句柄, 之后不再允许从此快照读取包体.</summary>
         public void Dispose() => Lease.Dispose();
@@ -303,6 +319,7 @@ internal sealed partial class UdfCatalogSnapshotStore
                 token.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(Lease.SafeFileHandle.IsClosed, this);
                 var package = Load(entry);
+                if (!Expressions(entry).SequenceEqual(package.Functions.Select(function => function.Expression), StringComparer.Ordinal)) throw Invalid();
                 if ((total += JsonSerializer.SerializeToUtf8Bytes(package with { RetrievedAt = DateTimeOffset.UnixEpoch, FromCache = false }, Json).Length) > MaxBytes) throw Invalid();
                 packages.Add(package);
             }

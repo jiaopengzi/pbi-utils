@@ -7,7 +7,7 @@
  */
 import type { UdfCatalogStatus, UdfPackage, LocalUdfDefinition, LocalUdfEntry, UdfSourceEntry } from "./contracts"
 import { copy } from "./mockValue"
-import { matchUdfName } from "./udfSearch"
+import { matchUdfFunction, matchUdfName } from "./udfSearch"
 import { normalizeUdfRepositoryUrl, validateUdfRepositoryReference, validateUdfSourceName } from "./udfSourceRepository"
 /** 显式模拟的精确 tag 提交者时间, 不读取网络或伪称真实 Git 日期. */
 const mockCommittedAt: Record<string, string> = {
@@ -117,7 +117,7 @@ export class UdfMock {
                 functions: (params.packageId === "mock.dependency"
                     ? [source.kind === "custom" ? "Team.Dependency" : "Mock.Dependency"]
                     : [`${source.kind === "custom" ? "Team" : "Mock"}.Sample.First`, `${source.kind === "custom" ? "Team" : "Mock"}.Sample.Second`]
-                ).map((name) => ({ name, expression: "() => 1", description: "", annotations: {} })),
+                ).map((name) => ({ name, expression: "() => 1", description: "Returns one.", annotations: {} })),
                 retrievedAt: new Date().toISOString(),
                 fromCache: true,
                 committedAt: mockCommittedAt[String(params.version)] ?? null,
@@ -136,15 +136,10 @@ export class UdfMock {
                     iconKey: null,
                     functionCount: 2,
                 }
-                const searchTexts = [
-                    item.id,
-                    item.description,
-                    item.authors,
-                    ...item.tags,
-                    `${source.kind === "custom" ? "Team" : "Mock"}.Sample.First`,
-                    `${source.kind === "custom" ? "Team" : "Mock"}.Sample.Second`,
-                ]
-                const items = searchTexts.some((text) => matchUdfName(text, String(params.query ?? "")) !== null) ? [item] : []
+                const searchTexts = [item.id, item.description, item.authors, ...item.tags]
+                const needle = String(params.query ?? "")
+                const items =
+                    pkg.functions.some((fn) => matchUdfFunction(fn, needle)) || searchTexts.some((text) => matchUdfName(text, needle) !== null) ? [item] : []
                 const offset = Number(params.offset ?? 0),
                     limit = Number(params.limit ?? 50),
                     visible = items.slice(offset, offset + limit)
@@ -158,6 +153,13 @@ export class UdfMock {
                 }
             }
             if (params.action === "icon") return { icon: { key: String(params.iconKey), dataUrl: null } }
+            if (params.action === "tmdl")
+                return {
+                    id: pkg.id,
+                    version: pkg.version,
+                    hash: pkg.hash,
+                    tmdl: "createOrReplace\n" + pkg.functions.map((fn) => `\t/// ${fn.description}\n\tfunction '${fn.name}' = ${fn.expression}\n`).join("\n"),
+                }
             return { package: pkg }
         }
         if (method === "udf.localList") return { items: copy(this.locals) }

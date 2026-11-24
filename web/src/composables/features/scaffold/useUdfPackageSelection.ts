@@ -149,5 +149,17 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         state.detail.value = result
         state.detailOpen.value = true
     }
-    return { commitSelection, changeTag, selectPackage, selectPage, openPackage }
+    /** 在同代目录读取打开包的安装脚本; 精确身份不一致、取消或关闭详情时不提供可复制文本. */
+    async function readInstallTmdl(pkg: UdfPackage): Promise<string | undefined> {
+        if (!state.detailOpen.value || state.detail.value !== pkg || state.uncertain.value) return
+        const ctx = context()
+        const script = await requests.run(async (request) => {
+            const result = await request("udf.catalog", { action: "tmdl", ...ctx.origin, packageId: pkg.id, version: pkg.version })
+            if (result.id !== pkg.id || result.version !== pkg.version || result.hash !== pkg.hash || !result.tmdl?.trim())
+                throw new Error(t("scaffold.functionUnavailable"))
+            return result.tmdl
+        })
+        return ctx.current() && state.detailOpen.value && state.detail.value === pkg ? script : undefined
+    }
+    return { commitSelection, changeTag, selectPackage, selectPage, openPackage, readInstallTmdl }
 }

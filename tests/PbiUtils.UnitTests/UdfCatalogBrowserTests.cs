@@ -41,6 +41,56 @@ public sealed class UdfCatalogBrowserTests : IDisposable
         Assert.Empty((await router.DefaultProvider.QueryPackagesAsync(new("<img", false), page.Status.Baseline, default)).Items);
     }
 
+    /// <summary>跨页和完整搜索都取包内最佳命中, 忽略未选版本, 低优先级命中不挤走函数名.</summary>
+    [Fact]
+    public async Task RankedSearchUsesExactVersionAndOrdersBeforePaging()
+    {
+        var body = Package("A.Body", "1.0.0", "Local.First");
+        var description = Package("B.Description", "1.0.0", "Local.Second");
+        Publish(body with { Functions = [body.Functions[0] with { Expression = "() => \"Needle\"" }] },
+            description with { Functions = [description.Functions[0] with { Description = "Needle in description" }] },
+            Package("Z.Names", "1.0.0", "Local.Needle", "Other.Needle"), Package("A.Body", "0.9.0", "Old.Needle"),
+            Package("C.Metadata", "1.0.0", "Local.Third") with { Metadata = new("Needle", [], "", null, null) });
+        using var router = Router();
+        var provider = router.DefaultProvider;
+        string[] expected = ["Z.Names", "B.Description", "A.Body", "C.Metadata"];
+        Assert.Equal(expected, (await provider.SearchAsync(" nEeDLe ", false, default)).Select(item => item.Id));
+        for (var offset = 0; offset < expected.Length; offset++)
+        {
+            var page = await provider.QueryPackagesAsync(new("Needle", false, offset, 1), null, default);
+            Assert.Equal(expected.Length, page.Total);
+            Assert.Equal(expected[offset], Assert.Single(page.Items).Id);
+        }
+        var historical = await provider.QueryPackagesAsync(new("Needle", false, PackageVersions: new Dictionary<string, string> { ["A.Body"] = "0.9.0" }), null, default);
+        Assert.Equal("A.Body", historical.Items[0].Id);
+    }
+
+    /// <summary>从归档到生产快照和只读桥接返回整包可粘贴 TMDL, TOM 能回读多行表达式、描述及精确版本注解.</summary>
+    [Fact]
+    public async Task ExactPackageScriptRoundTripsAllFunctions()
+    {
+        var bytes = GitHubUdfFixture.Package("Lib.Mixed", "1.0.0",
+            [("Lib.One", "() => 1", "第一项"), ("Lib.Two", "\n\t\t(x : scalar) =>\n\t\t\t x + 1", "第二项")]);
+        var package = PbiUtils.Infrastructure.Udf.Packages.DaxLibPackageReader.Read(bytes, "Lib.Mixed", "1.0.0");
+        Publish(package);
+        using var router = Router();
+        var bridge = new UdfCatalogBridge(router.DefaultProvider, null);
+        var reply = JsonSerializer.SerializeToElement(await bridge.ReadAsync(JsonSerializer.SerializeToElement(new
+        { action = "tmdl", packageId = package.Id, version = package.Version }), default), JsonSerializerOptions.Web);
+        Assert.Equal(package.Hash, reply.GetProperty("hash").GetString());
+        var script = reply.GetProperty("tmdl").GetString()!;
+        Assert.StartsWith("createOrReplace\n", script, StringComparison.Ordinal);
+        var lines = script.Split('\n').Skip(1).Select(line => line.Length == 0 ? "" : line.StartsWith('\t') ? line[1..] : throw new FormatException());
+        var decoded = PbiUtils.Infrastructure.Udf.Packages.DaxLibPackageReader.ParseFunctions(string.Join('\n', lines));
+        Assert.Equal(package.Functions.Select(item => item.Name), decoded.Select(item => item.Name));
+        foreach (var (expected, actual) in package.Functions.Zip(decoded))
+        {
+            Assert.Equal(expected.Expression.ReplaceLineEndings(), actual.Expression.ReplaceLineEndings());
+            Assert.Equal(expected.Description, actual.Description);
+            Assert.Equal(expected.Annotations, actual.Annotations);
+        }
+    }
+
     /// <summary>包摘要按 UTF8 整体预算续传, 不重复或跳过包, 不携函数正文或 README.</summary>
     [Fact]
     public async Task LargePackagePagesRespectByteBudgetAndContinueWithoutLoss()

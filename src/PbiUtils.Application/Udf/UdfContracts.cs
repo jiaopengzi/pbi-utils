@@ -18,7 +18,8 @@ public sealed record UdfPackage(string Id, string Version, string Hash, string D
     IReadOnlyList<UdfFunction> Functions, DateTimeOffset RetrievedAt, bool FromCache = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] UdfPackageMetadata? Metadata = null,
     [property: System.Text.Json.Serialization.JsonRequired]
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)] DateTimeOffset? CommittedAt = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)] DateTimeOffset? CommittedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? InstallTmdl = null);
 /// <summary>包内已验证的展示元数据; 图标仅为有界 PNG, 不接受远端资源.</summary>
 public sealed record UdfPackageMetadata(string Authors, string[] Tags, string ReleaseNotes, string? ProjectUrl, string? RepositoryUrl, string? IconDataUrl = null);
 /// <summary>包级模糊查询及逐包精确版本, Offset/Limit 按实际传输页计算.</summary>
@@ -33,7 +34,7 @@ public sealed record UdfCatalogIcon(string Key, string? DataUrl);
 /// <summary>轻量包浏览与图标读取, 全部使用同一完整本地目录; 完整详情复用精确包读取.</summary>
 public interface IUdfCatalogBrowser
 {
-    /// <summary>查询包身份、说明、作者、标签和函数名/说明; 基线过期、参数非法或单包超预算时失败.</summary>
+    /// <summary>按函数名、说明、DAX 正文及包元数据的命中顺序分页; 基线过期、参数非法或单包超预算时失败.</summary>
     Task<UdfPackagePage> QueryPackagesAsync(UdfPackageQuery query, string? expectedBaseline, CancellationToken cancellationToken);
     /// <summary>图标身份必须匹配当前精确包, 不接受网页路径或 URL.</summary>
     Task<UdfCatalogIcon> GetIconAsync(string packageId, string version, string iconKey, string? expectedBaseline, CancellationToken cancellationToken);

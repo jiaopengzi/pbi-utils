@@ -20,7 +20,7 @@ internal sealed partial class UdfCatalogBridge
         "status" => ["action", "source", "sourceBaseline"],
         "search" => ["action", "query", "includePrerelease", "source", "sourceBaseline", "offset", "limit", "catalogBaseline"],
         "versions" => ["action", "packageId", "source", "sourceBaseline", "catalogBaseline"],
-        "package" => ["action", "packageId", "version", "source", "sourceBaseline", "catalogBaseline"],
+        "package" or "tmdl" => ["action", "packageId", "version", "source", "sourceBaseline", "catalogBaseline"],
         "packages" => ["action", "query", "includePrerelease", "source", "sourceBaseline", "offset", "limit", "packageVersions", "catalogBaseline"],
         "icon" => ["action", "packageId", "version", "iconKey", "source", "sourceBaseline", "catalogBaseline"],
         _ => throw Invalid()

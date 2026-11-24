@@ -3,12 +3,12 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 以横向元数据和全宽文档展示精确包及全部函数, 不重复文档内声明.
+ * Description : 展示精确包的元数据和文档, 并从文档前的入口查看整包安装脚本.
 -->
 <script setup lang="ts">
-import { ref, watch } from "vue"
+import { computed, ref, watch } from "vue"
 import UiDialog from "@/ui/UiDialog.vue"
-import CodeBlock from "@/features/code/CodeBlock.vue"
+import UdfPackageInstallDialog from "./UdfPackageInstallDialog.vue"
 import UdfMarkdown from "./UdfMarkdown.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import { formatUdfLocalTime } from "./udfDateTime"
@@ -16,15 +16,15 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfPackage } from "./contracts"
 import "./udf-detail.scss"
 /** 展示宿主核验的完整包, README 缺失时使用说明; 只读和复制不改变选择. */
-const props = defineProps<{ details?: UdfPackage; busy?: boolean }>()
-const iconFailed = ref(false)
-watch(
-    () => props.details,
-    () => {
-        iconFailed.value = false
-    },
-)
+const props = defineProps<{ details?: UdfPackage; busy?: boolean; readInstallTmdl: (pkg: UdfPackage) => Promise<string | undefined> }>()
 const model = defineModel<boolean>({ required: true })
+const identity = computed(() => props.details && JSON.stringify([props.details.id, props.details.version, props.details.hash]))
+const installOpen = ref(false)
+const iconFailed = ref(false)
+watch([model, identity], () => {
+    iconFailed.value = false
+    installOpen.value = false
+})
 const { t } = useI18n()
 </script>
 <template>
@@ -32,12 +32,15 @@ const { t } = useI18n()
         v-model="model"
         :title="details?.id ?? t('scaffold.packageDetails')"
         :busy="busy"
-        :scroll-reset-key="details ? JSON.stringify([details.id, details.version, details.hash]) : undefined"
+        :scroll-reset-key="identity"
         width="min(1200px, calc(100vw - 32px))"
         class="udf-detail-dialog"
     >
         <template v-if="model && details">
             <header class="udf-detail-hero">
+                <el-button type="primary" class="udf-install-action" :disabled="busy" @click="!busy && (installOpen = true)">
+                    {{ t("scaffold.addToPowerBi") }}
+                </el-button>
                 <div class="udf-detail-intro">
                     <img
                         v-if="details.metadata?.iconDataUrl && !iconFailed"
@@ -77,18 +80,10 @@ const { t } = useI18n()
                     </div>
                 </dl>
             </header>
-            <div class="udf-detail-library-copy">
-                <section class="udf-detail-document" :aria-label="t('scaffold.packageDocumentation')">
-                    <UdfMarkdown :source="details.readme?.trim() ? details.readme : details.description || '-'" />
-                </section>
-                <section class="udf-detail-section udf-detail-code" :aria-label="t('scaffold.packageFunctions')">
-                    <h3>{{ t("scaffold.packageFunctions") }} <span class="muted">{{ details.functions.length }}</span></h3>
-                    <details v-for="fn in details.functions" :key="fn.name" class="udf-detail-function" open>
-                        <summary>{{ fn.name }}</summary>
-                        <UdfMarkdown v-if="fn.description" :source="fn.description" /><CodeBlock :code="fn.expression" language="dax" />
-                    </details>
-                </section>
-            </div>
+            <section class="udf-detail-document" :aria-label="t('scaffold.packageDocumentation')">
+                <UdfMarkdown :source="details.readme?.trim() ? details.readme : details.description || '-'" />
+            </section>
+            <UdfPackageInstallDialog v-if="installOpen" v-model="installOpen" :pkg="details" :read-install-tmdl="readInstallTmdl" />
         </template>
     </UiDialog>
 </template>

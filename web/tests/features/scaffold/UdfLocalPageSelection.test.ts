@@ -54,7 +54,20 @@ it.each([false, true])("本地嵌入模式%s复用页操作栏, 仅选择当前5
     expect(wrapper.emitted("selectPage")?.[1]).toEqual([items.slice(50)])
 })
 
-it("搜索重置页码, 本页候选只包含名称匹配条目, 空页和禁用不发选择事件", async () => {
+it("按当前版本的名称、描述、DAX 正文排序, 只高亮真实的名称命中", async () => {
+    const { wrapper, items } = fixture()
+    const [body, description, name] = items.slice(0, 3) as [LocalUdfEntry, LocalUdfEntry, LocalUdfEntry]
+    body.definition.expression = '() => "Needle"'
+    description.definition.description = "Needle"
+    name.definition.name = "Local.Needle"
+    await wrapper.setProps({ items: [body, description, name], query: "nEEdle" })
+    const rows = wrapper.findAll(".udf-function-row")
+    expect(rows.map((row) => row.attributes("data-function"))).toEqual([name, description, body].map((item) => item.definition.name))
+    expect(rows[0]!.find("mark").exists()).toBe(true)
+    expect(rows[1]!.find("mark").exists()).toBe(false)
+})
+
+it("搜索重置页码, 本页候选只包含命中条目, 空页和禁用不发选择事件", async () => {
     const { wrapper, items, selectPage } = fixture()
     wrapper.getComponent(ElPagination).vm.$emit("update:current-page", 2)
     await wrapper.setProps({ query: "Fn001" })

@@ -315,6 +315,19 @@
     }
   },
   {
+    "id": "udf-tmdl-contract",
+    "method": "udf.catalog",
+    "params": {
+      "action": "tmdl",
+      "packageId": "PQL.Assert",
+      "version": "0.9.1"
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "udf-catalogRefresh-contract",
     "method": "udf.catalogRefresh",
     "params": {

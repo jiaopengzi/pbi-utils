@@ -2587,6 +2587,7 @@
                   "search",
                   "versions",
                   "package",
+                  "tmdl",
                   "packages",
                   "icon"
                 ]
@@ -2735,7 +2736,10 @@
                 "if": {
                   "properties": {
                     "action": {
-                      "const": "package"
+                      "enum": [
+                        "package",
+                        "tmdl"
+                      ]
                     }
                   }
                 },

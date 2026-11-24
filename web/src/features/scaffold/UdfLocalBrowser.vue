@@ -14,7 +14,7 @@ import UdfFunctionRow from "./UdfFunctionRow.vue"
 import { groupLocalUdfPackages, preferredLocalUdfEntry, type LocalUdfPackage } from "./udfLocalPackages"
 import UdfFunctionPageActions from "./UdfFunctionPageActions.vue"
 import UdfMarkdown from "./UdfMarkdown.vue"
-import { matchUdfName } from "./udfSearch"
+import { matchUdfFunction } from "./udfSearch"
 import "./udf-detail.scss"
 import type { LocalUdfEntry, UdfSelection } from "./contracts"
 /** 本地数据和远端快照分离; 过滤/分页不修改稳定ID、定义和隐藏选择. */
@@ -26,6 +26,7 @@ const props = defineProps<{
     operationLocked?: boolean
     busy?: boolean
     embedded?: boolean
+    emptyLabel?: string
     activeVersions?: Record<string, string>
 }>()
 const emit = defineEmits<{
@@ -51,12 +52,12 @@ function current(group: LocalUdfPackage): LocalUdfEntry {
 }
 const filtered = computed(() =>
     groupLocalUdfPackages(props.items)
-        .map((group) => {
+        .flatMap((group) => {
             const item = current(group)
-            return { group, item, matches: matchUdfName(item.definition.name, props.query) }
+            const match = matchUdfFunction(item.definition, props.query)
+            return match ? [{ group, item, match }] : []
         })
-        .filter((entry) => entry.matches !== null)
-        .toSorted((first, second) => Number(first.matches!.length > 1) - Number(second.matches!.length > 1)),
+        .toSorted((first, second) => first.match.rank - second.match.rank),
 )
 /** 版本变化只发精确next/previous, 已选包等父级依赖核验成功才改变受控tag; 失败保持原值. */
 function changeVersion(group: LocalUdfPackage, id: string): void {
@@ -76,7 +77,7 @@ watch(
     },
 )
 watch(
-    () => props.items,
+    () => filtered.value.length,
     () => {
         page.value = Math.min(page.value, Math.max(1, Math.ceil(filtered.value.length / size.value)))
     },
@@ -124,7 +125,7 @@ function changeSize(value: number): void {
             :key="entry.group.key"
             :group="entry.group"
             :entry="entry.item"
-            :matches="entry.matches ?? []"
+            :matches="entry.match.ranges"
             :disabled="disabled"
             :operation-locked="operationLocked"
             :checked="
@@ -142,7 +143,7 @@ function changeSize(value: number): void {
             @details="view(entry.item)"
         />
     </div>
-    <p v-if="!filtered.length && !embedded" class="udf-empty">{{ t("scaffold.noFunctions") }}</p>
+    <p v-if="!filtered.length && (!embedded || emptyLabel)" class="udf-empty" role="status">{{ emptyLabel ?? t("scaffold.noFunctions") }}</p>
     <UdfFunctionPageActions
         v-if="!embedded || filtered.length"
         :page="page"

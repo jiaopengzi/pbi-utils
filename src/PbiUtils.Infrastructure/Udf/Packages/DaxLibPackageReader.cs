@@ -91,8 +91,9 @@ public static class DaxLibPackageReader
             ? dependencyJson.EnumerateArray().Select(d => new UdfPackageDependency(d.GetProperty("id").GetString()!, d.GetProperty("version").GetString()!)).ToArray() : [];
         foreach (var dependency in dependencies) UdfValidation.PackageIdentity(dependency.Id, dependency.Version);
         if (dependencies.Select(d => d.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != dependencies.Length) throw Invalid();
-        var functions = ParseFunctions(Decode(tmdl));
-        if (functions.Count == 0 || functions.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != functions.Count) throw Invalid();
+        var model = ParseFunctionModel(Decode(tmdl));
+        var functions = ReadFunctions(model);
+        if (functions.Length == 0 || functions.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != functions.Length) throw Invalid();
         foreach (var function in functions)
             if (!function.Annotations.TryGetValue("DAXLIB_PackageId", out var annotationId) || !string.Equals(annotationId, id, StringComparison.OrdinalIgnoreCase) ||
                 !function.Annotations.TryGetValue("DAXLIB_PackageVersion", out var annotationVersion) || annotationVersion != version) throw Invalid();
@@ -103,7 +104,7 @@ public static class DaxLibPackageReader
         return new(id, version, Convert.ToHexStringLower(SHA256.HashData(contentIdentity)),
             root.TryGetProperty("description", out var description) ? description.GetString() ?? "" : "",
             Readme(root, files), licenses, dependencies, functions, DateTimeOffset.UtcNow,
-            Metadata: UdfPackageMetadataReader.Read(root, files));
+            Metadata: UdfPackageMetadataReader.Read(root, files), InstallTmdl: InstallScript(model));
     }
 
     /// <summary>读取 manifest 声明的包内 Markdown 文档, 未声明时采用规范默认 readme.md; 不接受外部地址、目录逃逸或缺失声明部件.</summary>
@@ -123,8 +124,23 @@ public static class DaxLibPackageReader
         return declared ? throw Invalid() : "";
     }
 
-    /// <summary>使用现有 TOM 验证函数元数据结构; 这不证明 DAX 语义或依赖完整.</summary>
-    internal static IReadOnlyList<UdfFunction> ParseFunctions(string text)
+    /// <summary>校验本地函数的 TMDL 并返回定义; 非法对象或语法由解析器拒绝.</summary>
+    internal static IReadOnlyList<UdfFunction> ParseFunctions(string text) => ReadFunctions(ParseFunctionModel(text));
+
+    /// <summary>从已验证模型提取用于依赖解析和导入的函数定义及原注解.</summary>
+    private static UdfFunction[] ReadFunctions(TOM.Model model) => [.. model.Functions.Select(f =>
+        new UdfFunction(f.Name, f.Expression, f.Description ?? "", f.Annotations.ToDictionary(a => a.Name, a => a.Value, StringComparer.Ordinal)))];
+
+    /// <summary>使用 TOM 序列化每个完整函数, 保留描述、属性及注解. createOrReplace 仅作用于本包列出的函数.</summary>
+    private static string InstallScript(TOM.Model model)
+    {
+        var definitions = model.Functions.Select(function => TOM.TmdlSerializer.SerializeObject(function, qualifyObject: false).TrimEnd('\r', '\n'));
+        var lines = string.Join("\n\n", definitions).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        return "createOrReplace\n" + string.Join('\n', lines.Select(line => line.Length == 0 ? "" : "\t" + line)) + "\n";
+    }
+
+    /// <summary>使用 TOM 验证函数元数据结构并返回内存模型; 格式错误抛出, 不执行表达式.</summary>
+    private static TOM.Model ParseFunctionModel(string text)
     {
         var directory = Path.Combine(Path.GetTempPath(), "pbi-udf-parse-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -133,7 +149,7 @@ public static class DaxLibPackageReader
             File.WriteAllText(Path.Combine(directory, "model.tmdl"), "model Model\n" + string.Join('\n', text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => "\t" + line)), new UTF8Encoding(false));
             var model = TOM.TmdlSerializer.DeserializeModelFromFolder(directory);
             if (model.Tables.Count != 0 || model.Expressions.Count != 0 || model.Relationships.Count != 0) throw Invalid();
-            return model.Functions.Select(f => new UdfFunction(f.Name, f.Expression, f.Description ?? "", f.Annotations.ToDictionary(a => a.Name, a => a.Value, StringComparer.Ordinal))).ToArray();
+            return model;
         }
         finally { Directory.Delete(directory, true); }
     }

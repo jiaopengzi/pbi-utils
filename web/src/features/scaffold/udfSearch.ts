@@ -5,6 +5,16 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 本地函数名称大小写无关匹配, 与宿主共用连续优先的有序子序列规则.
  */
+import type { LocalUdfDefinition } from "./contracts"
+/** 对当前版本按名称、描述和 DAX 正文取最高命中; 高亮区间仅对应函数名, 未命中返回 null. */
+export function matchUdfFunction(fn: Pick<LocalUdfDefinition, "name" | "description" | "expression">, query: string) {
+    const needle = query.trim()
+    const ranges = matchUdfName(fn.name, needle)
+    if (ranges !== null) return { rank: ranges.length > 1 ? 1 : 0, ranges }
+    if (matchUdfName(fn.description, needle) !== null) return { rank: 2, ranges: [] }
+    if (fn.expression.toLowerCase().includes(needle.toLowerCase())) return { rank: 3, ranges: [] }
+    return null
+}
 /** 不扩张UTF-16字符的简单大写折叠, 保留原文索引. */
 function fold(character: string): string {
     const upper = character.toUpperCase()
