@@ -436,7 +436,7 @@ it("可选步骤初始跳过, 模板六字段平铺且可编辑, 切语言保留
         "weburl.text",
         "weburl.tip",
     ])
-    const logo = rows[3]!.get<HTMLInputElement>('input[aria-label="值 4"]').element.value
+    const logo = rows[3]!.get<HTMLTextAreaElement>('textarea[aria-label="值 4"]').element.value
     expect(new DOMParser().parseFromString(logo, "image/svg+xml").documentElement.id).toBe("jiaopengzi-logo-svg")
     setLocale("en-us")
     await wrapper.get('[data-step="scaffold-template"]').trigger("click")
@@ -538,12 +538,12 @@ it("关闭的可选步骤保留坏草稿且不校验或提交, 重新开启后�
         await flushPromises()
         const field = wrapper.get('[data-scaffold-field="name"][data-scaffold-row="1"]')
         expect(wrapper.get('[data-step="scaffold-measures"]').attributes("aria-current")).toBe("step")
-        expect(field.get(".scaffold-field__error").text()).toContain("名称")
+        await vi.waitFor(() => expect(field.get(".el-form-item__error").text()).toContain("名称"))
         expect(field.get("input").attributes("aria-invalid")).toBe("true")
         expect(document.activeElement).toBe(field.get("input").element)
         expect(transport.requests.filter((item) => item.method === "scaffold.create")).toHaveLength(1)
         await field.get("input").setValue("Fixed")
-        expect(wrapper.find(".scaffold-field__error").exists()).toBe(false)
+        await vi.waitFor(() => expect(field.find(".el-form-item__error").exists()).toBe(false))
         expect(field.get("input").attributes("aria-invalid")).toBeUndefined()
     } finally {
         wrapper.unmount()
@@ -665,7 +665,7 @@ it("本地管理和长值编辑模态锁定外层导航, 关闭后释放且不�
         await flushPromises()
         await wrapper.get('[data-step="scaffold-measures"]').trigger("click")
         await wrapper.get('#section-scaffold-measures [data-optional] input[role="switch"]').setValue(true)
-        await button(wrapper, "编辑").trigger("click")
+        await wrapper.get('button[aria-label="编辑 1"]').trigger("click")
         await flushPromises()
         expect(wrapper.attributes("aria-busy")).toBe("true")
         expect(wrapper.get('[data-step="scaffold-template"]').attributes("aria-disabled")).toBe("true")

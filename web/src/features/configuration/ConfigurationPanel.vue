@@ -63,7 +63,7 @@ const {
                 @discard="finish(true)"
                 @dialog="dialog = $event"
             />
-            <form class="scaffold-form" @submit.prevent.stop>
+            <div class="scaffold-form">
                 <TemplateQueries
                     v-if="section === 'auxiliary'"
                     v-model="draft.templateQueries"
@@ -130,7 +130,7 @@ const {
                         >
                     </template>
                 </ConfigurationFields>
-            </form></UiPanel
+            </div></UiPanel
         >
     </section>
 </template>

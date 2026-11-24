@@ -1834,11 +1834,13 @@
                           },
                           "description": {
                             "maxLength": 8192,
-                            "type": "string"
+                            "type": "string",
+                            "description": "May be empty. Multiline text is allowed. Remove leading and trailing whitespace. Maximum 8192 UTF-8 bytes."
                           },
                           "displayFolder": {
                             "maxLength": 200,
-                            "type": "string"
+                            "type": "string",
+                            "description": "May be empty. Use a single line without leading or trailing whitespace. Maximum 200 UTF-8 bytes."
                           }
                         },
                         "required": [
@@ -2285,11 +2287,13 @@
                                 },
                                 "description": {
                                   "maxLength": 8192,
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "May be empty. Multiline text is allowed. Remove leading and trailing whitespace. Maximum 8192 UTF-8 bytes."
                                 },
                                 "displayFolder": {
                                   "maxLength": 200,
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "May be empty. Use a single line without leading or trailing whitespace. Maximum 200 UTF-8 bytes."
                                 }
                               },
                               "required": [
@@ -3284,11 +3288,13 @@
                         },
                         "description": {
                           "maxLength": 8192,
-                          "type": "string"
+                          "type": "string",
+                          "description": "May be empty. Multiline text is allowed. Remove leading and trailing whitespace. Maximum 8192 UTF-8 bytes."
                         },
                         "displayFolder": {
                           "maxLength": 200,
-                          "type": "string"
+                          "type": "string",
+                          "description": "May be empty. Use a single line without leading or trailing whitespace. Maximum 200 UTF-8 bytes."
                         }
                       },
                       "required": [

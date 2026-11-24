@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
             <p>{{ t("scaffold.manageInModel") }}</p></UiPanel
         >
         <UiPanel v-if="!result?.projectCreated"
-            ><form class="scaffold-form" @submit.prevent.stop>
+            ><div class="scaffold-form">
                 <section id="section-scaffold-template" v-show="step === 'template'" :aria-labelledby="'step-scaffold-template'">
                     <div class="scaffold-grid">
                         <ScaffoldField field="projectName" data-test="project-name"
@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
                     @busy="childBusy = $event"
                     @udf-validity="udfValid = $event"
                     @dialog="measureDialog = $event"
-                /></form
+                /></div
         ></UiPanel>
         <UiPanel
             v-if="result && (!result.projectCreated || !result.verified || (resultGitRequired && !result.gitInitialized))"

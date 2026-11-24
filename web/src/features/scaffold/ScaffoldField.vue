@@ -9,17 +9,27 @@
 import { computed, inject, onBeforeUnmount, onMounted, onUpdated, ref, shallowRef } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { scaffoldValidationKey, scaffoldValidationPrefixKey } from "./validationContext"
-const props = defineProps<{ field: string; row?: number; aliases?: string[]; tag?: "label" | "div" | "td"; errorFirst?: boolean }>()
+import type { ScaffoldValidationIssue } from "./validationTypes"
+const props = defineProps<{
+    field: string
+    row?: number
+    aliases?: string[]
+    tag?: "label" | "div" | "td"
+    errorFirst?: boolean
+    problem?: ScaffoldValidationIssue
+}>()
 const root = ref<HTMLElement>()
 const issue = inject(scaffoldValidationKey, shallowRef(undefined))
 const prefix = inject(scaffoldValidationPrefixKey, "scaffold")
 const { t } = useI18n()
-const active = computed(() => {
+const reported = computed(() => {
     const value = issue.value
     return value && (value.field === props.field || props.aliases?.includes(value.field)) && (props.row === undefined || props.row === value.row)
         ? value
         : undefined
 })
+// 仅提交定位的问题占用全表焦点标记, 其他行的即时提示仍关联各自的输入.
+const active = computed(() => props.problem ?? reported.value)
 const errorId = computed(() => `${prefix}-error-${props.field}${props.row === undefined ? "" : `-${props.row}`}`)
 const message = computed(() => (active.value ? t(active.value.key, active.value.params) : ""))
 let marked: { control: HTMLElement; invalid: string | null; describedBy: string | null; id: string }[] = []
@@ -38,11 +48,11 @@ function clear(): void {
     }
     marked = []
 }
-/** 只标记真正的输入或集合操作按钮, 不把第三方组合根误当成可编辑字段. */
+/** 将当前错误关联到实际输入控件, 包括支持富文本的代码编辑区. */
 function synchronize(): void {
     clear()
     if (!active.value || !root.value) return
-    const inputs = [...root.value.querySelectorAll<HTMLElement>('input:not([type="hidden"]),textarea')]
+    const inputs = [...root.value.querySelectorAll<HTMLElement>('input:not([type="hidden"]),textarea,[contenteditable="true"][role="textbox"]')]
     const controls = inputs.length ? inputs : [...root.value.querySelectorAll<HTMLElement>("button,[tabindex]")]
     for (const control of controls) {
         const invalid = control.getAttribute("aria-invalid"),
@@ -64,10 +74,12 @@ onBeforeUnmount(clear)
         class="scaffold-field"
         :data-scaffold-field="active?.field ?? field"
         :data-scaffold-row="row"
-        :data-scaffold-invalid="active ? true : undefined"
+        :data-scaffold-invalid="reported ? true : undefined"
     >
-        <span v-if="active && errorFirst" :id="errorId" class="scaffold-field__error">{{ message }}</span>
-        <slot />
-        <span v-if="active && !errorFirst" :id="errorId" class="scaffold-field__error">{{ message }}</span>
+        <slot name="form-item" :message="message" :error-id="errorId">
+            <span v-if="active && errorFirst" :id="errorId" class="scaffold-field__error">{{ message }}</span>
+            <slot />
+            <span v-if="active && !errorFirst" :id="errorId" class="scaffold-field__error">{{ message }}</span>
+        </slot>
     </component>
 </template>

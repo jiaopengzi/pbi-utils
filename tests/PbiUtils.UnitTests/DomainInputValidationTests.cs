@@ -33,6 +33,28 @@ public sealed class DomainInputValidationTests
         Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => ScaffoldValidation.Validate(Create() with { Measures = [overLimit] })).Code);
     }
 
+    /// <summary>描述可在正文中换行, 文件夹须为单行, 两者均可为空且保存前不裁剪原文.</summary>
+    /// <param name="description">模板描述原文.</param>
+    /// <param name="folder">显示文件夹原文.</param>
+    /// <param name="valid">该组合是否允许写入.</param>
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("第一行\r\n第二行", "销售 明细\\本年", true)]
+    [InlineData(" 前缀", "", false)]
+    [InlineData("尾部\u3000", "", false)]
+    [InlineData("", " 目录", false)]
+    [InlineData("", "目录 ", false)]
+    [InlineData("", "a\rb", false)]
+    [InlineData("", "a\nb", false)]
+    [InlineData("", "a\u2028b", false)]
+    [InlineData("", "a\u2029b", false)]
+    public void MeasureMetadataKeepsFieldBoundaries(string description, string folder, bool valid)
+    {
+        var row = new TemplateMeasureDefinition("Measure", " value ", "Uncategorized", false, description, folder);
+        if (valid) TemplateMeasureValidation.Validate([row]);
+        else Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => TemplateMeasureValidation.Validate([row])).Code);
+    }
+
     /// <summary>通用模型名称仍保留原值和独立错误分类, 不由日期或创建入口改变.</summary>
     [Fact]
     public void ModelNamesKeepOriginalNamesAndErrorCategory()

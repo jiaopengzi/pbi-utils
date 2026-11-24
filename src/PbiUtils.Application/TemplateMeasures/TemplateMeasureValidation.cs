@@ -34,7 +34,7 @@ public static class TemplateMeasureValidation
         if (mode is not ("tmdl" or "config")) throw Invalid();
     }
 
-    /// <summary>验证名称唯一性、支持类别和原有 UTF-8 文本预算; null 表示未选择此段.</summary>
+    /// <summary>验证名称唯一性、支持类别、文本边界及 UTF-8 预算; null 表示未选择此段.</summary>
     /// <param name="measures">当前入口提供的完整模板度量定义或 null.</param>
     /// <exception cref="AppException">名称无效或定义超过共享输入边界.</exception>
     public static void Validate(TemplateMeasureDefinition[]? measures)
@@ -46,9 +46,17 @@ public static class TemplateMeasureValidation
         {
             ModelNames.Validate(item.Name);
             if (item.IsExpression && string.IsNullOrWhiteSpace(item.Value) || !TemplateMeasureCategories.IsSupported(item.DataCategory)
-                || !InputValidation.Text(item.Value, 32768) || !InputValidation.Text(item.Description, 8192) || !InputValidation.Text(item.DisplayFolder, 200)) throw Invalid();
+                || !InputValidation.Text(item.Value, 32768) || !ValidMetadata(item.Description, 8192)
+                || !ValidMetadata(item.DisplayFolder, 200) || item.DisplayFolder.AsSpan().ContainsAny("\r\n\u2028\u2029")) throw Invalid();
         }
     }
+
+    /// <summary>允许空串和内部空白, 在既有字节和控制字符限制内检查元数据的首尾.</summary>
+    /// <param name="value">未经裁剪的描述或显示文件夹.</param>
+    /// <param name="maximum">字段的 UTF-8 字节上限.</param>
+    /// <returns>原文可保存时返回 true.</returns>
+    private static bool ValidMetadata(string value, int maximum) => InputValidation.Text(value, maximum)
+        && (value.Length == 0 || !char.IsWhiteSpace(value[0]) && !char.IsWhiteSpace(value[^1]));
 
     /// <summary>构造独立默认配置, 不共享可变数组或写入用户偏好.</summary>
     /// <returns>包含默认业务度量和品牌标识的新数组.</returns>

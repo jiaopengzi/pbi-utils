@@ -42,10 +42,16 @@ function select(value: unknown): void {
 </template>
 <style scoped lang="scss">
 .measures-mode {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 20px;
     min-width: 0;
-    margin-block: 12px;
+    margin-block: 8px;
+    > .measures-mode__hint + .measures-mode__hint,
+    > :deep(.scaffold-field__error) {
+        flex-basis: 100%;
+    }
 }
 .measures-mode__selection {
     display: flex;

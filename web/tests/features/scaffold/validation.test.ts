@@ -196,28 +196,28 @@ it("模拟数据60天与Int32种子边界接受, 结束年份偏移边界单独�
 })
 
 it.each([
-    ["name", ""],
-    ["name", "x".repeat(201)],
-    ["name", "a\u007fb"],
-    ["dataCategory", "Date"],
-    ["value", "界".repeat(10923)],
-    ["value", "a\u0001"],
-    ["description", "界".repeat(2731)],
-    ["displayFolder", "界".repeat(67)],
-] as const)("模板度量值逐行定位 %s", (field, value) => {
+    ["name", "", "NameRequired"],
+    ["name", "x".repeat(201), "NameLength"],
+    ["name", "a\u007fb", "TextControl"],
+    ["dataCategory", "Date", "Category"],
+    ["value", "界".repeat(10923), "ByteLimit"],
+    ["value", "a\u0001", "TextControl"],
+    ["description", "界".repeat(2731), "ByteLimit"],
+    ["displayFolder", "界".repeat(67), "ByteLimit"],
+] as const)("模板度量值逐行定位 %s 并说明具体原因", (field, value, reason) => {
     const state = input()
     state.measures = [measure(), { ...measure(), name: "Other", [field]: value }]
-    expect(validateScaffold(state)).toMatchObject({ step: "measures", field, row: 2 })
+    expect(validateScaffold(state)).toMatchObject({ step: "measures", field, row: 2, key: `scaffold.validation${reason}` })
     state.measures = null
     expect(validateScaffold(state)).toBeUndefined()
 })
 it("度量值大小写重复指向后出现行, 关闭行仍保留后端配置校验", () => {
     const state = input()
     state.measures = [measure(), { ...measure(), name: "CUSTOM", enabled: false }]
-    expect(validateScaffold(state)).toMatchObject({ step: "measures", field: "name", row: 2 })
+    expect(validateScaffold(state)).toMatchObject({ step: "measures", field: "name", row: 2, key: "scaffold.validationNameInUse" })
     state.measures = [{ ...measure(), enabled: false, name: "" }]
     expect(validateScaffold(state)).toMatchObject({ field: "name", row: 1 })
-    state.measures = [{ ...measure(), value: "x".repeat(32768), description: "\r\n\t", displayFolder: "界".repeat(66) }]
+    state.measures = [{ ...measure(), value: "x".repeat(32768), description: "第一行\r\n\t第二行", displayFolder: "界".repeat(66) }]
     expect(validateScaffold(state)).toBeUndefined()
 })
 

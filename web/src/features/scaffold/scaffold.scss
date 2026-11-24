@@ -115,36 +115,144 @@
     font-weight: 600;
 }
 .scaffold-measures {
+    td {
+        vertical-align: top;
+        padding: 5px 6px;
+    }
     th {
+        padding: 6px;
+        background-color: var(--el-fill-color-light);
+        text-align: start;
         white-space: normal;
     }
-    // 类型独立成列, 让正文输入和编辑按钮共享剩余空间并保持各行对齐.
     th:nth-child(1) {
-        width: 15%;
+        width: 14%;
     }
     th:nth-child(2) {
         width: 78px;
     }
+    th:nth-child(2),
+    th:last-child {
+        text-align: center;
+    }
+    td:nth-child(2) .el-form-item__content {
+        justify-content: center;
+    }
     th:nth-child(3) {
-        width: 31%;
+        width: 24%;
     }
     th:nth-child(4) {
-        width: 14%;
+        width: 13%;
     }
-    th:nth-last-child(2) {
+    th:nth-last-child(2),
+    td:nth-last-child(2) {
         width: 68px;
+        text-align: center;
+        .el-checkbox {
+            margin: 0;
+        }
+        .el-form-item__content {
+            justify-content: center;
+        }
     }
     th:last-child,
     td:last-child {
-        width: 86px;
+        width: 72px;
     }
     .el-button,
     .el-button > span {
         white-space: nowrap;
     }
 }
+.measure-row-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: var(--el-component-size);
+    gap: 4px;
+    .el-button {
+        width: var(--el-component-size-small);
+        height: var(--el-component-size-small);
+        padding: 0;
+    }
+    .el-button + .el-button {
+        margin-left: 0;
+    }
+    .ui-icon {
+        width: 16px;
+        height: 16px;
+    }
+}
 .el-switch.measure-value-type {
     --el-switch-off-color: var(--el-text-color-regular);
+}
+.measure-form {
+    .el-form-item {
+        margin-bottom: 0;
+    }
+    .el-form-item__label {
+        margin-bottom: 5px;
+    }
+    .measure-form-field .el-form-item__content {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        line-height: normal;
+    }
+    // 错误参与当前字段排版, 仅按实际换行数占高. 正常行沿用单元格的上下内边距.
+    .measure-form-field .el-form-item__error {
+        position: static;
+        display: grid;
+        grid-template-rows: 1fr;
+        padding-top: 3px;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+        > span {
+            overflow: hidden;
+        }
+        // 将文本的实际高度与上间距同步收回, 相邻行只移动一次.
+        &.el-zoom-in-top-leave-active {
+            opacity: 1;
+            transform: none;
+            transition:
+                grid-template-rows 150ms ease-out,
+                padding-top 150ms ease-out;
+            @media (prefers-reduced-motion: reduce) {
+                transition: none;
+            }
+        }
+        &.el-zoom-in-top-leave-to {
+            grid-template-rows: 0fr;
+            padding-top: 0;
+        }
+    }
+    .measure-add .el-button {
+        justify-self: start;
+    }
+    .is-error .code-editor__surface {
+        border-color: var(--el-color-danger);
+        box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+    }
+    // 把圈叉绘制在 textarea 本身, 拖动描述框以后仍贴在输入框内, 也不拦截选区和缩放手柄.
+    .is-error .el-textarea__inner {
+        --error-stroke: transparent 40%, var(--el-color-danger) 45% 55%, transparent 60%;
+        padding-inline-end: 27px;
+        background-image:
+            radial-gradient(circle, transparent 5px, var(--el-color-danger) 5px 6px, transparent 6px), linear-gradient(45deg, var(--error-stroke)),
+            linear-gradient(-45deg, var(--error-stroke));
+        background-size:
+            14px 14px,
+            6px 6px,
+            6px 6px;
+        background-position:
+            right 8px top 9px,
+            right 12px top 13px,
+            right 12px top 13px;
+        background-repeat: no-repeat;
+    }
+    .is-error .measure-text-cell__preview {
+        inset-inline-end: 27px;
+    }
 }
 .measure-value-toolbar {
     display: flex;
@@ -165,40 +273,57 @@
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     align-items: start;
-    gap: 12px 20px;
-    margin-top: 16px;
-    padding-top: 16px;
+    gap: 12px 16px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--el-border-color-lighter);
-    > label:not(.el-checkbox) {
-        display: grid;
-        gap: 6px;
-        min-width: 0;
-    }
-    > .el-checkbox {
-        align-self: end;
-        justify-self: start;
+    .measure-description {
+        grid-column: 1 / -1;
+        textarea {
+            max-width: 100%;
+        }
     }
     @media (max-width: 560px) {
         grid-template-columns: minmax(0, 1fr);
     }
 }
-.scaffold-value {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.measure-text-cell {
+    position: relative;
     min-width: 0;
-    flex-wrap: nowrap;
-    > .el-input {
-        flex: 1 1 0;
-        min-width: 0;
+    .el-textarea__inner {
+        height: var(--el-component-size);
+        min-height: var(--el-component-size);
+        padding: 5px 11px;
+        line-height: calc(var(--el-component-size) - 10px);
+        overflow: hidden;
+        white-space: pre;
     }
-    > .el-button {
-        flex-shrink: 0;
-        white-space: nowrap;
-        > span {
-            white-space: nowrap;
-        }
+    .el-textarea.operation-lock.is-disabled .el-textarea__inner {
+        background-color: var(--el-fill-color-blank);
+        box-shadow: 0 0 0 1px var(--el-border-color) inset;
     }
+    // 单行预览仅参与显示. 点击、输入、选区和复制始终属于同一个原文控件.
+    &:not(:focus-within) .el-textarea__inner {
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+    }
+    &:focus-within .measure-text-cell__preview {
+        visibility: hidden;
+    }
+}
+.measure-text-cell__preview {
+    position: absolute;
+    inset: 0 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+    pointer-events: none;
+    user-select: none;
+    color: var(--el-input-text-color, var(--el-text-color-regular));
+    line-height: var(--el-component-size);
+}
+.measure-text-cell:has(.is-disabled:not(.operation-lock)) .measure-text-cell__preview {
+    color: var(--el-disabled-text-color);
 }
 // 小于完整表格的可读宽度时按记录换行, 标签来自同一双语字段键, 不产生横向滚动.
 @container scaffold-table (max-width: 919px) {
@@ -343,9 +468,14 @@
 .scaffold-selection > .scaffold-field__error {
     flex-basis: 100%;
 }
-.scaffold-field[data-scaffold-invalid="true"] {
+.scaffold-field:has(> .scaffold-field__error) {
+    > .code-editor .code-editor__surface {
+        border-color: var(--el-color-danger);
+        box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+    }
     .el-input__wrapper,
-    .el-select__wrapper {
+    .el-select__wrapper,
+    .el-textarea__inner {
         box-shadow: 0 0 0 1px var(--el-color-danger) inset;
     }
 }

@@ -9,7 +9,7 @@ import type { SampleDataOptions } from "@/bridge/client"
 import type { TemplateMeasureDefinition, UdfSelection } from "./contracts"
 import type { ScaffoldValidationIssue } from "./validationTypes"
 import { isTemplateMeasureCategory } from "./dataCategories"
-import { absent, blank, date, digest, integer, issue, nameKey, objectName, semver, text } from "./validationRules"
+import { absent, blank, boundarySpace, date, digest, integer, issue, nameKey, objectName, objectNameError, semver, text, textError } from "./validationRules"
 /** 复用示例日期解析并逐字段对应共享生成服务的整数、60天窗口与生日偏移边界. */
 export function sampleIssue(sample: SampleDataOptions | null): ScaffoldValidationIssue | undefined {
     if (absent(sample)) return undefined
@@ -29,25 +29,45 @@ export function sampleIssue(sample: SampleDataOptions | null): ScaffoldValidatio
     return undefined
 }
 
-/** 六字段配置段关闭时不读取; 行级关闭仍会保存配置并隐藏旧对象, 因此与宿主一样校验全行. */
+export const measureTextLimits = { value: 32768, description: 8192, displayFolder: 200 } as const
+export type MeasureTextField = keyof typeof measureTextLimits
+
+/** 检查列表和详细草稿中的数据分类, 未知值保留在草稿中供用户修正. */
+export function measureCategoryIssue(value: string, row?: number) {
+    return isTemplateMeasureCategory(value) ? undefined : issue("measures", "dataCategory", "Category", row)
+}
+
+/** 按字段检查原文及 UTF-8 预算, 返回行内、弹窗与提交共用的问题, 有效时返回 undefined. */
+export function measureTextIssue(field: MeasureTextField, value: string, row?: number, isExpression = false) {
+    if (field === "value" && isExpression && blank(value)) return issue("measures", field, "Formula", row)
+    const max = measureTextLimits[field]
+    const error = textError(value, max)
+    if (error) return issue("measures", field, error, row, error === "ByteLimit" ? { max } : undefined)
+    if (field === "displayFolder" && /[\r\n\u2028\u2029]/u.test(value)) return issue("measures", field, "FolderLineBreak", row)
+    if (field !== "value" && boundarySpace.test(value)) return issue("measures", field, "BoundarySpace", row)
+    return undefined
+}
+
+/** 配置段关闭时不读取; 行级关闭仍会保存配置并隐藏旧对象, 因此与宿主一样校验全行. */
 export function measuresIssue(measures: TemplateMeasureDefinition[] | null): ScaffoldValidationIssue | undefined {
     if (absent(measures)) return undefined
     if (!Array.isArray(measures) || measures.length > 128) return issue("measures", "measures", "Count", undefined, { min: 0, max: 128 })
     const names = new Set<string>()
     for (const [index, item] of measures.entries()) {
         const row = index + 1
-        if (!item || !objectName(item.name)) return issue("measures", "name", "Name", row)
+        const nameError = objectNameError(item?.name)
+        if (nameError) return issue("measures", "name", nameError, row)
         const key = nameKey(item.name)
-        if (names.has(key)) return issue("measures", "name", "Duplicate", row)
+        if (names.has(key)) return issue("measures", "name", "NameInUse", row)
         names.add(key)
-        if (item.isExpression && blank(item.value)) return issue("measures", "value", "Formula", row)
-        if (!isTemplateMeasureCategory(item.dataCategory)) return issue("measures", "dataCategory", "Category", row)
-        for (const [field, max] of [
-            ["value", 32768],
-            ["description", 8192],
-            ["displayFolder", 200],
-        ] as const)
-            if (!text(item[field], max)) return issue("measures", field, "Text", row, { max })
+        const valueIssue = measureTextIssue("value", item.value, row, item.isExpression)
+        if (valueIssue) return valueIssue
+        const categoryIssue = measureCategoryIssue(item.dataCategory, row)
+        if (categoryIssue) return categoryIssue
+        for (const field of ["description", "displayFolder"] as const) {
+            const problem = measureTextIssue(field, item[field], row)
+            if (problem) return problem
+        }
     }
     return undefined
 }

@@ -1,0 +1,13 @@
+<!--
+ * FilePath    : pbi-utils\web\public\icons\pencil.svg
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 模板度量值编辑按钮的单色铅笔图标.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="rotate(40 12 12)">
+    <path d="M9 16V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v11l-3 5z"/>
+    <path d="M9 7h6M9 16h6"/>
+  </g>
+</svg>

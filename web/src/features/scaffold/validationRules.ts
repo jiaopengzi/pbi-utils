@@ -12,12 +12,20 @@ type Message =
     | "ProjectName"
     | "Output"
     | "Name"
+    | "NameRequired"
+    | "NameLength"
+    | "NameInUse"
+    | "TextRequired"
+    | "ByteLimit"
+    | "TextControl"
     | "Range"
     | "Text"
     | "Count"
     | "Duplicate"
     | "Category"
     | "Formula"
+    | "BoundarySpace"
+    | "FolderLineBreak"
     | "Date"
     | "DateGap"
     | "YearOrder"
@@ -68,9 +76,16 @@ export function blank(value: unknown): boolean {
 export function absent(value: unknown): value is null | undefined {
     return value === null || value === undefined
 }
+/** 返回名称的具体错误, 有效时返回 undefined. 长度沿用宿主的 UTF-16 计数. */
+export function objectNameError(value: unknown) {
+    if (typeof value !== "string" || blank(value)) return "NameRequired"
+    if (value.length > 200) return "NameLength"
+    if (controls.test(value)) return "TextControl"
+    return undefined
+}
 /** 按模型对象名称边界检查 UTF-16 长度与控制字符, 不禁止已由 DAX 转义支持的标点. */
 export function objectName(value: unknown): value is string {
-    return typeof value === "string" && !blank(value) && value.length <= 200 && !controls.test(value)
+    return objectNameError(value) === undefined
 }
 /** 分组允许显式空串, 非空值按宿主200个UTF-16字符、无控制字符及非全空白边界校验, 不裁剪业务空格. */
 export function queryGroupName(value: unknown): value is string {
@@ -80,13 +95,16 @@ export function queryGroupName(value: unknown): value is string {
 export function validUnitMarker(value: unknown): value is string {
     return typeof value === "string" && !blank(value) && !controls.test(value) && !/[\u2028\u2029]/u.test(value)
 }
+/** 返回缺失文本、超过字节预算或含非法控制字符的具体原因. 合法换行和制表符可通过. */
+export function textError(value: unknown, maximum: number) {
+    if (typeof value !== "string") return "TextRequired"
+    if (new TextEncoder().encode(value).length > maximum) return "ByteLimit"
+    if ([...value].some((character) => controls.test(character) && character !== "\r" && character !== "\n" && character !== "\t")) return "TextControl"
+    return undefined
+}
 /** 按宿主 UTF-8 字节预算检查文本, 保留合法换行和制表符. */
 export function text(value: unknown, maximum: number): value is string {
-    return (
-        typeof value === "string" &&
-        new TextEncoder().encode(value).length <= maximum &&
-        ![...value].some((character) => controls.test(character) && character !== "\r" && character !== "\n" && character !== "\t")
-    )
+    return textError(value, maximum) === undefined
 }
 /** 输入数字须为有界整数, 不把 NaN、Infinity 或空值转换成零. */
 export function integer(value: unknown, min: number, max: number): boolean {

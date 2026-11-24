@@ -5,7 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 验证辅助表独立折叠与日期业务禁用、临时锁和迟到事件的交互边界.
  */
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { DOMWrapper, mount, flushPromises } from "@vue/test-utils"
 import { markRaw, reactive } from "vue"
 import { BridgeClient } from "@/bridge/client"
@@ -20,12 +20,13 @@ import CodeEditor from "@/features/code/CodeEditor.vue"
 import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { createConfigurationDraft } from "@/features/configuration/draft"
 import type { TemplateMeasureDefinition } from "@/features/scaffold/contracts"
+import { measuresIssue } from "@/features/scaffold/validationSections"
 
 it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时处理属性、类型和正文 (save=%s)", async (save) => {
     const row = reactive<TemplateMeasureDefinition>({
         name: "version",
         value: "1",
-        dataCategory: "WebUrl",
+        dataCategory: save ? "Unrecognized" : "WebUrl",
         enabled: true,
         description: "项目版本",
         displayFolder: "模板",
@@ -37,7 +38,13 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
                 .findAll("thead th")
                 .slice(-5)
                 .map((cell) => cell.text()),
-        ).toEqual(["数据分类", "描述", "显示文件夹", "启用", "操作"])
+        ).toEqual(["数据分类", "显示文件夹", "描述", "启用", "操作"])
+        expect(
+            wrapper
+                .findAll("tbody td")
+                .slice(3)
+                .map((cell) => cell.attributes("data-label")),
+        ).toEqual(["数据分类", "显示文件夹", "描述", "启用", "操作"])
         const enabledCell = wrapper.get("tbody td:nth-last-child(2)")
         const rowEnabled = enabledCell.get<HTMLInputElement>('input[type="checkbox"]')
         await rowEnabled.setValue(false)
@@ -47,7 +54,12 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
         await type.setValue(true)
         expect(row.value).toBe("1")
         expect(row.isExpression).toBe(true)
-        const edit = wrapper.get(".scaffold-value button")
+        await Promise.all(wrapper.findAll("tbody textarea").map((cell) => cell.trigger("dblclick")))
+        expect(wrapper.emitted("dialog")).toBeUndefined()
+        const actions = wrapper.get("tbody td:last-child")
+        const edit = actions.get('button[aria-label="编辑 1"]')
+        expect(edit.text()).toBe("")
+        expect(actions.get('button[aria-label="移除 1"]').text()).toBe("")
         await edit.trigger("click")
         await flushPromises()
         const dialog = new DOMWrapper(document.body.querySelector<HTMLElement>('[role="dialog"]')!)
@@ -58,7 +70,11 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
         expect(dialog.get(".measure-value-type .el-switch__core").text()).toBe("文本")
         expect(code.props("language")).toBe("plaintext")
         const select = dialog.get(".el-select")
-        expect(select.text()).toContain("Web URL")
+        expect(select.text()).toContain(save ? "Unrecognized" : "Web URL")
+        if (save) {
+            expect(dialog.get("button.el-button--primary").attributes("disabled")).toBeDefined()
+            await vi.waitFor(() => expect(dialog.get('[data-scaffold-field="dataCategory"] .el-form-item__error').text()).toBe("请选择有效的度量值数据分类。"))
+        }
         await select.get(".el-select__wrapper").trigger("click")
         await flushPromises()
         const listId = select.get('[role="combobox"]').attributes("aria-controls")
@@ -68,9 +84,11 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
             .findAll('[role="option"]')
             .find((option) => option.text() === "图像 URL")!
             .trigger("click")
-        const folder = dialog.get<HTMLInputElement>('input[aria-label="显示文件夹"]')
+        const folder = dialog.get<HTMLTextAreaElement>('textarea[aria-label="显示文件夹"]')
         const description = dialog.get<HTMLTextAreaElement>('textarea[aria-label="描述"]')
         const enabled = dialog.get<HTMLInputElement>('.measure-edit-fields input[type="checkbox"]')
+        expect(folder.element.compareDocumentPosition(description.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(description.element.style.resize).toBe("both")
         expect(description.element.value).toBe("项目版本")
         expect(folder.element.value).toBe("模板")
         expect(enabled.element.checked).toBe(true)
@@ -80,7 +98,7 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
         code.vm.insertText("v")
         await flushPromises()
         expect(row.value).toBe("1")
-        expect(row).toMatchObject({ enabled: true, displayFolder: "模板", description: "项目版本", dataCategory: "WebUrl" })
+        expect(row).toMatchObject({ enabled: true, displayFolder: "模板", description: "项目版本", dataCategory: save ? "Unrecognized" : "WebUrl" })
         expect(type.element.checked).toBe(true)
         await dialog
             .findAll("button")
@@ -96,6 +114,83 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
             description: save ? "更新说明" : "项目版本",
             dataCategory: save ? "ImageUrl" : "WebUrl",
         })
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("行内与详细编辑保留原文并共享字段错误, 替换目标不会回填旧草稿", async () => {
+    const row = reactive<TemplateMeasureDefinition>({
+        name: "demo",
+        value: "值",
+        dataCategory: "Uncategorized",
+        enabled: true,
+        description: "一\n二",
+        displayFolder: "",
+    })
+    const wrapper = mount(MeasuresEditor, { attachTo: document.body, props: { modelValue: [row], disabled: false } })
+    try {
+        const cell = wrapper.get<HTMLTextAreaElement>('textarea[aria-label="描述 1"]')
+        expect(cell.element.value).toBe("一\n二")
+        cell.element.focus()
+        await cell.setValue(" 开头\n结尾")
+        expect(cell.attributes("aria-invalid")).toBe("true")
+        const tableForm = cell.element.closest("form.el-form")!
+        const descriptionError = cell.attributes("aria-describedby")!
+        cell.element.blur()
+        await vi.waitFor(() => expect(document.getElementById(descriptionError)?.textContent).toBe("请删除开头或末尾的空白。"))
+        const reason = tableForm.querySelector('[data-scaffold-field="description"] .is-error .el-form-item__error')
+        expect(reason).toBe(document.getElementById(descriptionError))
+        expect(wrapper.find('[data-scaffold-invalid="true"]').exists()).toBe(false)
+        expect(measuresIssue([row])?.field).toBe("description")
+        await cell.trigger("keydown", { key: "F2" })
+        await flushPromises()
+        const dialog = new DOMWrapper(document.body.querySelector<HTMLElement>('[role="dialog"]')!)
+        const description = dialog.get('textarea[aria-label="描述"]')
+        const folder = dialog.get<HTMLTextAreaElement>('textarea[aria-label="显示文件夹"]')
+        const save = dialog.findAll("button").find((button) => button.text() === "保存")!
+        expect(description.attributes("aria-invalid")).toBe("true")
+        const detailForm = dialog.get("form.el-form")
+        expect(tableForm.contains(detailForm.element)).toBe(false)
+        expect(description.attributes("aria-describedby")).not.toBe(descriptionError)
+        expect(save.attributes("disabled")).toBeDefined()
+        await folder.setValue("销售\n明细")
+        expect(folder.attributes("aria-invalid")).toBe("true")
+        await vi.waitFor(() => expect(detailForm.findAll(".is-error .el-form-item__error")).toHaveLength(2))
+        expect(document.getElementById(description.attributes("aria-describedby")!)?.textContent).toBe("请删除开头或末尾的空白。")
+        expect(document.getElementById(folder.attributes("aria-describedby")!)?.textContent).toBe("显示文件夹不能包含换行。")
+        await description.setValue("第一行\n第二行")
+        expect(save.attributes("disabled")).toBeDefined()
+        await folder.setValue("销售 明细")
+        expect(folder.attributes("aria-describedby")).toBeUndefined()
+        // 收起期间仍挂载的提示应保留原文, 空节点会在移除前留下第二段间距.
+        expect(detailForm.findAll('[role="alert"]').map((alert) => alert.text())).not.toContain("")
+        expect(save.attributes("disabled")).toBeUndefined()
+        await save.trigger("click")
+        expect(row).toMatchObject({ description: "第一行\n第二行", displayFolder: "销售 明细" })
+        expect(cell.attributes("aria-describedby")).toBeUndefined()
+        await vi.waitFor(() => expect(reason?.isConnected).toBe(false))
+        expect(measuresIssue([row])).toBeUndefined()
+        const inlineFolder = wrapper.get('textarea[aria-label="显示文件夹 1"]')
+        await inlineFolder.setValue("原\u2028文")
+        expect(inlineFolder.attributes("aria-invalid")).toBe("true")
+        expect(measuresIssue([row])?.field).toBe("displayFolder")
+        await wrapper.get('button[aria-label="编辑 1"]').trigger("click")
+        await flushPromises()
+        await dialog.get('textarea[aria-label="显示文件夹"]').setValue("弹窗草稿")
+        const replacement = { ...row, displayFolder: "" }
+        await wrapper.setProps({ modelValue: [replacement] })
+        expect(wrapper.emitted("dialog")?.at(-1)).toEqual([false])
+        expect(row.displayFolder).toBe("原\u2028文")
+        expect(replacement.displayFolder).toBe("")
+        await wrapper.setProps({ disabled: true })
+        expect(wrapper.get('button[aria-label="移除 1"]').attributes("disabled")).toBeDefined()
+        await wrapper.get('button[aria-label="编辑 1"]').trigger("click")
+        expect(wrapper.emitted("dialog")?.at(-1)).toEqual([false])
+        const rows = reactive([replacement, { ...replacement, name: "second" }])
+        await wrapper.setProps({ modelValue: rows, disabled: false })
+        await wrapper.get('button[aria-label="移除 2"]').trigger("click")
+        expect(rows.map((item) => item.name)).toEqual(["demo"])
     } finally {
         wrapper.unmount()
     }
@@ -193,17 +288,17 @@ it("新建模板度量值关闭后保留同一编辑器与草稿, 模型场景�
     })
     try {
         const editor = wrapper.getComponent(MeasuresEditor)
-        const input = editor.get('input[aria-label="值 1"]')
+        const input = editor.get('textarea[aria-label="值 1"]')
         await input.setValue("修改后的草稿")
         draft.measuresEnabled = false
         await flushPromises()
-        const content = wrapper.get('[data-scaffold-field="measures"]').element.parentElement as HTMLElement
+        const content = editor.get("form").element.parentElement as HTMLElement
         expect(content.style.display).toBe("none")
         expect((input.element as HTMLInputElement).disabled).toBe(true)
         draft.measuresEnabled = true
         await flushPromises()
         expect(content.style.display).toBe("")
-        expect(wrapper.getComponent(MeasuresEditor).get('input[aria-label="值 1"]').element).toBe(input.element)
+        expect(wrapper.getComponent(MeasuresEditor).get('textarea[aria-label="值 1"]').element).toBe(input.element)
         expect(draft.measures[0]?.value).toBe("修改后的草稿")
         await wrapper.setProps({ modelConfiguration: true })
         expect(wrapper.get("#section-test-measures").find("[data-optional]").exists()).toBe(false)

@@ -151,15 +151,13 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 :config-available="!modelConfiguration || canUseMeasureConfig === true"
                 :unavailable-reason="measureConfigUnavailableReason"
             />
-            <ScaffoldField field="measures" tag="div" error-first>
-                <MeasuresEditor
-                    v-if="visited.has('measures')"
-                    :operation-locked="disabled && draft.measuresEnabled"
-                    v-model="draft.measures"
-                    :disabled="disabled || !draft.measuresEnabled"
-                    @dialog="emit('dialog', $event)"
-                />
-            </ScaffoldField>
+            <MeasuresEditor
+                v-if="visited.has('measures')"
+                :operation-locked="disabled && draft.measuresEnabled"
+                v-model="draft.measures"
+                :disabled="disabled || !draft.measuresEnabled"
+                @dialog="emit('dialog', $event)"
+            />
         </div>
     </section>
     <section :id="`section-${idPrefix}-calendar`" v-show="step === 'calendar'" :aria-labelledby="labelledBy ?? `step-${idPrefix}-calendar`">
