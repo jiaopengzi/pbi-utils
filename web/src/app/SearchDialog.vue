@@ -27,7 +27,7 @@ const catalog = computed(() => [
     ["model", "templates", t("scaffold.measures"), t("app.templatesDesc"), "braces"],
     ["model", "time", t("scaffold.calendar"), t("app.calendarDesc"), "calendar-days"],
     ["model", "udf", t("app.udf"), t("configuration.applyUdfs"), "braces"],
-    ["learning", "", t("learning.title"), t("learning.description"), "book-open"],
+    ["learning", "", t("learning.title"), t("learning.description"), "globe"],
     ["system", "general", t("app.general"), t("app.generalDesc"), "settings"],
     ["system", "mcp", t("mcp.title"), t("mcp.searchDescription"), "plug"],
     ["system", "environment", t("diagnostic.heading"), t("diagnostic.runtimeNote"), "settings"],

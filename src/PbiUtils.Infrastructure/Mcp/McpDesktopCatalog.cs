@@ -49,7 +49,7 @@ public static class McpDesktopCatalog
         Add("updates.save", "Save the specified product update preferences. Provide automaticCheck, source (github or gitee), or both. Other preferences retain their current values.");
         Add("logging.save", "Save business logging level.");
         Add("logging.openDirectory", "Open the application log directory on this computer.");
-        Add("learning.open", "Open the product learning website in the system browser.");
+        Add("learning.open", "Open the pbi-utils author's website in the system browser.");
         Add("powerbi.instances", "Discover running local Power BI Desktop instances and their verified report paths. Set reuseRecentDetails to reuse matching model details for up to 15 seconds. Each call enumerates current instances.");
         Add("powerbi.serviceStatus", "Read Power BI Service sign-in status.");
         Add("powerbi.serviceSignIn", "Explicitly start Microsoft sign-in in the system browser; this is the only authentication interaction and does not open the pbi-utils window. Credentials stay in Microsoft login.");

@@ -3,29 +3,29 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 固定学习网站、原生嵌入及浏览器显式预览的中英文文案.
+ * Description : 作者网站、原生嵌入及浏览器预览的中英文文案.
  */
 export const learningMessages = {
     "zh-cn": {
-        "learning.title": "学习",
-        "learning.description": "浏览 Power BI 技术文章与学习资料",
+        "learning.title": "网站",
+        "learning.description": "访问 pbi-utils 作者的主站",
         "learning.openBrowser": "使用默认浏览器打开",
-        "learning.viewport": "学习网站内容",
-        "learning.loading": "正在打开学习网站…",
-        "learning.preview": "浏览器预览不嵌入外站，请在桌面应用中浏览学习网站。",
+        "learning.viewport": "作者网站内容",
+        "learning.loading": "正在打开作者网站…",
+        "learning.preview": "请在桌面应用中浏览作者网站。",
         "learning.openSimulation": "浏览器预览未打开本机默认浏览器。",
-        "learning.failed": "学习网站暂时无法打开，请使用默认浏览器重试。",
-        "learning.retry": "重新打开学习网站",
+        "learning.failed": "作者网站暂时无法打开，请使用默认浏览器重试。",
+        "learning.retry": "重新打开网站",
     },
     "en-us": {
-        "learning.title": "Learn",
-        "learning.description": "Browse Power BI articles and learning resources",
+        "learning.title": "Website",
+        "learning.description": "Visit the pbi-utils author's main website",
         "learning.openBrowser": "Open in default browser",
-        "learning.viewport": "Learning website content",
-        "learning.loading": "Opening learning website…",
-        "learning.preview": "Browser preview does not embed this website. Browse it in the desktop app.",
+        "learning.viewport": "Author website content",
+        "learning.loading": "Opening the author's website…",
+        "learning.preview": "Browse the author's website in the desktop app.",
         "learning.openSimulation": "Browser preview did not open the local default browser.",
-        "learning.failed": "The learning website could not be opened. Try the default browser.",
-        "learning.retry": "Reopen learning website",
+        "learning.failed": "The author's website could not be opened. Try the default browser.",
+        "learning.retry": "Reopen website",
     },
 }

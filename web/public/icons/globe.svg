@@ -1,0 +1,21 @@
+<!--
+ * FilePath    : pbi-utils\web\public\icons\globe.svg
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 网站入口的地球图标.
+-->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+>
+  <circle cx="12" cy="12" r="9" />
+  <ellipse cx="12" cy="12" rx="4" ry="9" />
+  <path d="M3 12h18" />
+</svg>

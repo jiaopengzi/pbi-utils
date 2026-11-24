@@ -21,8 +21,8 @@ afterEach(() => {
 })
 
 it.each([
-    ["zh-cn", ["连接", "模型", "新建", "示例", "学习", "设置"]],
-    ["en-us", ["Connections", "Model", "New", "Sample", "Learn", "Settings"]],
+    ["zh-cn", ["连接", "模型", "新建", "示例", "网站", "设置"]],
+    ["en-us", ["Connections", "Model", "New", "Sample", "Website", "Settings"]],
 ] as const)("%s 侧栏按产品顺序排列, 每页移除冗余页脚和说明且折叠后保留导航名称", async (locale, labels) => {
     const transport = new MockTransport()
     const preferences = new BridgeClient(transport)
@@ -34,6 +34,7 @@ it.each([
         await flushPromises()
         expect(wrapper.findComponent(ConnectionPanel).exists()).toBe(true)
         expect(wrapper.findAll(".sidebar nav button").map((button) => button.attributes("aria-label"))).toEqual(labels)
+        expect(wrapper.get(`nav button[aria-label="${labels[4]}"] img`).attributes("src")).toMatch(/\/icons\/globe\.svg$/)
         expect(wrapper.find(".sidebar-footer .dot").exists()).toBe(false)
         expect(wrapper.find(".sidebar-footer p").exists()).toBe(false)
         await wrapper.get(`.sidebar nav button[aria-label="${labels[0]}"]`).trigger("click")

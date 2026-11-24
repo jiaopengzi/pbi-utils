@@ -27,7 +27,7 @@ export function useApplicationWorkspace() {
         ["model", t("app.model"), "database"],
         ["new", t("app.new"), "folder"],
         ["sample", t("app.sample"), "flask-conical"],
-        ["learning", t("learning.title"), "book-open"],
+        ["learning", t("learning.title"), "globe"],
         ["system", t("app.settings"), "settings"],
     ])
     const page = ref("connections")
