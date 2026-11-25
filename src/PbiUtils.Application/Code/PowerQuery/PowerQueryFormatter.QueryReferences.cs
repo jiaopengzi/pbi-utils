@@ -73,7 +73,12 @@ public static partial class PowerQueryFormatter
     {
         if (token.Kind == TokenKind.Word) return token.Text;
         if (token.Kind != TokenKind.QuotedName) return "";
-        var source = token.Text.AsSpan(2, token.Text.Length - 3);
+        return DecodeQuoted(token.Text.AsSpan(2, token.Text.Length - 3), cancellationToken);
+    }
+
+    /// <summary>解码已通过词法验证并剥离外侧引号的 M 文本或标识符, 保留取消与字符转义语义.</summary>
+    private static string DecodeQuoted(ReadOnlySpan<char> source, CancellationToken cancellationToken)
+    {
         var result = new StringBuilder();
         for (var index = 0; index < source.Length; index++)
         {

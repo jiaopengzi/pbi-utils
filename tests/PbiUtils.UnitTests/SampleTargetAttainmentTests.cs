@@ -61,9 +61,9 @@ public sealed class SampleTargetAttainmentTests
         var items = storage.Tables[SampleTables.FileOrderItem];
         var item = items[0];
         var order = orders.Single(row => row[1] == item[1]);
-        items.Clear();
+        // 保留每笔订单的明细归属, 只将其余销售金额清零以隔离一分实绩.
+        foreach (var row in items) row[6] = "0";
         item[6] = "0.01";
-        items.Add(item);
         // 在最早开店日前追加空窗口, 触发生产增量逻辑从当前 T04/T05 重算历史目标.
         new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
         var target = Assert.Single(storage.Read(SampleTables.FileSaleTarget), row => Amount(row[4]) > 0);

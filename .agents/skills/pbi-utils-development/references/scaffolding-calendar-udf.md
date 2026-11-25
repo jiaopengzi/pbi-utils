@@ -19,11 +19,11 @@
 - 当前内置来源为 `src/PbiUtils.Infrastructure/Scaffolding/Assets/pbip/blank`. 名称与目录原名一致且不翻译; 用户模板与当前内置重名可见提示并由后端拒绝. 模板、报表/模型占位与许可证不能因 demo 字样删除.
 - 用户模板位于 `.pbi-utils/templates/pbip/<独立目录>`, 每目录只含一个完整 PBIP, 入口可位于根目录或直接 `pbip/` 子目录, 报表相对绑定 PBIP 目录内本地模型. 管理界面用 Vue; 固定说明文件首次原子创建且不覆盖已有内容. 发现/预览不执行外部源.
 - 保留模板来源快照、清单、原始字节和作者声明. 转换按真实表/列/sourceColumn/dataType/业务角色, 不全局字符串替换或仅删除路径参数. 没有模拟输入的零售业务表保留完整空结构, 不伪造业务数据.
-- 新建入口与绑定报表/模型统一为 `pbip/<项目名>.pbip`、同层 `<项目名>.Report`/`<项目名>.SemanticModel`, 按真实绑定映射路径, 不做业务文本替换. 原始11表仅在开启模拟数据时由共享示例生成器写入根 `data/`; 模板适配写 `data/model/`, 页面/权限配置 CSV 写 `data/config/`. 两种模板度量模式均建立根 `pbi-utils/` 目录, Config 写 `pbi-utils/config.json` 的 `MeasureTemplates`, TMDL 不生成该 JSON; 不生成或迁移旧 `config/config.json`. 资产 hash、UDF 精确安装锁与逐包原始许可统一保存在模型注解, 不生成 scaffold/README/配置归属/UDF锁/许可旁文件. 不生成 `data/sample/`; 新建在本轮 staging 内替换同名模拟表及其固定 CSV, 保留源模板字节和已有成员引用, 已有模型仍须完整归属与资产核验. 文件数据源移动后更新指向工程根的 `PbiUtilsProjectRoot`, 后续整树事务及资产根保持该层级, 定义文件清单仍相对 PBIP 父目录.
+- 新建入口与绑定报表/模型统一为 `pbip/<项目名>.pbip`、同层 `<项目名>.Report`/`<项目名>.SemanticModel`, 按真实绑定映射路径, 不做业务文本替换. 原始11表仅在开启模拟数据时由共享示例生成器写入根 `data/`; 模板适配写 `data/model/`, 页面/权限配置 CSV 写 `data/config/`. 两种模板度量模式均建立根 `pbi-utils/` 目录, Config 写 `pbi-utils/config.json` 的 `MeasureTemplates`, TMDL 不生成该 JSON; 不生成或迁移旧 `config/config.json`. 资产 hash、UDF 精确安装锁与逐包原始许可统一保存在模型注解, 不生成 scaffold/README/配置归属/UDF锁/许可旁文件. 不生成 `data/sample/`; 新建在本轮 staging 内替换同名模拟表及其固定 CSV, 保留源模板字节和已有成员引用, 已有模型仍须完整归属与资产核验. 文件数据源移动后更新指向工程根的 `PbiUtilsProjectRoot`, 离线事务以该层为根核对所选 PBIP 绑定的模型、报表与业务资产, 定义文件清单仍相对 PBIP 父目录.
 
 入口: `src/PbiUtils.Application/Scaffolding/ScaffoldService.cs`, `src/PbiUtils.Application/Scaffolding/ScaffoldInputJson.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldWorkspace.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldPlanStore.cs`, `src/PbiUtils.Infrastructure/Scaffolding/Assets/README.md`, `web/src/features/scaffold/ScaffoldPanel.vue`.
 
-示例追加到已生成工程时沿 PBIP 报表绑定核实实际 TMDL、根参数、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
+向新建或模型配置生成的工程追加示例时, 沿 PBIP 报表绑定核实实际 TMDL、`PbiUtilsProjectRoot`、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立“示例”生成的 `demo.pbip` 通过 `Path` 参数读取 `data` 目录. 验收复制或移动场景时, 核对分区实际读取的目录并从刷新后的模型读取行数. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
 
 ## 同目标模型配置与生成归属
 

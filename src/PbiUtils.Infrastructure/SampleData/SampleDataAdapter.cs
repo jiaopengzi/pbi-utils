@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PbiUtils.Application;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
+using PbiUtils.Infrastructure.Calendar;
 
 using static PbiUtils.Infrastructure.SampleData.SampleOutputDirectory;
 using static PbiUtils.Infrastructure.SampleData.SampleDataPublication;
@@ -43,10 +44,17 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         IProgress<SampleDataProgress>? progress, Action? beginCommit, CancellationToken cancellationToken, Func<CancellationToken, Task>? beforeCommit = null) =>
         ExecuteAwaitableAsync(outputPath, async root =>
         {
-            options.Validate();
+            var (start, end) = options.Validate();
             var existing = new SampleCsvStorage(Path.Combine(root, "data"));
-            if (incremental && !new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer, SampleTables.FileOrder }.All(existing.Exists))
-                throw new AppException("SAMPLE_NO_BASE_DATA", "目录没有基础示例数据, 请先全量生成.", 3);
+            if (incremental)
+            {
+                var missing = new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer, SampleTables.FileOrder }
+                    .Where(file => !existing.Exists(file)).ToArray();
+                if (missing.Length > 0)
+                    throw new AppException("SAMPLE_NO_BASE_DATA", options.Locale == "en-us"
+                        ? $"Required sample CSV files are missing: {string.Join(", ", missing)}. Restore them or generate the full sample."
+                        : $"目录缺少基础示例 CSV: {string.Join(", ", missing)}. 请先补齐或全量生成.", 3);
+            }
             if (!incremental && (SampleTables.AllFiles.Any(existing.Exists) || Directory.Exists(Path.Combine(root, "pbip"))) && !overwrite)
                 throw new AppException("SAMPLE_OVERWRITE_REQUIRED", "目录已有示例数据, 请先明确确认覆盖.", 3);
             var baseline = Fingerprint(root, cancellationToken);
@@ -57,8 +65,9 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 CopyTree(Path.Combine(root, "data"), Path.Combine(stage, "data"), cancellationToken);
                 CopyTree(Path.Combine(root, "pbip"), Path.Combine(stage, "pbip"), cancellationToken);
                 var pbip = Path.Combine(stage, "pbip");
-                using var project = incremental ? await SampleAppendProject.OpenAsync(stage, root, cancellationToken).ConfigureAwait(false) : null;
-                var calendar = project is null ? SampleResources.PrepareCalendar(pbip, options, incremental, cancellationToken) : null;
+                using var project = incremental ? await SampleAppendProject.OpenAsync(stage, root, options.Locale, cancellationToken).ConfigureAwait(false) : null;
+                var hasTemplate = project is null && (!incremental || Directory.Exists(pbip));
+                var calendar = hasTemplate ? SampleResources.PrepareCalendar(pbip, start.Year, end.Year, incremental, cancellationToken) : null;
                 var storage = new SampleCsvStorage(Path.Combine(stage, "data"));
                 var lastPercent = 0.0;
                 var generator = new SampleDataGenerator(options, SampleResources.Load(), new InlineProgress(value =>
@@ -71,7 +80,13 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(new(lastPercent, "stagePbip"));
                 var projectFiles = project?.Update(stage, options, storage, cancellationToken);
-                if (project is null) SampleResources.WriteTemplate(pbip, Path.Combine(root, "data"), calendar, incremental, cancellationToken);
+                if (hasTemplate)
+                {
+                    var (first, last) = ScaffoldCalendarWriter.SampleDateRange(options, storage, skipMissing: true, cancellationToken);
+                    if (first.Year != start.Year || last.Year != end.Year)
+                        calendar = SampleResources.PrepareCalendar(pbip, first.Year, last.Year, incremental, cancellationToken);
+                    SampleResources.WriteTemplate(pbip, Path.Combine(root, "data"), calendar, incremental, cancellationToken);
+                }
                 progress?.Report(new(lastPercent, "stageSummary"));
                 var state = Inspect(stage, root, cancellationToken);
                 if (beforeCommit is not null)

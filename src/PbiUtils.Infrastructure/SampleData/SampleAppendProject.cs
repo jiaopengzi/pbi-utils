@@ -6,6 +6,7 @@
 
 using Microsoft.AnalysisServices.Tabular.Extensions;
 using PbiUtils.Application.SampleData;
+using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Calendar;
 using PbiUtils.Infrastructure.Code.PowerQuery;
@@ -24,9 +25,10 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
     /// <summary>沿唯一 PBIP 的报表绑定找到真实模型. 纯 CSV 与独立 demo 继续使用其原有增量流程.</summary>
     /// <param name="stage">已经完整复制 data 与 pbip 的本轮隔离根.</param>
     /// <param name="root">实际选择的输出根, 用于核对脚手架的 M 根参数.</param>
+    /// <param name="locale">本次追加使用的语言, 用于报告数据绑定和文件错误.</param>
     /// <param name="token">读取绑定和校验文件时响应取消.</param>
     /// <returns>由调用方释放的脚手架暂存模型. 不能同步的绑定、映射或被修改的资产在打开写入器前报错.</returns>
-    internal static async Task<SampleAppendProject?> OpenAsync(string stage, string root, CancellationToken token)
+    internal static async Task<SampleAppendProject?> OpenAsync(string stage, string root, string locale, CancellationToken token)
     {
         if (Directory.EnumerateFiles(root, "*.pbip").Any()) throw Unsupported();
         var pbip = Path.Combine(stage, "pbip");
@@ -49,8 +51,11 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
             var parameter = model.Expressions.Find("PbiUtilsProjectRoot");
             if (parameter is null && Path.GetFileName(entries[0]) == "demo.pbip" && descriptor.Path == "demo.SemanticModel/definition.pbism"
                 && ownership.Roles.Count == 1 && ownership.Roles.GetValueOrDefault("Calendar") == "calendar" && ownership.Assets.Count == 0
-                && model.Expressions.Find("Path") is { Kind: TOM.ExpressionKind.M } && File.Exists(Path.Combine(pbip, SampleResources.CalendarPath)))
+                && model.Expressions.Find("Path") is { Kind: TOM.ExpressionKind.M } dataPath && File.Exists(Path.Combine(pbip, SampleResources.CalendarPath)))
+            {
+                VerifyDemoFiles(model, dataPath, stage, root, locale, token);
                 return null;
+            }
             if (parameter is null || ownership.Retail || ownership.Roles.Values.Any(role => role == "sample-compatible" || ScaffoldDataWriter.RoleFiles.ContainsKey(role)))
                 throw Unsupported();
             ModelConfigurationOwnership.Require(parameter, parameter.Annotations);
@@ -84,6 +89,48 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
                 && ownership.Roles.GetValueOrDefault(other.Table.Name) != "sample-direct" && other.Table != calendar;
         }
         finally { if (!retained) database.Dispose(); }
+    }
+
+    /// <summary>核对独立报表的真实 Path 和查询/分区直接引用的 CSV. 仅读取本轮暂存文件, 不访问模型中指定的其他位置.</summary>
+    /// <param name="model">实际报表绑定的 TOM 模型.</param>
+    /// <param name="parameter">模型内的 M 文本目录参数.</param>
+    /// <param name="stage">保存完整文件快照的本轮临时工程根.</param>
+    /// <param name="root">用户选择的最终工程根, 用于路径核验与诊断.</param>
+    /// <param name="locale">显示绑定和缺失文件详情的语言.</param>
+    /// <param name="token">检查源表达式和文件时响应取消.</param>
+    /// <exception cref="AppException">绑定不匹配、引用无法核实或文件缺失, 均在打开追加写入器前拒绝.</exception>
+    private static void VerifyDemoFiles(TOM.Model model, TOM.NamedExpression parameter, string stage, string root, string locale, CancellationToken token)
+    {
+        var expected = Path.Combine(root, "data");
+        var actual = PowerQueryFormatter.ReadTextParameter(parameter.Expression, token);
+        if (actual is null || actual.Any(char.IsControl) || !Path.IsPathFullyQualified(actual))
+            throw new AppException("SAMPLE_PROJECT_BINDING", locale == "en-us"
+                ? $"The absolute directory in the report's Path parameter could not be verified. Select or bind the data directory {expected}."
+                : $"无法核实报表 Path 的绝对目录. 请选择或绑定数据目录 {expected}.", 3);
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(actual)), expected, StringComparison.OrdinalIgnoreCase))
+            throw new AppException("SAMPLE_PROJECT_BINDING", locale == "en-us"
+                ? $"The report's Path parameter points to {actual}. The selected data directory is {expected}. Check the binding before appending."
+                : $"报表 Path 绑定的数据目录为 {actual}, 本次选择的数据目录为 {expected}. 请核对后再追加.", 3);
+
+        var queries = model.Expressions.Where(item => item.Kind == TOM.ExpressionKind.M && item != parameter).Select(item => item.Expression)
+            .Concat(model.Tables.SelectMany(table => table.Partitions).Select(partition => partition.Source).OfType<TOM.MPartitionSource>().Select(source => source.Expression));
+        var missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var query in queries)
+        {
+            var references = PowerQueryFormatter.ReadDirectFileReferences(query, parameter.Name, token) ?? throw UnknownFileBinding();
+            foreach (var suffix in references)
+            {
+                if (suffix.Length < 2 || suffix[0] is not ('\\' or '/')) throw UnknownFileBinding();
+                var file = suffix[1..];
+                if (!file.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) || file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                    || SampleOutputDirectory.IsDeviceName(file)) throw UnknownFileBinding();
+                if (!File.Exists(Path.Combine(stage, "data", file))) missing.Add(file);
+            }
+        }
+        if (missing.Count > 0)
+            throw new AppException("SAMPLE_REPORT_CSV_MISSING", locale == "en-us"
+                ? $"The report references missing CSV files: {string.Join(", ", missing)}. Restore them before appending."
+                : $"报表引用的 CSV 缺失: {string.Join(", ", missing)}. 请恢复文件后再追加.", 3);
     }
 
     /// <summary>以新事实的真实日期扩展已绑定日历, 更新十一张已验证 CSV 的摘要, 并逐对象回读验证.</summary>
@@ -133,6 +180,9 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
             throw new AppException("SAMPLE_MODEL_VERIFY", "追加后的模型日历或配置归属回读不一致, 已保留原工程.", 4);
         return changed;
     }
+
+    /// <summary>独立报表目录或文件名不能从直接 M 绑定核实时, 向调用方说明支持的来源.</summary>
+    private static AppException UnknownFileBinding() => new("SAMPLE_PROJECT_BINDING", "无法核实示例报表引用的文件. 请核对查询与分区是否直接使用 Path 及其 data 目录内的 CSV 文件名.", 3);
 
     /// <summary>未核实的资产映射需要由模型配置入口整体处理.</summary>
     private static AppException Unsupported() => new("SAMPLE_PROJECT_UNSUPPORTED", "示例追加需要唯一的本地 PBIP、直接绑定十一张 CSV 的 TMDL 模型及可核验的日期角色. 请在该模型的配置中处理自定义映射.", 3);

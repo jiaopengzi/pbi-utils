@@ -13,6 +13,7 @@ using Microsoft.AnalysisServices.Tabular.Serialization;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Calendar;
+using PbiUtils.Infrastructure.Code.PowerQuery;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 namespace PbiUtils.Infrastructure.SampleData;
@@ -65,7 +66,7 @@ internal static partial class SampleResources
                 var match = PathExpression().Match(text);
                 if (!match.Success) throw TemplateError();
                 // M 的 #(...) 为转义序列, 路径内的 # 必须保留为字面值.
-                var value = "\"" + dataDirectory.Replace("#", "#(#)", StringComparison.Ordinal) + "\"";
+                var value = PowerQueryLiterals.Text(dataDirectory);
                 text = text[..match.Groups[1].End()] + value + text[match.End()..];
                 content = Encoding.UTF8.GetBytes(text);
             }
@@ -76,20 +77,20 @@ internal static partial class SampleResources
         }
     }
 
-    /// <summary>生成 CSV 前验证日期范围和模型绑定, 仅准备受影响的日期表字节.</summary>
+    /// <summary>验证请求或事实日期范围和模型绑定, 仅准备受影响的日期表字节.</summary>
     /// <param name="directory">增量时从本轮隔离的 PBIP 目录读取, 全量读取内嵌模型.</param>
-    /// <param name="options">请求的示例日期范围.</param>
+    /// <param name="start">日历需要覆盖的首个年份.</param>
+    /// <param name="end">日历需要覆盖的末个年份.</param>
     /// <param name="incremental">全量精确设定年份, 增量只扩张现有范围.</param>
     /// <param name="token">回读和编译时检查取消.</param>
     /// <returns>需要写入的 TMDL 字节; 范围未变或增量日历缺失时返回 null. 无效归属或年份导致失败.</returns>
-    internal static byte[]? PrepareCalendar(string directory, SampleDataOptions options, bool incremental, CancellationToken token)
+    internal static byte[]? PrepareCalendar(string directory, int start, int end, bool incremental, CancellationToken token)
     {
         if (incremental && !File.Exists(Path.Combine(directory, CalendarPath))) return null;
-        var (start, end) = options.Validate();
         token.ThrowIfCancellationRequested();
         using var database = LoadModel(CalendarDocuments, incremental ? Path.Combine(directory, DefinitionPath) : null);
         var calendar = database.Model.Tables.Find("Calendar") ?? throw TemplateError();
-        return ScaffoldCalendarWriter.SetSampleYears(calendar, start.Year, end.Year, incremental, token)
+        return ScaffoldCalendarWriter.SetSampleYears(calendar, start, end, incremental, token)
             ? Encoding.UTF8.GetBytes(TOM.TmdlSerializer.SerializeObject(calendar, qualifyObject: false)) : null;
     }
 

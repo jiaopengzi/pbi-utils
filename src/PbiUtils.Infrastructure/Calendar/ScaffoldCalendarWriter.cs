@@ -198,31 +198,44 @@ internal static partial class ScaffoldCalendarWriter
         var end = recorded?.EndYear ?? (match.Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : calendar!.EndYear);
         if (sampleOptions is { } sample)
         {
-            var (Start, End) = sample.Validate();
-            var first = Start;
-            var last = End;
-            if (storage is not null)
-            {
-                // 日期角色包括非活动送货关系, 不把生日等普通日期字段纳入事实覆盖.
-                foreach (var (file, columns) in new (string File, int[] Columns)[] { (SampleTables.FileOrder, [3, 4]), (SampleTables.FileInventory, [4]), (SampleTables.FileCustomer, [5]), (SampleTables.FileSaleTarget, [5, 6]) })
-                    foreach (var row in storage.Read(file))
-                    {
-                        token.ThrowIfCancellationRequested();
-                        foreach (var column in columns)
-                        {
-                            if (row[column].Length == 0) continue;
-                            var date = DateOnly.ParseExact(row[column], "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                            if (date < first) first = date;
-                            if (date > last) last = date;
-                        }
-                    }
-            }
+            var (first, last) = SampleDateRange(sample, storage, skipMissing: false, token);
             start = Math.Min(start, first.Year);
             end = Math.Max(end, last.Year);
             if (calendar is { } selected && selected.TableName == table.Name && (selected.StartYear > first.Year || selected.EndYear < last.Year))
                 throw new AppException("SCAFFOLD_CALENDAR_COVERAGE", "日期表范围未覆盖模拟事实日期, 请调整年份", 2);
         }
         return (start, end);
+    }
+
+    /// <summary>从请求及暂存 CSV 读取实际事实日期边界, 包括非活动关系使用的送货日期.</summary>
+    /// <param name="sample">本轮请求范围, 没有事实时仍覆盖该区间.</param>
+    /// <param name="storage">可选的暂存事实表; 已移除且模型未引用的表无需扫描.</param>
+    /// <param name="skipMissing">独立报表已核验实际引用后允许跳过未引用的缺表; 脚手架要求完整事实.</param>
+    /// <param name="token">每条事实记录之间响应取消.</param>
+    /// <returns>覆盖全部事实的首末日期. 无效的日期或 CSV 不能发布.</returns>
+    internal static (DateOnly First, DateOnly Last) SampleDateRange(SampleDataOptions sample, SampleCsvStorage? storage, bool skipMissing, CancellationToken token)
+    {
+        var (first, last) = sample.Validate();
+        if (storage is not null)
+        {
+            // 日期角色包括非活动送货关系, 不把生日等普通日期字段纳入事实覆盖.
+            foreach (var (file, columns) in new (string File, int[] Columns)[] { (SampleTables.FileOrder, [3, 4]), (SampleTables.FileInventory, [4]), (SampleTables.FileCustomer, [5]), (SampleTables.FileSaleTarget, [5, 6]) })
+            {
+                if (skipMissing && !storage.Exists(file)) continue;
+                foreach (var row in storage.Read(file))
+                {
+                    token.ThrowIfCancellationRequested();
+                    foreach (var column in columns)
+                    {
+                        if (row[column].Length == 0) continue;
+                        var date = DateOnly.ParseExact(row[column], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        if (date < first) first = date;
+                        if (date > last) last = date;
+                    }
+                }
+            }
+        }
+        return (first, last);
     }
 
     /// <summary>编译 M 并更新日期表; 显式替换按本次配置生成字段并核实关系列, 映射或归属失败抛错.</summary>

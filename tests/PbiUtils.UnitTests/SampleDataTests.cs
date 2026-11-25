@@ -435,6 +435,104 @@ public sealed class SampleDataTests : IDisposable
         Assert.Equal("SAMPLE_INVALID_OUTPUT", error.Code);
     }
 
+    /// <summary>历史商品键重复或外键悬空时指出 CSV 行和 SKU, 追加前后的全部文件必须逐字节一致.</summary>
+    [Theory]
+    [InlineData(SampleTables.FileProduct, 1, "SKU_000001")]
+    [InlineData(SampleTables.FileProduct, 1, "sku_000001")]
+    [InlineData(SampleTables.FileInventory, 1, "SKU_999999")]
+    [InlineData(SampleTables.FileOrderItem, 2, "SKU_999999")]
+    public async Task InvalidHistoricalSkuPreservesEntireOutput(string file, int column, string sku)
+    {
+        var root = Root("历史商品");
+        var options = new SampleDataOptions("zh-cn", 5, 3, 90, "2023-01-01", "2024-02-15", 2605);
+        await service.GenerateAsync(root, options);
+        var storage = new SampleCsvStorage(Path.Combine(root, "data"));
+        var rows = storage.Read(file).ToList();
+        rows[1][column] = sku;
+        using (var writer = storage.Create(file, SampleTables.Header(file)))
+            foreach (var row in rows) writer.Write(row);
+        var error = await AssertRejectedSampleUnchanged(root, options);
+        Assert.Contains(file, error.Message, StringComparison.Ordinal);
+        Assert.Contains(SampleTables.Header(file)[column], error.Message, StringComparison.Ordinal);
+        Assert.Contains("第 3 行", error.Message, StringComparison.Ordinal);
+        Assert.Contains(sku, error.Message, StringComparison.Ordinal);
+        if (file == SampleTables.FileProduct) Assert.Contains("第 2 行", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>仅移除某一订单的唯一明细后, 定位主表订单号与行并保留所有 CSV 和报表.</summary>
+    [Fact]
+    public async Task MissingLastHistoricalItemPreservesEntireOutput()
+    {
+        var root = Root("缺少订单明细");
+        var options = new SampleDataOptions("en-us", 5, 3, 90, "2023-01-01", "2024-02-15", 2605);
+        await service.GenerateAsync(root, options);
+        var storage = new SampleCsvStorage(Path.Combine(root, "data"));
+        var items = storage.Read(SampleTables.FileOrderItem).ToList();
+        var code = items.GroupBy(row => row[1]).First(group => group.Count() == 1).Key;
+        var line = storage.Read(SampleTables.FileOrder).Select(row => row[1]).ToList().IndexOf(code) + 2;
+        using (var writer = storage.Create(SampleTables.FileOrderItem, SampleTables.HeaderOrderItem))
+            foreach (var row in items.Where(row => row[1] != code)) writer.Write(row);
+        var error = await AssertRejectedSampleUnchanged(root, options);
+        Assert.Contains(SampleTables.FileOrder, error.Message, StringComparison.Ordinal);
+        Assert.Contains($"row {line}", error.Message, StringComparison.Ordinal);
+        Assert.Contains(code, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>核验历史下单日的营业闭区间, 两个端点可追加, 超出一天时保留所有文件.</summary>
+    [Theory]
+    [InlineData(false, -1)]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public async Task HistoricalOrderRespectsStoreOperatingDates(bool closure, int offset)
+    {
+        var root = Root("历史营业区间");
+        var options = new SampleDataOptions("zh-cn", 5, 3, 90, "2023-01-01", "2024-02-15", 2605);
+        await service.GenerateAsync(root, options);
+        var storage = new SampleCsvStorage(Path.Combine(root, "data"));
+        var orders = storage.Read(SampleTables.FileOrder).ToList();
+        var order = orders[0];
+        var stores = storage.Read(SampleTables.FileStore).ToList();
+        var store = stores.Single(row => row[1] == order[2]);
+        store[9] = options.EndDate;
+        using (var writer = storage.Create(SampleTables.FileStore, SampleTables.HeaderStore))
+            foreach (var row in stores) writer.Write(row);
+        var date = DateOnly.ParseExact(store[closure ? 9 : 4], "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(offset);
+        order[3] = Date(date);
+        order[4] = Date(date.AddDays(9));
+        order[5] = "";
+        using (var writer = storage.Create(SampleTables.FileOrder, SampleTables.HeaderOrder))
+            foreach (var row in orders) writer.Write(row);
+        if (offset != 0)
+        {
+            var error = await AssertRejectedSampleUnchanged(root, options);
+            Assert.Contains(SampleTables.FileOrder, error.Message, StringComparison.Ordinal);
+            Assert.Contains("第 2 行", error.Message, StringComparison.Ordinal);
+            Assert.Contains(SampleTables.HeaderOrder[3], error.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            await service.IncrementAsync(root, options with { StartDate = "2024-02-16", EndDate = "2024-10-31" });
+            Assert.Equal(order, storage.Read(SampleTables.FileOrder).First());
+        }
+    }
+
+    /// <summary>在原地追加隔离示例, 核对校验错误、提交未开始、全部文件内容及 staging 清理.</summary>
+    private async Task<AppException> AssertRejectedSampleUnchanged(string root, SampleDataOptions options)
+    {
+        var files = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order().ToArray();
+        var original = files.Select(File.ReadAllBytes).ToArray();
+        var committed = false;
+        var error = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root,
+            options with { StartDate = "2024-02-16", EndDate = "2024-10-31" }, beginCommit: () => committed = true));
+        Assert.Equal("SAMPLE_DATA_INVALID", error.Code);
+        Assert.False(committed);
+        Assert.Equal(files, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order());
+        for (var i = 0; i < files.Length; i++) Assert.Equal(original[i], await File.ReadAllBytesAsync(files[i]));
+        AssertNoStage();
+        return error;
+    }
+
     /// <summary>CSV 专业解析支持引号, 逗号与跨行值, 追加不重复写 BOM/表头.</summary>
     [Fact]
     public void CsvEscapingRoundTripsAndAppendPreservesCurrentFormat()
@@ -563,7 +661,8 @@ public sealed class SampleDataTests : IDisposable
     /// <summary>在测试目录执行独立示例的模板准备和写入, 传播年份或绑定错误.</summary>
     private static void WriteSampleTemplate(string directory, SampleDataOptions options, bool incremental)
     {
-        var calendar = SampleResources.PrepareCalendar(directory, options, incremental, default);
+        var (start, end) = options.Validate();
+        var calendar = SampleResources.PrepareCalendar(directory, start.Year, end.Year, incremental, default);
         SampleResources.WriteTemplate(directory, Path.Combine(directory, "data"), calendar, incremental, default);
     }
 

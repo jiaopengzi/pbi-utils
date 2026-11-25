@@ -45,6 +45,11 @@ public sealed class DaxFormatterTests
     [InlineData("Gross  Profit (USD)")]
     [InlineData("Margin / Unit")]
     [InlineData("%  Margin")]
+    [InlineData("Return  Rate")]
+    [InlineData("RETURN  Plan")]
+    [InlineData("2024-2025")]
+    [InlineData("Rate (Q1)  %")]
+    [InlineData("SUM (USD)  Forecast")]
     public void PreservesCompleteMeasureDefinitionName(string name)
     {
         var formatted = DaxFormatter.Format(name + "  =ABS(-1)+2");
@@ -58,6 +63,12 @@ public sealed class DaxFormatterTests
     [InlineData("ABS(1)=2", "ABS ( 1 ) = 2")]
     [InlineData("Local.Probe(1)=2", "Local.Probe ( 1 ) = 2")]
     [InlineData("1+2=3", "1 + 2 = 3")]
+    [InlineData("8-3=5", "8 - 3 = 5")]
+    [InlineData("2024 - 2025=1", "2024 - 2025 = 1")]
+    [InlineData("RATE(1,2,3)+1=2", "RATE ( 1, 2, 3 ) + 1 = 2")]
+    [InlineData("ABS(1=2)", "ABS ( 1 = 2 )")]
+    [InlineData("VAR Rate=1 RETURN Rate=1", "VAR Rate = 1 RETURN Rate = 1")]
+    [InlineData("EVALUATE {2024-2025=1}", "EVALUATE\n{ 2024 - 2025 = 1 }")]
     [InlineData("@Amount=42", "@Amount = 42")]
     [InlineData("IF(1=2,3,4)", "IF ( 1 = 2, 3, 4 )")]
     [InlineData("EVALUATE FILTER(T,[A]=2)", "EVALUATE\nFILTER ( T, [A] = 2 )")]
@@ -76,6 +87,7 @@ public sealed class DaxFormatterTests
         Assert.Equal(expected, DaxFormatter.FormatMeasure(source));
         Assert.Equal(expected, DaxFormatter.FormatMeasure(expected));
         Assert.Equal("\nT[C] = 1", DaxFormatter.FormatMeasure("T[C]=1"));
+        Assert.Equal("\n2024 - 2025 = 1", DaxFormatter.FormatMeasure("2024-2025 = 1"));
         Assert.Equal("1 + 2", DaxFormatter.Format("1+2"));
         Assert.Equal("\n1 + 2", Assert.Single(DaxFormatter.FormatMeasures(["1+2"])));
     }

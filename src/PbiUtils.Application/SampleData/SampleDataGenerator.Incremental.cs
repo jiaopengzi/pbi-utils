@@ -11,6 +11,9 @@ namespace PbiUtils.Application.SampleData;
 
 public sealed partial class SampleDataGenerator
 {
+    /// <summary>历史主表行在本次扫描中的归属与明细匹配状态, 行号包含表头.</summary>
+    private readonly record struct HistoricalOrder(string Store, DateOnly Date, int Line, bool HasItem = false);
+
     /// <summary>复用既有产品/门店/客户, 追加窗口内事实, 从全部实绩重建已有目标表.</summary>
     /// <param name="storage">staging 中的既有示例表存储, 调用方负责整体发布/回滚.</param>
     /// <param name="cancellationToken">取消读取或生成; 不将部分 staging 宣布为成功.</param>
@@ -21,15 +24,18 @@ public sealed partial class SampleDataGenerator
         Begin(cancellationToken);
         foreach (var file in new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer, SampleTables.FileOrder })
             if (!storage.Exists(file)) throw new AppException("SAMPLE_NO_BASE_DATA", "该目录没有基础示例数据, 请先全量生成.", 3);
-        var (stores, registrations) = LoadExistingDimensions(storage);
-        Dictionary<string, (string Store, DateOnly Date)> locations = [];
+        var (stores, registrations, productLines) = LoadExistingDimensions(storage);
+        Dictionary<string, HistoricalOrder> locations = [];
         var (number, min, max) = ScanExistingOrders(storage, stores, registrations, locations);
         if (min is { } existingMin && max is { } existingMax && _start <= existingMax && _end >= existingMin)
             throw new SampleDateConflictException(existingMin, existingMax);
         foreach (var (row, line) in ReadRows(storage, SampleTables.FileInventory))
+        {
+            RequireProduct(productLines, row[1], SampleTables.FileInventory, line, 1);
             _idInventory = Math.Max(_idInventory, ReadAutoId(row, SampleTables.FileInventory, line));
+        }
         var hasTargets = storage.Exists(SampleTables.FileSaleTarget);
-        LoadOrderItems(storage, locations, hasTargets);
+        LoadOrderItems(storage, locations, productLines, hasTargets);
         var observedThrough = max is { } latest && latest > _end ? latest : _end;
         if (hasTargets) observedThrough = ReadTargetWindow(storage, stores, observedThrough);
         GenerateOrders(storage, true, number);
@@ -38,14 +44,25 @@ public sealed partial class SampleDataGenerator
         return Result();
     }
 
-    /// <summary>读取 T00/T01/T02, 按原行序计算门店系数并返回核验订单归属所需的门店及客户注册日.</summary>
-    private (Dictionary<string, Store> Stores, Dictionary<string, DateOnly> Registrations) LoadExistingDimensions(ISampleTableStorage storage)
+    /// <summary>读取历史维度, 校验商品、门店和客户的唯一编号, 返回核验事实所需的索引. 门店系数沿用原行序.</summary>
+    private (Dictionary<string, Store> Stores, Dictionary<string, DateOnly> Registrations, Dictionary<string, int> ProductLines)
+        LoadExistingDimensions(ISampleTableStorage storage)
     {
         Dictionary<string, Store> stores = [];
         Dictionary<string, DateOnly> registrations = [];
+        var productLines = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var (r, line) in ReadRows(storage, SampleTables.FileProduct))
         {
-            var price = ReadMoney(r, 4, SampleTables.FileProduct, line);
+            const string file = SampleTables.FileProduct;
+            var code = r[1];
+            if (string.IsNullOrWhiteSpace(code)) throw InvalidField(file, line, 1, "产品编号为空", "The product code is empty");
+            if (!productLines.TryAdd(code, line))
+            {
+                var sku = SkuLabel(code);
+                var first = productLines[code];
+                throw InvalidField(file, line, 1, $"{sku}产品编号重复, 首次出现于第 {first} 行", $"{sku}Duplicate product code, first seen on row {first}");
+            }
+            var price = ReadMoney(r, 4, file, line);
             _products.Add(new(ParseInt(r[0]), r[1], r[2], r[3], (double)price, ParseFloat(r[5])));
         }
         foreach (var (r, line) in ReadRows(storage, SampleTables.FileStore))
@@ -80,12 +97,12 @@ public sealed partial class SampleDataGenerator
             _customers.Add(new(ParseInt(r[0]), r[1], r[2], ReadDate(r, 3, file, line), r[4], registration, r[6], r[7]));
         }
         if (_products.Count == 0) throw new AppException("SAMPLE_NO_BASE_DATA", "现有产品表为空, 请先全量生成.", 3);
-        return (stores, registrations);
+        return (stores, registrations, productLines);
     }
 
     /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期范围和明细关联索引.</summary>
     private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, Dictionary<string, Store> stores,
-        Dictionary<string, DateOnly> registrations, Dictionary<string, (string Store, DateOnly Date)> locations)
+        Dictionary<string, DateOnly> registrations, Dictionary<string, HistoricalOrder> locations)
     {
         const string file = SampleTables.FileOrder;
         var orderMax = 0;
@@ -98,10 +115,12 @@ public sealed partial class SampleDataGenerator
                 throw InvalidField(file, line, 1, "订单编号应为 OC_ 加正整数", "An order code must start with OC_ followed by a positive integer");
             var date = ReadDate(row, 3, file, line);
             if (ReadDate(row, 4, file, line) < date) throw InvalidField(file, line, 4, "送货日不能早于下单日", "The delivery date precedes the order date");
-            if (!stores.ContainsKey(row[2])) throw InvalidField(file, line, 2, "找不到对应门店", "The referenced store does not exist");
+            if (!stores.TryGetValue(row[2], out var store)) throw InvalidField(file, line, 2, "找不到对应门店", "The referenced store does not exist");
+            if (date < store.OpenDate || store.CloseDate is { } close && date > close)
+                throw InvalidField(file, line, 3, "下单日不在门店营业期间", "The order date falls outside the store's operating period");
             if (row[5].Length != 0 && (!registrations.TryGetValue(row[5], out var registered) || registered >= date))
                 throw InvalidField(file, line, 5, "找不到对应客户或客户注册日未早于下单日", "The customer does not exist or registered on or after the order date");
-            if (!locations.TryAdd(code, (row[2], date))) throw InvalidField(file, line, 1, "订单编号重复", "The order code is duplicated");
+            if (!locations.TryAdd(code, new(store.Code, date, line))) throw InvalidField(file, line, 1, "订单编号重复", "The order code is duplicated");
             orderMax = Math.Max(orderMax, number);
             _idOrder = Math.Max(_idOrder, ReadAutoId(row, file, line));
             if (min is null || date < min) min = date;
@@ -110,17 +129,35 @@ public sealed partial class SampleDataGenerator
         return (orderMax, min, max);
     }
 
-    /// <summary>逐条核验历史明细主从键和以分计的非负金额, 记录最大自动编号, 存在目标表时累计店月实绩.</summary>
-    private void LoadOrderItems(ISampleTableStorage storage, Dictionary<string, (string Store, DateOnly Date)> locations, bool hasTargets)
+    /// <summary>核对历史明细的订单、商品及金额, 要求每笔订单至少有一行明细. 同时记录最大自动编号, 有目标时累计店月实绩.</summary>
+    private void LoadOrderItems(ISampleTableStorage storage, Dictionary<string, HistoricalOrder> locations, Dictionary<string, int> productLines, bool hasTargets)
     {
         const string file = SampleTables.FileOrderItem;
         foreach (var (row, line) in ReadRows(storage, file))
         {
             if (!locations.TryGetValue(row[1], out var location))
                 throw InvalidField(file, line, 1, "找不到对应的订单主表记录", "The referenced order does not exist in the order header table");
+            RequireProduct(productLines, row[2], file, line, 2);
             var amount = ReadMoney(row, 6, file, line);
             _idItem = Math.Max(_idItem, ReadAutoId(row, file, line));
             if (hasTargets) AccumulateStoreSales(location.Store, location.Date, amount);
+            if (!location.HasItem) locations[row[1]] = location with { HasItem = true };
+        }
+        foreach (var (code, order) in locations)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (!order.HasItem)
+                throw InvalidField(SampleTables.FileOrder, order.Line, 1, $"{code} 没有对应的订单明细", $"{code} has no order items");
+        }
+    }
+
+    /// <summary>核对历史事实的产品外键, 缺失时定位事实表行列及生成的 SKU.</summary>
+    private void RequireProduct(Dictionary<string, int> productLines, string code, string file, int line, int column)
+    {
+        if (!productLines.ContainsKey(code))
+        {
+            var sku = SkuLabel(code);
+            throw InvalidField(file, line, column, $"{sku}找不到对应产品", $"{sku}The referenced product does not exist");
         }
     }
 
@@ -156,12 +193,13 @@ public sealed partial class SampleDataGenerator
     {
         if (decimal.TryParse(row[column], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
             && amount == decimal.Round(amount, 2) && amount <= long.MaxValue / 100m) return amount;
-        // 仅回显标准生成的 SKU 标识, 不将任意 CSV 字段拼入诊断.
-        var code = row[1];
-        var sku = file == SampleTables.FileProduct && code.Length == 10 && code.StartsWith("SKU_", StringComparison.Ordinal)
-            && code.AsSpan(4).IndexOfAnyExceptInRange('0', '9') < 0 ? code + " " : "";
+        var sku = file == SampleTables.FileProduct ? SkuLabel(row[1]) : "";
         throw InvalidField(file, line, column, sku + "金额必须为可按分计数的非负十进制数", sku + "The amount must be a nonnegative decimal amount representable in whole cents");
     }
+
+    /// <summary>只回显标准 SKU 的前缀及六位数字, 其他外部字段仍按行列定位.</summary>
+    private static string SkuLabel(string code) => code.Length == 10 && code.StartsWith("SKU_", StringComparison.OrdinalIgnoreCase)
+        && code.AsSpan(4).IndexOfAnyExceptInRange('0', '9') < 0 ? code + " " : "";
 
     /// <summary>逐条检查取消和字段数, 返回含表头的 CSV 记录序号供业务诊断定位.</summary>
     private IEnumerable<(string[] Row, int Line)> ReadRows(ISampleTableStorage storage, string file)

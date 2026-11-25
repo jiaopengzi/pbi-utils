@@ -175,7 +175,7 @@ public static partial class DaxFormatter
     private static bool IsControlWord(Token token) => token.Kind == Kind.Word && token.Text.ToUpperInvariant()
         is "VAR" or "RETURN" or "IN" or "NOT" or "DEFINE" or "EVALUATE" or "ORDER" or "BY" or "START" or "AT" or "ASC" or "DESC";
 
-    /// <summary>返回完整定义中裸业务名的原文长度. 遇到实际查询、表达式内的等号、注释或可识别的函数调用时交给普通词法与布局处理.</summary>
+    /// <summary>从完整输入的首个非注释位置读取裸度量名, 返回等号前应保留的原文长度; 查询和表达式返回 0.</summary>
     private static int BareDefinitionNameLength(ReadOnlySpan<char> source)
     {
         var equals = source.IndexOf('=');
@@ -186,20 +186,37 @@ public static partial class DaxFormatter
             || name.Contains("/*", StringComparison.Ordinal) || name.EndsWith(':')) return 0;
         var wordEnd = 0;
         while (wordEnd < name.Length && (char.IsLetterOrDigit(name[wordEnd]) || name[wordEnd] == '_')) wordEnd++;
-        if (name[..wordEnd].ToString().ToUpperInvariant() is "DEFINE" or "EVALUATE" or "VAR" or "RETURN") return 0;
-        if (!name.ContainsAnyExcept(NumericExpressionCharacters)) return 0;
+        // RETURN 只能结束已有 VAR 块, 出现在完整输入开头时可以是业务名称的一部分.
+        if (name[..wordEnd].ToString().ToUpperInvariant() is "DEFINE" or "EVALUATE" or "VAR") return 0;
+        if (!name.ContainsAnyExcept(NumericExpressionCharacters))
+        {
+            // 完整输入中的紧凑 YYYY-YYYY 与减法有歧义, 优先保留名称. 正文和查询仍按算术排版.
+            var yearRange = name.Length == 9 && name[4] == '-'
+                && !name[..4].ContainsAnyExceptInRange('0', '9') && !name[5..].ContainsAnyExceptInRange('0', '9');
+            return yearRange ? name.Length : 0;
+        }
         var open = name.IndexOf('(');
         if (open >= 0)
         {
             var prefix = name[..open].TrimEnd();
-            if (UdfDaxBuiltins.Contains(prefix.ToString()) || prefix.Contains('.') && !prefix.Contains(' ')) return 0;
             var depth = 0;
-            foreach (var character in name)
+            var close = -1;
+            for (var index = 0; index < name.Length; index++)
             {
-                if (character == '(') depth++;
-                if (character == ')' && --depth < 0) return 0;
+                if (name[index] == '(') depth++;
+                if (name[index] != ')') continue;
+                if (--depth < 0) return 0;
+                if (depth == 0 && close < 0) close = index;
             }
             if (depth != 0) return 0;
+            if (UdfDaxBuiltins.Contains(prefix.ToString()) || prefix.Contains('.') && !prefix.Contains(' '))
+            {
+                // 函数调用可单独比较或接二元运算. 右括号后还有单位或业务词时, 保留完整名称.
+                var suffix = name[(close + 1)..].TrimStart();
+                if (suffix.IsEmpty || "+-*/^&|".Contains(suffix[0], StringComparison.Ordinal)
+                    || suffix.StartsWith("IN", StringComparison.OrdinalIgnoreCase)
+                        && (suffix.Length == 2 || char.IsWhiteSpace(suffix[2]) || suffix[2] == '(')) return 0;
+            }
         }
         return name.Length;
     }
