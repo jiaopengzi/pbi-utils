@@ -162,10 +162,18 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             // 未开启的配置保留模板原文件和分区, 不用缺失输入重建或认领用户资产.
             if (generated && !builtin && !(request.Measures is not null && role == "measure-config")
                 && !(sample is not null && (ScaffoldDataWriter.RoleFiles.ContainsKey(role) || role is "sample-direct" or "sample-compatible"))) continue;
-            var relative = (role.EndsWith("-config", StringComparison.Ordinal) ? "data/config/" : role == "sample-direct" ? "data/" : "data/model/") + ScaffoldDataWriter.FileName(table.Name);
+            var dailyTargets = ScaffoldDailyTargets.UsesMonthlySource(table.Name, role);
+            var relative = dailyTargets ? ScaffoldDailyTargets.RelativePath
+                : (role.EndsWith("-config", StringComparison.Ordinal) ? "data/config/" : role == "sample-direct" ? "data/" : "data/model/") + ScaffoldDataWriter.FileName(table.Name);
             var generatedReplacement = generated && File.Exists(Inside(staging, relative));
             if (generatedReplacement && !previousOwnership.Assets.ContainsKey(relative))
                 throw new AppException("CONFIGURATION_ASSET_CONFLICT", "模板文件没有完整生成归属, 未覆盖", 3);
+            if (dailyTargets)
+            {
+                // 模型列是日粒度, 发布时核对实际的店月 CSV, 保留已绑定该源的日展开查询.
+                results.Add(ScaffoldDataWriter.Inspect(staging, relative, table.Name, SampleTables.HeaderSaleTarget, cancellationToken));
+                continue;
+            }
             IEnumerable<string[]> rows = role switch
             {
                 "page-config" => pageRows.Select(page => columns.Select(c => page.GetValueOrDefault(c.SourceColumn, "")).ToArray()),

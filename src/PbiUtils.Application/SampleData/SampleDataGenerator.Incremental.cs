@@ -33,14 +33,13 @@ public sealed partial class SampleDataGenerator
         var observedThrough = max is { } latest && latest > _end ? latest : _end;
         if (hasTargets)
         {
-            // 有成交月份由最后订单定位. 零目标代表已观察但无销售的月份, 前置追加时也须保留该截止期.
-            // 未来月计划始终为正, 不能把上一轮排到十二月的计划误认成实绩.
+            // 前置追加时保留已有目标覆盖的最后一天, 即使当天或整月没有订单.
             foreach (var row in storage.Read(SampleTables.FileSaleTarget))
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                if (row[4] != "0") continue;
-                var month = ParseRequiredDate(row[3]);
-                if (month > observedThrough) observedThrough = month;
+                RequireColumns(row, SampleTables.HeaderSaleTarget.Count);
+                var through = ParseRequiredDate(row[6]);
+                if (through > observedThrough) observedThrough = through;
             }
             LoadStoreMonthSales(storage);
         }

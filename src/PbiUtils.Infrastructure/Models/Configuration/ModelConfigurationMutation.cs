@@ -117,8 +117,11 @@ internal static class ModelConfigurationMutation
                     var name = Path.GetFileNameWithoutExtension(file);
                     if (model.Tables.ContainsName(name)) throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "模拟表名称与已有对象冲突", 3);
                     var table = new TOM.Table { Name = name };
-                    var headers = SampleTables.Header(file);
-                    for (var index = 0; index < headers.Count; index++) table.Columns.Add(new TOM.DataColumn { Name = headers[index], SourceColumn = headers[index], DataType = ScaffoldDataWriter.SampleType(file, index) });
+                    if (file != SampleTables.FileSaleTarget)
+                    {
+                        var headers = SampleTables.Header(file);
+                        for (var index = 0; index < headers.Count; index++) table.Columns.Add(new TOM.DataColumn { Name = headers[index], SourceColumn = headers[index], DataType = ScaffoldDataWriter.SampleType(file, index) });
+                    }
                     model.Tables.Add(table); roles.Add(name, "sample-direct");
                 }
                 mapped = [.. roles.Where(pair => pair.Value == "sample-direct")];
@@ -131,6 +134,12 @@ internal static class ModelConfigurationMutation
             foreach (var pair in mapped)
             {
                 var table = model.Tables[pair.Key];
+                if (ScaffoldDailyTargets.UsesMonthlySource(table.Name, pair.Value))
+                {
+                    ScaffoldDailyTargets.Apply(table, warnings);
+                    changedTables.Add(table.Name);
+                    continue;
+                }
                 var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
                 var relative = (pair.Value == "sample-direct" ? "data/" : "data/model/") + ScaffoldDataWriter.FileName(table.Name);
                 if (stage is not null && pair.Value != "sample-direct")

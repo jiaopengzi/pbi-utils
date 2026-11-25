@@ -156,8 +156,8 @@
       "path": "pbip/demo.SemanticModel/definition.pbism"
     },
     {
-      "sha256": "e14fe08f89f05ed2fd8907b0727b5718ce64e0f1ab10c75a2c0fa496cf40a657",
-      "bytes": 219312,
+      "sha256": "e501870aeb4544d6cfcf06feb08104f4529119e9d97dc5e4e76af9820027a47b",
+      "bytes": 217927,
       "path": "pbip/demo.SemanticModel/definition/cultures/zh-CN.tmdl"
     },
     {
@@ -176,23 +176,23 @@
       "path": "pbip/demo.SemanticModel/definition/model.tmdl"
     },
     {
-      "sha256": "3930f6ab54098c6b27c7bf1f7d795bc79a375bfa36e6941df0ff93daee8b9cd0",
-      "bytes": 2889,
+      "sha256": "3e57e680d24c20210f1d7afb18ead84552f9376a5edfb3636112bd63925fd779",
+      "bytes": 2895,
       "path": "pbip/demo.SemanticModel/definition/relationships.tmdl"
     },
     {
-      "sha256": "3ff669c235ab64f583a16ed9e3c70ea8688cb07b28d7a0a3b4179d84157d36b8",
+      "sha256": "536184f37956b90f6045d88b94fc6d991b70102c54be0e72b88f74c6ab3d5007",
       "bytes": 9007,
       "path": "pbip/demo.SemanticModel/definition/tables/Measure.tmdl"
     },
     {
-      "sha256": "8bbf7c94663015f241cc01016e2179739dba42e148ed23482bf1733bc91ee481",
-      "bytes": 23393,
+      "sha256": "e1e7678d5c691caa2cb490fe866ea30699ac3310040cc6aa8bebf8128a488be4",
+      "bytes": 25696,
       "path": "pbip/demo.SemanticModel/definition/tables/Calendar.tmdl"
     },
     {
-      "sha256": "8c05f61a3f01dee37db3af76204f1c1eeb4dc277da9fdc3a59b6e5b1166b06ea",
-      "bytes": 3225,
+      "sha256": "7b5b4a5a235be20d3f03016528cd1cbb8f427cf3934c3ae9440944887f893a78",
+      "bytes": 3183,
       "path": "pbip/demo.SemanticModel/definition/tables/Unit.tmdl"
     },
     {
@@ -256,8 +256,8 @@
       "path": "pbip/demo.SemanticModel/definition/tables/T05_订单子表.tmdl"
     },
     {
-      "sha256": "2fb689441ff4adfa93c78ecfa8724b5f45baea50e5fef7e547b1a167dea1aba6",
-      "bytes": 1904,
+      "sha256": "a5f8cd70d1d4cf492aae039f0be9fa82688c8096955324b244b5124802e84b46",
+      "bytes": 3058,
       "path": "pbip/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
     },
     {

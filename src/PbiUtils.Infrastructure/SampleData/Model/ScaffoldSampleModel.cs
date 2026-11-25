@@ -32,6 +32,14 @@ internal static class ScaffoldSampleModel
             var name = Path.GetFileNameWithoutExtension(file);
             var table = model.Tables.Find(name);
             if (table is null) { table = new TOM.Table { Name = name }; model.Tables.Add(table); }
+            foreach (var prior in roles.Keys.Where(key => key.Equals(table.Name, StringComparison.OrdinalIgnoreCase)).ToArray()) roles.Remove(prior);
+            table.Partitions.Clear();
+            if (file == SampleTables.FileSaleTarget)
+            {
+                ScaffoldDailyTargets.Apply(table, warnings);
+                roles[table.Name] = "sample-direct";
+                continue;
+            }
             var header = SampleTables.Header(file);
             for (var index = 0; index < header.Count; index++)
             {
@@ -49,9 +57,7 @@ internal static class ScaffoldSampleModel
             var compatible = extra.Length > 0 || table.Name != name
                 || !table.Columns.OfType<TOM.DataColumn>().Select(column => column.SourceColumn).SequenceEqual(header);
             var relative = (compatible ? "data/model/" : "data/") + file;
-            table.Partitions.Clear();
             ModelImportPartition.Set(table, ScaffoldDataWriter.CsvExpression(relative, table.Columns.OfType<TOM.DataColumn>()));
-            foreach (var prior in roles.Keys.Where(key => key.Equals(table.Name, StringComparison.OrdinalIgnoreCase)).ToArray()) roles.Remove(prior);
             roles[table.Name] = compatible ? "sample-compatible" : "sample-direct";
             if (extra.Length > 0) warnings.Add($"{table.Name}: 同名表已接入本轮模拟数据, 保留的模板额外数据列没有样例映射, 值为空");
         }

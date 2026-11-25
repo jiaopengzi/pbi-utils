@@ -33,11 +33,23 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         var stage = await Compose(template, SampleRequest(template) with { Calendar = new("full", 2024, 2024, NumberedColumns: true) });
         using var database = ReadDatabase(stage);
         var model = database.Model;
-        foreach (var file in SampleTables.AllFiles)
+        foreach (var file in SampleTables.AllFiles.Where(file => file != SampleTables.FileSaleTarget))
         {
             var table = model.Tables[Path.GetFileNameWithoutExtension(file)];
             foreach (var name in SampleTables.Header(file)) Assert.True(table.Columns.ContainsName(name));
         }
+        var targetTable = model.Tables["T06_销售目标表"];
+        var targetDate = targetTable.Columns["F_03_目标日期"];
+        var dailyTarget = targetTable.Columns["F_04_每日目标"];
+        Assert.Equal(TOM.DataType.DateTime, targetDate.DataType);
+        Assert.Equal(TOM.DataType.Double, dailyTarget.DataType);
+        Assert.Equal("\nSUM ( 'T06_销售目标表'[F_04_每日目标] )", model.Tables["Measure"].Measures["销售目标.单位"].Expression);
+        var targetPartition = Assert.IsType<TOM.MPartitionSource>(Assert.Single(targetTable.Partitions).Source);
+        Assert.Contains("PbiUtilsProjectRoot", targetPartition.Expression, StringComparison.Ordinal);
+        Assert.Contains("F_06_目标截止日期", targetPartition.Expression, StringComparison.Ordinal);
+        var targetCalendar = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation => relation.FromColumn == targetDate);
+        Assert.True(targetCalendar.IsActive);
+        Assert.Same(model.Tables["Calendar"].Columns["C01_Dates"], targetCalendar.ToColumn);
         var sale = model.Tables["Measure"].Measures["销售金额.单位"];
         Assert.Equal("\nSUM ( 'T05_订单子表'[F_06_产品销售金额] )", sale.Expression);
         Assert.Equal(19, model.Tables["Measure"].Measures.Count);

@@ -100,7 +100,7 @@ public sealed class SampleDataAlgorithmTests
     [Fact]
     public void FullOutputPreservesRelationsFieldsBusinessDatesAndInventory()
     {
-        var storage = new MemoryStorage();
+        var storage = new SampleTestStorage();
         var result = new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
         Assert.Equal(11, storage.Tables.Count);
         Assert.Equal(result.Orders, storage.Tables[SampleTables.FileOrder].Count);
@@ -151,7 +151,7 @@ public sealed class SampleDataAlgorithmTests
     [Fact]
     public void ProductPricesRetainLognormalDistributionAndCategoryCoverage()
     {
-        var storage = new MemoryStorage();
+        var storage = new SampleTestStorage();
         new SampleDataGenerator(Options with { ProductCount = 1000, StoreCount = 1, StartDate = "2025-01-01", EndDate = "2025-03-02" }, Dataset).GenerateAll(storage);
         var rows = storage.Tables[SampleTables.FileProduct];
         foreach (var row in rows)
@@ -164,58 +164,11 @@ public sealed class SampleDataAlgorithmTests
         Assert.True(rows.Select(r => r[2]).Distinct().Count() >= 8);
     }
 
-    /// <summary>从订单明细独立计算店月实绩, 核对开关店月份、零销售月、年末计划及唯一性.</summary>
-    [Fact]
-    public void SaleTargetsUseStoreMonthSalesAndPlanToYearEnd()
-    {
-        var storage = new MemoryStorage();
-        var options = Options with { EndDate = "2026-11-15" };
-        new SampleDataGenerator(options, Dataset).GenerateAll(storage);
-        var orders = storage.Tables[SampleTables.FileOrder].ToDictionary(r => r[1]);
-        var actual = storage.Tables[SampleTables.FileOrderItem]
-            .GroupBy(r => (orders[r[1]][2], Ym(Date(orders[r[1]][3]))))
-            .ToDictionary(g => g.Key, g => g.Sum(r => Number(r[6])));
-        var targets = storage.Tables[SampleTables.FileSaleTarget].ToDictionary(r => (r[1], Ym(Date(r[3]))));
-        var expectedRows = 0;
-        foreach (var store in storage.Tables[SampleTables.FileStore])
-        {
-            var open = Date(store[4]);
-            var last = store[9].Length > 0 ? Date(store[9]) : new DateOnly(2026, 12, 31);
-            for (var month = new DateOnly(open.Year, open.Month, 1); month <= last; month = month.AddMonths(1))
-            {
-                var key = (store[1], Ym(month));
-                var row = targets[key];
-                Assert.Equal(store[2], row[2]);
-                Assert.Equal(month, Date(row[3]));
-                var target = Number(row[4]);
-                if (month > Date(options.EndDate)) Assert.True(target > 0);
-                else if (actual.TryGetValue(key, out var sales)) Assert.InRange(sales / target, 0.8, 1.2);
-                else Assert.Equal(0, target);
-                expectedRows++;
-            }
-        }
-        Assert.Equal(expectedRows, targets.Count);
-    }
-
-    /// <summary>跨年首日截止时一月没有全量订单, 向前追加也必须保留该零目标和随后到十二月的计划.</summary>
-    [Fact]
-    public void EarlierAppendPreservesYearEndPlanWhenLastObservedMonthHasNoOrders()
-    {
-        var storage = new MemoryStorage();
-        new SampleDataGenerator(Options with { StartDate = "2025-06-01", EndDate = "2026-01-01" }, Dataset).GenerateAll(storage);
-        var targets = storage.Tables[SampleTables.FileSaleTarget];
-        Assert.All(targets.Where(row => row[3] == "2026-01-01"), row => Assert.Equal("0", row[4]));
-        var plans = targets.Where(row => Date(row[3]).Year == 2026).Select(row => string.Join('|', row)).ToArray();
-        Assert.Contains(targets, row => row[3] == "2026-12-01" && Number(row[4]) > 0);
-        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
-        Assert.Equal(plans, storage.Tables[SampleTables.FileSaleTarget].Where(row => Date(row[3]).Year == 2026).Select(row => string.Join('|', row)));
-    }
-
     /// <summary>增量支持前置或后置窗口, 端点包含, 已关店跳过, 全量排除结束日.</summary>
     [Fact]
     public void IncrementalWindowIncludesEndAndClosedStoreIntersection()
     {
-        var storage = new MemoryStorage();
+        var storage = new SampleTestStorage();
         new SampleDataGenerator(Options with { StoreCount = 1, ProductCount = 1, StartDate = "2025-01-01", EndDate = "2025-05-01" }, Dataset).GenerateAll(storage);
         var store = storage.Tables[SampleTables.FileStore][0];
         store[4] = "2024-01-01";
@@ -230,7 +183,7 @@ public sealed class SampleDataAlgorithmTests
         // 单店省份低量级可在任意一天无单, 因此先定位同种子的第一个已知有订单日.
         // 将关店日缩到该日再重放独立基线, 其前每日无订单, 随机序列一致, 可精确验证端点包含.
         var endpoint = added.Min(r => Date(r[3]));
-        var endpointStorage = new MemoryStorage();
+        var endpointStorage = new SampleTestStorage();
         foreach (var (file, rows) in baseline) endpointStorage.Tables[file] = [.. rows.Select(r => r.ToArray())];
         endpointStorage.Tables[SampleTables.FileStore][0][9] = endpoint.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         new SampleDataGenerator(options, Dataset).AppendIncremental(endpointStorage);
@@ -248,7 +201,7 @@ public sealed class SampleDataAlgorithmTests
     [Fact]
     public void IncrementalRejectsOverlapThenPreservesFactHistoryAndContinuesIds()
     {
-        var storage = new MemoryStorage();
+        var storage = new SampleTestStorage();
         new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
         var orders = storage.Tables[SampleTables.FileOrder];
         var count = orders.Count;
@@ -282,7 +235,7 @@ public sealed class SampleDataAlgorithmTests
     [InlineData(SampleTables.FileOrderItem)]
     public void IncrementalRejectsMissingAutoIdBeforeAppend(string file)
     {
-        var storage = new MemoryStorage();
+        var storage = new SampleTestStorage();
         new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
         Assert.NotEmpty(storage.Tables[file]);
         storage.Tables[file][0] = storage.Tables[file][0][1..];
@@ -303,7 +256,7 @@ public sealed class SampleDataAlgorithmTests
         Assert.Throws<AppException>(() => (Options with { InventoryCycle = 181 }).Validate());
         Assert.Throws<AppException>(() => (Options with { StartDate = "2025-05-01", EndDate = "2025-06-01" }).Validate());
         Assert.Throws<AppException>(() => (Options with { StartDate = "2025-02-29" }).Validate());
-        var storage = new MemoryStorage();
+        var storage = new SampleTestStorage();
         Assert.ThrowsAny<OperationCanceledException>(() => new SampleDataGenerator(Options, Dataset).GenerateAll(storage, new CancellationToken(true)));
         Assert.Empty(storage.Tables);
         var generator = new SampleDataGenerator(Options with { ProductCount = 1, StoreCount = 1, StartDate = "2025-01-01", EndDate = "2025-03-02" }, Dataset);
@@ -315,7 +268,7 @@ public sealed class SampleDataAlgorithmTests
     [Fact]
     public void FixedSeedReproducesAllTables()
     {
-        var first = new MemoryStorage(); var second = new MemoryStorage();
+        var first = new SampleTestStorage(); var second = new SampleTestStorage();
         new SampleDataGenerator(Options, Dataset).GenerateAll(first);
         new SampleDataGenerator(Options, Dataset).GenerateAll(second);
         foreach (var file in SampleTables.AllFiles) Assert.Equal(first.Tables[file].Select(r => string.Join('|', r)), second.Tables[file].Select(r => string.Join('|', r)));
@@ -331,21 +284,21 @@ public sealed class SampleDataAlgorithmTests
     private static int Integer(string value) => int.Parse(value, CultureInfo.InvariantCulture);
     /// <summary>转换年月键.</summary>
     private static int Ym(DateOnly date) => date.Year * 100 + date.Month;
+}
 
-    /// <summary>小规模逻辑验收用表存储, 与生产流式接口一致.</summary>
-    private sealed class MemoryStorage : ISampleTableStorage
-    {
-        public Dictionary<string, List<string[]>> Tables { get; } = [];
-        public int AppendCount { get; private set; }
-        /// <inheritdoc/>
-        public ISampleRowWriter Create(string fileName, IReadOnlyList<string> header) { Tables[fileName] = []; return new SampleTestRowWriter(row => Tables[fileName].Add([.. row])); }
-        /// <inheritdoc/>
-        public ISampleRowWriter Append(string fileName) { AppendCount++; return new SampleTestRowWriter(row => Tables[fileName].Add([.. row])); }
-        /// <inheritdoc/>
-        public IEnumerable<string[]> Read(string fileName) => Tables[fileName];
-        /// <inheritdoc/>
-        public bool Exists(string fileName) => Tables.ContainsKey(fileName);
-    }
+/// <summary>小规模逻辑验收用表存储, 与生产流式接口一致.</summary>
+internal sealed class SampleTestStorage : ISampleTableStorage
+{
+    public Dictionary<string, List<string[]>> Tables { get; } = [];
+    public int AppendCount { get; private set; }
+    /// <inheritdoc/>
+    public ISampleRowWriter Create(string fileName, IReadOnlyList<string> header) { Tables[fileName] = []; return new SampleTestRowWriter(row => Tables[fileName].Add([.. row])); }
+    /// <inheritdoc/>
+    public ISampleRowWriter Append(string fileName) { AppendCount++; return new SampleTestRowWriter(row => Tables[fileName].Add([.. row])); }
+    /// <inheritdoc/>
+    public IEnumerable<string[]> Read(string fileName) => Tables[fileName];
+    /// <inheritdoc/>
+    public bool Exists(string fileName) => Tables.ContainsKey(fileName);
 }
 
 /// <summary>测试行接收器. 生产路径由独立真实 CSV 存储测试验证.</summary>

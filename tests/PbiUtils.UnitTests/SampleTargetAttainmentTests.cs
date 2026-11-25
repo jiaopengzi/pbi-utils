@@ -1,0 +1,138 @@
+// FilePath    : pbi-utils\tests\PbiUtils.UnitTests\SampleTargetAttainmentTests.cs
+// Author      : jiaopengzi
+// Blog        : https://jiaopengzi.com
+// Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+// Description : 从样例订单与地理表独立汇总, 验证各期间的目标完成率与有效日期.
+
+using System.Globalization;
+using PbiUtils.Application.SampleData;
+using PbiUtils.Infrastructure.SampleData;
+using Xunit;
+
+namespace PbiUtils.UnitTests;
+
+public sealed class SampleTargetAttainmentTests
+{
+    private static readonly SampleDataset Dataset = SampleResources.Load();
+    private static readonly SampleDataOptions Options = new("zh-cn", 8, 35, 14, "2025-07-17", "2026-09-10", 42);
+
+    private sealed record StoreMonth(string Region, string Province, string City, string Store, DateOnly Month, decimal Sales, decimal Target);
+
+    /// <summary>全量与同月续加后均从订单明细重新计算. 每级地理分组必须在月, 季, 年和全期满足各自的完成率区间.</summary>
+    [Fact]
+    public void FullAndIncrementalTargetsMeetGeographicBandsThroughTheRequestedDay()
+    {
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
+        AssertAttainment(storage, Date(Options.EndDate));
+
+        var append = Options with { StartDate = "2026-09-11", EndDate = "2026-11-25" };
+        var result = new SampleDataGenerator(append, Dataset).AppendIncremental(storage);
+        Assert.True(result.Orders > 0);
+        AssertAttainment(storage, Date(append.EndDate));
+    }
+
+    /// <summary>跨年首日没有全量订单, 前置追加保留已观察的零销售日及其截止日期.</summary>
+    [Fact]
+    public void EarlierAppendPreservesObservedDayWithoutSales()
+    {
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(Options with { StoreCount = 9, StartDate = "2025-06-01", EndDate = "2026-01-01" }, Dataset).GenerateAll(storage);
+        var january = storage.Read(SampleTables.FileSaleTarget).Where(row => row[3] == "2026-01-01").ToArray();
+        Assert.NotEmpty(january);
+        Assert.All(january, row =>
+        {
+            Assert.Equal(0m, Amount(row[4]));
+            Assert.Equal("2026-01-01", row[5]);
+            Assert.Equal("2026-01-01", row[6]);
+        });
+        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
+        var after = storage.Read(SampleTables.FileSaleTarget).Where(row => Date(row[3]).Year == 2026).ToArray();
+        Assert.Equal(january.Select(row => row[1..]), after.Select(row => row[1..]));
+    }
+
+    /// <summary>一分销售额也能获得正目标并满足整体区间, 零成交门店保留零目标.</summary>
+    [Fact]
+    public void PennyOfSalesSurvivesTargetRounding()
+    {
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(Options with { StoreCount = 2, StartDate = "2026-05-01", EndDate = "2026-08-31" }, Dataset).GenerateAll(storage);
+        var orders = storage.Tables[SampleTables.FileOrder];
+        var items = storage.Tables[SampleTables.FileOrderItem];
+        var item = items[0];
+        var order = orders.Single(row => row[1] == item[1]);
+        items.Clear();
+        item[6] = "0.01";
+        items.Add(item);
+        // 在最早开店日前追加空窗口, 触发生产增量逻辑从当前 T04/T05 重算历史目标.
+        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
+        var target = Assert.Single(storage.Read(SampleTables.FileSaleTarget), row => Amount(row[4]) > 0);
+        Assert.Equal(order[2], target[1]);
+        Assert.Equal(order[3][..7], target[3][..7]);
+        Assert.Equal(0.01m, Amount(target[4]));
+    }
+
+    /// <summary>从输出的地理键与订单明细连接店月目标, 核对唯一性, 营业日期与每个汇总区间. 缺行或越界使断言失败.</summary>
+    /// <param name="storage">本次全量或增量完成的业务表.</param>
+    /// <param name="cutoff">含当日的目标有效上限.</param>
+    private static void AssertAttainment(SampleTestStorage storage, DateOnly cutoff)
+    {
+        var orders = storage.Read(SampleTables.FileOrder).ToDictionary(row => row[1]);
+        var sales = storage.Read(SampleTables.FileOrderItem)
+            .GroupBy(row => (orders[row[1]][2], orders[row[1]][3][..7]))
+            .ToDictionary(group => group.Key, group => group.Sum(row => Amount(row[6])));
+        var targets = storage.Read(SampleTables.FileSaleTarget).ToDictionary(row => (row[1], Date(row[3])));
+        var cities = storage.Read(SampleTables.FileCity).ToDictionary(row => row[2], row => row[1]);
+        var provinces = storage.Read(SampleTables.FileProvince).ToDictionary(row => row[2], row => row[1]);
+        var observations = new List<StoreMonth>();
+        foreach (var store in storage.Read(SampleTables.FileStore))
+        {
+            var code = store[1];
+            var city = store[5];
+            var province = cities[city];
+            var open = Date(store[4]);
+            var last = store[9].Length > 0 && Date(store[9]) < cutoff ? Date(store[9]) : cutoff;
+            for (var month = new DateOnly(open.Year, open.Month, 1); month <= last; month = month.AddMonths(1))
+            {
+                var row = targets[(code, month)];
+                var endOfMonth = month.AddMonths(1).AddDays(-1);
+                Assert.Equal(store[2], row[2]);
+                Assert.Equal(month < open ? open : month, Date(row[5]));
+                Assert.Equal(endOfMonth > last ? last : endOfMonth, Date(row[6]));
+                var actual = sales.GetValueOrDefault((code, row[3][..7]));
+                var target = Amount(row[4]);
+                Assert.Equal(decimal.Round(target, 2), target);
+                if (actual == 0) Assert.Equal(0m, target);
+                else Assert.True(target > 0);
+                observations.Add(new(provinces[province], province, city, code, month, actual, target));
+            }
+        }
+        Assert.Equal(targets.Count, observations.Count);
+        Assert.Equal(sales.Values.Sum(), observations.Sum(row => row.Sales));
+        var active = observations.Where(row => row.Sales > 0).ToList();
+        Assert.Contains(active, row => row.Sales > row.Target);
+        Assert.Contains(active, row => row.Sales < row.Target);
+        Func<DateOnly, int>[] periods = [month => month.Year * 100 + month.Month, month => month.Year * 10 + (month.Month - 1) / 3 + 1, month => month.Year, _ => 0];
+        (Func<StoreMonth, string> Key, decimal Min, decimal Max)[] levels =
+        [
+            (_ => "总计", 0.98m, 1.10m),
+            (row => row.Region, 0.90m, 1.20m),
+            (row => row.Province, 0.90m, 1.20m),
+            (row => row.City, 0.70m, 1.40m),
+            (row => row.Store, 0.70m, 1.40m)
+        ];
+        foreach (var period in periods)
+            foreach (var (key, min, max) in levels)
+                foreach (var group in active.GroupBy(row => (period(row.Month), key(row))))
+                {
+                    var rate = group.Sum(row => row.Sales) / group.Sum(row => row.Target);
+                    Assert.True(rate >= min && rate <= max, $"{group.Key}: {rate:P4} 应位于 [{min:P0}, {max:P0}].");
+                }
+    }
+
+    /// <summary>按示例 CSV 的固定格式解析必需日期, 无效值使测试失败.</summary>
+    private static DateOnly Date(string value) => DateOnly.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>按固定文化精确解析 CSV 金额, 无效值使测试失败.</summary>
+    private static decimal Amount(string value) => decimal.Parse(value, CultureInfo.InvariantCulture);
+}

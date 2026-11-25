@@ -183,7 +183,7 @@ internal static partial class ScaffoldCalendarWriter
     /// <param name="table">已有模板或生成日期表.</param>
     /// <param name="calendar">可选本轮日期配置, 仅对应当前表时约束范围.</param>
     /// <param name="sampleOptions">可选示例事实日期, 不代替实际 CSV 最早和最晚日期.</param>
-    /// <param name="storage">可选真实示例存储, 按行核查事实日期和目标月末.</param>
+    /// <param name="storage">可选真实示例存储, 按行核查事实日期和目标有效起止日期.</param>
     /// <param name="token">逐行核查中的取消令牌.</param>
     /// <returns>模板已有年份与本轮完整事实日期的最小覆盖范围.</returns>
     /// <exception cref="AppException">无法证明已有年份或明确选择未覆盖事实日期时拒绝.</exception>
@@ -204,7 +204,7 @@ internal static partial class ScaffoldCalendarWriter
             if (storage is not null)
             {
                 // 日期角色包括非活动送货关系, 不把生日等普通日期字段纳入事实覆盖.
-                foreach (var (file, columns) in new (string File, int[] Columns)[] { (SampleTables.FileOrder, [3, 4]), (SampleTables.FileInventory, [4]), (SampleTables.FileCustomer, [5]), (SampleTables.FileSaleTarget, [3]) })
+                foreach (var (file, columns) in new (string File, int[] Columns)[] { (SampleTables.FileOrder, [3, 4]), (SampleTables.FileInventory, [4]), (SampleTables.FileCustomer, [5]), (SampleTables.FileSaleTarget, [5, 6]) })
                     foreach (var row in storage.Read(file))
                     {
                         token.ThrowIfCancellationRequested();
@@ -213,7 +213,6 @@ internal static partial class ScaffoldCalendarWriter
                             if (row[column].Length == 0) continue;
                             var date = DateOnly.ParseExact(row[column], "yyyy-MM-dd", CultureInfo.InvariantCulture);
                             if (date < first) first = date;
-                            if (file == SampleTables.FileSaleTarget) date = new(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
                             if (date > last) last = date;
                         }
                     }

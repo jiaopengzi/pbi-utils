@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 真实隔离PBIP持续生成模拟数据后日期角色完整覆盖事实和目标月末.
+// Description : 真实隔离PBIP持续生成模拟数据后日期角色完整覆盖事实和目标有效日期.
 
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
@@ -66,7 +66,7 @@ public sealed class ModelConfigurationCoverageTests : IDisposable
 
     /// <summary>先用当前模板显式创建 2023 年日期角色, 后追加 2024 年样例须和创建路径一样覆盖所有真实日期.</summary>
     [Fact]
-    public async Task AppendedSampleCoversFactsDeliveryRegistrationAndTargetMonthEnd()
+    public async Task AppendedSampleCoversFactsDeliveryRegistrationAndTargetDates()
     {
         var user = Path.Combine(root, "user"); var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
         var template = await new ScaffoldTemplateCatalog(user).GetAsync("builtin:blank", default);
@@ -83,13 +83,12 @@ public sealed class ModelConfigurationCoverageTests : IDisposable
             .Select(row => DateOnly.ParseExact(row[0], "yyyy-MM-dd", CultureInfo.InvariantCulture)).ToHashSet();
         Assert.False(File.Exists(Path.Combine(project, "data", "Calendar.csv")));
         var storage = new SampleCsvStorage(Path.Combine(project, "data")); var count = 0;
-        foreach (var (file, columns) in new (string, int[])[] { (SampleTables.FileOrder, [3, 4]), (SampleTables.FileInventory, [4]), (SampleTables.FileCustomer, [5]), (SampleTables.FileSaleTarget, [3]) })
+        foreach (var (file, columns) in new (string, int[])[] { (SampleTables.FileOrder, [3, 4]), (SampleTables.FileInventory, [4]), (SampleTables.FileCustomer, [5]), (SampleTables.FileSaleTarget, [5, 6]) })
             foreach (var row in storage.Read(file))
                 foreach (var column in columns)
                 {
                     if (row[column].Length == 0) continue;
                     var date = DateOnly.ParseExact(row[column], "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    if (file == SampleTables.FileSaleTarget) date = new(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
                     Assert.Contains(date, days); count++;
                 }
         Assert.True(count > 0);

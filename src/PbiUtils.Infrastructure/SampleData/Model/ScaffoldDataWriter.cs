@@ -39,11 +39,11 @@ internal static class ScaffoldDataWriter
     };
     private static readonly string[][] SampleTypes = [ ["I", "S", "S", "S", "N", "N"], ["I", "S", "S", "S", "D", "I", "S", "N", "N", "D"],
         ["I", "S", "S", "D", "S", "D", "S", "S"], ["I", "S", "I", "S", "D"], ["I", "S", "S", "D", "D", "S", "S"],
-        ["I", "S", "S", "N", "N", "I", "N"], ["I", "S", "S", "D", "I"], ["I", "I", "S", "S", "I", "S", "N", "N"],
+        ["I", "S", "S", "N", "N", "I", "N"], ["I", "S", "S", "D", "N", "D", "D"], ["I", "I", "S", "S", "I", "S", "N", "N"],
         ["I", "I", "I", "S", "S", "S", "N", "N"], ["I", "I", "I", "S", "N", "N"], ["I", "I", "I", "S", "N", "N"] ];
     private static readonly Dictionary<string, string?[]> RetailColumns = new(StringComparer.Ordinal)
     {
-        ["store-month-targets"] = [null, "门店编号", "门店名称", "月份", "销售目标"],
+        ["store-month-targets"] = [null, "门店编号", "门店名称", "月份", "销售目标", "目标开始日期", "目标截止日期"],
         ["regions"] = [null, null, "简称", null, "办公地城市ID", "办公地城市", "纬度", "经度"],
         ["provinces"] = [null, null, "省ID", "省全称", "省简称1", "省简称2", "纬度", "经度"],
         ["cities"] = [null, "省ID", "城市ID", "城市", "纬度", "经度"],
