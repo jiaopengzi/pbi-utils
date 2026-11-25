@@ -2,8 +2,10 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 以随包分区及上游格式化 API 快照核对 M 布局与幂等性.
+// Description : 以随包模型、公开 Snippets 和参考服务快照核对 M 布局与幂等性.
 
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PbiUtils.Application.Code;
@@ -47,23 +49,23 @@ public sealed partial class PowerQuerySampleLayoutTests
         Assert.Equal(actual, formatter.Format(actual, default).Text);
     }
 
-    /// <summary>其余示例分区与共享参数、类型、日期函数沿用各自源码, 验证可格式化且结果稳定.</summary>
-    [Fact]
-    public void FormatsOtherPartitionsAndSharedExpressionsIdempotently()
+    /// <summary>其余示例分区与共享查询从 TOM 读取, 以页面格式化器的完整 UTF8 输出核对, 包括超出交互预算的日期函数.</summary>
+    /// <param name="name">示例中的分区表名或共享表达式名称.</param>
+    /// <param name="expectedHash">与 Snippets 快照同一页面版本的默认文本输出 SHA-256.</param>
+    [Theory]
+    [InlineData("Calendar", "A95471421178C71B8AA35F31F9298DE3C0E748A31D681E735AA9D44A2915AAC5")]
+    [InlineData("Measure", "6EDEFB46FAEA8279ADAD9A63124A0E90B69026991D6CCDED980C592E07952A34")]
+    [InlineData("Path", "4B9DCE6CF7D7A8BA4FEBD716C369567A6573DEA0B348AC658768EF47A4603EE3")]
+    [InlineData("TypeList", "29FA2C3BA704192E70687F60B8E0ADF97093A28D62302A4B677D9DBBBC72CAA4")]
+    [InlineData("PbiUtilsCalendar", "E89FC031DABE4D1997DCBA6CCEA8046C2DD984B324A1AEB0D754DC3A4A496206")]
+    public void OtherSampleQueriesMatchReferenceLayout(string name, string expectedHash)
     {
         using var database = SampleResources.LoadModel();
-        var expressions = database.Model.Expressions.Select(expression => expression.Expression).ToList();
-        Assert.NotEmpty(expressions);
-        foreach (var table in new[] { "Calendar", "Measure" })
-        {
-            var partition = Assert.Single(database.Model.Tables[table].Partitions);
-            expressions.Add(Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression);
-        }
-        foreach (var source in expressions)
-        {
-            var formatted = PowerQueryFormatter.Format(source);
-            Assert.Equal(formatted, PowerQueryFormatter.Format(formatted));
-        }
+        var source = database.Model.Expressions.Find(name)?.Expression
+            ?? Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables[name].Partitions).Source).Expression;
+        var formatted = PowerQueryFormatter.Format(source);
+        Assert.Equal(expectedHash, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatted))));
+        Assert.Equal(formatted, PowerQueryFormatter.Format(formatted));
     }
 
     /// <summary>读取在线 API 或指定上游提交首遍即稳定的离线排版样例. 缺少资源直接失败.</summary>
@@ -79,13 +81,14 @@ public sealed partial class PowerQuerySampleLayoutTests
         return cases;
     }
 
-    /// <summary>独立核对参考服务默认设置下的参数分行、注释位置和字段对齐.</summary>
+    /// <summary>逐字符核对网页 Snippets 和 API 快照的首遍排版, 再次格式化须得到相同结果.</summary>
     /// <param name="name">报告中显示的用例名称.</param>
-    /// <param name="source">公开请求中自造的 M 代码.</param>
-    /// <param name="expected">服务实际返回的完整排版, 包含行末空格.</param>
+    /// <param name="source">提交给参考服务的 M 原文, 包含公开 Snippets 的完整注释.</param>
+    /// <param name="expected">参考格式化器实际生成的完整文本, 包含行末空格.</param>
     [Theory]
     [MemberData(nameof(FirstPassExamples), "Oracle", "cases")]
-    public void MatchesReferenceApi(string name, string source, string expected)
+    [MemberData(nameof(FirstPassExamples), "Snippets", "cases")]
+    public void MatchesReferenceLayout(string name, string source, string expected)
     {
         Assert.False(string.IsNullOrWhiteSpace(name));
         Assert.Equal(expected, PowerQueryFormatter.Format(source));

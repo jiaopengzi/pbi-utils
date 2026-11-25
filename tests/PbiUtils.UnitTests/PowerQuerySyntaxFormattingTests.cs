@@ -41,7 +41,7 @@ public sealed class PowerQuerySyntaxFormattingTests
     {
         var steps = string.Concat(Enumerable.Repeat("[Next](){0}?", 256));
         var formatted = PowerQueryFormatter.Format("Source" + steps);
-        Assert.Equal("Source" + steps, formatted);
+        Assert.Equal("Source" + string.Concat(Enumerable.Repeat("\n  [Next]\n  ()\n  {0}?", 256)), formatted);
         Assert.Equal(formatted, PowerQueryFormatter.Format(formatted));
     }
 

@@ -28,7 +28,7 @@ public sealed class FormatCliTests
     [InlineData("dax", "SUM(Sales[Amount])", "SUM ( Sales[Amount] )")]
     [InlineData("tmdl", "table Example\n\tcolumn Amount\n\t\tdataType:   int64", "table Example\n\tcolumn Amount\n\t\tdataType: int64")]
     [InlineData("m", "let Source={1..3} in Source", "let\n  Source = {1 .. 3}\nin\n  Source")]
-    [InlineData("m", "--1", "- -1")]
+    [InlineData("m", "--1", "- - 1")]
     public async Task LocalFormatWorksWithoutModelOrCredentials(string language, string text, string expected)
     {
         var (code, output, error) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "format_" + language, "--text", text, "--json");

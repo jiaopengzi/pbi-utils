@@ -27,6 +27,7 @@ public static partial class PowerQueryFormatter
         private int column;
         private int bytesWritten;
         private int lineRevision;
+        private int lastTokenIndent;
         private bool AtLineStart => output.Length == 0 || output[^1] == '\n';
 
         /// <summary>预先累计词元宽度与强制换行标记, 并索引行尾注释, 供嵌套容器按物理行度量宽度.</summary>
@@ -53,7 +54,7 @@ public static partial class PowerQueryFormatter
                 nextInlineLineEnd[index] = nextInlineLineEnd[index] != 0 ? index : nextInlineLineEnd[index + 1];
         }
 
-        /// <summary>使用真实语法节点标记 let/section 和一元符号, 不把字段中的关键字或二元减号误判为前缀.</summary>
+        /// <summary>按语法节点标记强制断行、注释和后缀间距. 一元正负号和操作数间保留一个空格.</summary>
         private void MarkStructure(Node node)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -66,11 +67,6 @@ public static partial class PowerQueryFormatter
                     var opener = node.Children[i].Start;
                     if (!IsComment(tokens[opener - 1])) gaps[opener] = 0;
                 }
-            }
-            if (node.Kind == "unary" && tokens[node.Start].Text is "+" or "-" or "@")
-            {
-                var next = node.Start + 1;
-                if (next < node.End && !IsComment(tokens[next]) && tokens[next].Text is not ("+" or "-")) gaps[next] = 0;
             }
             foreach (var child in node.Children) MarkStructure(child);
         }
@@ -154,6 +150,8 @@ public static partial class PowerQueryFormatter
                     var spaces = AtLineStart ? indent * IndentWidth : gaps[position];
                     if (spaces > 0) Append(new string(' ', spaces));
                 }
+                // 文件末尾的注释沿用最后一个词元所在的语法层级.
+                lastTokenIndent = indent;
                 Append(item.Text);
                 position++;
                 if (item.Kind == TokenKind.LineComment) NewLine();
@@ -185,7 +183,7 @@ public static partial class PowerQueryFormatter
             if (index == 0) return 0;
             var current = tokens[index];
             var previous = tokens[index - 1];
-            if (IsComment(current)) return previous.Text == "," ? 2 : 1;
+            if (IsComment(current)) return previous.Text is "," or "=" ? 2 : 1;
             if (current.Text is ")" or "]" or "}" or "," or ";" or "." or "?" or "!" || previous.Text is "(" or "[" or "{" or "." or "@" or "!") return 0;
             if (current.Text is "(" or "[" or "{" && (previous.Kind == TokenKind.QuotedName || previous.Kind == TokenKind.Word && !SpacedOpeners.Contains(previous.Text)
                 || previous.Text is ")" or "]" or "}" or "?")) return 0;

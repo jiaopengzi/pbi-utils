@@ -19,6 +19,7 @@
     <EmbeddedResource Include="Fixtures/DaxFormatting/oracle.json" LogicalName="PbiUtils.Tests.DaxFormatting.Oracle" />
     <EmbeddedResource Include="Fixtures/DaxFormatting/production.tmdl" LogicalName="PbiUtils.Tests.DaxFormatting.ProductionTmdl" />
     <EmbeddedResource Include="Fixtures/PowerQueryFormatting/oracle.json" LogicalName="PbiUtils.Tests.PowerQueryFormatting.Oracle" />
+    <EmbeddedResource Include="Fixtures/PowerQueryFormatting/snippets.json" LogicalName="PbiUtils.Tests.PowerQueryFormatting.Snippets" />
     <EmbeddedResource Include="Fixtures/PowerQueryFormatting/comment-layout.json" LogicalName="PbiUtils.Tests.PowerQueryFormatting.CommentLayout" />
   </ItemGroup>
 </Project>

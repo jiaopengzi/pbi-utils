@@ -20,7 +20,7 @@ public static partial class PowerQueryFormatter
             Measure(root);
             WriteUntil(root.Start, 0);
             Visit(root, 0);
-            WriteUntil(tokens.Count, 0);
+            WriteUntil(tokens.Count, lastTokenIndent);
             return output.ToString().TrimEnd('\n');
         }
 
@@ -76,7 +76,11 @@ public static partial class PowerQueryFormatter
                     WriteUntil(equals + 1, indent + 1);
                     Child(value, indent + 1);
                     break;
-                case "arguments" or "parameters" or "list" or "record" or "parentheses":
+                case "postfix" when broken && node.Children.Count > 2 && node.Children[1].Kind != "arguments":
+                    Child(node.Children[0], indent);
+                    for (var i = 1; i < node.Children.Count; i++) Child(node.Children[i], indent + 1, true);
+                    break;
+                case "arguments" or "parameters" or "list" or "record" or "parentheses" or "selector" or "item":
                     if (broken && node.Children.Count > 0)
                     {
                         if (node.Kind == "record") AlignPairs(node.Children, node.Children.Count, indent + 1);
@@ -87,14 +91,17 @@ public static partial class PowerQueryFormatter
                             WriteUntil(position + 1, indent + 1);
                         }
                         foreach (var child in node.Children) Child(child, indent + 1, true);
-                        Before(node.End - 1, indent, true);
+                        var close = tokens[node.End - 1].Text == "?" ? PreviousCode(node.End - 1) : node.End - 1;
+                        Before(close, indent, true);
                     }
                     else foreach (var child in node.Children) Child(child, indent);
                     break;
                 default:
                     if (broken && node.Kind.StartsWith("binary", StringComparison.Ordinal))
                     {
-                        Child(node.Children[0], indent);
+                        // 展开的二元链也展开左侧累计的运算, 右操作数仍按自己的可用宽度排版.
+                        var left = node.Children[0];
+                        Child(left, indent, forceBreak: left.Kind.StartsWith("binary", StringComparison.Ordinal));
                         for (var i = 1; i < node.Children.Count; i++)
                         {
                             var operand = node.Children[i];
@@ -111,7 +118,7 @@ public static partial class PowerQueryFormatter
                             // let 或长 if 在赋值、each 等前缀之后另起一层, 已起行的子项沿用其容器缩进.
                             var startLine = child.Start > node.Start && (child.Kind == "let"
                                 || child.Kind == "if" && !Fits(child, startColumn + FlatPrefix(node.Start, child.Start) + gaps[child.Start], indent));
-                            Child(child, startLine ? indent + 1 : indent, startLine);
+                            Child(child, startLine ? indent + 1 : indent, startLine, startLine && child.Kind == "if");
                         }
                     }
                     break;
