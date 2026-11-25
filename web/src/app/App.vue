@@ -31,7 +31,7 @@ const modelTableEditor = useTemplateRef("modelTableEditor")
 const auxiliaryOutlet = useTemplateRef<HTMLElement>("auxiliaryOutlet")
 const {
     loss,
-    fileDirty,
+    saveReminder,
     recoveryPath,
     checking,
     copyLostDraft,
@@ -159,7 +159,7 @@ useMessageNotices("application-workspace", () => [
                     <div class="header-actions">
                         <span class="project-name" :title="project?.projectPath">{{ projectName }}</span>
                         <el-tag :type="project ? 'primary' : 'info'">{{ connectionLabel }}</el-tag>
-                        <el-tag v-if="fileDirty" type="warning" role="status">{{ t("app.saveDesktopFile") }}</el-tag>
+                        <el-tag v-if="saveReminder" type="warning" role="status">{{ t("app.saveDesktopFile") }}</el-tag>
                         <el-tag v-if="pendingChanges" type="warning">{{
                             needsVerification ? t("app.verify") : project?.saveResult?.errorCode ? t("app.savePending") : t("app.unsaved")
                         }}</el-tag>

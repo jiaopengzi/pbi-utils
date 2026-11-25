@@ -116,7 +116,7 @@ export function useApplicationWorkspace() {
               }
             : undefined,
     )
-    const { loss, fileDirty, recoveryPath, checking, copyLostDraft, verifyLostConnection } = useConnectionLoss(bridge, project, modelEditSession, () => {
+    const { loss, saveReminder, recoveryPath, checking, copyLostDraft, verifyLostConnection } = useConnectionLoss(bridge, project, modelEditSession, () => {
         project.value = undefined
         connectionNavigationPending.value = false
         saveMessage.value = ""
@@ -375,7 +375,7 @@ export function useApplicationWorkspace() {
     })
     return {
         loss,
-        fileDirty,
+        saveReminder,
         recoveryPath,
         checking,
         copyLostDraft,

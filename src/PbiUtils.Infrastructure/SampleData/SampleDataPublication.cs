@@ -14,6 +14,9 @@ namespace PbiUtils.Infrastructure.SampleData;
 /// <summary>只接受生成 owner 冻结的基线和提交回调, 不重新生成或跳过取消边界.</summary>
 internal static class SampleDataPublication
 {
+    /// <summary>仅在文件发布失败且本次已移动的产物全部恢复后返回, 供共享执行回执识别确定结果.</summary>
+    internal const string RolledBack = "SAMPLE_PUBLISH_ROLLED_BACK";
+
     /// <summary>散列两个产物子树的路径, 空目录和文件字节, 防止生成期间覆盖外部修改.</summary>
     internal static string Fingerprint(string root, CancellationToken cancellationToken)
     {
@@ -55,15 +58,15 @@ internal static class SampleDataPublication
         ValidateBaseline(root, baseline, cancellationToken);
         beginCommit?.Invoke();
         Directory.CreateDirectory(root);
-        var moved = new List<(string Target, string Backup, bool Installed)>();
+        var moved = new List<(string Target, string? Backup, bool Installed)>();
         try
         {
             foreach (var name in new[] { "data", "pbip" })
             {
                 var target = Path.Combine(root, name);
                 var source = Path.Combine(stage, name);
-                var backup = Path.Combine(stage, "rollback-" + name);
-                if (Directory.Exists(target)) Directory.Move(target, backup);
+                var backup = Directory.Exists(target) ? Path.Combine(stage, "rollback-" + name) : null;
+                if (backup is not null) Directory.Move(target, backup);
                 moved.Add((target, backup, false));
                 if (Directory.Exists(source))
                 {
@@ -72,14 +75,15 @@ internal static class SampleDataPublication
                 }
             }
         }
-        catch
+        catch (Exception publishError)
         {
             try
             {
                 foreach (var (Target, Backup, Installed) in moved.AsEnumerable().Reverse())
                 {
                     if (Installed) Directory.Move(Target, Path.Combine(stage, "failed-" + Path.GetFileName(Target)));
-                    if (Directory.Exists(Backup)) Directory.Move(Backup, Target);
+                    // 已移走的原目录必须实际归位, 备份丢失或不可访问时保留恢复现场.
+                    if (Backup is not null) Directory.Move(Backup, Target);
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -87,6 +91,8 @@ internal static class SampleDataPublication
                 retainStage = true;
                 throw new AppException("SAMPLE_RECOVERY_REQUIRED", "发布与自动恢复均未完成, 已保留恢复目录, 请勿重新生成并检查目标目录.", 4);
             }
+            if (publishError is IOException or UnauthorizedAccessException)
+                throw new AppException(RolledBack, "示例文件发布失败, 原有数据和 PBIP 已保留. 请关闭占用文件的程序并检查目录权限后重试.", 4);
             throw;
         }
     }

@@ -15,6 +15,9 @@ using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.SampleData;
+using PbiUtils.Infrastructure.Commands;
+using PbiUtils.Infrastructure.Execution;
+using Microsoft.Extensions.Logging.Abstractions;
 using PbiUtils.Infrastructure.Calendar;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
@@ -369,12 +372,38 @@ public sealed class SampleDataTests : IDisposable
         {
             var error = await Assert.ThrowsAsync<AppException>(() => service.GenerateAsync(root, Options with { ProductCount = 9 }, overwrite: true,
                 beginCommit: () => locked = new FileStream(Expression(root), FileMode.Open, FileAccess.Read, FileShare.None)));
-            Assert.Equal("SAMPLE_IO_FAILED", error.Code);
+            Assert.Equal("SAMPLE_PUBLISH_ROLLED_BACK", error.Code);
         }
         finally { locked?.Dispose(); }
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(root, "data", SampleTables.FileProduct)));
         Assert.True((await service.GetAsync(root)).HasData);
         AssertNoStage();
+    }
+
+    /// <summary>清空时如第二子树被占用且第一子树回滚也受阻, CLI 保留原始文件和待核验回执.</summary>
+    [Fact]
+    public async Task InterruptedRollbackPreservesRecoveryDataAndBlocksWrites()
+    {
+        var root = Root("恢复受阻");
+        var userRoot = Root("回执");
+        await service.GenerateAsync(root, Options);
+        File.WriteAllText(Path.Combine(root, "data", "keep.txt"), "keep");
+        using var locked = File.OpenRead(Expression(root));
+        var args = new[] { "sample", "clear", "--output", root, "--confirm" };
+        var error = await Assert.ThrowsAsync<AppException>(() => CliBusinessCommands.RunAsync(args, userRoot, NullLoggerFactory.Instance, default,
+            committing: () =>
+            {
+                var stage = Assert.Single(Directory.EnumerateDirectories(workspace, ".pbi-utils-sample-*"));
+                Directory.CreateDirectory(Path.Combine(stage, "failed-data"));
+            }));
+        Assert.Equal("SAMPLE_RECOVERY_REQUIRED", error.Code);
+        var retained = Assert.Single(Directory.EnumerateDirectories(workspace, ".pbi-utils-sample-*"));
+        Assert.True(File.Exists(Path.Combine(retained, "rollback-data", SampleTables.FileProduct)));
+        var journal = new ExecutionJournal(userRoot);
+        Assert.Equal("needs_verification", Assert.Single(journal.List()).Record.State);
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(journal.RequireResetSafe).Code);
+        var blocked = await Assert.ThrowsAsync<AppException>(() => CliBusinessCommands.RunAsync(args, userRoot, NullLoggerFactory.Instance, default));
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", blocked.Code);
     }
 
     /// <summary>非法 UTF-8, 不闭合引号与超长记录明确失败而不返回零行成功.</summary>

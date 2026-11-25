@@ -5,6 +5,7 @@
 // Description : 为全客户端业务副作用保存唯一准备、提交与确定结果, 不保存聊天、参数正文或凭据.
 
 using PbiUtils.Infrastructure.Storage;
+using PbiUtils.Infrastructure.SampleData;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -142,7 +143,7 @@ public sealed class ExecutionJournal
             if (bytes.Length > MaximumBytes) throw Invalid();
             var record = Parse(bytes, executionId);
             if (record.State is "commit_started" or "needs_verification" && record.ReviewOutcome is null)
-                throw new AppException("EXECUTION_NEEDS_VERIFICATION", "已有 MCP 执行结果待核验, 不得重放、新建写入或重置用户数据", 3);
+                throw new AppException("EXECUTION_NEEDS_VERIFICATION", $"上次操作 {record.Method} 的结果待核验, 已暂停写入和重置. 请用 pbi-utils mcp executions 查看回执, 核实结果后用 mcp resolve 登记.", 3);
         }
         catch (JsonException) { throw Invalid(); }
     }
@@ -231,6 +232,13 @@ public sealed class ExecutionJournal
         public void Finish(bool succeeded, string? errorCode = null)
         {
             if (finished) return;
+            // 只接受示例发布事务明确完成回滚的终态; 普通 I/O 失败及中断提交仍按原提交边界处理.
+            if (!succeeded && errorCode == SampleDataPublication.RolledBack &&
+                record.Method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear")
+            {
+                FinishKnownFailure(errorCode);
+                return;
+            }
             var next = record with
             {
                 State = succeeded ? "completed" : record.CommitStarted ? "needs_verification" : "not_committed",

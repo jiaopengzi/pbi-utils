@@ -5,8 +5,10 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 消费宿主失联通知, 在模型页面卸载前收集尚未保存的编辑输入.
  */
-import { ref, shallowRef, watch, type Ref } from "vue"
+import { computed, ref, shallowRef, watch, type Ref } from "vue"
 import type { BridgeClient, ProjectSnapshot } from "@/bridge/client"
+import { isConnectedDesktopProject, isModelUpdateComplete } from "@/bridge/modelAccess"
+import { sameModelTarget } from "@/features/model/modelTarget"
 import type { ModelEditSession } from "@/features/model/modelEditSession"
 import { lostConfigurationDraft } from "@/features/configuration/session"
 import { useConnectionDrafts } from "./useConnectionDrafts"
@@ -27,10 +29,31 @@ export function useConnectionLoss(
     const recoveryPath = ref("")
     const checking = ref(false)
     const fileDirty = ref<boolean>()
+    const awaitingFileSave = ref(false)
+    let lastCommitBaseline: string | undefined
+    const saveReminder = computed(() => awaitingFileSave.value && fileDirty.value !== false)
     watch(
-        () => project.value?.projectPath,
-        () => {
-            fileDirty.value = project.value?.connection?.desktopHasUnsavedChanges ?? undefined
+        project,
+        (current, previous) => {
+            if (!current || !previous || !sameModelTarget(current, previous)) {
+                fileDirty.value = current?.connection?.desktopHasUnsavedChanges ?? undefined
+                awaitingFileSave.value = false
+                lastCommitBaseline = undefined
+                return
+            }
+            // Desktop 打开报表即可自行标记 dirty. 只有本连接的已提交模型才需要顶栏提醒.
+            // 同基线的只读刷新可能再次带回同一回执, 用户保存文件后不能据此重放提醒.
+            if (
+                isConnectedDesktopProject(current) &&
+                current.saveResult?.modelSaved &&
+                !current.saveResult.fileSaved &&
+                isModelUpdateComplete(current) &&
+                current.baselineId !== lastCommitBaseline
+            ) {
+                lastCommitBaseline = current.baselineId
+                fileDirty.value = current.connection?.desktopHasUnsavedChanges ?? undefined
+                awaitingFileSave.value = true
+            }
         },
         { flush: "sync" },
     )
@@ -41,8 +64,10 @@ export function useConnectionLoss(
             onCleanup(
                 client.onDesktopFileState((state) => {
                     const current = project.value
-                    if (current?.connection?.kind === "desktop" && current.projectPath === state.projectPath && current.projectId === state.projectId)
+                    if (current?.connection?.kind === "desktop" && current.projectPath === state.projectPath && current.projectId === state.projectId) {
                         fileDirty.value = state.hasUnsavedChanges
+                        if (!state.hasUnsavedChanges) awaitingFileSave.value = false
+                    }
                 }),
             )
             onCleanup(
@@ -99,5 +124,5 @@ export function useConnectionLoss(
             checking.value = false
         }
     }
-    return { loss, fileDirty, recoveryPath, checking, copyLostDraft, verifyLostConnection }
+    return { loss, saveReminder, recoveryPath, checking, copyLostDraft, verifyLostConnection }
 }

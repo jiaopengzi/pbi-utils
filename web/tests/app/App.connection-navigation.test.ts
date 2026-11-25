@@ -168,7 +168,7 @@ it("空闲断开前保留真实编辑框的输入, 复制成功后可以重新�
         const fileState = { ...lostNotice.workspaceChanged.connectionLost, hasUnsavedChanges: true }
         receive(new MessageEvent("message", { data: { protocolVersion: 1, desktopFileState: fileState } }))
         await flushPromises()
-        expect(wrapper.get(".workspace-header").text()).toContain("请在 Power BI Desktop 中保存报表")
+        expect(wrapper.get(".workspace-header").text()).not.toContain("请在 Power BI Desktop 中保存报表")
         receive(new MessageEvent("message", { data: { protocolVersion: 1, desktopFileState: { ...fileState, hasUnsavedChanges: false } } }))
         await flushPromises()
         expect(wrapper.get(".workspace-header").text()).not.toContain("请在 Power BI Desktop 中保存报表")
@@ -196,6 +196,59 @@ it("空闲断开前保留真实编辑框的输入, 复制成功后可以重新�
         await flushPromises()
         expect(request.mock.calls.some(([name]) => name === "project.connectLocal")).toBe(true)
         expect(wrapper.findComponent(ModelPanel).exists()).toBe(true)
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it.each([true, false, null])("打开时 Desktop 文件状态为 %s, 仅在当前连接提交模型后提醒保存", async (initialDirty) => {
+    const listen = vi.spyOn(MockTransport.prototype, "addEventListener")
+    const { wrapper, bridge, action } = await prepare("file")
+    try {
+        const snapshot: ProjectSnapshot = {
+            ...structuredClone(previewProject),
+            projectPath: "model://desktop",
+            connection: { kind: "desktop", label: "Power BI Desktop", desktopHasUnsavedChanges: initialDirty },
+        }
+        vi.spyOn(bridge, "request").mockReturnValueOnce({ id: "opened-file", promise: Promise.resolve(snapshot) })
+        await action()
+        await flushPromises()
+        const header = wrapper.get(".workspace-header")
+        const reminder = "请在 Power BI Desktop 中保存报表"
+        const receive = listen.mock.calls[0]![1]
+        const fileState = async (hasUnsavedChanges: boolean, projectId = snapshot.projectId) => {
+            receive(
+                new MessageEvent("message", {
+                    data: { protocolVersion: 1, desktopFileState: { projectPath: snapshot.projectPath, projectId, hasUnsavedChanges } },
+                }),
+            )
+            await flushPromises()
+        }
+        expect(header.text()).not.toContain(reminder)
+        await fileState(true)
+        expect(header.text()).not.toContain(reminder)
+
+        const model = wrapper.getComponent(ModelPanel)
+        const commit = {
+            ...snapshot,
+            baselineId: "committed",
+            connection: { ...snapshot.connection!, desktopHasUnsavedChanges: true },
+            saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: true, message: "" },
+        }
+        model.vm.$emit("updated", commit)
+        await flushPromises()
+        expect(header.text()).toContain(reminder)
+        await fileState(false, "another-model")
+        expect(header.text()).toContain(reminder)
+        await fileState(false)
+        expect(header.text()).not.toContain(reminder)
+        // 只读刷新可以携带上次提交的回执, Desktop 也可能再次独立标记窗口.
+        model.vm.$emit("updated", structuredClone(commit))
+        await fileState(true)
+        expect(header.text()).not.toContain(reminder)
+        model.vm.$emit("updated", { ...commit, baselineId: "next-commit" })
+        await flushPromises()
+        expect(header.text()).toContain(reminder)
     } finally {
         wrapper.unmount()
     }

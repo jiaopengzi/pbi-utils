@@ -5,6 +5,8 @@
 // Description : 实际示例桥接的目录授权、原生确认、提交取消及关闭排空测试.
 
 using PbiUtils.Infrastructure.Diagnostics;
+using PbiUtils.Infrastructure.Execution;
+using PbiUtils.Infrastructure.SampleData;
 using PbiUtils.Host.Bridge.Session;
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -60,6 +62,41 @@ public sealed class SampleBridgeTests
         Assert.Equal(0, adapter.Writes);
         await Call(session, "removed", "init.prepare", new { });
         Assert.Equal("UNKNOWN_METHOD", output.Last().GetProperty("error").GetProperty("code").GetString());
+    }
+
+    /// <summary>真实 GUI 写入遇到 PBIP 占用并回滚后, 释放占用即可重新生成和清空.</summary>
+    [Theory]
+    [InlineData("sample.generate")]
+    [InlineData("sample.clear")]
+    public async Task RolledBackPublicationAllowsSubsequentGuiWrites(string method)
+    {
+        var temporary = Directory.CreateTempSubdirectory("pbi-sample-gui-");
+        try
+        {
+            var root = Path.Combine(temporary.FullName, "sample");
+            var journal = new ExecutionJournal(Path.Combine(temporary.FullName, "user"));
+            var output = new ConcurrentQueue<JsonElement>();
+            using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()),
+                text => output.Enqueue(JsonSerializer.Deserialize<JsonElement>(text)), "test", samples: new(new SampleDataAdapter()),
+                sampleDirectory: root, mcpJournal: journal, confirmSample: (_, _, _) => Task.FromResult(true));
+            await Call(session, "initial", "sample.generate", Options);
+            Assert.True(output.Last().TryGetProperty("result", out _));
+            var baseline = SampleDataPublication.Fingerprint(root, default);
+            using (File.OpenRead(Path.Combine(root, "pbip", "demo.pbip")))
+                await Call(session, "locked", method, method == "sample.generate" ? Options : new { });
+            Assert.True(output.Last().TryGetProperty("error", out _));
+            Assert.Equal(baseline, SampleDataPublication.Fingerprint(root, default));
+            var failed = Assert.Single(journal.List(), item => item.Record.ErrorCode is not null).Record;
+            Assert.True(failed.CommitStarted);
+            Assert.Equal("failed", failed.State);
+            Assert.Equal("SAMPLE_PUBLISH_ROLLED_BACK", failed.ErrorCode);
+            await Call(session, "retry", "sample.generate", Options);
+            Assert.True(output.Last().TryGetProperty("result", out _));
+            await Call(session, "clear", "sample.clear", new { });
+            Assert.False(output.Last().GetProperty("result").GetProperty("hasData").GetBoolean());
+            Assert.False(Directory.Exists(Path.Combine(root, "pbip")));
+        }
+        finally { temporary.Delete(true); }
     }
 
     /// <summary>提交前接受取消且不写入, 提交后拒绝取消并由关闭路径等待结果.</summary>
