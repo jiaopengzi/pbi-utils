@@ -9,6 +9,11 @@ Unicode true
 !if "${NSIS_VERSION}" != "v${PBI_NSIS_VERSION}"
     !error "NSIS version differs from its bundled COPYING; review the license catalog before packaging."
 !endif
+!if "${PBI_PACKAGE_DEPLOYMENT}" != "self-contained"
+    !if "${PBI_PACKAGE_DEPLOYMENT}" != "framework-dependent"
+        !error "Installer deployment mode must match the verified payload."
+    !endif
+!endif
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
@@ -74,14 +79,13 @@ Var JobRoot
 !define MUI_CUSTOMFUNCTION_ABORT OnAbortCheck
 !define MUI_WELCOMEPAGE_TEXT "$(WelcomeDescription)"
 !insertmacro MUI_PAGE_WELCOME
-; 同页显示项目 MIT 与完整第三方许可, 勾选项用于接受此模式实际随包的 Microsoft 条款.
+; 同页显示项目 MIT 与随包第三方许可全文, 用户勾选后可继续.
 !define MUI_PAGE_HEADER_TEXT "$(LicenseTitle)"
 !define MUI_PAGE_HEADER_SUBTEXT "$(LicenseSubtitle)"
-!define MUI_LICENSEPAGE_TEXT_TOP "$(LicenseIntroduction)"
-!define MUI_LICENSEPAGE_TEXT_BOTTOM "$(LicenseContinue)"
 !define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
 !define MUI_LICENSEPAGE_CHECKBOX
-!define MUI_LICENSEPAGE_CHECKBOX_TEXT "$(MicrosoftTermsAccept)"
+!define MUI_LICENSEPAGE_CHECKBOX_TEXT "$(LicenseAccept)"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW LicensePageShow
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE LicensePageLeave
 !insertmacro MUI_PAGE_LICENSE "${PBI_LICENSE_TEXT}"
 Page custom PrerequisitePageCreate PrerequisitePageLeave
@@ -111,27 +115,12 @@ LangString CloseRunning ${LANG_SIMPCHINESE} "此安装的 pbi-utils 正在运行
 LangString CloseRunning ${LANG_ENGLISH} "This copy of pbi-utils is running. Close its windows, end its CLI and MCP connections, and wait for background operations to finish? Save your drafts first. Choose No to cancel."
 LangString LicenseTitle ${LANG_SIMPCHINESE} "许可与声明"
 LangString LicenseTitle ${LANG_ENGLISH} "Licenses and notices"
-LangString LicenseSubtitle ${LANG_SIMPCHINESE} "pbi-utils 的 MIT 许可及随包分发的第三方许可。"
-LangString LicenseSubtitle ${LANG_ENGLISH} "The pbi-utils MIT License and the bundled third-party licenses."
-LangString LicenseContinue ${LANG_SIMPCHINESE} "接受微软组件条款后继续。安装后可在 app 文件夹查看完整声明。"
-LangString LicenseContinue ${LANG_ENGLISH} "Accept the Microsoft component terms to continue. Full notices are kept in the installed app folder."
-!if "${PBI_PACKAGE_DEPLOYMENT}" == "self-contained"
-LangString LicenseIntroduction ${LANG_SIMPCHINESE} "请滚动阅读许可全文。勾选项适用于 Microsoft AMO/ADOMD、.NET Library 和 Windows SDK 条款。"
-LangString LicenseIntroduction ${LANG_ENGLISH} "Read the bundled licenses. Acceptance covers Microsoft AMO/ADOMD, .NET Library, and Windows SDK terms."
-LangString MicrosoftTermsAccept ${LANG_SIMPCHINESE} "我接受上述随包 Microsoft 条款(&A)"
-LangString MicrosoftTermsAccept ${LANG_ENGLISH} "I &accept these bundled Microsoft terms"
-LangString SilentTermsRequired ${LANG_SIMPCHINESE} "静默安装前须阅读随包许可，并用 /ACCEPTMICROSOFTTERMS=1 明确接受 Microsoft AMO/ADOMD、.NET Library 和 Windows SDK 条款。"
-LangString SilentTermsRequired ${LANG_ENGLISH} "Before silent setup, read the bundled licenses and pass /ACCEPTMICROSOFTTERMS=1 to accept the Microsoft AMO/ADOMD, .NET Library, and Windows SDK terms."
-!else if "${PBI_PACKAGE_DEPLOYMENT}" == "framework-dependent"
-LangString LicenseIntroduction ${LANG_SIMPCHINESE} "请滚动阅读许可全文，包括 Microsoft AMO/ADOMD 组件条款。"
-LangString LicenseIntroduction ${LANG_ENGLISH} "Scroll to read the full licenses, including the Microsoft AMO/ADOMD terms."
-LangString MicrosoftTermsAccept ${LANG_SIMPCHINESE} "我接受 Microsoft AMO/ADOMD 组件许可条款(&A)"
-LangString MicrosoftTermsAccept ${LANG_ENGLISH} "I &accept the Microsoft AMO/ADOMD component license terms"
-LangString SilentTermsRequired ${LANG_SIMPCHINESE} "静默安装前须阅读随包许可，并用 /ACCEPTMICROSOFTTERMS=1 明确接受 Microsoft AMO/ADOMD 组件条款。"
-LangString SilentTermsRequired ${LANG_ENGLISH} "Before silent setup, read the bundled licenses and pass /ACCEPTMICROSOFTTERMS=1 to accept the Microsoft AMO/ADOMD component terms."
-!else
-    !error "Installer deployment mode must match the verified payload."
-!endif
+LangString LicenseSubtitle ${LANG_SIMPCHINESE} "安装完成后，可在安装目录的 app 文件夹查看完整许可与声明。"
+LangString LicenseSubtitle ${LANG_ENGLISH} "After installation, you can find the full licenses and notices in the app folder."
+LangString LicenseAccept ${LANG_SIMPCHINESE} "我接受以上许可条款(&A)"
+LangString LicenseAccept ${LANG_ENGLISH} "I &accept the license terms above"
+LangString SilentTermsRequired ${LANG_SIMPCHINESE} "静默安装前请阅读随包许可，接受条款后传入 /ACCEPTMICROSOFTTERMS=1。"
+LangString SilentTermsRequired ${LANG_ENGLISH} "Read the bundled license terms before silent setup. If you accept them, pass /ACCEPTMICROSOFTTERMS=1."
 LangString OpenNoticesText ${LANG_SIMPCHINESE} "查看许可和第三方声明"
 LangString OpenNoticesText ${LANG_ENGLISH} "View licenses and third-party notices"
 LangString OpenNoticesFailed ${LANG_SIMPCHINESE} "无法打开声明。请在安装目录的 app 文件夹查看 THIRD-PARTY-NOTICES.txt。"
@@ -271,6 +260,28 @@ FunctionEnd
 Function CheckPrerequisites
     nsExec::ExecToLog '"$PowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\bootstrap\Ensure-Prerequisites.ps1" -ManifestPath "$PLUGINSDIR\bootstrap\prerequisites.json" -CheckOnly'
     Pop $0
+FunctionEnd
+
+; MUI 显示许可页时隐藏上下提示, 将其占用空间交给正文. 按当前字体和 DPI 的实际控件位置计算.
+; 无参数和返回值. 若未能取得控件边界, 正文保持模板尺寸.
+Function LicensePageShow
+    ShowWindow $mui.LicensePage.TopText ${SW_HIDE}
+    ShowWindow $mui.LicensePage.Text ${SW_HIDE}
+    System::Store "S"
+    System::Call 'user32::GetWindowRect(p $mui.LicensePage.TopText, @r0) i.r1'
+    ${If} $1 != 0
+        System::Call 'user32::MapWindowPoints(p 0, p $mui.LicensePage, p r0, i 2)'
+        System::Call '*$0(i.r2, i.r3, i.r4, i)'
+        System::Call 'user32::GetWindowRect(p $mui.LicensePage.Text, @r0) i.r1'
+        ${If} $1 != 0
+            System::Call 'user32::MapWindowPoints(p 0, p $mui.LicensePage, p r0, i 2)'
+            System::Call '*$0(i, i, i, i.r5)'
+            IntOp $4 $4 - $2
+            IntOp $5 $5 - $3
+            System::Call 'user32::MoveWindow(p $mui.LicensePage.LicenseText, i r2, i r3, i r4, i r5, i 1)'
+        ${EndIf}
+    ${EndIf}
+    System::Store "L"
 FunctionEnd
 
 ; 许可页向前离开时安排一次新的后台检查, 从目录页后退时不重复进入检查页.

@@ -251,7 +251,7 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
         Assert ($arguments -contains '/INPUTCHARSET' -and $arguments -contains 'UTF8') 'NSIS 必须显式按 UTF-8 读取双语安装向导源码'
         Assert ($arguments -contains '/DPBI_NSIS_VERSION=3.13') '编译器版本必须绑定载荷中审核过的 NSIS 许可版本'
         if ($Scenario -ceq 'Package') {
-            Assert ($arguments -contains '/DPBI_PACKAGE_DEPLOYMENT=framework-dependent') '框架依赖载荷必须使用对应的微软条款接受范围'
+            Assert ($arguments -contains '/DPBI_PACKAGE_DEPLOYMENT=framework-dependent') '安装器必须收到已核验载荷的实际部署模式'
         }
         Assert ($arguments -contains '/DPBI_RELEASE_TAG=v1.2.3-rc4' -and $arguments -contains '/DPBI_FILE_VERSION=1.2.3.0') '安装器从 version 取得完整标签和 Windows 数字文件版本'
         Assert (@($arguments | Where-Object { $_ -clike '/DPBI_PAYLOAD=*' }).Count -eq 1) '含空格路径必须作为完整的单个 NSIS 定义参数传递'

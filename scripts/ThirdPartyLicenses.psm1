@@ -46,6 +46,27 @@ function Get-PbiSharedResourceLicensePaths($Resources) {
     return $paths
 }
 
+<#
+.SYNOPSIS 将许可文件加入 Windows 展示文本, 保留非空行的文字和缩进, 段落之间留一个空行.
+.PARAMETER Text 聚合文档的缓冲区, 调用方负责与相邻章节之间的空行.
+.PARAMETER Path 已复制到发布目录的原文路径.
+.OUTPUTS 无返回值. 文件读取错误直接抛出.
+#>
+function Add-PbiLicenseDocumentText([Text.StringBuilder]$Text, [string]$Path) {
+    $hasContent = $false
+    $pendingBlank = $false
+    foreach ($line in [IO.File]::ReadLines($Path)) {
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            $pendingBlank = $hasContent
+            continue
+        }
+        if ($pendingBlank) { $null = $Text.AppendLine() }
+        $null = $Text.AppendLine($line)
+        $hasContent = $true
+        $pendingBlank = $false
+    }
+}
+
 <##
 .SYNOPSIS 从已合并 staging 的 deps、前端生产依赖闭包和固定来源清单生成离线许可包.
 .PARAMETER RepositoryRoot 含 LICENSE、THIRD-PARTY-NOTICES.md、licenses/catalog.json 的仓库根.
@@ -85,7 +106,7 @@ function Export-PbiLicenseBundle {
     $files = [Collections.Generic.List[object]]::new()
     $manifestComponents = [Collections.Generic.List[object]]::new()
     $componentIds = @{}
-    # 先固定根文档副本; 独立文件与聚合正文使用相同字节, 不在聚合完成后重新读取仓库文件.
+    # 先固定根文档副本; 从该副本生成展示文本, 不在聚合完成后重新读取仓库文件.
     foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.md')) {
         $destination = Get-PbiLicenseSafePath $publish (Join-Path $publish $name)
         Copy-Item -LiteralPath (Join-Path $repository $name) -Destination $destination
@@ -95,19 +116,21 @@ function Export-PbiLicenseBundle {
     }
     $text = [Text.StringBuilder]::new()
     $null = $text.AppendLine('pbi-utils — Licenses and notices / 许可与声明').AppendLine()
-    $null = $text.AppendLine('PROJECT LICENSE / 项目许可证').AppendLine((Get-Content -LiteralPath (Join-Path $publish 'LICENSE') -Raw)).AppendLine()
-    $null = $text.AppendLine('THIRD-PARTY LICENSES AND NOTICES / 第三方许可与声明').AppendLine()
-    $null = $text.AppendLine('Important Microsoft terms / 重要 Microsoft 条款: Microsoft.AnalysisServices and Microsoft.AnalysisServices.AdomdClient use the separate Microsoft terms reproduced below in English and Chinese. For a self-contained package, the applicable .NET Library and Windows SDK terms for the Windows runtime binaries are also reproduced below.').AppendLine()
+    $null = $text.AppendLine('PROJECT LICENSE / 项目许可证').AppendLine()
+    Add-PbiLicenseDocumentText $text (Join-Path $publish 'LICENSE')
+    $null = $text.AppendLine().AppendLine('THIRD-PARTY LICENSES AND NOTICES / 第三方许可与声明').AppendLine()
+    $null = $text.AppendLine('The MIT License above applies to pbi-utils code. Each bundled component is governed by its own terms listed below. / 以上 MIT 许可适用于 pbi-utils 自有代码。各随包组件适用下列各自的许可条款。').AppendLine()
     $null = $text.AppendLine('This offline document contains the source notices, an exact version index, and the full license/NOTICE/COPYING texts. npm entries conservatively cover the installed production dependency and peer closure; inclusion does not assert every module is present in a JavaScript chunk. Development-only root dependencies are excluded.').AppendLine()
-    $null = $text.AppendLine((Get-Content -LiteralPath (Join-Path $publish 'THIRD-PARTY-NOTICES.md') -Raw)).AppendLine()
-    $null = $text.AppendLine('INDEX / 索引')
+    Add-PbiLicenseDocumentText $text (Join-Path $publish 'THIRD-PARTY-NOTICES.md')
+    $null = $text.AppendLine().AppendLine('INDEX / 索引').AppendLine()
     foreach ($component in $components) { $null = $text.AppendLine("$($component.ecosystem) | $($component.name) | $($component.version) | $($component.license)") }
     foreach ($component in $components) {
         $componentId = Get-PbiLicenseComponentId $component.ecosystem $component.name $component.version
         $identity = "$($component.ecosystem)/$($component.name)/$($component.version)"
         if ($componentIds.ContainsKey($componentId)) { throw "Duplicate or conflicting license component id: $identity" }
         $componentIds[$componentId] = $identity
-        $null = $text.AppendLine().AppendLine(('=' * 78)).AppendLine("$($component.ecosystem): $($component.name) / $($component.version)").AppendLine("License: $($component.license)").AppendLine("Copyright: $($component.copyright)").AppendLine("Source: $($component.source | ConvertTo-Json -Compress -Depth 5)")
+        $null = $text.AppendLine().AppendLine(('=' * 78)).AppendLine("$($component.ecosystem): $($component.name) / $($component.version)").AppendLine()
+        $null = $text.AppendLine("License: $($component.license)").AppendLine("Copyright: $($component.copyright)").AppendLine("Source: $($component.source | ConvertTo-Json -Compress -Depth 5)")
         $record = @{ ecosystem = $component.ecosystem; name = $component.name; version = $component.version; license = $component.license; copyright = $component.copyright; source = $component.source; files = @() }
         if ($component.ContainsKey('dependencies')) { $record.dependencies = $component.dependencies }
         $index = 0
@@ -129,9 +152,9 @@ function Export-PbiLicenseBundle {
             }
             $record.files += @{ path = $fileRecord.path; sourceDocument = $document.Relative; source = $document.Source; aggregate = $document.Aggregate }
             if ($document.Aggregate) {
-                $null = $text.AppendLine().AppendLine("--- $($document.Relative) [$($fileRecord.path)] ---")
+                $null = $text.AppendLine().AppendLine("--- $($document.Relative) [$($fileRecord.path)] ---").AppendLine()
                 if ($alreadyWritten) { $null = $text.AppendLine('Full text appears above at the first occurrence of this file. / 全文见上方首次列出此文件的位置。') }
-                else { $null = $text.AppendLine((Get-Content -LiteralPath $destination -Raw)) }
+                else { Add-PbiLicenseDocumentText $text $destination }
             }
         }
         if (!$record.files.Count) { throw "Empty component license documents: $($component.name)" }
@@ -234,7 +257,30 @@ function Assert-PbiLicenseBundle {
     if (@($published.Packages.Keys | Where-Object { !$nuget.ContainsKey($_) }).Count -or @($nuget.Keys | Where-Object { !$published.Packages.ContainsKey($_) }).Count) { throw 'Published NuGet dependency closure does not match the license manifest.' }
     # 静态素材没有 deps 入口, 以随包固化且已校验哈希的来源清单核验适用资源及每份原文.
     $catalog = Get-Content -LiteralPath (Join-Path $publish 'licenses/inputs/catalog.json') -Raw | ConvertFrom-Json -AsHashtable
-    if ($catalog.schemaVersion -ne 1) { throw 'Unsupported static resource catalog.' }
+    if ($catalog.schemaVersion -ne 1) { throw 'Unsupported license catalog.' }
+    # deps 中的 runtimepack 名含前缀, 还原包与审核清单使用 NuGet 原名. 只核验当前部署实际包含的包.
+    $catalogPackages = @{}
+    foreach ($package in $catalog.packages) {
+        $key = "$($package.ecosystem)/$($package.name)/$($package.version)"
+        if ($catalogPackages.ContainsKey($key)) { throw "Duplicate catalog package: $key" }
+        $catalogPackages[$key] = $package
+    }
+    foreach ($component in $manifest.components | Where-Object ecosystem -NE 'resource') {
+        $name = $component.name
+        if ($component.ecosystem -ceq 'nuget') { $name = $name -replace '^runtimepack\.', '' }
+        $key = "$($component.ecosystem)/$name/$($component.version)"
+        if (!$catalogPackages.ContainsKey($key)) { continue }
+        $package = $catalogPackages[$key]
+        $required = @($package.files | ForEach-Object {
+            "$($_.sha256)|$($_.source)|$([IO.Path]::GetFileName($_.path))"
+        } | Sort-Object)
+        $supplied = @($component.files | Where-Object source -CNE 'package' | ForEach-Object {
+            "$($expected[$_.path].sha256)|$($_.source)|$($_.sourceDocument)"
+        } | Sort-Object)
+        if ($component.license -cne $package.license -or ($supplied -join "`n") -cne ($required -join "`n")) {
+            throw "Package license or supplemental documents do not match the catalog: $key"
+        }
+    }
     $applicableResources = @($catalog.resources | Where-Object { $_.scope -cne 'All' -or $manifest.scope -ceq 'All' })
     $sharedResourcePaths = Get-PbiSharedResourceLicensePaths $applicableResources
     foreach ($path in $expected.Keys) {

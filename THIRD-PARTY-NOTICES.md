@@ -6,11 +6,11 @@ pbi-utils 自有代码采用 [MIT 许可](LICENSE)。第三方组件和资源适
 
 发布目录中的 `THIRD-PARTY-NOTICES.txt` 提供精确版本索引及许可、NOTICE、COPYING 全文。`licenses/` 保存原文和校验清单。NuGet 索引按实际发布依赖生成。前端索引覆盖已安装的生产依赖、peer 依赖及其中已安装的可选依赖，保留打包优化前的完整许可覆盖。
 
-- **Microsoft Analysis Services**。模型操作使用 Microsoft.AnalysisServices（AMO/TOM）和 Microsoft.AnalysisServices.AdomdClient。两者的英文及 Microsoft 提供的中文条款均随包保留。安装向导按实际分发组件显示接受范围。
+- **Microsoft Analysis Services**。模型操作使用 Microsoft.AnalysisServices（AMO/TOM）和 Microsoft.AnalysisServices.AdomdClient。两者的英文及 Microsoft 提供的中文条款均随包保留。再分发这些组件时，分发者和外部最终用户须同意对组件及 Microsoft 的保护至少与原条款相当的条款，详见各自许可第 2 条。
 - **身份认证、日志与本地 MCP**。MSAL 用于 Power BI Service 认证，ProtectedData 用于 Windows 当前用户的数据保护，Serilog 用于业务日志。本地 MCP 使用官方 C# SDK，其完整 LICENSE 保留 Apache-2.0 和既有 MIT 贡献的条款。SDK 的 Microsoft.Extensions.AI.Abstractions 随依赖提供。
 - **Windows 桌面**。两个版本均包含 .NET apphost 启动代码及 WebView2 SDK。自包含版另附 .NET 与 Windows Desktop 运行时，并提供随包 Windows 原生 DLL 适用的 .NET Library 和 Windows SDK 条款。单独安装的 .NET Desktop Runtime、WebView2 Runtime 和 Power BI Desktop 各自适用其条款。详见 [Microsoft 的 Windows 文件级许可说明](https://github.com/dotnet/core/blob/main/license-information-windows.md)。
 - **前端**。界面使用 Vue 和 Element Plus，编辑器使用 CodeMirror 6 与 Lezer，包括 Markdown 编辑支持。UDF 文档用 Marked 渲染，并用 DOMPurify 净化。DOMPurify 采用双许可中的 Apache-2.0 选项。许可包也收录 Vite、Vue 插件与 Rolldown 注入的前端辅助代码的许可。
-- **安装器**。Windows 安装与卸载程序包含 NSIS 的安装器代码和 LZMA 压缩模块。随包提供对应编译版本的 COPYING 原文及适用的 LZMA 特别例外。
+- **安装器**。Windows 安装与卸载程序包含 NSIS 的安装器代码和 LZMA 压缩模块。随包提供 COPYING 原文及 LZMA 链接例外。所用模块的完整源代码可从 [NSIS 3.13 官方源码包](https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/nsis-3.13-src.tar.bz2/download) 获取。
 
 ## 内嵌资源与改编来源
 

@@ -47,7 +47,8 @@ try {
     $null = New-Item -ItemType Directory -Path $package -Force
     $spec = '<package><metadata><id>Example</id><version>1.0.0</version><license type="file">LICENSE.txt</license><copyright>Original Package Author</copyright></metadata></package>'
     Set-Content -LiteralPath (Join-Path $package 'example.nuspec') -Value $spec
-    Set-Content -LiteralPath (Join-Path $package 'LICENSE.txt') -Value 'Original full license fixture with permission and warranty.'
+    $packageLicensePath = Join-Path $package 'LICENSE.txt'
+    [IO.File]::WriteAllText($packageLicensePath, "`n  Original full license fixture`r`n`t`r`n`n  permission and warranty.`rFinal line.")
     Set-Content -LiteralPath (Join-Path $package 'NOTICE') -Value 'Upstream NOTICE must survive verbatim.'
     Write-Json (Join-Path $repository 'licenses/catalog.json') @{ schemaVersion = 1; packages = @(); resources = @() }
     Set-Content -LiteralPath (Join-Path $repository 'LICENSE') -Value 'Project MIT fixture.'
@@ -58,6 +59,13 @@ try {
     Assert ($manifest.components.Count -eq 1 -and $manifest.components[0].version -eq '1.0.0') 'Core package identity must be exact.'
     $text = Get-Content -LiteralPath (Join-Path $core 'THIRD-PARTY-NOTICES.txt') -Raw
     Assert ($text.Contains('Upstream NOTICE must survive verbatim.') -and $text.Contains('Project MIT fixture.') -and $text.Contains('Original Package Author')) 'Aggregate must preserve project license, upstream notice and copyright.'
+    # 展示副本统一行尾及段间空行, 包内原文仍保留混合行尾、缩进和文件末尾状态.
+    Assert ($text.Contains("PROJECT LICENSE / 项目许可证`r`n`r`nProject MIT fixture.`r`n`r`nTHIRD-PARTY LICENSES")) 'The project heading, its body and the next section must each be separated by one blank line.'
+    Assert ($text.Contains("Source acknowledgments fixture.`r`n`r`nINDEX / 索引`r`n`r`nnuget | Example")) 'Notices and the first index entry must have consistent section spacing.'
+    Assert ($text.Contains("] ---`r`n`r`n  Original full license fixture`r`n`r`n  permission and warranty.`r`nFinal line.`r`n`r`n--- NOTICE")) 'Document headings and paragraphs must have one blank line, preserving indentation and adjacent body lines.'
+    Assert ($text -cnotmatch '(?<!\r)\n|\r(?!\n)|(?:\r\n){3}' -and $text.EndsWith("Upstream NOTICE must survive verbatim.`r`n")) 'The aggregate must use CRLF, one paragraph gap and a single final line ending.'
+    $packagedLicense = $manifest.components[0].files | Where-Object sourceDocument -CEQ 'LICENSE.txt'
+    Assert ((Get-FileHash $packageLicensePath).Hash -ceq (Get-FileHash (Join-Path $core $packagedLicense.path)).Hash) 'Display formatting must preserve original package document bytes.'
     $bytes = [IO.File]::ReadAllBytes((Join-Path $core 'THIRD-PARTY-NOTICES.txt'))
     Assert ($bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191) 'NSIS aggregate must be UTF-8 with BOM.'
     $count++
@@ -219,6 +227,16 @@ try {
         })
     }
     $catalogHashBefore = (Get-FileHash -LiteralPath $catalogPath -Algorithm SHA256).Hash
+    # 同时移除分发原文和两处清单记录, 剩余包内 LICENSE/NOTICE 仍完好时也必须拒绝.
+    $incomplete = New-Publish 'missing-supplement'
+    $generated = Export-PbiLicenseBundle $repository $incomplete Core
+    $component = $generated.components[0]
+    $missing = $component.files | Where-Object sourceDocument -CEQ 'Example.txt'
+    Remove-Item -LiteralPath (Join-Path $incomplete $missing.path)
+    $component.files = @($component.files | Where-Object path -CNE $missing.path)
+    $generated.files = @($generated.files | Where-Object path -CNE $missing.path)
+    Write-Json (Join-Path $incomplete 'licenses/manifest.json') $generated
+    Assert-Fails { Assert-PbiLicenseBundle $incomplete } 'supplemental documents do not match'
     Assert-Fails { Update-PbiLicenseCatalog -RepositoryRoot $repository } "缺少 .*NuGet 还原资产.*setupC#"
     $package = Join-Path $env:NUGET_PACKAGES 'example/2.0.0'
     $null = New-Item -ItemType Directory -Path $package -Force
