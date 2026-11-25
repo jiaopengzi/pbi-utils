@@ -56,7 +56,7 @@
 
 ### DAX 格式与命名
 
-- 项目自有 DAX 参考 SQLBI [DAX Format](https://docs.sqlbi.com/dax-style/dax-format) 和 [DAX Naming Conventions](https://docs.sqlbi.com/dax-style/dax-naming-conventions). 共享格式化支持 short/long, 默认 long, 前端使用 switch 显式选择. Long 允许80字符内的短调用/变量块内联, short 展开多参数/嵌套调用; 成对参数及 CALCULATE/CALCULATETABLE 关系筛选按实际 API 基准保留上下文布局, 不机械逐逗号换行. 采用4空格缩进, 逗号留在前一参数末尾, 多行右括号与调用名对齐, 空参数写为 `BLANK ()`. 函数名和左括号之间、非空括号内部及运算符两侧留空格, 多行二元运算符置于续行行首, 表名与列引用之间不留空格.
+- 项目自有 DAX 参考 SQLBI [DAX Format](https://docs.sqlbi.com/dax-style/dax-format) 和 [DAX Naming Conventions](https://docs.sqlbi.com/dax-style/dax-naming-conventions). 度量值编辑与批量格式化读取设置中的 Short/Long 开关, 默认 Long. 独立“格式”页及 CLI/MCP 的 `format_dax` 固定使用 Long, 三端只接收 `text`. Long 允许80字符内的短调用/变量块内联, short 展开多参数/嵌套调用; 成对参数及 CALCULATE/CALCULATETABLE 关系筛选按实际 API 基准保留上下文布局, 不机械逐逗号换行. 采用4空格缩进, 逗号留在前一参数末尾, 多行右括号与调用名对齐, 空参数写为 `BLANK ()`. 函数名和左括号之间、非空括号内部及运算符两侧留空格, 多行二元运算符置于续行行首, 表名与列引用之间不留空格.
 - 自有表达式的变量使用 PascalCase, 最后定义 `Result` 并 `RETURN Result`; 与模型表名冲突时选择确定的无冲突 PascalCase 数字后缀. 完整度量定义的 `名称 =` 独立成行; VAR 标量赋值可内联, 函数表达式与较长变量块按所选样式换行, 不额外插入变量块空行. 格式化布局以已采集的 SQLBI API 测试基准核验, 不把开发期 API 接入产品运行时.
 - 度量值正文使用共享 `DaxFormatter.FormatMeasure`/`FormatMeasures` 上下文, 在实际保存的 `Measure.Expression` 中保留一个前导 LF, 顶级行顶格且仅保留内部语法缩进, 确保 Desktop 自行拼接的 `名称 =` 与首个变量分行; 查询及其他 DAX 槽位使用通用上下文. 不靠给整串文本逐行添加空格处理多行字符串. 已转义单常量的生成路径可直接按同一布局包装, 保持其原有生成容量; 交互格式化与回填须满足输出及真实保存请求上限, 超限保留原草稿.
 - 业务可见名称清楚表达结果, 多词名称使用空格, 时间智能缩写作为后缀; 隐藏技术对象可使用 PascalCase. UDF 函数使用 PascalCase 与明确的库/本地命名空间, 参数使用 camelCase, 表达式引用参数按 SQLBI 规则使用类型后缀. 不为样式自动重命名已有公开对象、用户代码或第三方函数, 不破坏报表引用和精确依赖.

@@ -26,6 +26,98 @@ public sealed class PbipProjectLayoutTests : IDisposable
     private string Asset => Path.Combine(ProjectRoot, "data", "fixture.csv");
     private readonly ProjectReader reader = new();
 
+    /// <summary>大 Git 历史及相邻模型的草稿不进入事务. 连续保存后原只读文件保持属性且无副本残留.</summary>
+    [Fact]
+    public async Task SavesOnlySelectedProjectAndCleansPrivateCopies()
+    {
+        var git = Path.Combine(ProjectRoot, "pbip", ".git", "objects", "pack");
+        Directory.CreateDirectory(git);
+        var history = Path.Combine(git, "fixture.pack");
+        using (var file = File.Create(history)) file.SetLength(129L * 1024 * 1024);
+        var directory = Path.GetDirectoryName(Entry)!;
+        var inventory = Path.Combine(directory, "Inventory.pbip");
+        var report = Path.Combine(directory, "Inventory.Report");
+        var model = Path.Combine(directory, "Inventory.SemanticModel");
+        Directory.CreateDirectory(report);
+        Directory.CreateDirectory(Path.Combine(model, ".pbi"));
+        File.WriteAllText(inventory, """{"version":"1.0","artifacts":[{"report":{"path":"Inventory.Report"}}]}""");
+        File.WriteAllText(Path.Combine(report, "definition.pbir"), """{"version":"1.0","datasetReference":{"byPath":{"path":"../Inventory.SemanticModel"}}}""");
+        File.WriteAllText(Path.Combine(report, "report.json"), "{}");
+        File.Copy(Path.Combine(directory, "model", "model.bim"), Path.Combine(model, "model.bim"));
+        File.Copy(Path.Combine(directory, "model", "definition.pbism"), Path.Combine(model, "definition.pbism"));
+        var pending = Path.Combine(model, ".pbi", "unappliedChanges.json");
+        File.WriteAllText(pending, "other model");
+        File.SetAttributes(Asset, File.GetAttributes(Asset) | FileAttributes.ReadOnly);
+        try
+        {
+            using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+            using var edits = new ModelEditService(reader, workspace);
+            edits.Select(await reader.ReadAsync(Entry, default));
+            foreach (var value in new[] { "first", "second" })
+            {
+                await edits.EditAndSaveAsync(new("table.set", "销售", "description", value), default);
+                Assert.Equal(value, Assert.Single((await reader.ReadAsync(Entry, default)).Model.Tables).Description);
+                Assert.Empty(Directory.GetDirectories(root, ".pbi-utils-stage-*"));
+            }
+            Assert.Equal("before asset", File.ReadAllText(Asset));
+            Assert.True(File.GetAttributes(Asset).HasFlag(FileAttributes.ReadOnly));
+            Assert.Equal("other model", File.ReadAllText(pending));
+            var other = await reader.ReadAsync(inventory, default);
+            var blocked = await Assert.ThrowsAsync<AppException>(() => workspace.CreateDraftAsync(other, default));
+            Assert.Equal("UNAPPLIED_CHANGES", blocked.Code);
+            Assert.Equal("原说明", Assert.Single(other.Model.Tables).Description);
+            Assert.Equal(129L * 1024 * 1024, new FileInfo(history).Length);
+        }
+        finally { File.SetAttributes(Asset, FileAttributes.Normal); }
+    }
+
+    /// <summary>真正超限的业务配置仍被拒绝, 新出现的本模型草稿也阻止准备好的事务提交.</summary>
+    [Fact]
+    public async Task RejectsOversizedBusinessFilesAndNewSelectedModelDraft()
+    {
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        var snapshot = await reader.ReadAsync(Entry, default);
+        ModelEditRequest edit = new("table.set", "销售", "description", "after");
+        var oversized = Path.Combine(ProjectRoot, "config", "large.json");
+        using (var file = File.Create(oversized)) file.SetLength(129L * 1024 * 1024);
+        Assert.Equal("PROJECT_TOO_LARGE", (await Assert.ThrowsAsync<AppException>(() => workspace.PrepareAsync(snapshot, [edit], default))).Code);
+        File.Delete(oversized);
+        var plan = await workspace.PrepareAsync(snapshot, [edit], default);
+        var settings = Path.Combine(ProjectRoot, "pbip", "model", ".pbi");
+        Directory.CreateDirectory(settings);
+        File.WriteAllText(Path.Combine(settings, "unappliedChanges.json"), "{}");
+        Assert.Equal("UNAPPLIED_CHANGES", (await Assert.ThrowsAsync<AppException>(() => workspace.PublishAsync(plan, default))).Code);
+        Assert.Equal(snapshot.BaselineId, (await reader.ReadAsync(Entry, default)).BaselineId);
+    }
+
+    /// <summary>在写入边界锁住两类私有副本, 核实清理失败时保存成功及各个残留位置均返回给调用方.</summary>
+    [Fact]
+    public async Task LockedStagingFileReportsRetainedLocationAfterConfirmedSave()
+    {
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        var plan = await workspace.PrepareAsync(await reader.ReadAsync(Entry, default),
+            [new("table.set", "销售", "description", "saved")], default);
+        var stage = Path.Combine(root, ".pbi-utils-stage-" + plan);
+        FileStream? locked = null, originalCopy = null;
+        string? rollback = null;
+        try
+        {
+            var saved = await workspace.PublishAsync(plan, default, () =>
+            {
+                locked = File.Open(Path.Combine(stage, "data", "fixture.csv"), FileMode.Open, FileAccess.Read, FileShare.Read);
+                rollback = Directory.EnumerateDirectories(root, ".pbi-utils-stage-*").Single(path => path != stage);
+                originalCopy = File.OpenRead(Path.Combine(rollback, "pbip", "model", "model.bim"));
+            });
+            Assert.Equal("saved", Assert.Single((await reader.ReadAsync(Entry, default)).Model.Tables).Description);
+            var warning = Assert.Single(saved.Warnings, warning => warning.Contains("已保存", StringComparison.Ordinal));
+            Assert.Contains(stage, warning, StringComparison.Ordinal);
+            Assert.Contains(rollback!, warning, StringComparison.Ordinal);
+            Assert.True(Directory.Exists(stage));
+            Assert.True(Directory.Exists(rollback));
+        }
+        finally { originalCopy?.Dispose(); locked?.Dispose(); }
+    }
+
     /// <summary>创建 PBIP 子目录及同级资产, 其内容和路径均由本测试拥有.</summary>
     public PbipProjectLayoutTests()
     {

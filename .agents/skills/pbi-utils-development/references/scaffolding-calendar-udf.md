@@ -23,6 +23,8 @@
 
 入口: `src/PbiUtils.Application/Scaffolding/ScaffoldService.cs`, `src/PbiUtils.Application/Scaffolding/ScaffoldInputJson.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldWorkspace.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldPlanStore.cs`, `src/PbiUtils.Infrastructure/Scaffolding/Assets/README.md`, `web/src/features/scaffold/ScaffoldPanel.vue`.
 
+示例追加到已生成工程时沿 PBIP 报表绑定核实实际 TMDL、根参数、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
+
 ## 同目标模型配置与生成归属
 
 - 创建前五步配置随创建一次提交; 创建后新建页只保留结果与固定打开/新建入口, 不再读取 created 配置上下文或提供追加配置/重新核验 UI. 后续模拟数据、模板度量、日期/期间和 UDF 在打开连接后的模型页使用共享配置能力, 不为追加配置重新创建工程. 有可信 PBIP 目录才支持文件资产, 远端不开放配置写入; MCP 仅复用同一受限用例.

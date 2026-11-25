@@ -20,7 +20,7 @@ import { workspaceMessages } from "./workspaceMessages"
 import { mcpMessages } from "./mcpMessages"
 import { powerBiMessages } from "./powerBiMessages"
 import { sampleMessages } from "./sampleMessages"
-import { hostMessages } from "./hostMessages"
+import { hostMessages, savedStageWarningPrefix } from "./hostMessages"
 import { hostDialogMessages } from "./hostDialogMessages"
 import { scaffoldMessages } from "./scaffoldMessages"
 import { configurationMessages } from "./configurationMessages"
@@ -112,6 +112,11 @@ export function hostText(value: string | null | undefined): string {
     const original = hostOriginals.get(value)
     if (original) return locale.value === "en-us" ? value : original
     if (locale.value === "en-us") {
+        if (value.startsWith(savedStageWarningPrefix))
+            return `The PBIP file was saved. Temporary folders remain: ${value.slice(savedStageWarningPrefix.length)}`
+        const appendRecovery = "部分追加文件无法安全恢复, 请核对当前文件、变更清单和本轮原件: "
+        if (value.startsWith(appendRecovery))
+            return `Some sample files could not be restored. Compare the current files with the change list and original copies in ${value.slice(appendRecovery.length)}`
         const auxiliary = value.match(/^(Hour24|MQHY|RefreshTime|TypeDetails|Unit) 待更换的定义仍有模型引用(?: \((.*)\))?, 请先处理依赖后再覆盖$/s)
         if (auxiliary) {
             const owner = auxiliary[2]?.replace(/^关系 /, "relationship ")

@@ -7,6 +7,7 @@
  */
 import { ElMessage } from "element-plus"
 import { hostText } from "@/i18n"
+import { savedStageWarningPrefix } from "@/i18n/hostMessages"
 // 浮动提示也走品牌 SCSS, 默认 CSS 会重新注入基础变量并覆盖全局品牌色.
 import "element-plus/es/components/message/style/index"
 
@@ -18,6 +19,6 @@ export function showMessage(message: string, type: "success" | "error" | "warnin
         customClass: "app-feedback-message",
         showClose: true,
         grouping: true,
-        duration: type === "error" ? 6000 : 3000,
+        duration: message.startsWith(savedStageWarningPrefix) ? 0 : type === "error" ? 6000 : 3000,
     })
 }

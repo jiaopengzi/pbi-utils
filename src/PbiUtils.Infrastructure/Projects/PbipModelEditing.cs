@@ -81,10 +81,11 @@ public sealed partial class ChangeWorkspace
     }, token);
 
     /// <summary>外部修改或未应用的 Power Query 更改不能被草稿覆盖.</summary>
-    private async Task AssertBaselineAsync(ProjectSnapshot baseline, CancellationToken token)
+    private async Task<ProjectSnapshot> AssertBaselineAsync(ProjectSnapshot baseline, CancellationToken token)
     {
         var fresh = await projects.InspectAsync(baseline.ProjectPath, token);
         if (fresh.BaselineId != baseline.BaselineId) throw new AppException("STALE_BASELINE", "工程在编辑期间发生变化, 未覆盖; 请重新读取", 3);
         if (fresh.Warnings.Any(w => w.Contains("未应用", StringComparison.Ordinal))) throw new AppException("UNAPPLIED_CHANGES", "请先在 Desktop 处理未应用的 Power Query 更改", 3);
+        return fresh;
     }
 }

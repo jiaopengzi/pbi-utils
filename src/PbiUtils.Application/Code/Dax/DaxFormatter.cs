@@ -4,7 +4,9 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 本地 DAX 词法保真格式化, 只修改空白且不依赖网络或模型引擎.
 
+using System.Buffers;
 using System.Text;
+using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 
 namespace PbiUtils.Application.Code.Dax;
@@ -12,7 +14,10 @@ namespace PbiUtils.Application.Code.Dax;
 /// <summary>单个或批量表达式使用同一格式化函数; 结果不是语义或计算验证.</summary>
 public static partial class DaxFormatter
 {
-    private enum Kind { Word, Number, Literal, Reference, Symbol, Comment, LineComment }
+    private static readonly SearchValues<char> DefinitionDelimiters = SearchValues.Create("\r\n\"[]{}<>");
+    private static readonly SearchValues<char> NumericExpressionCharacters = SearchValues.Create("0123456789eE. \t()+-*/^");
+
+    private enum Kind { Word, Number, Literal, Reference, Parameter, DefinitionName, Symbol, Comment, LineComment }
     private sealed record Token(Kind Kind, string Text, bool StartsLine = false);
 
     /// <summary>整个批次成功后才返回结果, 取消、超限和词法错误不会返回部分内容.</summary>
@@ -91,7 +96,8 @@ public static partial class DaxFormatter
         cancellationToken.ThrowIfCancellationRequested();
         if (style is not (DaxFormattingStyle.Short or DaxFormattingStyle.Long)) throw new AppException("VALIDATION_ERROR", "DAX 格式必须为 short 或 long");
         if (string.IsNullOrWhiteSpace(expression) || interactiveLimits && expression.Length > 30000) throw new AppException("VALIDATION_ERROR", "DAX 需为 1–30000 字符");
-        var tokens = Lex(expression, cancellationToken);
+        var readDefinitionName = !measureExpression && interactiveLimits;
+        var tokens = Lex(expression, cancellationToken, readDefinitionName);
         var layout = CreateLayout(tokens, measureExpression, style, cancellationToken);
         var output = new StringBuilder(measureExpression ? "\n" : "");
         for (var i = 0; i < tokens.Count; i++)
@@ -108,7 +114,7 @@ public static partial class DaxFormatter
         var formatted = output.ToString().TrimEnd('\r', '\n');
         cancellationToken.ThrowIfCancellationRequested();
         if (interactiveLimits && formatted.Length > 30000) throw new AppException("DAX_FORMAT_LIMIT", "格式化结果超过 30000 字符, 请拆分表达式");
-        if (!tokens.Select(t => (t.Kind, t.Text)).SequenceEqual(Lex(formatted, cancellationToken).Select(t => (t.Kind, t.Text))))
+        if (!tokens.Select(t => (t.Kind, t.Text)).SequenceEqual(Lex(formatted, cancellationToken, readDefinitionName).Select(t => (t.Kind, t.Text))))
             throw new AppException("DAX_FORMAT_UNSAFE", "此表达式暂不支持安全格式化, 原内容已保留");
         return formatted;
     }
@@ -169,8 +175,37 @@ public static partial class DaxFormatter
     private static bool IsControlWord(Token token) => token.Kind == Kind.Word && token.Text.ToUpperInvariant()
         is "VAR" or "RETURN" or "IN" or "NOT" or "DEFINE" or "EVALUATE" or "ORDER" or "BY" or "START" or "AT" or "ASC" or "DESC";
 
-    /// <summary>以最长匹配扫描注释、转义名称、日期、数字和复合运算符, 保留每个词元的原始文本.</summary>
-    private static List<Token> Lex(string input, CancellationToken token)
+    /// <summary>返回完整定义中裸业务名的原文长度. 遇到实际查询、表达式内的等号、注释或可识别的函数调用时交给普通词法与布局处理.</summary>
+    private static int BareDefinitionNameLength(ReadOnlySpan<char> source)
+    {
+        var equals = source.IndexOf('=');
+        if (equals < 1 || equals + 1 < source.Length && source[equals + 1] is '=' or '>') return 0;
+        var name = source[..equals].TrimEnd();
+        if (name.IsEmpty || name[0] is '(' or '\'' or '@' || name.ContainsAny(DefinitionDelimiters)
+            || name.Contains("--", StringComparison.Ordinal) || name.Contains("//", StringComparison.Ordinal)
+            || name.Contains("/*", StringComparison.Ordinal) || name.EndsWith(':')) return 0;
+        var wordEnd = 0;
+        while (wordEnd < name.Length && (char.IsLetterOrDigit(name[wordEnd]) || name[wordEnd] == '_')) wordEnd++;
+        if (name[..wordEnd].ToString().ToUpperInvariant() is "DEFINE" or "EVALUATE" or "VAR" or "RETURN") return 0;
+        if (!name.ContainsAnyExcept(NumericExpressionCharacters)) return 0;
+        var open = name.IndexOf('(');
+        if (open >= 0)
+        {
+            var prefix = name[..open].TrimEnd();
+            if (UdfDaxBuiltins.Contains(prefix.ToString()) || prefix.Contains('.') && !prefix.Contains(' ')) return 0;
+            var depth = 0;
+            foreach (var character in name)
+            {
+                if (character == '(') depth++;
+                if (character == ')' && --depth < 0) return 0;
+            }
+            if (depth != 0) return 0;
+        }
+        return name.Length;
+    }
+
+    /// <summary>以最长匹配扫描注释、转义名称、绑定参数、日期、数字和复合运算符. 完整定义入口另保留开头裸名称的原文.</summary>
+    private static List<Token> Lex(string input, CancellationToken token, bool readDefinitionName = false)
     {
         var result = new List<Token>();
         var previousEnd = 0;
@@ -191,6 +226,11 @@ public static partial class DaxFormatter
                 var end = input.IndexOf("*/", i + 2, StringComparison.Ordinal);
                 if (end < 0) throw Invalid();
                 i = end + 2;
+            }
+            else if (readDefinitionName && BareDefinitionNameLength(input.AsSpan(i)) is var nameLength && nameLength > 0)
+            {
+                kind = Kind.DefinitionName;
+                i += nameLength;
             }
             else if (input[i] is '\'' or '"' or '[' || i + 2 < input.Length && input.AsSpan(i, 3).Equals("dt\"", StringComparison.OrdinalIgnoreCase))
             {
@@ -218,9 +258,10 @@ public static partial class DaxFormatter
                     if (i == digits) throw Invalid();
                 }
             }
-            else if (char.IsLetter(input[i]) || input[i] == '_')
+            else if (char.IsLetter(input[i]) || input[i] == '_' || input[i] == '@' && i + 1 < input.Length && (char.IsLetter(input[i + 1]) || input[i + 1] == '_'))
             {
-                kind = Kind.Word; i++;
+                kind = input[i] == '@' ? Kind.Parameter : Kind.Word;
+                i++;
                 while (i < input.Length && (char.IsLetterOrDigit(input[i]) || input[i] == '_' || char.GetUnicodeCategory(input[i]) == System.Globalization.UnicodeCategory.NonSpacingMark)) i++;
             }
             else
@@ -231,6 +272,7 @@ public static partial class DaxFormatter
             }
             var startsLine = input.AsSpan(previousEnd, start - previousEnd).IndexOfAny('\r', '\n') >= 0;
             result.Add(new(kind, input[start..i], startsLine));
+            if (kind is not (Kind.Comment or Kind.LineComment)) readDefinitionName = false;
             previousEnd = i;
         }
         return result;

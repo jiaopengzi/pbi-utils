@@ -7,6 +7,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using PbiUtils.Core;
+using PbiUtils.Infrastructure.Projects;
 using static PbiUtils.Infrastructure.SampleData.SampleOutputDirectory;
 
 namespace PbiUtils.Infrastructure.SampleData;
@@ -52,11 +53,18 @@ internal static class SampleDataPublication
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    /// <summary>基线相同才移入产物; 两子树失败按相反顺序恢复, 恢复失败保留现场.</summary>
-    internal static void Publish(string root, string stage, string baseline, Action? beginCommit, ref bool retainStage, CancellationToken cancellationToken)
+    /// <summary>复核完整基线后发布两子树或脚手架已验证的变更文件. 任一移动失败按相反顺序恢复, 恢复失败保留现场.</summary>
+    /// <param name="files">可选的本轮脚手架回读后变更文件清单; Git、报表及其他文件始终留在原处.</param>
+    internal static void Publish(string root, string stage, string baseline, Action? beginCommit, ref bool retainStage, CancellationToken cancellationToken,
+        IReadOnlyList<FileChange>? files = null)
     {
         ValidateBaseline(root, baseline, cancellationToken);
         beginCommit?.Invoke();
+        if (files is not null)
+        {
+            SampleAppendPublication.Publish(root, stage, files, ref retainStage);
+            return;
+        }
         Directory.CreateDirectory(root);
         var moved = new List<(string Target, string? Backup, bool Installed)>();
         try
@@ -95,5 +103,6 @@ internal static class SampleDataPublication
                 throw new AppException(RolledBack, "示例文件发布失败, 原有数据和 PBIP 已保留. 请关闭占用文件的程序并检查目录权限后重试.", 4);
             throw;
         }
+
     }
 }

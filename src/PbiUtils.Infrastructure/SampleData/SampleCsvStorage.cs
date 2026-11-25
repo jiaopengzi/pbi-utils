@@ -150,18 +150,34 @@ internal sealed class SampleCsvStorage(string directory) : ISampleTableStorage
     private sealed class CsvWriter : ISampleRowWriter
     {
         private readonly StreamWriter writer;
+        private string? separator;
 
-        /// <summary>建立带缓冲的写入器, 新建时由编码写 BOM, 追加保持原文件前缀.</summary>
+        /// <summary>建立带缓冲的写入器. 追加时检查最后一个字节, 有新记录才补终止符, 保留原文件前缀.</summary>
         public CsvWriter(string path, bool append, IReadOnlyList<string>? header)
         {
-            var stream = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024);
-            writer = new StreamWriter(stream, new UTF8Encoding(!append), 256 * 1024) { NewLine = "\n" };
-            if (header is not null) Write(header);
+            var stream = new FileStream(path, append ? FileMode.Open : FileMode.Create, append ? FileAccess.ReadWrite : FileAccess.Write, FileShare.None, 256 * 1024);
+            try
+            {
+                if (append && stream.Length > 0)
+                {
+                    stream.Seek(-1, SeekOrigin.End);
+                    // 读取器将未成对的 CR 作为字段内容. 另补 CRLF 可保留该字段最后的 CR.
+                    separator = stream.ReadByte() switch { '\n' => null, '\r' => "\r\n", _ => "\n" };
+                }
+                writer = new StreamWriter(stream, new UTF8Encoding(!append), 256 * 1024) { NewLine = "\n" };
+                if (header is not null) Write(header);
+            }
+            catch { stream.Dispose(); throw; }
         }
 
         /// <summary>逐字段转义逗号, 引号, 换行和前导空白; 不改变字段文本.</summary>
         public void Write(IReadOnlyList<string> row)
         {
+            if (separator is not null)
+            {
+                writer.Write(separator);
+                separator = null;
+            }
             for (var index = 0; index < row.Count; index++)
             {
                 if (index > 0) writer.Write(',');

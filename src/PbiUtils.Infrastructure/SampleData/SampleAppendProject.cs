@@ -1,0 +1,142 @@
+// FilePath    : pbi-utils\src\PbiUtils.Infrastructure\SampleData\SampleAppendProject.cs
+// Author      : jiaopengzi
+// Blog        : https://jiaopengzi.com
+// Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+// Description : 核对追加目标的 PBIP 绑定及直接样例归属, 在同一隔离目录更新日期与资产指纹.
+
+using Microsoft.AnalysisServices.Tabular.Extensions;
+using PbiUtils.Application.SampleData;
+using PbiUtils.Core;
+using PbiUtils.Infrastructure.Calendar;
+using PbiUtils.Infrastructure.Code.PowerQuery;
+using PbiUtils.Infrastructure.Models.Configuration;
+using PbiUtils.Infrastructure.Models.Pbip;
+using PbiUtils.Infrastructure.Projects;
+using PbiUtils.Infrastructure.SampleData.Model;
+using PbiUtils.Infrastructure.Scaffolding;
+using TOM = Microsoft.AnalysisServices.Tabular;
+
+namespace PbiUtils.Infrastructure.SampleData;
+
+/// <summary>只持有本轮 staging 中已验证的脚手架模型. 两棵子树由原示例发布事务统一复核、提交与回滚.</summary>
+internal sealed class SampleAppendProject(TOM.Database database, string definition, ConfigurationOwnership ownership, TOM.Table? calendar) : IDisposable
+{
+    /// <summary>沿唯一 PBIP 的报表绑定找到真实模型. 纯 CSV 与独立 demo 继续使用其原有增量流程.</summary>
+    /// <param name="stage">已经完整复制 data 与 pbip 的本轮隔离根.</param>
+    /// <param name="root">实际选择的输出根, 用于核对脚手架的 M 根参数.</param>
+    /// <param name="token">读取绑定和校验文件时响应取消.</param>
+    /// <returns>由调用方释放的脚手架暂存模型. 不能同步的绑定、映射或被修改的资产在打开写入器前报错.</returns>
+    internal static async Task<SampleAppendProject?> OpenAsync(string stage, string root, CancellationToken token)
+    {
+        if (Directory.EnumerateFiles(root, "*.pbip").Any()) throw Unsupported();
+        var pbip = Path.Combine(stage, "pbip");
+        if (!Directory.Exists(pbip)) return null;
+        var entries = Directory.GetFiles(pbip, "*.pbip");
+        if (entries.Length != 1) throw Unsupported();
+        var snapshot = await new ProjectReader().ReadAsync(entries[0], token).ConfigureAwait(false);
+        var descriptor = snapshot.Files.Single(file => Path.GetFileName(file.Path) == "definition.pbism");
+        var modelRoot = Path.GetDirectoryName(Path.Combine(pbip, descriptor.Path))!;
+        if (snapshot.ModelFormat != "TMDL") throw Unsupported();
+        if (File.Exists(Path.Combine(modelRoot, ".pbi", "unappliedChanges.json")))
+            throw new AppException("UNAPPLIED_CHANGES", "模型存在未应用的 Power Query 更改, 请先在 Desktop 中处理后再追加.", 3);
+        var definition = Path.Combine(modelRoot, "definition");
+        var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
+        var retained = false;
+        try
+        {
+            var model = database.Model;
+            var ownership = ModelConfigurationOwnership.ReadRoles(model);
+            var parameter = model.Expressions.Find("PbiUtilsProjectRoot");
+            if (parameter is null && Path.GetFileName(entries[0]) == "demo.pbip" && descriptor.Path == "demo.SemanticModel/definition.pbism"
+                && ownership.Roles.Count == 1 && ownership.Roles.GetValueOrDefault("Calendar") == "calendar" && ownership.Assets.Count == 0
+                && model.Expressions.Find("Path") is { Kind: TOM.ExpressionKind.M } && File.Exists(Path.Combine(pbip, SampleResources.CalendarPath)))
+                return null;
+            if (parameter is null || ownership.Retail || ownership.Roles.Values.Any(role => role == "sample-compatible" || ScaffoldDataWriter.RoleFiles.ContainsKey(role)))
+                throw Unsupported();
+            ModelConfigurationOwnership.Require(parameter, parameter.Annotations);
+            if (!parameter.Expression.Equals(PowerQueryLiterals.Text(root) + " meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]", StringComparison.OrdinalIgnoreCase))
+                throw new AppException("SAMPLE_PROJECT_BINDING", "当前模型的 PbiUtilsProjectRoot 未绑定所选目录, 请先在模型配置中核对工程根目录.", 3);
+            foreach (var file in SampleTables.AllFiles)
+            {
+                var tableName = Path.GetFileNameWithoutExtension(file);
+                if (ownership.Roles.GetValueOrDefault(tableName) != "sample-direct" || model.Tables.Find(tableName) is not { } table) throw Unsupported();
+                ModelConfigurationOwnership.Require(table, table.Annotations);
+                var relative = "data/" + file;
+                var path = Path.Combine(stage, relative);
+                if (!File.Exists(path) || ownership.Assets.GetValueOrDefault(relative) != ModelConfigurationOwnership.FileHash(path, token))
+                    throw new AppException("CONFIGURATION_ASSET_CONFLICT", "示例 CSV 缺少生成归属、已被修改或删除, 未追加数据.", 3);
+            }
+            var calendars = ownership.Roles.Where(pair => pair.Value == "calendar").Select(pair => pair.Key).ToArray();
+            if (calendars.Length > 1) throw Unsupported();
+            var calendar = calendars.Length == 0 ? null : model.Tables.Find(calendars[0]) ?? throw Unsupported();
+            if (calendar is not null) ScaffoldCalendarWriter.IsSelfContained(calendar);
+            foreach (var relation in model.Relationships.OfType<TOM.SingleColumnRelationship>())
+            {
+                if (UntrackedDateBinding(relation.FromColumn, relation.ToColumn) || UntrackedDateBinding(relation.ToColumn, relation.FromColumn))
+                    throw Unsupported();
+            }
+            retained = true;
+            return new(database, definition, ownership, calendar);
+
+            // 角色只标记工具生成的表, 用户可独立改变关系. 同时检查两个端点以识别反向绑定.
+            bool UntrackedDateBinding(TOM.Column fact, TOM.Column other) =>
+                fact.DataType == TOM.DataType.DateTime && ownership.Roles.GetValueOrDefault(fact.Table.Name) == "sample-direct"
+                && ownership.Roles.GetValueOrDefault(other.Table.Name) != "sample-direct" && other.Table != calendar;
+        }
+        finally { if (!retained) database.Dispose(); }
+    }
+
+    /// <summary>以新事实的真实日期扩展已绑定日历, 更新十一张已验证 CSV 的摘要, 并逐对象回读验证.</summary>
+    /// <param name="stage">与模型共用事务的隔离工程根.</param>
+    /// <param name="options">本轮已核验的增量选项.</param>
+    /// <param name="storage">包含新旧记录的完整暂存表.</param>
+    /// <param name="token">准备和回读期间响应取消, 失败时原工程保留.</param>
+    /// <returns>实际改变且已经回读验证的原有文件, 路径相对本轮 staging. 发布只替换这些资产.</returns>
+    internal List<FileChange> Update(string stage, SampleDataOptions options, SampleCsvStorage storage, CancellationToken token)
+    {
+        var write = new HashSet<string>(StringComparer.Ordinal);
+        var changed = new List<FileChange>();
+        if (calendar is not null)
+        {
+            var years = ScaffoldCalendarWriter.ExpandForSample(calendar, options, null, storage, token);
+            if (ScaffoldCalendarWriter.SetSampleYears(calendar, years.StartYear, years.EndYear, true, token))
+                write.Add("tables/" + calendar.Name);
+        }
+        foreach (var file in SampleTables.AllFiles)
+        {
+            var relative = "data/" + file;
+            var hash = ModelConfigurationOwnership.FileHash(Path.Combine(stage, relative), token);
+            if (ownership.Assets[relative] == hash) continue;
+            changed.Add(new(relative, ownership.Assets[relative], hash));
+            ownership.Assets[relative] = hash;
+        }
+        if (changed.Count > 0)
+        {
+            ModelConfigurationOwnership.SetRoles(database.Model, ownership);
+            write.Add("model");
+        }
+        foreach (var document in database.ToTmdl())
+        {
+            token.ThrowIfCancellationRequested();
+            var path = ScaffoldModelFiles.Inside(definition, document.LogicalPath);
+            if (!write.Remove(Path.GetRelativePath(definition, path).Replace('\\', '/'))) continue;
+            var destination = path + ".tmdl";
+            // SDK 文档须对应已经加载的模型文件; 非标准拆分不创建猜测的替代路径.
+            if (!File.Exists(destination)) throw Unsupported();
+            var before = ModelConfigurationOwnership.FileHash(destination, token);
+            using (var stream = File.Create(destination)) document.WriteTo(stream);
+            changed.Add(new(Path.GetRelativePath(stage, destination), before, ModelConfigurationOwnership.FileHash(destination, token)));
+        }
+        if (write.Count != 0) throw Unsupported();
+        using var actual = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
+        if (ModelConfigurationReadback.Fingerprint(database) != ModelConfigurationReadback.Fingerprint(actual))
+            throw new AppException("SAMPLE_MODEL_VERIFY", "追加后的模型日历或配置归属回读不一致, 已保留原工程.", 4);
+        return changed;
+    }
+
+    /// <summary>未核实的资产映射需要由模型配置入口整体处理.</summary>
+    private static AppException Unsupported() => new("SAMPLE_PROJECT_UNSUPPORTED", "示例追加需要唯一的本地 PBIP、直接绑定十一张 CSV 的 TMDL 模型及可核验的日期角色. 请在该模型的配置中处理自定义映射.", 3);
+
+    /// <summary>释放本轮私有模型, 不建立 Desktop 引擎连接.</summary>
+    public void Dispose() => database.Dispose();
+}

@@ -53,14 +53,38 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(result.BaselineId, (await service.InspectAsync(root, default)).BaselineId);
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(root, "model/model.bim")));
     }
-    /// <summary>坏绑定、未知版本、多个入口和畸形 JSON 均为明确失败.</summary>
+    /// <summary>页面及视觉目录可独立更名. 只按定义身份应用顺序, 未列出的定义按显示名补齐.</summary>
+    /// <param name="metadata">可选的页面排序文件, null 表示没有文件.</param>
+    /// <param name="expected">预期显示顺序中的页面身份.</param>
+    [Theory]
+    [InlineData(null, "p2,p3,p1")]
+    [InlineData("{}", "p2,p3,p1")]
+    [InlineData("{\"pageOrder\":[]}", "p2,p3,p1")]
+    [InlineData("{\"pageOrder\":[\"missing\",\"p3\",\"p3\"]}", "p3,p2,p1")]
+    public async Task OrdersDefinedPagesByIdentityAndDisplayName(string? metadata, string expected)
+    {
+        var pages = Path.Combine(root, "report/definition/pages");
+        Directory.Move(Path.Combine(pages, "p1"), Path.Combine(pages, "Sales"));
+        Write("report/definition/pages/Sales/page.json", """{"name":"p1","displayName":"Zulu"}""");
+        Write("report/definition/pages/Sales/visuals/RevenueCard/visual.json", """{"name":"v1","visual":{"visualType":"card"}}""");
+        Write("report/definition/pages/Details/page.json", """{"name":"p3","displayName":"Middle"}""");
+        Write("report/definition/pages/Overview/page.json", """{"name":"p2","displayName":"Alpha"}""");
+        if (metadata is null) File.Delete(Path.Combine(pages, "pages.json"));
+        else Write("report/definition/pages/pages.json", metadata);
+        var snapshot = await service.InspectAsync(root, default);
+        Assert.Equal(expected.Split(','), snapshot.Pages.Select(page => page.Id));
+        Assert.Equal("v1", Assert.Single(snapshot.Pages.Single(page => page.Id == "p1").Visuals).Id);
+        Assert.Contains(snapshot.Files, file => file.Path.EndsWith("Details/page.json", StringComparison.Ordinal));
+    }
+
+    /// <summary>坏绑定、未知版本、重复身份和畸形 JSON 均为明确失败.</summary>
     [Theory]
     [InlineData("report/definition.pbir", "{\"version\":\"4.0\",\"datasetReference\":{\"byPath\":{\"path\":\"../../outside\"}}}", "UNSAFE_PROJECT_PATH")]
     [InlineData("model/definition.pbism", "{\"version\":\"99.0\"}", "UNSUPPORTED_VERSION")]
     [InlineData("model/definition.pbism", "{\"version\":\"1.0\",\"version\":\"4.0\"}", "INVALID_PROJECT")]
     [InlineData("report/definition.pbir", "{\"version\":\"4.0\",\"datasetReference\":{\"byConnection\":{}}}", "REMOTE_MODEL_UNSUPPORTED")]
     [InlineData("model/model.bim", "not json", "MODEL_PARSE_FAILED")]
-    [InlineData("report/definition/pages/p1/page.json", "{\"name\":\"other\"}", "INVALID_REPORT_REFERENCE")]
+    [InlineData("report/definition/pages/Duplicate/page.json", "{\"name\":\"p1\",\"displayName\":\"冲突\"}", "INVALID_REPORT_REFERENCE")]
     public async Task RejectsInvalidContent(string file, string content, string code)
     {
         Write(file, content);

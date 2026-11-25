@@ -57,7 +57,8 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 CopyTree(Path.Combine(root, "data"), Path.Combine(stage, "data"), cancellationToken);
                 CopyTree(Path.Combine(root, "pbip"), Path.Combine(stage, "pbip"), cancellationToken);
                 var pbip = Path.Combine(stage, "pbip");
-                var calendar = SampleResources.PrepareCalendar(pbip, options, incremental, cancellationToken);
+                using var project = incremental ? await SampleAppendProject.OpenAsync(stage, root, cancellationToken).ConfigureAwait(false) : null;
+                var calendar = project is null ? SampleResources.PrepareCalendar(pbip, options, incremental, cancellationToken) : null;
                 var storage = new SampleCsvStorage(Path.Combine(stage, "data"));
                 var lastPercent = 0.0;
                 var generator = new SampleDataGenerator(options, SampleResources.Load(), new InlineProgress(value =>
@@ -69,7 +70,8 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 var result = incremental ? generator.AppendIncremental(storage, cancellationToken) : generator.GenerateAll(storage, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(new(lastPercent, "stagePbip"));
-                SampleResources.WriteTemplate(pbip, Path.Combine(root, "data"), calendar, incremental, cancellationToken);
+                var projectFiles = project?.Update(stage, options, storage, cancellationToken);
+                if (project is null) SampleResources.WriteTemplate(pbip, Path.Combine(root, "data"), calendar, incremental, cancellationToken);
                 progress?.Report(new(lastPercent, "stageSummary"));
                 var state = Inspect(stage, root, cancellationToken);
                 if (beforeCommit is not null)
@@ -78,7 +80,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                     await beforeCommit(cancellationToken).ConfigureAwait(false);
                 }
                 // 回执持久化期间允许取消或外部更改; Publish 再核基线后才切入不可取消的文件事务.
-                Publish(root, stage, baseline, beginCommit, ref retainStage, cancellationToken);
+                Publish(root, stage, baseline, beginCommit, ref retainStage, cancellationToken, projectFiles);
                 // 发布事实优先于进度观察者; 显示或 stderr 失败不能把已生成产物改报失败.
                 try { progress?.Report(new(100, "stageDone")); }
                 catch (Exception error)
@@ -190,6 +192,17 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
             if (!Path.GetFileName(stage).StartsWith(".pbi-utils-sample-", StringComparison.Ordinal)) throw InvalidOutput();
             RejectLink(stage);
             foreach (var entry in Walk(stage)) RejectLink(entry);
+            // data/pbip 仍位于 staging 时仅含本轮 File.Copy 建立的私有副本. 保留原工程和回滚原件的文件属性.
+            foreach (var name in new[] { "data", "pbip" })
+            {
+                var copy = Path.Combine(stage, name);
+                if (!Directory.Exists(copy)) continue;
+                foreach (var file in Walk(copy).Where(File.Exists))
+                {
+                    var attributes = File.GetAttributes(file);
+                    if ((attributes & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+                }
+            }
             Directory.Delete(stage, true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or AppException)

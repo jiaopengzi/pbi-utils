@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 新建时复用内嵌样例关系和基础度量, 原位覆盖同名表数据并保留模板引用.
+// Description : 复用内嵌样例关系和基础度量, 按新建与首次配置各自的范围组合模型.
 
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
@@ -16,7 +16,7 @@ using PbiUtils.Infrastructure.Models;
 
 namespace PbiUtils.Infrastructure.SampleData.Model;
 
-/// <summary>仅修改新建工作区的私有 TOM 副本, 不用于绕过已有模型的生成归属核验.</summary>
+/// <summary>在新建模板或配置用例持有的候选中组合示例模型, 由调用方核验归属与提交.</summary>
 internal static class ScaffoldSampleModel
 {
     private static readonly HashSet<string> Tables = SampleTables.AllFiles.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase)!;
@@ -81,10 +81,12 @@ internal static class ScaffoldSampleModel
     /// <param name="roles">记录辅助表与度量值表的生成角色.</param>
     /// <param name="calendar">与关系视图共享的实际日期表, 缺失时省略相关关系.</param>
     /// <param name="warnings">关系缺失及覆盖摘要.</param>
-    internal static void ApplyDefinitions(TOM.Model model, Dictionary<string, string> roles, TOM.Table? calendar, List<string> warnings)
+    /// <param name="onlyAddMissing">已有模型首次配置仅补缺失项, 保留既有度量、关系和父表归属.</param>
+    internal static void ApplyDefinitions(TOM.Model model, Dictionary<string, string> roles, TOM.Table? calendar, List<string> warnings, bool onlyAddMissing = false)
     {
         using var source = SampleResources.LoadModel();
         var measures = model.Tables.Find("Measure");
+        var newMeasureTable = measures is null;
         var measureNames = source.Model.Tables["Measure"].Measures.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (model.Tables.Where(table => table != measures).SelectMany(table => table.Measures).Any(measure => measureNames.Contains(measure.Name)))
             throw new AppException("SCAFFOLD_OBJECT_CONFLICT", "模拟数据基础度量值名称与其他表已有对象冲突, 未发布工程", 2);
@@ -103,9 +105,10 @@ internal static class ScaffoldSampleModel
                 || ScaffoldCalendarWriter.Semantic(column.Name) == field);
         }
         // 样例内部关系及其日期绑定整体采用固定资源, 避免保留旧区县链后再增加城市直连产生重复活动路径.
-        foreach (var relation in model.Relationships.OfType<TOM.SingleColumnRelationship>().Where(relation =>
-            Tables.Contains(relation.FromTable.Name) && (Tables.Contains(relation.ToTable.Name) || relation.ToTable == calendar)
-            || Tables.Contains(relation.ToTable.Name) && relation.FromTable == calendar).ToArray()) model.Relationships.Remove(relation);
+        if (!onlyAddMissing)
+            foreach (var relation in model.Relationships.OfType<TOM.SingleColumnRelationship>().Where(relation =>
+                Tables.Contains(relation.FromTable.Name) && (Tables.Contains(relation.ToTable.Name) || relation.ToTable == calendar)
+                || Tables.Contains(relation.ToTable.Name) && relation.FromTable == calendar).ToArray()) model.Relationships.Remove(relation);
         var installed = 0;
         var skipped = 0;
         foreach (var original in source.Model.Relationships.OfType<TOM.SingleColumnRelationship>())
@@ -115,10 +118,12 @@ internal static class ScaffoldSampleModel
             var from = Resolve(original.FromColumn);
             var to = Resolve(original.ToColumn);
             if (from is null || to is null) { skipped++; continue; }
+            var existingRelations = model.Relationships.OfType<TOM.SingleColumnRelationship>()
+                .Where(value => value.FromColumn == from && value.ToColumn == to).ToArray();
+            if (onlyAddMissing && existingRelations.Length > 0) continue;
             var relation = (TOM.SingleColumnRelationship)original.Clone();
             relation.FromColumn = from; relation.ToColumn = to;
-            foreach (var existing in model.Relationships.OfType<TOM.SingleColumnRelationship>()
-                .Where(value => value.FromColumn == from && value.ToColumn == to).ToArray()) model.Relationships.Remove(existing);
+            foreach (var existing in existingRelations) model.Relationships.Remove(existing);
             if (model.Relationships.ContainsName(relation.Name)) relation.Name = "PbiUtilsSample-" + relation.Name;
             model.Relationships.Add(relation); installed++;
         }
@@ -131,11 +136,15 @@ internal static class ScaffoldSampleModel
         }
         foreach (var original in source.Model.Tables["Measure"].Measures)
         {
-            if (measures.Measures.Find(original.Name) is { } existing) original.CopyTo(existing);
+            if (measures.Measures.Find(original.Name) is { } existing)
+            {
+                if (onlyAddMissing) continue;
+                original.CopyTo(existing);
+            }
             else measures.Measures.Add(original.Clone());
             ModelConfigurationOwnership.Mark(measures.Measures[original.Name], measures.Measures[original.Name].Annotations);
         }
-        roles[measures.Name] = "sample-measures";
+        if (newMeasureTable || !onlyAddMissing) roles[measures.Name] = "sample-measures";
     }
 
     /// <summary>辅助查询启用加载时复用正式表定义, 返回无跨模型分组引用的独立克隆.</summary>

@@ -12,6 +12,7 @@ using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Scaffolding;
+using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
@@ -135,6 +136,83 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
         Assert.Equal(count, commits);
         Assert.False(Directory.Exists(Path.Combine(project, "data", "sample")));
         Assert.Single(Directory.GetFiles(project, "*.pbip", SearchOption.AllDirectories));
+    }
+
+    /// <summary>首次配置实际落盘的样例关系使用最终编号日期键, 同批显式模板在基础度量创建后应用.</summary>
+    [Fact]
+    public async Task FirstSampleConfigurationInstallsRelationshipsAndHonorsExplicitMeasures()
+    {
+        var user = Path.Combine(root, "user");
+        var project = Path.Combine(root, "project");
+        Directory.CreateDirectory(project);
+        using var runtime = new ScaffoldRuntime(user);
+        var template = await runtime.Catalog.GetAsync("builtin:blank", default);
+        var result = await new ScaffoldModelWriter().ComposeAsync(template,
+            new(1, template.Info.Id, template.Info.Baseline, "project", "zh-cn", null, null, null, null, null),
+            project, project, null, default);
+        var entry = Path.Combine(project, result.EntryFile);
+        var reader = new ProjectReader();
+        var baseline = await reader.ReadAsync(entry, default);
+        using var compiler = new ModelConfigurationCompiler();
+        using var workspace = new ChangeWorkspace(user);
+        using var edits = new ModelEditService(reader, workspace);
+        edits.Select(baseline);
+        var request = new ModelConfigurationRequest(
+            Sample: new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42),
+            Calendar: new("full", 2024, 2024, TableName: "营业 日期", NumberedColumns: true, Fields: ["Dates", "Year", "Status", "Description"]),
+            Measures: [new("销售金额.单位", "", "Uncategorized", false, "", ""), new("Caption", "门店", "Uncategorized", true, "", "")],
+            MeasuresMode: "config");
+        var prepared = await compiler.PrepareAsync(request, baseline, default);
+        var saved = await edits.EditConfigurationAndSaveAsync(prepared, default, beforeCommit: token => compiler.VerifyAsync(prepared, token));
+        compiler.Release(prepared);
+        Assert.Equal(saved.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(project, "pbip", "project.SemanticModel", "definition"));
+        var relations = database.Model.Relationships.OfType<TOM.SingleColumnRelationship>().ToArray();
+        Assert.Equal(17, relations.Length);
+        var orderDate = Assert.Single(relations, relation => relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_03_下单日期");
+        Assert.True(orderDate.IsActive);
+        Assert.Same(database.Model.Tables["营业 日期"].Columns["C01_Dates"], orderDate.ToColumn);
+        Assert.Contains(relations, relation => relation.FromTable.Name == "T05_订单子表" && relation.ToTable.Name == "T04_订单主表");
+        var measures = database.Model.Tables["Measure"].Measures;
+        Assert.Equal(20, measures.Count);
+        Assert.True(measures["销售金额.单位"].IsHidden);
+        Assert.Contains("T05_订单子表", measures["销售金额.单位"].Expression, StringComparison.Ordinal);
+        Assert.Contains("Caption", measures["Caption"].Expression, StringComparison.Ordinal);
+        Assert.True(database.Model.Tables.ContainsName("RefreshTime"));
+    }
+
+    /// <summary>已有用户度量在首次导入及更换样例数据时均保留定义, 所在用户表不被标作样例整表.</summary>
+    [Fact]
+    public async Task FirstSamplePreservesExistingMeasureAndItsParentOwnership()
+    {
+        var project = Path.Combine(root, "project");
+        var entry = PbipFixture.Create(project);
+        var modelFile = Path.Combine(project, "model", "model.bim");
+        using (var original = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile)))
+        {
+            var userTable = new TOM.Table { Name = "Measure" };
+            original.Model.Tables.Add(userTable);
+            userTable.Measures.Add(new TOM.Measure { Name = "销售金额.单位", Expression = "42", Description = "用户定义" });
+            await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(original));
+        }
+        var reader = new ProjectReader();
+        using var compiler = new ModelConfigurationCompiler();
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var edits = new ModelEditService(reader, workspace);
+        var snapshot = await reader.ReadAsync(entry, default);
+        edits.Select(snapshot);
+        foreach (var seed in new[] { 42, 43 })
+        {
+            var prepared = await compiler.PrepareAsync(new(Sample: new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", seed)), snapshot, default);
+            snapshot = await edits.EditConfigurationAndSaveAsync(prepared, default, beforeCommit: token => compiler.VerifyAsync(prepared, token));
+            compiler.Release(prepared);
+            using var saved = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
+            var table = saved.Model.Tables["Measure"];
+            Assert.Equal(19, table.Measures.Count);
+            Assert.Equal("42", table.Measures["销售金额.单位"].Expression);
+            Assert.Equal("用户定义", table.Measures["销售金额.单位"].Description);
+            Assert.False(ModelConfigurationOwnership.IsOwned(table, table.Annotations));
+        }
     }
 
     /// <summary>仅删除当前用例拥有的工程和用户目录.</summary>

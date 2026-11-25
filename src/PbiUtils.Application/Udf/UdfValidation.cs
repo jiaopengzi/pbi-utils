@@ -46,5 +46,12 @@ public static partial class UdfValidation
     public static string LatestStable(IEnumerable<string> versions) => versions.Where(v => !IsPrerelease(v)).OrderByDescending(v => Version.Parse(v.Split('+')[0])).FirstOrDefault()
         ?? throw new AppException("UDF_STABLE_NOT_FOUND", "此函数包尚无稳定版本, 请明确选择预发行版本");
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_.-]*\z", RegexOptions.CultureInvariant)] private static partial Regex Identifier();
-    [GeneratedRegex(@"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?\z", RegexOptions.CultureInvariant)] private static partial Regex SemVer();
+    private const string NumericIdentifier = @"(?:0|[1-9][0-9]*)";
+    // 预发行段纯数字时禁止前导零; 含字母或连字符的段以及构建元数据允许前导零.
+    private const string PrereleaseIdentifier = "(?:" + NumericIdentifier + @"|[0-9]*[A-Za-z-][0-9A-Za-z-]*)";
+    private const string BuildIdentifier = @"[0-9A-Za-z-]+";
+    [GeneratedRegex(@"\A" + NumericIdentifier + @"\." + NumericIdentifier + @"\." + NumericIdentifier
+        + "(?:-" + PrereleaseIdentifier + @"(?:\." + PrereleaseIdentifier + ")*)?"
+        + @"(?:\+" + BuildIdentifier + @"(?:\." + BuildIdentifier + @")*)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex SemVer();
 }

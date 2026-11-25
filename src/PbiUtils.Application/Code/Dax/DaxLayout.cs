@@ -136,7 +136,7 @@ public static partial class DaxFormatter
                 var value = tokens[item.Start];
                 if (item.Children is not null || IsControlWord(value)) return -1;
                 if (value.Text == "=") return index > 0 ? index : -1;
-                if (value.Kind is not (Kind.Word or Kind.Reference) && !(value.Kind == Kind.Literal && value.Text.StartsWith('\''))) return -1;
+                if (value.Kind is not (Kind.Word or Kind.Reference or Kind.DefinitionName) && !(value.Kind == Kind.Literal && value.Text.StartsWith('\''))) return -1;
             }
             return -1;
         }

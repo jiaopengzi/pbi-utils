@@ -452,6 +452,34 @@ public sealed class SampleDataTests : IDisposable
         Assert.All(storage.Read(SampleTables.FileOrder), value => Assert.Equal(SampleTables.HeaderOrder.Count, value.Length));
     }
 
+    /// <summary>无末尾 LF 的合法记录可继续追加, 空写保持原字节, 新旧记录各按完整字段回读.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AppendSeparatesAnUnterminatedFinalRecord(bool headerOnly)
+    {
+        var data = Root("无末尾换行");
+        const string file = SampleTables.FileOrderItem;
+        var storage = new SampleCsvStorage(data);
+        string[] original = ["1", "OC_1", "SKU_1", "10", "1", "2", "20"];
+        string[] addition = ["2", "OC_2", "SKU_2", "15", "1", "3", "45"];
+        using (var writer = storage.Create(file, SampleTables.Header(file)))
+        {
+            if (!headerOnly) writer.Write(original);
+        }
+        var path = Path.Combine(data, file);
+        var complete = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, complete[..^1]);
+        using (storage.Append(file)) { }
+        Assert.Equal(complete[..^1], File.ReadAllBytes(path));
+        using (var writer = storage.Append(file)) writer.Write(addition);
+        Assert.True(File.ReadAllBytes(path).AsSpan().StartsWith(complete));
+        var rows = storage.Read(file).ToArray();
+        Assert.Equal(headerOnly ? 1 : 2, rows.Length);
+        if (!headerOnly) Assert.Equal(original, rows[0]);
+        Assert.Equal(addition, rows[^1]);
+    }
+
     /// <summary>三张事实表缺自动编号的表头不能追加, 当前表头下缺列或多列的行也不得读取.</summary>
     [Theory]
     [InlineData(SampleTables.FileInventory)]

@@ -15,6 +15,31 @@ namespace PbiUtils.UnitTests;
 /// <summary>隔离临时目录中的真实文件回归.</summary>
 public sealed class LocalUdfTests
 {
+    /// <summary>逐段校验精确 SemVer 后才创建或修改本地函数, 拒绝时保持已保存定义与目录内容.</summary>
+    [Fact]
+    public async Task ValidatesSemVerIdentifiersBeforeWriting()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pbi-udf-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new LocalUdfStore(root);
+            var saved = await store.CreateAsync(new(1, "Local.One", "1.0.0-rc.1", "() => 1", "", []), default);
+            foreach (var tag in new[] { "1.0.0-rc.01", "1.0.0-rc..1", "1.0.0-01", "1.0.0-.rc", "1.0.0+build.", "1.0.0+build..01" })
+            {
+                var invalid = saved.Definition with { Version = tag };
+                Assert.Equal("UDF_IDENTITY_INVALID", (await Assert.ThrowsAsync<AppException>(() => store.CreateAsync(invalid, default))).Code);
+                Assert.Equal("UDF_IDENTITY_INVALID", (await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(saved.Id, saved.Baseline, invalid, default))).Code);
+            }
+            Assert.Equal(saved.Baseline, Assert.Single(await store.ListAsync(default)).Baseline);
+            foreach (var tag in new[] { "1.0.0+build.01", "1.0.0-0.01alpha+01", "1.0.0-01-2" })
+            {
+                var created = await store.CreateAsync(saved.Definition with { Version = tag }, default);
+                Assert.Equal(tag, (await new LocalUdfStore(root).GetAsync(created.Id, default)).Definition.Version);
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     /// <summary>函数名不区分大小写, 精确 tag 的预发行大小写与构建元数据仍是不同版本身份.</summary>
     [Fact]
     public async Task ExactVersionTagsRemainOrdinal()

@@ -13,7 +13,6 @@ using PbiUtils.Application.Models;
 using PbiUtils.Application.Logging;
 using System.Collections.Concurrent;
 using System.Text;
-using System.Text.Json.Nodes;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using Microsoft.Extensions.Logging;
@@ -30,7 +29,7 @@ namespace PbiUtils.Infrastructure.Projects;
 public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogger<ChangeWorkspace>? logger = null) : IModelEditWorkspace, IDisposable
 {
     private readonly ILogger log = logger ?? NullLogger<ChangeWorkspace>.Instance;
-    private sealed record Prepared(string Source, string Staging, string Entry, Dictionary<string, string> Before, Dictionary<string, string> After, IReadOnlyList<FileChange> Changes);
+    private sealed record Prepared(string Source, string Staging, PbipTransactionScope Scope, Dictionary<string, string> Before, Dictionary<string, string> After, IReadOnlyList<FileChange> Changes);
     private readonly ConcurrentDictionary<string, Prepared> prepared = new();
     private readonly ProjectService projects = new(new ProjectReader());
 
@@ -42,16 +41,13 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
     /// <exception cref="AppException">模型基线已变化、路径不安全或资产校验失败.</exception>
     internal async Task<string> PrepareAsync(ProjectSnapshot baseline, IReadOnlyList<ModelEditRequest> edits, CancellationToken token)
     {
-        await AssertBaselineAsync(baseline, token);
+        var fresh = await AssertBaselineAsync(baseline, token);
         var entry = Path.GetFullPath(baseline.ProjectPath);
         var source = PbipProjectLayout.ProjectRoot(entry);
-        // 清单和回滚材料相对于完整项目根, 保留 PBIP 的嵌套入口.
-        var relativeEntry = Path.GetRelativePath(source, entry);
+        var scope = PbipTransactionScope.Bind(fresh, source);
         var parent = Path.GetDirectoryName(source) ?? throw new AppException("INVALID_OUTPUT", "工程根需要可创建临时目录的父目录");
         CheckNoLinks(parent);
-        var before = Inventory(source, token);
-        if (before.Keys.Any(f => Path.GetFileName(f) == "unappliedChanges.json"))
-            throw new AppException("UNAPPLIED_CHANGES", "源工程存在未应用的更改, 请先在 Desktop 处理", 3);
+        var before = scope.Inventory(source, token);
         var id = Guid.NewGuid().ToString("N");
         // 同卷临时目录仅在本轮事务中使用.
         var staging = Path.Combine(parent, ".pbi-utils-stage-" + id);
@@ -63,14 +59,11 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
                 token.ThrowIfCancellationRequested();
                 var destination = Path.Combine(staging, file);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(Path.Combine(source, file), destination, false);
+                await CopyPrivateFileAsync(Path.Combine(source, file), destination, false, token);
             }
-            var stagedEntry = Path.Combine(staging, relativeEntry);
-            var pbipDirectory = Path.GetDirectoryName(stagedEntry)!;
-            var project = JsonNode.Parse(File.ReadAllText(stagedEntry))!;
-            var report = Resolve(pbipDirectory, project["artifacts"]![0]!["report"]!["path"]!.GetValue<string>(), pbipDirectory);
-            var binding = JsonNode.Parse(File.ReadAllText(Path.Combine(report, "definition.pbir")))!;
-            var model = Resolve(report, binding["datasetReference"]!["byPath"]!["path"]!.GetValue<string>(), pbipDirectory);
+            var stagedEntry = Path.Combine(staging, scope.Entry);
+            await AssertBaselineAsync(baseline with { ProjectPath = stagedEntry }, token);
+            var model = Path.Combine(staging, scope.Model);
             foreach (var edit in edits)
             {
                 MutateModel(edit, model, baseline.ModelFormat);
@@ -95,23 +88,23 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
                         if (new FileInfo(asset.SourceFile).Length != asset.Bytes || FileHash(asset.SourceFile, token) != asset.AfterHash)
                             throw new AppException("STALE_BASELINE", "冻结文件资产与当前基线不一致", 3);
                         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                        File.Copy(asset.SourceFile, destination, true);
+                        await CopyPrivateFileAsync(asset.SourceFile, destination, true, token);
                     }
                 }
             }
             token.ThrowIfCancellationRequested();
             await projects.InspectAsync(stagedEntry, token);
-            var after = Inventory(staging, token);
-            AssertSame(before, Inventory(source, token));
+            var after = scope.Inventory(staging, token);
+            AssertSame(before, scope.Inventory(source, token));
             var changes = before.Keys.Union(after.Keys).Order(StringComparer.Ordinal).Where(f => before.GetValueOrDefault(f) != after.GetValueOrDefault(f))
                 .Select(f => new FileChange(f, before.GetValueOrDefault(f), after.GetValueOrDefault(f))).ToArray();
             await AssertBaselineAsync(baseline, token);
-            prepared[id] = new(source, staging, relativeEntry, before, after, changes);
+            prepared[id] = new(source, staging, scope, before, after, changes);
             return id;
         }
         catch (Exception failure)
         {
-            if (!TryDeleteStage(staging)) throw new AppException("STAGING_RETAINED", $"准备失败 ({(failure as AppException)?.Code ?? "EXECUTION_FAILED"}), 临时目录未能安全清理; 未提交工程", 4);
+            if (!TryDeleteStage(staging)) throw new AppException("STAGING_RETAINED", $"准备失败 ({(failure as AppException)?.Code ?? "EXECUTION_FAILED"}), 未提交工程。临时目录尚未清理: {staging}", 4);
             throw;
         }
     }
@@ -125,71 +118,85 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
     internal async Task<ProjectSnapshot> PublishAsync(string id, CancellationToken token, Action? committing = null)
     {
         if (!prepared.TryRemove(id, out var item)) throw new AppException("PLAN_NOT_FOUND", "文件事务不可用", 3);
-        try { return await PublishInPlaceAsync(item, committing, token); }
-        finally { TryDeleteStage(item.Staging); }
+        var rollback = Path.Combine(Path.GetDirectoryName(item.Staging)!, ".pbi-utils-stage-" + Guid.NewGuid().ToString("N"));
+        ProjectSnapshot saved;
+        try { saved = await PublishInPlaceAsync(item, rollback, committing, token); }
+        catch (Exception failure)
+        {
+            var error = failure as AppException;
+            var retained = Cleanup(error?.Code == "RESTORE_REQUIRED");
+            if (retained.Count == 0) throw;
+            throw new AppException(error?.Code ?? "STAGING_RETAINED",
+                $"{error?.Message ?? "文件事务未成功完成"}。保留的临时目录: {string.Join(", ", retained)}", error?.ExitCode ?? 4);
+        }
+        var remaining = Cleanup(false);
+        return remaining.Count == 0 ? saved : saved with
+        {
+            Warnings = [.. saved.Warnings, $"当前 PBIP 文件已保存。临时目录尚未清理: {string.Join(", ", remaining)}"]
+        };
+
+        // 回滚未完成时保留准确原状. 清理失败不抹掉已回读的成功结果或原有失败码.
+        List<string> Cleanup(bool retainRollback)
+        {
+            List<string> retained = [];
+            if (retainRollback || !TryDeleteStage(rollback)) retained.Add(rollback);
+            if (!TryDeleteStage(item.Staging)) retained.Add(item.Staging);
+            return retained;
+        }
     }
 
     /// <summary>直接逐文件原子替换当前工程; 失败使用本轮临时原内容恢复.</summary>
-    private async Task<ProjectSnapshot> PublishInPlaceAsync(Prepared item, Action? committing, CancellationToken token)
+    private async Task<ProjectSnapshot> PublishInPlaceAsync(Prepared item, string rollback, Action? committing, CancellationToken token)
     {
         var source = item.Source;
-        var entry = Path.Combine(source, item.Entry);
+        var entry = Path.Combine(source, item.Scope.Entry);
         var transactionRoot = Path.Combine(userDirectory ?? RuntimeEnvironment.UserDataDirectory(), "transactions", "pbip");
         UserDataStore.Check(transactionRoot);
         Directory.CreateDirectory(transactionRoot);
         var identity = Hash(Encoding.UTF8.GetBytes(Path.GetFullPath(entry).ToUpperInvariant()));
         using var lease = UserDataStore.Lock(Path.Combine(transactionRoot, identity + ".lock"));
-        await projects.InspectAsync(Path.Combine(item.Staging, item.Entry), token);
-        AssertSame(item.Before, Inventory(source, token));
-        AssertSame(item.After, Inventory(item.Staging, token));
+        await projects.InspectAsync(Path.Combine(item.Staging, item.Scope.Entry), token);
+        AssertSame(item.Before, item.Scope.Inventory(source, token));
+        AssertSame(item.After, item.Scope.Inventory(item.Staging, token));
         // 本轮回滚仅保存准确的当前文件字节, 正常结束后删除临时材料, 不保留历史定义.
-        var rollback = Path.Combine(Path.GetDirectoryName(item.Staging)!, ".pbi-utils-stage-" + Guid.NewGuid().ToString("N"));
         CheckNoLinks(Path.GetDirectoryName(rollback)!); Directory.CreateDirectory(rollback);
-        var retainRollback = false;
+        foreach (var change in item.Changes.Where(change => change.BeforeHash is not null))
+        {
+            token.ThrowIfCancellationRequested();
+            var original = Path.Combine(source, change.Path); UserDataStore.Check(original);
+            var copy = Path.Combine(rollback, change.Path); Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            await CopyPrivateFileAsync(original, copy, false, token);
+            if (FileHash(copy, token) != change.BeforeHash) throw new AppException("STALE_BASELINE", "本轮回滚快照与准备基线不一致", 3);
+        }
+        AssertSame(item.Before, item.Scope.Inventory(source, token));
+        token.ThrowIfCancellationRequested();
+        committing?.Invoke();
+        List<string> written = [];
         try
         {
-            foreach (var change in item.Changes.Where(change => change.BeforeHash is not null))
+            foreach (var change in item.Changes)
             {
-                token.ThrowIfCancellationRequested();
-                var original = Path.Combine(source, change.Path); UserDataStore.Check(original);
-                var copy = Path.Combine(rollback, change.Path); Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-                File.Copy(original, copy);
-                if (FileHash(copy, token) != change.BeforeHash) throw new AppException("STALE_BASELINE", "本轮回滚快照与准备基线不一致", 3);
-            }
-            AssertSame(item.Before, Inventory(source, token));
-            token.ThrowIfCancellationRequested();
-            committing?.Invoke();
-            List<string> written = [];
-            try
-            {
-                foreach (var change in item.Changes)
+                var destination = Path.Combine(source, change.Path);
+                UserDataStore.Check(destination);
+                var currentHash = File.Exists(destination) ? FileHash(destination, CancellationToken.None) : null;
+                if (currentHash != change.BeforeHash) throw new AppException("STALE_BASELINE", "目标文件在提交期间发生变化", 3);
+                written.Add(change.Path);
+                if (change.AfterHash is null) File.Delete(destination);
+                else
                 {
-                    var destination = Path.Combine(source, change.Path);
-                    UserDataStore.Check(destination);
-                    var currentHash = File.Exists(destination) ? FileHash(destination, CancellationToken.None) : null;
-                    if (currentHash != change.BeforeHash) throw new AppException("STALE_BASELINE", "目标文件在提交期间发生变化", 3);
-                    written.Add(change.Path);
-                    if (change.AfterHash is null) File.Delete(destination);
-                    else
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                        CopyAtomic(Path.Combine(item.Staging, change.Path), destination);
-                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    CopyAtomic(Path.Combine(item.Staging, change.Path), destination);
                 }
-                AssertSame(item.After, Inventory(source, CancellationToken.None));
-                return await projects.InspectAsync(entry, CancellationToken.None);
             }
-            catch
-            {
-                if (!RestoreWrittenFilesFromBackup(source, rollback, item.Changes, written))
-                {
-                    retainRollback = true;
-                    throw new AppException("RESTORE_REQUIRED", "修改失败, 部分文件存在外部变化或无法恢复。已保留本轮回滚快照与现有内容, 请核对后继续", 4);
-                }
-                throw new AppException("CHANGE_ROLLED_BACK", "修改失败, 已恢复本轮修改前的文件", 4);
-            }
+            AssertSame(item.After, item.Scope.Inventory(source, CancellationToken.None));
+            return await projects.InspectAsync(entry, CancellationToken.None);
         }
-        finally { if (!retainRollback) TryDeleteStage(rollback); }
+        catch
+        {
+            if (!RestoreWrittenFilesFromBackup(source, rollback, item.Changes, written))
+                throw new AppException("RESTORE_REQUIRED", "修改失败, 部分文件存在外部变化或无法恢复。已保留本轮回滚快照与现有内容, 请核对后继续", 4);
+            throw new AppException("CHANGE_ROLLED_BACK", "修改失败, 已恢复本轮修改前的文件", 4);
+        }
     }
 
     /// <summary>先验证整棵临时树的绝对范围及重解析点, 再逐文件删除; 不使用递归删除.</summary>
@@ -199,7 +206,9 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
         {
             var root = Path.GetFullPath(staging);
             if (!Path.GetFileName(root).StartsWith(".pbi-utils-stage-", StringComparison.Ordinal)) return false;
-            if (!Directory.Exists(root)) return true;
+            UserDataStore.Check(root);
+            try { _ = File.GetAttributes(root); }
+            catch (Exception missing) when (missing is DirectoryNotFoundException or FileNotFoundException) { return true; }
             List<string> directories = [], files = [];
             void Collect(string directory)
             {

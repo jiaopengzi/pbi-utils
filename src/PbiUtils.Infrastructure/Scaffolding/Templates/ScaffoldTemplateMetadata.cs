@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using PbiUtils.Application.Scaffolding;
+using PbiUtils.Infrastructure.Models.Pbip;
 using static PbiUtils.Infrastructure.Scaffolding.ScaffoldModelFiles;
 
 namespace PbiUtils.Infrastructure.Scaffolding.Templates;
@@ -34,18 +35,16 @@ internal static class ScaffoldTemplateMetadata
         var prefix = Path.GetRelativePath(staging, report).Replace('\\', '/') + "/definition/pages/";
         var orderFile = template.Files.SingleOrDefault(file => file.RelativePath == prefix + "pages.json");
         using var order = orderFile is null ? null : ParseJson(orderFile.Content);
-        var names = order?.RootElement.TryGetProperty("pageOrder", out var values) == true ? values.EnumerateArray().Select(value => value.GetString()!).ToArray() : [];
-        foreach (var file in template.Files.Where(file => file.RelativePath.StartsWith(prefix, StringComparison.Ordinal) && file.RelativePath.EndsWith("/page.json", StringComparison.Ordinal)))
+        foreach (var file in template.Files.Where(file => file.RelativePath.StartsWith(prefix, StringComparison.Ordinal) && file.RelativePath.EndsWith("/page.json", StringComparison.Ordinal)
+            && file.RelativePath.IndexOf('/', prefix.Length) == file.RelativePath.Length - "/page.json".Length))
         {
             using var page = ParseJson(file.Content); var root = page.RootElement;
             var name = root.GetProperty("name").GetString()!;
             var display = root.GetProperty("displayName").GetString()!;
-            var ordinal = Array.IndexOf(names, name);
             result.Add(new(StringComparer.Ordinal)
             {
                 ["name"] = name,
                 ["displayName"] = display,
-                ["ordinal"] = Math.Max(0, ordinal).ToString(CultureInfo.InvariantCulture),
                 ["height"] = root.GetProperty("height").ToString(),
                 ["width"] = root.GetProperty("width").ToString(),
                 ["displayOption"] = root.TryGetProperty("displayOption", out var option) ? option.GetString()! : "FitToPage",
@@ -65,7 +64,9 @@ internal static class ScaffoldTemplateMetadata
                 ["note"] = "",
             });
         }
-        return result;
+        var ordered = PbirPageOrder.Apply(order?.RootElement, result, row => row["name"], row => row["displayName"]);
+        for (var index = 0; index < ordered.Length; index++) ordered[index]["ordinal"] = index.ToString(CultureInfo.InvariantCulture);
+        return [.. ordered];
     }
     /// <summary>与模板读取器保持相同 UTF-8 BOM 边界, 不修改源字节.</summary>
     internal static JsonDocument ParseJson(byte[] content) => JsonDocument.Parse(content.AsMemory().Span.StartsWith(Encoding.UTF8.Preamble) ? content.AsMemory(3) : content.AsMemory());

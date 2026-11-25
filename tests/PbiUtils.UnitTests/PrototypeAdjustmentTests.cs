@@ -41,7 +41,9 @@ public sealed class PrototypeAdjustmentTests : IDisposable
         Assert.Equal("第二版", Assert.Single((await projects.InspectAsync(fixture, default)).Model.Measures).Description);
         Assert.False(Directory.Exists(Path.Combine(root, "user", "backup")));
         var stale = await Prepare("不能覆盖");
-        File.WriteAllText(Path.Combine(root, "project", "external.txt"), "另一进程");
+        var external = Path.Combine(root, "project", "config", "external.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(external)!);
+        File.WriteAllText(external, "另一进程");
         Assert.Equal("STALE_BASELINE", (await Assert.ThrowsAsync<AppException>(() => workspace.PublishAsync(stale, default))).Code);
         Assert.Equal("第二版", Assert.Single((await projects.InspectAsync(fixture, default)).Model.Measures).Description);
         var cancelled = await Prepare("第一版");
@@ -53,7 +55,7 @@ public sealed class PrototypeAdjustmentTests : IDisposable
         var direct = await Prepare("第三版");
         await workspace.PublishAsync(direct, default);
         Assert.Equal("第三版", Assert.Single((await projects.InspectAsync(fixture, default)).Model.Measures).Description);
-        Assert.Equal("另一进程", File.ReadAllText(Path.Combine(root, "project", "external.txt")));
+        Assert.Equal("另一进程", File.ReadAllText(external));
         Assert.Equal("not a valid historical manifest", File.ReadAllText(historical));
         Assert.Equal([historical], Directory.GetFiles(Path.Combine(root, "user", "backup"), "*", SearchOption.AllDirectories));
         Assert.Empty(Directory.GetDirectories(root, ".pbi-utils-stage-*"));

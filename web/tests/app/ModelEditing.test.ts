@@ -12,6 +12,7 @@ import { ElMessageBox, type MessageBoxData } from "element-plus"
 import { BridgeClient, type ProjectSnapshot } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
+import { setLocale } from "@/i18n"
 import App from "@/app/App.vue"
 import ModelPanel from "@/app/ModelPanel.vue"
 import ModelEditPanel from "@/app/ModelEditPanel.vue"
@@ -95,6 +96,36 @@ it("顶栏仅在保存未完成时提供重试, 放弃需要确认, 重试直接
         wrapper.unmount()
         request.mockRestore()
         confirm.mockRestore()
+        vi.unstubAllGlobals()
+    }
+})
+
+it("离线文件已保存时单独显示可关闭的清理警告, 英文界面保留完整目录", async () => {
+    vi.stubGlobal("chrome", { webview: new MockTransport() })
+    const wrapper = mount(App)
+    try {
+        await flushPromises()
+        const project = structuredClone(previewProject)
+        await wrapper.get('nav button[aria-label="连接"]').trigger("click")
+        await flushPromises()
+        wrapper.findComponent(PowerBiPanel).vm.$emit("connected", project)
+        await wrapper.get('nav button[aria-label="模型"]').trigger("click")
+        await flushPromises()
+        setLocale("en-us")
+        const path = "C:\\临时工程\\.pbi-utils-stage-123"
+        const saved = { ...project, warnings: [...project.warnings, `当前 PBIP 文件已保存。临时目录尚未清理: ${path}`] }
+        wrapper.findComponent(ModelPanel).vm.$emit("updated", saved)
+        await flushPromises()
+        wrapper.findComponent(ModelPanel).vm.$emit("updated", { ...saved })
+        await flushPromises()
+        const matching = [...document.querySelectorAll(".el-message")].filter((node) => node.textContent.includes(path))
+        expect(matching).toHaveLength(1)
+        expect(matching[0]!.textContent).toContain(`The PBIP file was saved. Temporary folders remain: ${path}`)
+        expect(matching[0]!.querySelector(".el-message__closeBtn")).not.toBeNull()
+        expect(wrapper.get(".header-actions").text()).not.toContain("Retry")
+    } finally {
+        wrapper.unmount()
+        setLocale("zh-cn")
         vi.unstubAllGlobals()
     }
 })

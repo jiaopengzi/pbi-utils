@@ -119,39 +119,36 @@ public sealed class ProjectReader : IProjectReader
         }
     }
 
-    /// <summary>只读 PBIR 页面和视觉身份, 未知 Schema 返回警告式阻断而非猜测.</summary>
+    /// <summary>从报表实际页和视觉定义读取身份, 再按可选元数据排序. 目录名只用于定位定义.</summary>
+    /// <param name="scan">负责本工程路径、大小和内容复核的扫描器.</param>
+    /// <param name="report">当前入口绑定的报表目录.</param>
+    /// <returns>排序后的页面及其视觉对象.</returns>
+    /// <exception cref="AppException">定义重复、路径不安全或超过扫描预算.</exception>
     private static PageInfo[] ReadPages(Scan scan, string report)
     {
         var definition = Path.Combine(report, "definition");
         scan.Json(Path.Combine(definition, "report.json"));
         var pagesRoot = Path.Combine(definition, "pages");
-        var index = scan.Json(Path.Combine(pagesRoot, "pages.json"));
-        var order = index.GetProperty("pageOrder").EnumerateArray().Select(x => x.GetString()!).ToArray();
-        if (order.Distinct(StringComparer.Ordinal).Count() != order.Length) throw new AppException("INVALID_REPORT_REFERENCE", "报表页面 ID 重复");
-        return [.. order.Select(id =>
+        var indexPath = Path.Combine(pagesRoot, "pages.json");
+        JsonElement? index = File.Exists(indexPath) ? scan.Json(indexPath) : null;
+        List<PageInfo> pages = [];
+        foreach (var directory in scan.DefinitionDirectories(pagesRoot, "page.json"))
         {
-            if (string.IsNullOrWhiteSpace(id) || id.IndexOfAny(['/', '\\', ':']) >= 0 || id is "." or "..")
-                throw new AppException("INVALID_REPORT_REFERENCE", "页面 ID 无效");
-            var directory = scan.Resolve(pagesRoot, id);
             var page = scan.Json(Path.Combine(directory, "page.json"));
-            if (page.GetProperty("name").GetString() != id) throw new AppException("INVALID_REPORT_REFERENCE", "页面 ID 与目录不一致");
-            var visualsRoot = Path.Combine(directory, "visuals");
             List<VisualInfo> visuals = [];
-            if (Directory.Exists(visualsRoot))
+            HashSet<string> visualIds = new(StringComparer.Ordinal);
+            foreach (var visualDirectory in scan.DefinitionDirectories(Path.Combine(directory, "visuals"), "visual.json"))
             {
-                EnsureNoLinks(visualsRoot);
-                foreach (var visualDirectory in Directory.GetDirectories(visualsRoot))
-                {
-                    var visual = scan.Json(Path.Combine(visualDirectory, "visual.json"));
-                    var visualId = visual.GetProperty("name").GetString()!;
-                    if (visualId != Path.GetFileName(visualDirectory)) throw new AppException("INVALID_REPORT_REFERENCE", "视觉 ID 与目录不一致");
-                    var position = visual.TryGetProperty("position", out var p) ? p : default;
-                    visuals.Add(new(visualId, visual.TryGetProperty("visual", out var v) && v.TryGetProperty("visualType", out var type) ? type.GetString()! : "unknown",
-                        Number(position, "x"), Number(position, "y"), Number(position, "width"), Number(position, "height")));
-                }
+                var visual = scan.Json(Path.Combine(visualDirectory, "visual.json"));
+                var visualId = visual.GetProperty("name").GetString()!;
+                if (string.IsNullOrWhiteSpace(visualId) || !visualIds.Add(visualId)) throw new AppException("INVALID_REPORT_REFERENCE", "视觉 ID 缺失或重复");
+                var position = visual.TryGetProperty("position", out var p) ? p : default;
+                visuals.Add(new(visualId, visual.TryGetProperty("visual", out var v) && v.TryGetProperty("visualType", out var type) ? type.GetString()! : "unknown",
+                    Number(position, "x"), Number(position, "y"), Number(position, "width"), Number(position, "height")));
             }
-            return new PageInfo(id, page.GetProperty("displayName").GetString()!, Number(page, "width"), Number(page, "height"), visuals);
-        })];
+            pages.Add(new(page.GetProperty("name").GetString()!, page.GetProperty("displayName").GetString()!, Number(page, "width"), Number(page, "height"), visuals));
+        }
+        return PbirPageOrder.Apply(index, pages, page => page.Id, page => page.DisplayName);
     }
 
     /// <summary>保持未定义坐标为 null, 不捏造默认位置.</summary>
@@ -239,6 +236,18 @@ public sealed class ProjectReader : IProjectReader
             Check(directory);
             foreach (var file in Directory.GetFiles(directory)) Bytes(file);
             foreach (var child in Directory.GetDirectories(directory)) Tree(child);
+        }
+        /// <summary>枚举可选目录的直接子定义, 逐级核验链接, 仅返回包含指定文件的目录.</summary>
+        public IEnumerable<string> DefinitionDirectories(string directory, string fileName)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            Check(directory);
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                token.ThrowIfCancellationRequested();
+                Check(child);
+                if (File.Exists(Path.Combine(child, fileName))) yield return child;
+            }
         }
         /// <summary>读取后复核已读文件 hash, 返回按相对路径排序的清单.</summary>
         public ProjectFile[] Verify()

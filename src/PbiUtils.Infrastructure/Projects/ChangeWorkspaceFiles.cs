@@ -20,6 +20,22 @@ internal sealed record FileChange(string Path, string? BeforeHash, string? After
 /// <summary>文件操作只消费 owner 提供的已冻结事实, 不决定模型写入权限或提交时机.</summary>
 internal static class ChangeWorkspaceFiles
 {
+    /// <summary>只向事务自有的普通文件复制字节, 不将来源的只读位或其他属性带入暂存和回滚目录.</summary>
+    /// <param name="from">本轮核验的来源文件.</param>
+    /// <param name="destination">事务私有目录中的目标文件.</param>
+    /// <param name="overwrite">仅替换已复制到暂存中的配置资产时启用.</param>
+    /// <param name="token">可在复制大文件的各个块之间取消.</param>
+    /// <returns>文件复制结束且两侧句柄已释放的任务.</returns>
+    /// <exception cref="IOException">来源或目标无法完整读写.</exception>
+    internal static async Task CopyPrivateFileAsync(string from, string destination, bool overwrite, CancellationToken token)
+    {
+        UserDataStore.Check(from);
+        UserDataStore.Check(destination);
+        using var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        using var output = new FileStream(destination, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
+        await input.CopyToAsync(output, token).ConfigureAwait(false);
+    }
+
     /// <summary>大资产逐块复制到同目录临时文件后替换, 不将 CSV 整块载入内存.</summary>
     internal static void CopyAtomic(string from, string destination)
     {
@@ -58,37 +74,6 @@ internal static class ChangeWorkspaceFiles
         return complete;
     }
 
-    /// <summary>从完整项目根枚举相对文件, 排除缓存和本地设置; 同级 data CSV 单独计入资产预算.</summary>
-    /// <param name="root">由 PBIP 入口固定解析的完整项目根, 不以模型清单相对根替代.</param>
-    /// <param name="token">目录枚举和逐块计算指纹时检查的取消令牌.</param>
-    /// <returns>相对于项目根的完整文件指纹, 文件新增和删除均参与并发复核.</returns>
-    /// <exception cref="AppException">链接或预算不安全, 不返回部分文件清单.</exception>
-    internal static Dictionary<string, string> Inventory(string root, CancellationToken token)
-    {
-        Dictionary<string, string> result = new(StringComparer.Ordinal);
-        long size = 0;
-        long definitionBytes = 0;
-        void Walk(string directory)
-        {
-            token.ThrowIfCancellationRequested();
-            CheckNoLinks(directory);
-            foreach (var path in Directory.GetFiles(directory))
-            {
-                CheckNoLinks(path);
-                var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
-                if (Path.GetFileName(path) is "cache.abf" or "localSettings.json") continue;
-                size += new FileInfo(path).Length;
-                var asset = relative.StartsWith("data/", StringComparison.Ordinal) && Path.GetExtension(path).Equals(".csv", StringComparison.OrdinalIgnoreCase);
-                if (!asset) definitionBytes += new FileInfo(path).Length;
-                if (size > 8L * 1024 * 1024 * 1024 || definitionBytes > 128L * 1024 * 1024 || result.Count >= 10000)
-                    throw new AppException("PROJECT_TOO_LARGE", "工程定义或资产超出独立大小限制", 3);
-                result.Add(relative, FileHash(path, token));
-            }
-            foreach (var child in Directory.GetDirectories(directory)) Walk(child);
-        }
-        Walk(root);
-        return result.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-    }
     /// <summary>完整文件清单必须一致, 包括新增和删除.</summary>
     internal static void AssertSame(Dictionary<string, string> expected, Dictionary<string, string> current)
     {

@@ -316,6 +316,16 @@ public sealed class SampleDataAlgorithmTests
     [InlineData(SampleTables.FileOrder, 1, "OC_0000001", true, "zh-cn")]
     [InlineData(SampleTables.FileOrder, 2, "SC_missing", true, "zh-cn")]
     [InlineData(SampleTables.FileOrder, 3, "2024-02-31", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, 4, "2024-02-31", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, 4, "2020-12-31", true, "zh-cn")]
+    [InlineData(SampleTables.FileProduct, 4, "not-a-price", true, "zh-cn")]
+    [InlineData(SampleTables.FileProduct, 4, "-1", false, "zh-cn")]
+    [InlineData(SampleTables.FileProduct, 4, "Infinity", true, "zh-cn")]
+    [InlineData(SampleTables.FileSaleTarget, 1, "SC_missing", true, "zh-cn")]
+    [InlineData(SampleTables.FileSaleTarget, 3, "2024-01-28", true, "zh-cn")]
+    [InlineData(SampleTables.FileSaleTarget, 5, "2024-02-31", true, "zh-cn")]
+    [InlineData(SampleTables.FileSaleTarget, 5, "2020-01-01", true, "zh-cn")]
+    [InlineData(SampleTables.FileSaleTarget, 6, "2030-12-31", true, "zh-cn")]
     [InlineData(SampleTables.FileOrder, 5, "CC_missing", true, "zh-cn")]
     [InlineData(SampleTables.FileOrderItem, 1, "OC_missing", true, "en-us")]
     public void RejectsInvalidHistoricalFactWithLocationBeforeWriting(string file, int column, string value, bool hasTargets, string locale)
@@ -330,6 +340,7 @@ public sealed class SampleDataAlgorithmTests
         Assert.Contains(file, error.Message, StringComparison.Ordinal);
         Assert.Contains(locale == "en-us" ? "row 3" : "第 3 行", error.Message, StringComparison.Ordinal);
         if (locale == "en-us") Assert.Contains("The referenced order does not exist", error.Message, StringComparison.Ordinal);
+        if (file == SampleTables.FileProduct) Assert.Contains(storage.Tables[file][1][1], error.Message, StringComparison.Ordinal);
         Assert.Contains(SampleTables.Header(file)[column], error.Message, StringComparison.Ordinal);
         Assert.Equal(0, storage.AppendCount);
     }

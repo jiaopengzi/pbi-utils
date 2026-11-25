@@ -11,7 +11,7 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback } from "@/composables/ui/useFeedback"
 import { sameConfigurationTarget } from "@/features/configuration/context"
 import type { ConfigurationOperation } from "@/features/configuration/draft"
-import { calendarRefreshWarning } from "@/i18n/hostMessages"
+import { calendarRefreshWarning, savedStageWarningPrefix } from "@/i18n/hostMessages"
 
 /** 提供仅在收到本次终态时调用的配置反馈. 消息跟随当前语言, 卸载后由共享反馈通道丢弃. */
 export function useConfigurationFeedback() {
@@ -25,6 +25,7 @@ export function useConfigurationFeedback() {
         for (const warning of original.project.warnings) previous.set(warning, (previous.get(warning) ?? 0) + 1)
         const added = new Set<string>()
         for (const warning of value.project.warnings) {
+            if (warning.startsWith(savedStageWarningPrefix)) continue
             const count = previous.get(warning) ?? 0
             if (count) previous.set(warning, count - 1)
             else added.add(warning)
@@ -41,7 +42,7 @@ export function useConfigurationFeedback() {
         const desktop = isConnectedDesktopProject(value.project)
         const applied = t(desktop ? "model.desktopUpdated" : "configuration.applied")
         if (operation === "calendar" && !value.noChanges) {
-            const warnings = new Set(value.project.warnings)
+            const warnings = new Set(value.project.warnings.filter((warning) => !warning.startsWith(savedStageWarningPrefix)))
             // 同一模型可以连续两次需要刷新; 以每次真实提交的回执为准, 其余警告跳过已存在的快照说明.
             const refresh = desktop && warnings.delete(calendarRefreshWarning)
             for (const warning of current.project.warnings) warnings.delete(warning)

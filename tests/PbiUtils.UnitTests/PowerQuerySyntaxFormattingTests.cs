@@ -15,6 +15,10 @@ public sealed class PowerQuerySyntaxFormattingTests
     /// <summary>从紧凑的合法 M 排出规范短式, 第二次格式化保留相同的标识符、运算符和字面量.</summary>
     [Theory]
     [InlineData("{1+2..10-1,.5..1.5}", "{1 + 2 .. 10 - 1, .5 .. 1.5}")]
+    [InlineData("[1EUR=7][1EUR]", "[1EUR = 7][1EUR]")]
+    [InlineData("[1each=1e+3][1each]", "[1each = 1e+3][1each]")]
+    [InlineData("[1EUR  amount=7][1EUR  amount]", "[1EUR  amount = 7][1EUR  amount]")]
+    [InlineData("{1E2,1e-2,1.25E+3}", "{1E2, 1e-2, 1.25E+3}")]
     [InlineData("(x as function) as null=>...", "(x as function) as null => ...")]
     [InlineData("type table [A,optional B=nullable number]", "type table [A, optional B = nullable number]")]
     [InlineData("#\"Sales Area\"!#\"Get Sales\"(1)", "#\"Sales Area\"!#\"Get Sales\"(1)")]
@@ -52,6 +56,9 @@ public sealed class PowerQuerySyntaxFormattingTests
     /// <summary>范围只在列表项中有意义, 不把残缺范围或混用的字段名格式化为成功结果.</summary>
     [Theory]
     [InlineData("1..3")]
+    [InlineData("1e")]
+    [InlineData("1E+")]
+    [InlineData("1EUR")]
     [InlineData("f(1..3)")]
     [InlineData("{1..2..3}")]
     [InlineData("[#\"First\" Second = 1]")]

@@ -22,6 +22,22 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-template-loading-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>模板的导航行使用和报表检查一致的顺序, 包含未列出的页面并连续编号.</summary>
+    [Fact]
+    public void TemplatePageRowsFollowDefinedPageOrder()
+    {
+        var files = new ScaffoldTemplateFile[] {
+            new("report/definition/pages/pages.json", """{"pageOrder":["absent","p2"]}"""u8.ToArray()),
+            new("report/definition/pages/First/page.json", """{"name":"p1","displayName":"Zulu","height":10,"width":10}"""u8.ToArray()),
+            new("report/definition/pages/Second/page.json", """{"name":"p2","displayName":"Middle","height":10,"width":10}"""u8.ToArray()),
+            new("report/definition/pages/Third/page.json", """{"name":"p3","displayName":"Alpha","height":10,"width":10}"""u8.ToArray()),
+        };
+        var template = new ResolvedPbipTemplate(new("fixture", "fixture", "user", "", "", []), "project.pbip", files);
+        var rows = ScaffoldTemplateMetadata.PageConfiguration(template, Path.Combine(root, "report"), root);
+        Assert.Equal(["p2", "p3", "p1"], rows.Select(row => row["name"]));
+        Assert.Equal(["0", "1", "2"], rows.Select(row => row["ordinal"]));
+    }
+
     /// <summary>辅助表预览与写入共享的目录应逐字匹配示例模型中同名的 M 查询.</summary>
     [Fact]
     public void CatalogMatchesSamplePowerQueryLayout()

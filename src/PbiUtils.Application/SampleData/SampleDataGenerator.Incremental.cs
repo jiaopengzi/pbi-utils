@@ -31,15 +31,7 @@ public sealed partial class SampleDataGenerator
         var hasTargets = storage.Exists(SampleTables.FileSaleTarget);
         LoadOrderItems(storage, locations, hasTargets);
         var observedThrough = max is { } latest && latest > _end ? latest : _end;
-        if (hasTargets)
-        {
-            // 前置追加时保留已有目标覆盖的最后一天, 即使当天或整月没有订单.
-            foreach (var (row, line) in ReadRows(storage, SampleTables.FileSaleTarget))
-            {
-                var through = ReadDate(row, 6, SampleTables.FileSaleTarget, line);
-                if (through > observedThrough) observedThrough = through;
-            }
-        }
+        if (hasTargets) observedThrough = ReadTargetWindow(storage, stores, observedThrough);
         GenerateOrders(storage, true, number);
         if (hasTargets) GenerateSaleTargets(storage, observedThrough);
         Report(100, "stageDone");
@@ -47,18 +39,19 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>读取 T00/T01/T02, 按原行序计算门店系数并返回核验订单归属所需的门店及客户注册日.</summary>
-    private (HashSet<string> Stores, Dictionary<string, DateOnly> Registrations) LoadExistingDimensions(ISampleTableStorage storage)
+    private (Dictionary<string, Store> Stores, Dictionary<string, DateOnly> Registrations) LoadExistingDimensions(ISampleTableStorage storage)
     {
-        HashSet<string> stores = [];
+        Dictionary<string, Store> stores = [];
         Dictionary<string, DateOnly> registrations = [];
-        foreach (var (r, _) in ReadRows(storage, SampleTables.FileProduct))
-            _products.Add(new(ParseInt(r[0]), r[1], r[2], r[3], ParseFloat(r[4]), ParseFloat(r[5])));
+        foreach (var (r, line) in ReadRows(storage, SampleTables.FileProduct))
+        {
+            var price = ReadMoney(r, 4, SampleTables.FileProduct, line);
+            _products.Add(new(ParseInt(r[0]), r[1], r[2], r[3], (double)price, ParseFloat(r[5])));
+        }
         foreach (var (r, line) in ReadRows(storage, SampleTables.FileStore))
         {
             const string file = SampleTables.FileStore;
-            if (string.IsNullOrWhiteSpace(r[1]) || !stores.Add(r[1]))
-                throw InvalidField(file, line, 1, "门店编号为空或重复", "The store code is empty or duplicated");
-            _stores.Add(new()
+            var store = new Store
             {
                 Id = ParseInt(r[0]),
                 Code = r[1],
@@ -70,7 +63,10 @@ public sealed partial class SampleDataGenerator
                 Lat = ParseFloat(r[7]),
                 Lng = ParseFloat(r[8]),
                 CloseDate = string.IsNullOrWhiteSpace(r[9]) ? null : ReadDate(r, 9, file, line)
-            });
+            };
+            if (string.IsNullOrWhiteSpace(store.Code) || !stores.TryAdd(store.Code, store))
+                throw InvalidField(file, line, 1, "门店编号为空或重复", "The store code is empty or duplicated");
+            _stores.Add(store);
         }
         AssignStoreTraffic();
         AssignProvinceStoreComp();
@@ -88,7 +84,7 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期范围和明细关联索引.</summary>
-    private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, HashSet<string> stores,
+    private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, Dictionary<string, Store> stores,
         Dictionary<string, DateOnly> registrations, Dictionary<string, (string Store, DateOnly Date)> locations)
     {
         const string file = SampleTables.FileOrder;
@@ -101,7 +97,8 @@ public sealed partial class SampleDataGenerator
                 !int.TryParse(code.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1)
                 throw InvalidField(file, line, 1, "订单编号应为 OC_ 加正整数", "An order code must start with OC_ followed by a positive integer");
             var date = ReadDate(row, 3, file, line);
-            if (!stores.Contains(row[2])) throw InvalidField(file, line, 2, "找不到对应门店", "The referenced store does not exist");
+            if (ReadDate(row, 4, file, line) < date) throw InvalidField(file, line, 4, "送货日不能早于下单日", "The delivery date precedes the order date");
+            if (!stores.ContainsKey(row[2])) throw InvalidField(file, line, 2, "找不到对应门店", "The referenced store does not exist");
             if (row[5].Length != 0 && (!registrations.TryGetValue(row[5], out var registered) || registered >= date))
                 throw InvalidField(file, line, 5, "找不到对应客户或客户注册日未早于下单日", "The customer does not exist or registered on or after the order date");
             if (!locations.TryAdd(code, (row[2], date))) throw InvalidField(file, line, 1, "订单编号重复", "The order code is duplicated");
@@ -121,12 +118,49 @@ public sealed partial class SampleDataGenerator
         {
             if (!locations.TryGetValue(row[1], out var location))
                 throw InvalidField(file, line, 1, "找不到对应的订单主表记录", "The referenced order does not exist in the order header table");
-            if (!decimal.TryParse(row[6], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ||
-                amount != decimal.Round(amount, 2) || amount > long.MaxValue / 100m)
-                throw InvalidField(file, line, 6, "销售金额必须为可按分计数的非负十进制数", "The sales amount must be a nonnegative decimal amount representable in whole cents");
+            var amount = ReadMoney(row, 6, file, line);
             _idItem = Math.Max(_idItem, ReadAutoId(row, file, line));
             if (hasTargets) AccumulateStoreSales(location.Store, location.Date, amount);
         }
+    }
+
+    /// <summary>仅以通过门店、月份及有效营业区间核验的目标延长观察期, 包括期末无订单的日期.</summary>
+    /// <param name="storage">当前暂存历史表.</param>
+    /// <param name="stores">经核验且编号唯一的门店.</param>
+    /// <param name="observedThrough">订单与请求已覆盖的截止日.</param>
+    /// <returns>含有效历史目标的最后一天. 店月重复或日期越界时报告具体行列.</returns>
+    private DateOnly ReadTargetWindow(ISampleTableStorage storage, Dictionary<string, Store> stores, DateOnly observedThrough)
+    {
+        const string file = SampleTables.FileSaleTarget;
+        HashSet<(string, DateOnly)> seen = [];
+        foreach (var (row, line) in ReadRows(storage, file))
+        {
+            if (!stores.TryGetValue(row[1], out var store))
+                throw InvalidField(file, line, 1, "找不到对应门店", "The referenced store does not exist");
+            var month = ReadDate(row, 3, file, line);
+            if (month.Day != 1 || !seen.Add((store.Code, month)))
+                throw InvalidField(file, line, 3, "月份须为月初且每家门店每月只能有一条目标", "Each store must have a single target per month dated on the first day");
+            var from = ReadDate(row, 5, file, line);
+            var through = ReadDate(row, 6, file, line);
+            if (from.Year != month.Year || from.Month != month.Month || from < store.OpenDate)
+                throw InvalidField(file, line, 5, "目标开始日期须在本月且不早于开店日", "The target start must be in this month and on or after store opening");
+            if (through.Year != month.Year || through.Month != month.Month || through < from || store.CloseDate is { } close && through > close)
+                throw InvalidField(file, line, 6, "目标截止日期须在本月, 不早于目标开始且不晚于关店日", "The target end must be in this month, on or after the start and on or before store closure");
+            if (through > observedThrough) observedThrough = through;
+        }
+        return observedThrough;
+    }
+
+    /// <summary>读取历史单价或实绩, 仅接受可按非负整数分表示的十进制数. 无效值按 CSV 行列定位.</summary>
+    private decimal ReadMoney(string[] row, int column, string file, int line)
+    {
+        if (decimal.TryParse(row[column], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
+            && amount == decimal.Round(amount, 2) && amount <= long.MaxValue / 100m) return amount;
+        // 仅回显标准生成的 SKU 标识, 不将任意 CSV 字段拼入诊断.
+        var code = row[1];
+        var sku = file == SampleTables.FileProduct && code.Length == 10 && code.StartsWith("SKU_", StringComparison.Ordinal)
+            && code.AsSpan(4).IndexOfAnyExceptInRange('0', '9') < 0 ? code + " " : "";
+        throw InvalidField(file, line, column, sku + "金额必须为可按分计数的非负十进制数", sku + "The amount must be a nonnegative decimal amount representable in whole cents");
     }
 
     /// <summary>逐条检查取消和字段数, 返回含表头的 CSV 记录序号供业务诊断定位.</summary>

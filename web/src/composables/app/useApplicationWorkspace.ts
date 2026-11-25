@@ -14,6 +14,7 @@ import { useRecentProjects } from "@/composables/app/useRecentProjects"
 import { reconcileProjectSnapshot } from "@/features/model/reconcileProjectSnapshot"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import { elementLocale, setUiSettings } from "@/i18n"
+import { savedStageWarningPrefix } from "@/i18n/hostMessages"
 import { BridgeClient, BridgeError, hostTransport, type ProjectSnapshot } from "@/bridge/client"
 import type { ModelEditorState, ModelEditSession } from "@/features/model/modelEditSession"
 import { modelReadIdentity, modelTargetKey } from "@/features/model/modelTarget"
@@ -279,7 +280,7 @@ export function useApplicationWorkspace() {
                 ? ""
                 : result && (result.errorCode || !result.modelSaved || !result.fileSaved || !result.desktopSynchronized)
                   ? result.message
-                  : ""
+                  : (snapshot.warnings.find((warning) => warning.startsWith(savedStageWarningPrefix)) ?? "")
     }
     /** Desktop 恢复只回读连接模型且不撤销或重放已发生提交; 离线目标沿用原保存和草稿恢复. */
     async function finishEdits(discard = false) {

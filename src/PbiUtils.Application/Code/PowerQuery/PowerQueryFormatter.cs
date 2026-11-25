@@ -137,11 +137,14 @@ public static partial class PowerQueryFormatter
                     }
                     if (position < source.Length && source[position] is 'e' or 'E')
                     {
-                        position++;
-                        if (position < source.Length && source[position] is '+' or '-') position++;
-                        var digits = position;
-                        while (position < source.Length && char.IsAsciiDigit(source[position])) { token.ThrowIfCancellationRequested(); position++; }
-                        if (position == digits) throw Invalid();
+                        // E 后有实际指数数字时才属于数值, 否则交给名称扫描和所在语法位置判定, 如 [1EUR].
+                        var digits = position + 1;
+                        if (digits < source.Length && source[digits] is '+' or '-') digits++;
+                        if (digits < source.Length && char.IsAsciiDigit(source[digits]))
+                        {
+                            position = digits + 1;
+                            while (position < source.Length && char.IsAsciiDigit(source[position])) { token.ThrowIfCancellationRequested(); position++; }
+                        }
                     }
                 }
             }

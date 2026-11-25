@@ -21,6 +21,52 @@ namespace PbiUtils.UnitTests;
 
 public sealed class DaxFormatterTests
 {
+    /// <summary>查询参数始终保留为同一个标识符, 两种样式都保留绑定和同名字符串原文.</summary>
+    [Theory]
+    [InlineData(DaxFormattingStyle.Long)]
+    [InlineData(DaxFormattingStyle.Short)]
+    public void PreservesQueryParameterBindings(DaxFormattingStyle style)
+    {
+        const string source = """EVALUATE ROW("Actual", @Amount+3, "@Amount", @_税率2)""";
+        var formatted = DaxFormatter.Format(source, style);
+        Assert.Contains("@Amount + 3", formatted, StringComparison.Ordinal);
+        Assert.Contains("@_税率2", formatted, StringComparison.Ordinal);
+        Assert.Contains("\"@Amount\"", formatted, StringComparison.Ordinal);
+        Assert.Equal(formatted, DaxFormatter.Format(formatted, style));
+    }
+
+    /// <summary>完整定义保留业务名称内的字符, 仍对正文运算符与调用排版, 再次格式化保持相同名称.</summary>
+    [Theory]
+    [InlineData("Gross-Profit")]
+    [InlineData("Gross  Profit")]
+    [InlineData("2026 年-毛利率 %")]
+    [InlineData("Profit  by Region")]
+    [InlineData("Order  Amount")]
+    [InlineData("Gross  Profit (USD)")]
+    [InlineData("Margin / Unit")]
+    [InlineData("%  Margin")]
+    public void PreservesCompleteMeasureDefinitionName(string name)
+    {
+        var formatted = DaxFormatter.Format(name + "  =ABS(-1)+2");
+        Assert.Equal(name + " =\nABS ( -1 ) + 2", formatted);
+        Assert.Equal(formatted, DaxFormatter.Format(formatted));
+    }
+
+    /// <summary>完整定义的前置注释保持独立; 函数、数值和参数比较及真正的查询仍按表达式布局.</summary>
+    [Theory]
+    [InlineData("/* note=x */ Gross  Profit=1", "/* note=x */\nGross  Profit =\n1")]
+    [InlineData("ABS(1)=2", "ABS ( 1 ) = 2")]
+    [InlineData("Local.Probe(1)=2", "Local.Probe ( 1 ) = 2")]
+    [InlineData("1+2=3", "1 + 2 = 3")]
+    [InlineData("@Amount=42", "@Amount = 42")]
+    [InlineData("IF(1=2,3,4)", "IF ( 1 = 2, 3, 4 )")]
+    [InlineData("EVALUATE FILTER(T,[A]=2)", "EVALUATE\nFILTER ( T, [A] = 2 )")]
+    public void DistinguishesMeasureNameFromQueryAndComparison(string source, string expected)
+    {
+        Assert.Equal(expected, DaxFormatter.Format(source));
+        Assert.Equal(expected, DaxFormatter.Format(expected));
+    }
+
     /// <summary>度量值正文显式保留定义头后的 LF 和顶格正文, 首部已有空白不累积且字符串内部不改写.</summary>
     [Fact]
     public void FormatsMeasureBodyWithLeadingLineAndPreservesMultilineLiteral()

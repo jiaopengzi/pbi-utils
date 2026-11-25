@@ -85,46 +85,23 @@ internal static class ModelConfigurationMutation
                 model.Expressions.Add(expression); ModelConfigurationOwnership.Mark(expression, expression.Annotations);
             }
         }
-        if (request.Measures is { } definitions)
-        {
-            if (request.MeasuresMode == "config" && !fileBased)
-                throw new AppException("CONFIGURATION_ASSETS_UNSUPPORTED", "Config 模式需要已核实的本地 PBIP/PBIX 文件", 3);
-            var ownedParents = model.Tables.Where(table => ModelConfigurationOwnership.IsOwned(table, table.Annotations))
-                .ToDictionary(table => table.Name, table => ModelConfigurationOwnership.Fingerprint(table), StringComparer.Ordinal);
-            // 日期表在模板之后生成, 变量名仍须按本轮最终表集合避让, 不能只检查当前模型.
-            ScaffoldTemplateMeasureMode.Apply(model, definitions, request.MeasuresMode, roles, configuration: true,
-                reservedTableNames: request.Calendar is { } pendingCalendar ? [pendingCalendar.TableName] : null,
-                sourceDefinitions: plan.AssetContext?.ExistingConfiguration?.Measures);
-            // 仅延续更新前有效的父表归属, 同时覆盖跨表旧项删除后父表已无选中项的情形.
-            foreach (var table in model.Tables.Where(table => ownedParents.TryGetValue(table.Name, out var before)
-                && before != ModelConfigurationOwnership.Fingerprint(table))) changedTables.Add(table.Name);
-            changedTables.Add("Measure");
-        }
+        var mapped = roles.Where(pair => ScaffoldDataWriter.RoleFiles.ContainsKey(pair.Value) || pair.Value is "sample-direct" or "sample-compatible").ToArray();
+        var priorTablesForSample = request.Sample is not null && mapped.Length == 0 ? model.Tables.ToHashSet() : null;
+        if (priorTablesForSample is null) ApplyMeasures(model, plan, roles, changedTables);
         if (request.Sample is { } sampleOptions)
         {
             if (!fileBased) throw new AppException("CONFIGURATION_ASSETS_UNSUPPORTED", "当前模型没有可核实的 PBIP 文件资产能力", 3);
             var sample = stage is null ? null : ScaffoldDataWriter.Generate(stage, sampleOptions, budget, token);
-            var mapped = roles.Where(pair => ScaffoldDataWriter.RoleFiles.ContainsKey(pair.Value) || pair.Value is "sample-direct" or "sample-compatible").ToArray();
             foreach (var pair in mapped)
             {
                 var table = model.Tables.Find(pair.Key) ?? throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "生成映射表已被删除", 3);
                 ModelConfigurationOwnership.Require(table, table.Annotations);
             }
-            if (mapped.Length == 0)
+            if (priorTablesForSample is not null)
             {
-                foreach (var file in SampleTables.AllFiles)
-                {
-                    var name = Path.GetFileNameWithoutExtension(file);
-                    if (model.Tables.ContainsName(name)) throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "模拟表名称与已有对象冲突", 3);
-                    var table = new TOM.Table { Name = name };
-                    if (file != SampleTables.FileSaleTarget)
-                    {
-                        var headers = SampleTables.Header(file);
-                        for (var index = 0; index < headers.Count; index++) table.Columns.Add(new TOM.DataColumn { Name = headers[index], SourceColumn = headers[index], DataType = ScaffoldDataWriter.SampleType(file, index) });
-                    }
-                    model.Tables.Add(table); roles.Add(name, "sample-direct");
-                }
-                mapped = [.. roles.Where(pair => pair.Value == "sample-direct")];
+                if (SampleTables.AllFiles.Any(file => model.Tables.ContainsName(Path.GetFileNameWithoutExtension(file))))
+                    throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "模拟表名称与已有对象冲突", 3);
+                ScaffoldSampleModel.ApplyTables(model, roles, warnings);
             }
             if (ownership.Retail && !model.Tables["D20_大区表"].Columns.ContainsName("PbiUtilsRegionId"))
             {
@@ -181,6 +158,19 @@ internal static class ModelConfigurationMutation
             ScaffoldCalendarWriter.Write(table, calendar, true, stage, [], warnings, token, request.Locale, replacement, request.CalendarRelationships);
             roles[table.Name] = "calendar"; changedTables.Add(table.Name);
         }
+        if (priorTablesForSample is not null)
+        {
+            // 已有模型仅补缺失定义. 没有显式日期选择时仅使用唯一已核验日期角色, 不猜测同目录或同名表.
+            var calendars = roles.Where(pair => pair.Value == "calendar").Select(pair => pair.Key).ToArray();
+            var calendarName = request.Calendar?.TableName ?? (calendars.Length == 1 ? calendars[0] : null);
+            var existingMeasures = model.Tables.Find("Measure");
+            if (existingMeasures is not null && ModelConfigurationOwnership.IsOwned(existingMeasures, existingMeasures.Annotations))
+                changedTables.Add(existingMeasures.Name);
+            ScaffoldSampleModel.ApplyDefinitions(model, roles, calendarName is null ? null : model.Tables.Find(calendarName), warnings, onlyAddMissing: true);
+            changedTables.UnionWith(model.Tables.Where(table => !priorTablesForSample.Contains(table)).Select(table => table.Name));
+            // 与新建入口一致, 显式模板在基础定义之后生效, 包括隐藏已有的同名基础度量.
+            ApplyMeasures(model, plan, roles, changedTables);
+        }
         // 父表指纹包含其度量值; 只延续变更前仍有效的归属, 不替人工修改重新背书.
         var ownedPeriodParents = request.Periods is null ? new HashSet<string>(StringComparer.Ordinal)
             : model.Tables.Where(table => ModelConfigurationOwnership.IsOwned(table, table.Annotations)).Select(table => table.Name).ToHashSet(StringComparer.Ordinal);
@@ -218,7 +208,7 @@ internal static class ModelConfigurationMutation
         }
         foreach (var table in model.Tables)
             if (changedTables.Contains(table.Name))
-                ModelConfigurationOwnership.Mark(table, table.Annotations, includeChildren: request.Measures is null);
+                ModelConfigurationOwnership.Mark(table, table.Annotations, includeChildren: request.Measures is null || priorTablesForSample?.Contains(table) == false);
         if (roles.Count > 0 || ownership.Roles.Count > 0 || plan.Assets.Count > 0
             || ModelConfigurationOwnership.IsTemplateOnly(request) && model.Annotations.Find(ModelConfigurationOwnership.RolesStamp) is not null)
         {
@@ -248,4 +238,27 @@ internal static class ModelConfigurationMutation
         return derivedCalendars;
     }
 
+    /// <summary>将本次显式模板配置写入候选, 记录须重新计算归属的父表.</summary>
+    /// <param name="model">当前操作独占的模型.</param>
+    /// <param name="plan">含模板模式、定义和可信资产上下文的冻结计划.</param>
+    /// <param name="roles">与本轮其他配置共享的表角色.</param>
+    /// <param name="changedTables">累计本次已修改、需更新指纹的表名.</param>
+    /// <exception cref="AppException">Config 缺少本机资产能力或模板配置存在冲突.</exception>
+    private static void ApplyMeasures(TOM.Model model, ModelConfigurationPlan plan, Dictionary<string, string> roles, HashSet<string> changedTables)
+    {
+        var request = plan.Request;
+        if (request.Measures is not { } definitions) return;
+        if (request.MeasuresMode == "config" && plan.AssetRoot is null)
+            throw new AppException("CONFIGURATION_ASSETS_UNSUPPORTED", "Config 模式需要已核实的本地 PBIP/PBIX 文件", 3);
+        var ownedParents = model.Tables.Where(table => ModelConfigurationOwnership.IsOwned(table, table.Annotations))
+            .ToDictionary(table => table.Name, table => ModelConfigurationOwnership.Fingerprint(table), StringComparer.Ordinal);
+        // 日期表可能在模板之后生成, 变量名须按本轮最终表集合避让, 不能只检查当前模型.
+        ScaffoldTemplateMeasureMode.Apply(model, definitions, request.MeasuresMode, roles, configuration: true,
+            reservedTableNames: request.Calendar is { } pendingCalendar ? [pendingCalendar.TableName] : null,
+            sourceDefinitions: plan.AssetContext?.ExistingConfiguration?.Measures);
+        // 仅延续更新前有效的父表归属, 同时覆盖跨表旧项删除后父表已无选中项的情形.
+        foreach (var table in model.Tables.Where(table => ownedParents.TryGetValue(table.Name, out var before)
+            && before != ModelConfigurationOwnership.Fingerprint(table))) changedTables.Add(table.Name);
+        changedTables.Add("Measure");
+    }
 }
