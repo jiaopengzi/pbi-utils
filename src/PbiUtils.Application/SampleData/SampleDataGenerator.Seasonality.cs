@@ -58,7 +58,7 @@ public sealed partial class SampleDataGenerator
     private static int CategoryIndex(string category) => category.Length > 0 && category[0] is >= 'A' and <= 'J' ? category[0] - 'A' : -1;
 
     /// <summary>城市经省份关联大区, 未知城市或大区为 -1.</summary>
-    private int RegionIndex(int cityId)
+    private int RegionIndex(long cityId)
     {
         if (!_cityToProvince.TryGetValue(cityId, out var pid) || !_provinceById.TryGetValue(pid, out var province)) return -1;
         var result = province.RegionId - 1;

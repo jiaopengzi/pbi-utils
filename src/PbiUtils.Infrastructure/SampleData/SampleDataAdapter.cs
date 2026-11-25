@@ -46,15 +46,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         {
             var (start, end) = options.Validate();
             var existing = new SampleCsvStorage(Path.Combine(root, "data"));
-            if (incremental)
-            {
-                var missing = new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer, SampleTables.FileOrder }
-                    .Where(file => !existing.Exists(file)).ToArray();
-                if (missing.Length > 0)
-                    throw new AppException("SAMPLE_NO_BASE_DATA", options.Locale == "en-us"
-                        ? $"Required sample CSV files are missing: {string.Join(", ", missing)}. Restore them or generate the full sample."
-                        : $"目录缺少基础示例 CSV: {string.Join(", ", missing)}. 请先补齐或全量生成.", 3);
-            }
+            if (incremental) SampleTables.RequireAppendFiles(existing, options.Locale);
             if (!incremental && (SampleTables.AllFiles.Any(existing.Exists) || Directory.Exists(Path.Combine(root, "pbip"))) && !overwrite)
                 throw new AppException("SAMPLE_OVERWRITE_REQUIRED", "目录已有示例数据, 请先明确确认覆盖.", 3);
             var baseline = Fingerprint(root, cancellationToken);
@@ -76,7 +68,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                     lastPercent = Math.Clamp(value.Percent, lastPercent, 99);
                     if (value.Stage != "stageDone") progress?.Report(value with { Percent = lastPercent });
                 }));
-                var result = incremental ? generator.AppendIncremental(storage, cancellationToken) : generator.GenerateAll(storage, cancellationToken);
+                var result = incremental ? generator.AppendIncremental(storage, hasTemplate, cancellationToken) : generator.GenerateAll(storage, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(new(lastPercent, "stagePbip"));
                 var projectFiles = project?.Update(stage, options, storage, cancellationToken);

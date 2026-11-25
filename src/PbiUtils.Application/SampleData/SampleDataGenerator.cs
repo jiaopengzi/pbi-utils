@@ -19,7 +19,7 @@ public sealed partial class SampleDataGenerator
     private readonly Random _random;
     private readonly IProgress<SampleDataProgress>? _progress;
     private readonly int _windowDays;
-    private readonly Dictionary<int, int> _cityToProvince;
+    private readonly Dictionary<long, int> _cityToProvince;
     private readonly Dictionary<int, SampleProvince> _provinceById;
     private readonly Dictionary<int, SampleCity[]> _provinceCities;
     private readonly Dictionary<int, double> _provinceCityFactor;
@@ -51,7 +51,7 @@ public sealed partial class SampleDataGenerator
         public required string Name { get; init; }
         public required string Manager { get; init; }
         public DateOnly OpenDate { get; set; }
-        public int CityId { get; init; }
+        public long CityId { get; init; }
         public required string City { get; init; }
         public double Lat { get; init; }
         public double Lng { get; init; }
@@ -92,7 +92,7 @@ public sealed partial class SampleDataGenerator
         _progress = progress;
         if (dataset.Provinces.Count == 0 || dataset.Cities.Count == 0 || dataset.FirstNames.Count == 0 || dataset.LastNames.Count == 0)
             throw new AppException("SAMPLE_RESOURCE_INVALID", "示例基础地理或姓名资源为空.", 3);
-        _cityToProvince = dataset.Cities.ToDictionary(c => c.CityId, c => c.ProvinceId);
+        _cityToProvince = dataset.Cities.ToDictionary(c => (long)c.CityId, c => c.ProvinceId);
         _provinceById = dataset.Provinces.ToDictionary(p => p.ProvinceId);
         _provinceCities = dataset.Cities.GroupBy(c => c.ProvinceId).ToDictionary(g => g.Key, g => g.OrderBy(c => CityOrderFactor(c.CityId)).ThenBy(c => c.CityId).ToArray());
         _provinceCityFactor = _provinceCities.ToDictionary(p => p.Key, p => p.Value.Average(c => CityOrderFactor(c.CityId)));
@@ -258,7 +258,7 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>城市订单量系数向 1 压缩一半, 保持相对排序与均值.</summary>
-    private static double CityOrderFactor(int cityId) => 1 + (RegionOrderFactor[cityId % RegionOrderFactor.Length] - 1) * 0.5;
+    private static double CityOrderFactor(long cityId) => 1 + (RegionOrderFactor[Math.Abs(cityId % RegionOrderFactor.Length)] - 1) * 0.5;
     /// <summary>银行家舍入, 与上游 VBA 数值规则一致.</summary>
     internal static double Round(double value, int places) { var scale = Math.Pow(10, Math.Max(0, places)); return Math.Round(value * scale, MidpointRounding.ToEven) / scale; }
     /// <summary>零位银行家舍入并转换整数, 溢出时明确失败.</summary>
@@ -266,7 +266,7 @@ public sealed partial class SampleDataGenerator
     /// <summary>非负期望的无偏随机向下舍入, 支持低于 0.5 的稀疏出单.</summary>
     private int StochasticFloor(double value) { if (value <= 0) return 0; var floor = Math.Floor(value); return checked((int)floor + (_random.NextDouble() < value - floor ? 1 : 0)); }
     /// <summary>文化无关整数格式.</summary>
-    private static string I(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string I(long value) => value.ToString(CultureInfo.InvariantCulture);
     /// <summary>文化无关最短十进制格式, 禁用科学计数以兼容 CSV 模型分区.</summary>
     private static string F(double value) => value.ToString("0.###############################", CultureInfo.InvariantCulture);
     /// <summary>将已定价到分的单价、成交额或两位折扣以十进制直接写入 CSV.</summary>

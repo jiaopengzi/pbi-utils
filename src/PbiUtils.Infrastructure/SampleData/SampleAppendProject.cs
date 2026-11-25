@@ -112,9 +112,10 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
                 ? $"The report's Path parameter points to {actual}. The selected data directory is {expected}. Check the binding before appending."
                 : $"报表 Path 绑定的数据目录为 {actual}, 本次选择的数据目录为 {expected}. 请核对后再追加.", 3);
 
-        // 全模型引用存在仍不足以证明四个写入目标与报表一致: 目录中的旧快照也是有效文件.
+        // 四个写入目标以及待核对城市键的两张维表须与报表读取同一文件, 排除同目录旧快照.
         var queryNames = model.Expressions.Select(item => item.Name).Concat(model.Tables.Select(item => item.Name)).ToHashSet(StringComparer.Ordinal);
-        foreach (var file in new[] { SampleTables.FileInventory, SampleTables.FileOrder, SampleTables.FileOrderItem, SampleTables.FileSaleTarget })
+        foreach (var file in new[] { SampleTables.FileInventory, SampleTables.FileOrder, SampleTables.FileOrderItem, SampleTables.FileSaleTarget,
+            SampleTables.FileStore, SampleTables.FileCity })
             VerifyAppendPartition(model, parameter.Name, file, queryNames, locale, token);
 
         var queries = model.Expressions.Where(item => item.Kind == TOM.ExpressionKind.M && item != parameter).Select(item => item.Expression)
@@ -138,10 +139,10 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
                 : $"报表引用的 CSV 缺失: {string.Join(", ", missing)}. 请恢复文件后再追加.", 3);
     }
 
-    /// <summary>验证独立示例的待写表有唯一导入分区, 且其直接文件引用明确绑定当前 CSV. 无法核实时报告表、分区和文件.</summary>
+    /// <summary>验证独立示例待写或校验关系的表有唯一导入分区, 且其直接文件引用明确绑定当前 CSV. 无法核实时报告表、分区和文件.</summary>
     /// <param name="model">报表实际绑定的模型.</param>
     /// <param name="parameter">已验证指向所选 data 目录的参数名.</param>
-    /// <param name="file">追加实际写入的标准 CSV 文件名.</param>
+    /// <param name="file">追加实际读取或写入的标准 CSV 文件名.</param>
     /// <param name="queryNames">当前模型的查询名称, 用于排除遮蔽内置 M 函数的绑定.</param>
     /// <param name="locale">绑定诊断的语言.</param>
     /// <param name="token">读取分区 M 引用时响应取消.</param>

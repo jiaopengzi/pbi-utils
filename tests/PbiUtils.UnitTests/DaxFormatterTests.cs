@@ -54,6 +54,10 @@ public sealed class DaxFormatterTests
     [InlineData("EVALUATE  \"ORDER BY\"  Plan")]
     [InlineData("Net  \"after\"  cost")]
     [InlineData("2024-2025")]
+    [InlineData("2024  -  2025")]
+    [InlineData("Net--Gross")]
+    [InlineData("@销售  金额")]
+    [InlineData("Margin  (USD")]
     [InlineData("Rate (Q1)  %")]
     [InlineData("SUM (USD)  Forecast")]
     public void PreservesCompleteMeasureDefinitionName(string name)
@@ -66,6 +70,15 @@ public sealed class DaxFormatterTests
     /// <summary>完整定义的前置注释保持独立; 函数、数值和参数比较及真正的查询仍按表达式布局.</summary>
     [Theory]
     [InlineData("/* note=x */ Gross  Profit=1", "/* note=x */\nGross  Profit =\n1")]
+    [InlineData("-- note=x\nNet--Gross=1", "-- note=x\nNet--Gross =\n1")]
+    [InlineData("Net --Gross = 1", "Net --Gross = 1")]
+    [InlineData("X--comment=description\n+2", "X --comment=description\n+ 2")]
+    [InlineData("X--comment=description\r\n<=2", "X --comment=description\n<= 2")]
+    [InlineData("X--comment=description\n=2", "X --comment=description\n= 2")]
+    [InlineData("Net--Gross=ABS(1\n+2)", "Net--Gross =\nABS ( 1 + 2 )")]
+    [InlineData("Net--Gross=-1", "Net--Gross =\n-1")]
+    [InlineData("1--compare=1\n+2", "1 --compare=1\n+ 2")]
+    [InlineData("EVALUATE Sales--keep=1", "EVALUATE\nSales --keep=1")]
     [InlineData("ABS(1)=2", "ABS ( 1 ) = 2")]
     [InlineData("Local.Probe(1)=2", "Local.Probe ( 1 ) = 2")]
     [InlineData("1+2=3", "1 + 2 = 3")]
@@ -73,6 +86,9 @@ public sealed class DaxFormatterTests
     [InlineData("2024 - 2025=1", "2024 - 2025 = 1")]
     [InlineData("RATE(1,2,3)+1=2", "RATE ( 1, 2, 3 ) + 1 = 2")]
     [InlineData("ABS(1=2)", "ABS ( 1 = 2 )")]
+    [InlineData("ABS (Value=1)", "ABS ( Value = 1 )")]
+    [InlineData("Local.Probe(Value=2)", "Local.Probe ( Value = 2 )")]
+    [InlineData("Probe (Value=2)", "Probe ( Value = 2 )")]
     [InlineData("VAR Rate=1 RETURN Rate=1", "VAR Rate = 1 RETURN Rate = 1")]
     [InlineData("VAR  Growth=1 VAR NextValue=Growth+1 RETURN NextValue", "VAR Growth = 1 VAR NextValue = Growth + 1 RETURN NextValue")]
     [InlineData("VAR  Growth=\"RETURN\"", "VAR  Growth =\n\"RETURN\"")]
@@ -87,13 +103,28 @@ public sealed class DaxFormatterTests
     [InlineData("\"a=b\"=\"a=b\"", "\"a=b\" = \"a=b\"")]
     [InlineData("Value & \"after\"=\"value after\"", "Value & \"after\" = \"value after\"")]
     [InlineData("EVALUATE {2024-2025=1}", "EVALUATE\n{ 2024 - 2025 = 1 }")]
+    [InlineData("EVALUATE {2024  -  2025=1}", "EVALUATE\n{ 2024 - 2025 = 1 }")]
     [InlineData("@Amount=42", "@Amount = 42")]
+    [InlineData("@Amount + 2=42", "@Amount + 2 = 42")]
+    [InlineData("Margin  (USD = \")\"", "Margin  (USD =\n\")\"")]
     [InlineData("IF(1=2,3,4)", "IF ( 1 = 2, 3, 4 )")]
     [InlineData("EVALUATE FILTER(T,[A]=2)", "EVALUATE\nFILTER ( T, [A] = 2 )")]
     public void DistinguishesMeasureNameFromQueryAndComparison(string source, string expected)
     {
         Assert.Equal(expected, DaxFormatter.Format(source));
         Assert.Equal(expected, DaxFormatter.Format(expected));
+    }
+
+    /// <summary>完整 VAR 声明的变量值或 RETURN 表达式中可以有紧贴标识符的行注释; 通用格式页与已知正文入口保留同一语法.</summary>
+    [Theory]
+    [InlineData("VAR X=1 RETURN X--comment=description\n+2")]
+    [InlineData("VAR X=1--comment=description\n+2 RETURN X")]
+    public void KeepsLineCommentsInsideVariableBlocks(string source)
+    {
+        var formatted = DaxFormatter.Format(source);
+        Assert.Contains("--comment=description\n", formatted, StringComparison.Ordinal);
+        Assert.Equal("\n" + formatted, DaxFormatter.FormatMeasure(source));
+        Assert.Equal(formatted, DaxFormatter.Format(formatted));
     }
 
     /// <summary>度量值正文显式保留定义头后的 LF 和顶格正文, 首部已有空白不累积且字符串内部不改写.</summary>
@@ -106,6 +137,8 @@ public sealed class DaxFormatterTests
         Assert.Equal(expected, DaxFormatter.FormatMeasure(expected));
         Assert.Equal("\nT[C] = 1", DaxFormatter.FormatMeasure("T[C]=1"));
         Assert.Equal("\n2024 - 2025 = 1", DaxFormatter.FormatMeasure("2024-2025 = 1"));
+        Assert.Equal("\n2024 - 2025 = 1", DaxFormatter.FormatMeasure("2024  -  2025 = 1"));
+        Assert.Equal("\nNet --Gross = 1", DaxFormatter.FormatMeasure("Net--Gross = 1"));
         Assert.Equal("DAX_FORMAT_INVALID", Assert.Throws<AppException>(() => DaxFormatter.FormatMeasure("VAR x=1")).Code);
         Assert.Equal("1 + 2", DaxFormatter.Format("1+2"));
         Assert.Equal("\n1 + 2", Assert.Single(DaxFormatter.FormatMeasures(["1+2"])));
@@ -325,6 +358,8 @@ public sealed class DaxFormatterTests
     /// <summary>残缺词法和括号不得用猜测补齐, 全部返回稳定错误且不携带表达式.</summary>
     [Theory]
     [InlineData("SUM([x]")]
+    [InlineData("ABS (Value=1")]
+    [InlineData("Local.Probe(Value=1")]
     [InlineData("SUM([x]}")]
     [InlineData("\"private unfinished")]
     [InlineData("'table")]

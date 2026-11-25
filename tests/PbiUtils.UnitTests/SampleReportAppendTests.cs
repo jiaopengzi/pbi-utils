@@ -91,13 +91,15 @@ public sealed class SampleReportAppendTests : IDisposable
         Assert.Empty(Directory.GetDirectories(workspace, ".pbi-utils-sample-*"));
     }
 
-    /// <summary>四张待写表即使改绑同目录内真实存在的快照, 也须在追加前指出其分区及两个文件名, 保留全部文件.</summary>
+    /// <summary>待写表或门店城市关系的维表即使改绑同目录真实快照, 也须在追加前指出分区及两个文件名, 保留全部文件.</summary>
     [Theory]
     [InlineData(SampleTables.FileInventory, "zh-cn")]
     [InlineData(SampleTables.FileOrder, "en-us")]
     [InlineData(SampleTables.FileOrderItem, "zh-cn")]
     [InlineData(SampleTables.FileSaleTarget, "en-us")]
-    public async Task ReboundFactPartitionPreservesWholeProject(string file, string locale)
+    [InlineData(SampleTables.FileStore, "zh-cn")]
+    [InlineData(SampleTables.FileCity, "en-us")]
+    public async Task ReboundAppendPartitionPreservesWholeProject(string file, string locale)
     {
         var root = Path.Combine(workspace, "分区快照");
         await service.GenerateAsync(root, Initial);

@@ -56,7 +56,7 @@ table T03_入库信息表
 				let
 				  源 = Csv.Document(
 				    File.Contents(Path & "\T03_入库信息表.csv"), 
-				    [Delimiter = ",", Columns = 5, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				    [Delimiter = ",", Columns = 5, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
 				  ), 
 				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
 				  更改的类型 = Table.TransformColumnTypes(

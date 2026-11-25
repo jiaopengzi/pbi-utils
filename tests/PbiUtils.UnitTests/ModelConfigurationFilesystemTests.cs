@@ -6,6 +6,7 @@
 
 using System.Security.Cryptography;
 using PbiUtils.Application.Calendar;
+using PbiUtils.Application.SampleData;
 using PbiUtils.Application.Models.Configuration;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Infrastructure.Models.Configuration;
@@ -207,6 +208,7 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
             snapshot = await edits.EditConfigurationAndSaveAsync(prepared, default, beforeCommit: token => compiler.VerifyAsync(prepared, token));
             compiler.Release(prepared);
             using var saved = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
+            SampleModelAssert.CsvPartitions(saved.Model, SampleTables.AllFiles);
             var table = saved.Model.Tables["Measure"];
             Assert.Equal(19, table.Measures.Count);
             Assert.Equal("42", table.Measures["销售金额.单位"].Expression);

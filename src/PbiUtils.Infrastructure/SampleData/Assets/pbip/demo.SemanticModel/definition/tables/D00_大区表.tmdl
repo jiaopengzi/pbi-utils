@@ -88,7 +88,7 @@ table D00_大区表
 				let
 				  源 = Csv.Document(
 				    File.Contents(Path & "\D00_大区表.csv"), 
-				    [Delimiter = ",", Columns = 8, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				    [Delimiter = ",", Columns = 8, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
 				  ), 
 				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
 				  更改的类型 = Table.TransformColumnTypes(

@@ -7,9 +7,9 @@
 - 访问真实用户回执的验收须跨进程串行: CLI 测试的 `CLI User Data` 集合与独立 MCP smoke 共用 `scripts/tests/AcceptanceUserDataLease.cs` 测试租约. PowerShell 通过 `AcceptanceUserDataLease.ps1` 取得租约并在子进程排空/回执清理之后 finally 释放. 新的同类脚本沿用该入口; 子产品进程不重复申请, `mcp-write-positive.ps1` 由其 CLI 测试集合持有, 避免父子等待. 此锁只协调测试, 不替代产品并发保护, 不控制用户手动启动的程序; 超时明确失败, 不删除产品锁或清空回执.
 
 - `src/PbiUtils.Cli/Mcp/` 以 `pbi-utils.exe mcp serve` 托管官方 C# MCP SDK 的 stdio 服务. 产品运行无需 Node 或开发 SDK, 不新增 HTTP 端口/系统常驻服务, 不自动修改第三方客户端配置.
-- 单次 CLI JSON 为一个完整文档. 显式 desktop session 每个请求即时返回一行 JSON, 首错退出, EOF 排空; MCP stdout 则只承载协议帧, 日志和诊断不得混入. 版本由中央配置与锁文件读取, 不手写旧协议实现或擅自扩大依赖升级.
+- 单次业务命令使用 `--json` 返回一个完整文档. 帮助和版本元命令优先, 输出文本. 显式 desktop session 每个请求即时返回一行 JSON, 首错退出, EOF 排空; MCP stdout 则只承载协议帧, 日志和诊断不得混入. 版本由中央配置与锁文件读取, 不手写旧协议实现或擅自扩大依赖升级.
 - 协议使用官方 SDK 的默认协商能力, McpServerOptions.ProtocolVersion 不固定单一版本. 当前 Codex 的 initialize/notifications/initialized 与 [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) 的逐请求 _meta 入口由同一 SDK 处理, 不另写协议代理或业务分支. server/discover 仅广告逐请求协议版本; 新版请求须携带协议/能力/身份并验证 resultType、缓存字段与版本拒绝, 握手客户端按协商版本发送后续请求. 两种入口复用相同目标绑定、写授权、取消和回执, 不因协议会话存在或缺失放宽应用安全. SDK 包版本以中央配置和锁文件为准.
-- PBIP、模板、新建、日期/期间、示例、UDF、辅助表及模型工具都在 Host 内复用 Application/Infrastructure/Windows 共享服务. 普通 CLI 通过 desktop list/run/session 使用同一显式业务目录, 以独立 CLI 身份持有连接、基线和计划. server_info/desktop_sessions 保留给 MCP 的协议自省; 相关 CLI 共享资源操作同样进入 Host, 纯格式化/帮助可本地执行.
+- MCP 的 PBIP、模板、新建、日期/期间、示例、UDF、辅助表及模型工具在 Host 内复用共享服务. CLI 的独立离线读取命令 (`inspect`、`model inspect`、`report inspect`、`measure list`、`udf list`) 经 `ProjectReadCommands` 在本进程读取工程. 普通 CLI 通过 desktop list/run/session 使用同一显式业务目录, 以独立 CLI 身份持有连接、基线和计划. server_info/desktop_sessions 保留给 MCP 的协议自省; 相关 CLI 共享资源操作同样进入 Host, 纯格式化/帮助可本地执行.
 - `McpDesktopCatalog` 是明确的业务映射, 参数 schema 构建期从权威 `contracts/bridge.schema.json` 嵌入. 产品运行不依赖测试目录. 以当前可达桌面功能为准, 每次新增、调整、下线都同步 CLI/MCP 映射、说明、参数和权限, 用真实入口验证结果及错误路径; 不允许运行时任意反射/桥接方法分发.
 - MCP 对外输入 schema 在共享运行时统一注册入口经 `McpInputSchema` 等价适配, 不修改权威 bridge 契约或运行时输入校验. 多类型 type 使用 anyOf, schema 位置的 false 使用 not {}, 任意 JSON 使用完整类型域; 保留 required/null/数字字符串/条件禁止/引用及业务字面 JSON. 不为消除客户端诊断删除约束或收窄 JsonElement, 不把 schema 标注当授权. 变更后核对独立 JSON Schema 接受结果及 Inspector modern --strict 的错误与警告, 同时回归真实只读调用和权限拒绝.
 - 外部 MCP 与网页输入不同: SSAS连接只接受server/database, 使用当前Windows身份, 不公开密码/用户名/表单身份. GUI密码表单仍独立存在. 显式Service登录只打开微软登录窗口, 不唤起pbi-utils前台.

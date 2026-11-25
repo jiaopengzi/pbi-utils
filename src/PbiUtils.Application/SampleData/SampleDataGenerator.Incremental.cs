@@ -16,15 +16,15 @@ public sealed partial class SampleDataGenerator
 
     /// <summary>复用既有产品/门店/客户, 追加窗口内事实, 从全部实绩重建已有目标表.</summary>
     /// <param name="storage">staging 中的既有示例表存储, 调用方负责整体发布/回滚.</param>
+    /// <param name="verifyStoreCities">独立报表已经核实 T01 和 D02 的分区绑定时, 按实际城市表验证门店外键.</param>
     /// <param name="cancellationToken">取消读取或生成; 不将部分 staging 宣布为成功.</param>
     /// <returns>既有维度数和本次新增事实行数.</returns>
     /// <exception cref="SampleDateConflictException">增量窗口与已有订单日期区间交叉.</exception>
-    public SampleGenerationResult AppendIncremental(ISampleTableStorage storage, CancellationToken cancellationToken = default)
+    public SampleGenerationResult AppendIncremental(ISampleTableStorage storage, bool verifyStoreCities = false, CancellationToken cancellationToken = default)
     {
         Begin(cancellationToken);
-        foreach (var file in new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer, SampleTables.FileOrder })
-            if (!storage.Exists(file)) throw new AppException("SAMPLE_NO_BASE_DATA", "该目录没有基础示例数据, 请先全量生成.", 3);
-        var (stores, registrations, productLines) = LoadExistingDimensions(storage);
+        SampleTables.RequireAppendFiles(storage, _options.Locale);
+        var (stores, registrations, productLines) = LoadExistingDimensions(storage, verifyStoreCities);
         var locations = new Dictionary<string, HistoricalOrder>(StringComparer.OrdinalIgnoreCase);
         var (number, min, max) = ScanExistingOrders(storage, stores, registrations, locations);
         if (min is { } existingMin && max is { } existingMax && _start <= existingMax && _end >= existingMin)
@@ -47,9 +47,9 @@ public sealed partial class SampleDataGenerator
         return Result();
     }
 
-    /// <summary>读取历史维度, 校验商品、门店和客户的唯一编号, 返回核验事实所需的索引. 门店系数沿用原行序.</summary>
+    /// <summary>读取历史维度, 校验商品、门店和客户的唯一编号和商品金额. 独立报表另按实际城市维度核验门店, 返回事实索引.</summary>
     private (Dictionary<string, (Store Store, int Line)> Stores, Dictionary<string, (DateOnly Date, int Line)> Registrations, Dictionary<string, int> ProductLines)
-        LoadExistingDimensions(ISampleTableStorage storage)
+        LoadExistingDimensions(ISampleTableStorage storage, bool verifyStoreCities)
     {
         var stores = new Dictionary<string, (Store Store, int Line)>(StringComparer.OrdinalIgnoreCase);
         var registrations = new Dictionary<string, (DateOnly Date, int Line)>(StringComparer.OrdinalIgnoreCase);
@@ -65,8 +65,12 @@ public sealed partial class SampleDataGenerator
                 throw DuplicateCode(file, line, productLines[code], sku);
             }
             var price = ReadMoney(r, 4, file, line);
-            _products.Add(new(ParseInt(r[0]), r[1], r[2], r[3], price, ParseFloat(r[5])));
+            // 成本列在报表中为 type number, 不参与销售按分归集, 保留可表示的成本精度.
+            if (!double.TryParse(r[5], NumberStyles.Float, CultureInfo.InvariantCulture, out var cost) || !double.IsFinite(cost))
+                throw InvalidField(file, line, 5, SkuLabel(code) + "成本价必须为有限数值", SkuLabel(code) + "The cost price must be a finite number");
+            _products.Add(new(ParseInt(r[0]), r[1], r[2], r[3], price, cost));
         }
+        var cityLines = verifyStoreCities ? ReadCityKeys(storage) : null;
         foreach (var (r, line) in ReadRows(storage, SampleTables.FileStore))
         {
             const string file = SampleTables.FileStore;
@@ -77,12 +81,14 @@ public sealed partial class SampleDataGenerator
                 Name = r[2],
                 Manager = r[3],
                 OpenDate = ReadDate(r, 4, file, line),
-                CityId = ParseInt(r[5]),
+                CityId = cityLines is null ? ParseInt(r[5]) : ReadCityId(r, 5, file, line),
                 City = r[6],
                 Lat = ParseFloat(r[7]),
                 Lng = ParseFloat(r[8]),
                 CloseDate = string.IsNullOrWhiteSpace(r[9]) ? null : ReadDate(r, 9, file, line)
             };
+            if (cityLines is not null && !cityLines.ContainsKey(store.CityId))
+                throw InvalidField(file, line, 5, $"在 {SampleTables.FileCity} 中找不到对应城市", $"The referenced city does not exist in {SampleTables.FileCity}");
             if (string.IsNullOrWhiteSpace(store.Code)) throw InvalidField(file, line, 1, "门店编号为空", "The store code is empty");
             if (!stores.TryAdd(store.Code, (store, line))) throw DuplicateCode(file, line, stores[store.Code].Line);
             _stores.Add(store);
@@ -101,6 +107,25 @@ public sealed partial class SampleDataGenerator
         if (_products.Count == 0) throw new AppException("SAMPLE_NO_BASE_DATA", "现有产品表为空, 请先全量生成.", 3);
         return (stores, registrations, productLines);
     }
+
+    /// <summary>读取报表实际绑定的 D02 城市键, 按模型整数语义比较, 空值、非法值或重复键定位到 CSV 行列.</summary>
+    private Dictionary<long, int> ReadCityKeys(ISampleTableStorage storage)
+    {
+        const string file = SampleTables.FileCity;
+        Dictionary<long, int> lines = [];
+        foreach (var (row, line) in ReadRows(storage, file))
+        {
+            var key = ReadCityId(row, 2, file, line);
+            if (!lines.TryAdd(key, line))
+                throw InvalidField(file, line, 2, $"城市 ID 重复, 首次出现于第 {lines[key]} 行", $"Duplicate city ID, first seen on row {lines[key]}");
+        }
+        return lines;
+    }
+
+    /// <summary>按模型的 Int64 类型解析 CSV 城市键, 有效的前导零和符号不影响关联, 无效时报告文件、行与字段.</summary>
+    private long ReadCityId(string[] row, int column, string file, int line) =>
+        long.TryParse(row[column], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id :
+            throw InvalidField(file, line, column, "城市 ID 必须为 64 位整数", "The city ID must be a 64-bit integer");
 
     /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期范围和明细关联索引.</summary>
     private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, Dictionary<string, (Store Store, int Line)> stores,

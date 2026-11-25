@@ -34,7 +34,21 @@ public static class SampleTables
     public static IReadOnlyList<string> HeaderCity { get; } = Array.AsReadOnly<string>([AutoId, "F_01_省ID", "F_02_城市ID", "F_03_城市", "F_04_纬度", "F_05_经度"]);
     public static IReadOnlyList<string> HeaderDistrict { get; } = Array.AsReadOnly<string>([AutoId, "F_01_城市ID", "F_02_区县ID", "F_03_区县", "F_04_纬度", "F_05_经度"]);
 
-    public static IReadOnlyList<string> AllFiles { get; } = Array.AsReadOnly<string>([FileProduct, FileStore, FileCustomer, FileInventory, FileOrder, FileOrderItem, FileSaleTarget, FileRegion, FileProvince, FileCity, FileDistrict]);
+    private static readonly string[] RequiredForAppend = [FileProduct, FileStore, FileCustomer, FileInventory, FileOrder, FileOrderItem];
+    public static IReadOnlyList<string> AllFiles { get; } = Array.AsReadOnly<string>([.. RequiredForAppend, FileSaleTarget, FileRegion, FileProvince, FileCity, FileDistrict]);
+
+    /// <summary>在原目录和暂存快照上核对追加必需的六张 CSV, 一次报告所有缺表, 其他存储错误由调用方处理.</summary>
+    /// <param name="storage">待核验的示例表存储.</param>
+    /// <param name="locale">缺表提示的语言.</param>
+    /// <exception cref="PbiUtils.Core.AppException">缺少追加所需的任一基础表.</exception>
+    public static void RequireAppendFiles(ISampleTableStorage storage, string locale)
+    {
+        var missing = RequiredForAppend.Where(file => !storage.Exists(file)).ToArray();
+        if (missing.Length > 0)
+            throw new PbiUtils.Core.AppException("SAMPLE_NO_BASE_DATA", locale == "en-us"
+                ? $"Required sample CSV files are missing: {string.Join(", ", missing)}. Restore them or generate the full sample."
+                : $"目录缺少基础示例 CSV: {string.Join(", ", missing)}. 请先补齐或全量生成.", 3);
+    }
 
     /// <summary>获取固定表的完整表头, 未知文件名拒绝.</summary>
     /// <param name="fileName">上游固定文件名.</param>

@@ -17,9 +17,9 @@ namespace PbiUtils.UnitTests;
 /// <summary>直接回读发布所嵌入的示例 TMDL 来源, 枚举其实际 DAX 槽位, 不执行数据源.</summary>
 public sealed partial class EmbeddedDaxStyleTests
 {
-    /// <summary>固定迁移前所有活动 DAX 字符串的多重集合, 保护多行 SVG、业务键值与格式串的逐字符语义.</summary>
+    /// <summary>固定已核验的所有活动 DAX 字符串的多重集合, 保护作者署名、多行 SVG、业务键值与格式串的逐字符语义.</summary>
     [Theory]
-    [InlineData("SampleData/Assets/pbip/demo.SemanticModel", "354552661fc010640e940fcc0c2edbfaed3afe7321d670b96c6a127927705150")]
+    [InlineData("SampleData/Assets/pbip/demo.SemanticModel", "c638dab38e37d12d18679f8cc1fe145c9dd6011e05feab8419d40f2a8a25707e")]
     public void FormattingPreservesEveryBusinessLiteral(string model, string expected)
     {
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));

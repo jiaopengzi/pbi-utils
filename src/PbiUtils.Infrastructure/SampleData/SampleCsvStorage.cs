@@ -43,8 +43,13 @@ internal sealed class SampleCsvStorage(string directory) : ISampleTableStorage
         }
     }
 
-    /// <summary>只查询固定表是否存在.</summary>
-    public bool Exists(string fileName) => File.Exists(Path.Combine(directory, FixedName(fileName)));
+    /// <summary>检查固定文件是否存在. 路径缺失返回 false, 权限及其他 I/O 错误保留原诊断.</summary>
+    public bool Exists(string fileName)
+    {
+        try { return (File.GetAttributes(Path.Combine(directory, FixedName(fileName))) & FileAttributes.Directory) == 0; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
 
     /// <summary>验证固定文件的当前完整表头, 缺列或未知表头均返回稳定错误.</summary>
     private static void ValidateHeader(string fileName, string[]? header)

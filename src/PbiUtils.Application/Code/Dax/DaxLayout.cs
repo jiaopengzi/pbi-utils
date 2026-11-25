@@ -135,7 +135,11 @@ public static partial class DaxFormatter
                 var item = items[index];
                 var value = tokens[item.Start];
                 if (item.Children is not null || IsControlWord(value)) return -1;
-                if (value.Text == "=") return index > 0 ? index : -1;
+                if (value.Text == "=")
+                {
+                    // 行注释截断了裸名称, 下一行开头的等号是表达式的续行比较.
+                    return index > 0 && tokens[item.Start - 1].Kind != Kind.LineComment ? index : -1;
+                }
                 if (value.Kind is not (Kind.Word or Kind.Reference or Kind.DefinitionName) && !(value.Kind == Kind.Literal && value.Text.StartsWith('\''))) return -1;
             }
             return -1;

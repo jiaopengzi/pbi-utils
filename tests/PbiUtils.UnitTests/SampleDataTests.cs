@@ -19,6 +19,8 @@ using PbiUtils.Infrastructure.Commands;
 using PbiUtils.Infrastructure.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
 using PbiUtils.Infrastructure.Calendar;
+using PbiUtils.Infrastructure.Models.Configuration;
+using PbiUtils.Infrastructure.TemplateMeasures;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
@@ -118,7 +120,7 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.True(dataset.Districts.Count > 2500);
     }
 
-    /// <summary>全量生成十一 BOM CSV 和全部 PBIP 资源, 动态路径与日期正确且进度不早报完成.</summary>
+    /// <summary>全量生成十一 BOM CSV 和全部 PBIP 资源, 回读动态路径、分区、日期、作者配置与归属, 核对完成进度.</summary>
     [Fact]
     public async Task FullGenerationMatchesLayoutStatisticsAndFinishStages()
     {
@@ -144,6 +146,16 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.Contains("\r\n", expression);
         AssertCalendarYears(Path.Combine(root, "pbip"), 2021, 2025);
         Assert.Equal(50, Directory.EnumerateFiles(Path.Combine(root, "pbip"), "*", SearchOption.AllDirectories).Count());
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(root, "pbip", "demo.SemanticModel", "definition"));
+        SampleModelAssert.CsvPartitions(database.Model, SampleTables.AllFiles.Where(file => file != SampleTables.FileDistrict));
+        var measureTable = database.Model.Tables["Measure"];
+        var author = measureTable.Measures["author"];
+        Assert.Equal("\n\"jiaopengzi\"", author.Expression);
+        var configuration = TemplateMeasureConfigurationStorage.Read(database.Model);
+        Assert.NotNull(configuration);
+        Assert.Equal("jiaopengzi", Assert.Single(configuration.Measures, measure => measure.Name == author.Name).Value);
+        Assert.True(ModelConfigurationOwnership.IsOwned(measureTable, measureTable.Annotations));
+        Assert.True(ModelConfigurationOwnership.IsOwned(author, author.Annotations));
         var project = await new ProjectService(new ProjectReader()).InspectAsync(Path.Combine(root, "pbip", "demo.pbip"), CancellationToken.None);
         Assert.Equal("TMDL", project.ModelFormat);
         Assert.Equal("PBIR", project.ReportFormat);
@@ -330,6 +342,10 @@ public sealed partial class SampleDataTests : IDisposable
         var root = Root("损坏");
         var missing = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root, Options));
         Assert.Equal("SAMPLE_NO_BASE_DATA", missing.Code);
+        Assert.Equal(3, missing.ExitCode);
+        foreach (var file in new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer,
+            SampleTables.FileInventory, SampleTables.FileOrder, SampleTables.FileOrderItem })
+            Assert.Contains(file, missing.Message, StringComparison.Ordinal);
         Directory.CreateDirectory(Path.Combine(root, "data"));
         File.WriteAllText(Path.Combine(root, "data", SampleTables.FileProduct), "错误表头\n乱码");
         Assert.True((await service.GetSelectionAsync(root)).HasData);
@@ -339,7 +355,7 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.True(repaired.State.HasData);
     }
 
-    /// <summary>仅 PBIP 或仅一张 CSV 也必须可管理和确认覆盖, 增量仍要求四张基础表.</summary>
+    /// <summary>仅 PBIP 或仅一张 CSV 也必须可管理和确认覆盖, 增量仍要求六张基础表.</summary>
     [Fact]
     public async Task PartialCsvAndPbipOnlyAreVisibleForClearAndOverwriteConfirmation()
     {

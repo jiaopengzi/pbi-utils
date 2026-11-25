@@ -185,6 +185,60 @@ public static partial class DaxFormatter
     [GeneratedRegex(@"^VAR\s+[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VariableDefinitionPrefix();
 
+    /// <summary>完整定义中由双连字符紧密连接的业务词. 单独成行、带分隔空白或跟在算式后的 -- 继续作为行注释.</summary>
+    [GeneratedRegex(@"^[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*(?:--[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*)+$", RegexOptions.CultureInvariant)]
+    private static partial Regex JoinedDashName();
+
+    /// <summary>双连字符后的等号与注释文字同在一行, 且后续算式能从上一操作数继续时优先保留行注释. 定义头独立成行时照常读取正文.</summary>
+    private static bool HasCommentContinuation(ReadOnlySpan<char> body, CancellationToken cancellationToken)
+    {
+        var end = body.IndexOfAny('\r', '\n');
+        if (end < 0 || body[..end].Trim().IsEmpty) return false;
+        try
+        {
+            var tail = Lex(body[end..].ToString(), cancellationToken);
+            var first = tail.Find(item => item.Kind is not (Kind.Comment or Kind.LineComment));
+            if (first is null || BinaryPrecedence(first.Text) == 0) return false;
+            // 只有注释后的代码本身完整时才选择此解释. 如 "+ 2 )" 的括号来自等号右侧的跨行调用, 仍保留定义.
+            CreateLayout(tail, false, DaxFormattingStyle.Long, cancellationToken);
+            return true;
+        }
+        catch (AppException ex) when (ex.Code == "DAX_FORMAT_INVALID")
+        {
+            return false;
+        }
+    }
+
+    /// <summary>以 @ 开头的多词业务名. 单个绑定参数及接 IN 运算符的表达式按普通词法排版.</summary>
+    [GeneratedRegex(@"^@[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*\s+(?!IN\b)[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*(?:\s+[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ParameterPrefixedName();
+
+    /// <summary>匹配由横线连接的两个四位年份. 调用方依据原始留白区分完整定义与普通减法.</summary>
+    [GeneratedRegex(@"^[0-9]{4}[ \t]*-[ \t]*[0-9]{4}$", RegexOptions.CultureInvariant)]
+    private static partial Regex YearRangeName();
+
+    /// <summary>识别裸名中未闭合的单位括号. 已知函数和限定调用仍按 DAX 解析, 右侧能配平左括号时优先保留调用内比较.</summary>
+    private static bool IsOpenNameParenthesis(ReadOnlySpan<char> name, int open, ReadOnlySpan<char> body, CancellationToken token)
+    {
+        var prefix = name[..open].TrimEnd();
+        var unit = name[(open + 1)..].Trim();
+        if (prefix.IsEmpty || !char.IsLetter(prefix[0]) || unit.IsEmpty || !char.IsLetter(unit[0])) return false;
+        foreach (var character in name)
+            if (!char.IsLetterOrDigit(character) && !char.IsWhiteSpace(character) && character is not ('_' or '(')) return false;
+        var lastWord = prefix[(prefix.LastIndexOfAny(' ', '\t') + 1)..];
+        if (UdfDaxBuiltins.Contains(lastWord.ToString())) return false;
+        if (body.Contains(')'))
+        {
+            var depth = 0;
+            foreach (var item in Lex(body.ToString(), token))
+            {
+                if (item.Text == "(") depth++;
+                if (item.Text == ")" && --depth < 0) return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>扫描赋值右侧的外层 RETURN 或 EVALUATE, 跳过字符串、注释和内层作用域. 词法错误和取消传播.</summary>
     private static bool HasOuterClause(ReadOnlySpan<char> body, string keyword, CancellationToken cancellationToken)
     {
@@ -243,9 +297,11 @@ public static partial class DaxFormatter
         var equals = source.IndexOf('=');
         if (equals < 1 || equals + 1 < source.Length && source[equals + 1] is '=' or '>') return 0;
         var name = source[..equals].TrimEnd();
-        if (name.IsEmpty || name[0] is '(' or '\'' or '@' || name.ContainsAny(DefinitionDelimiters)
-            || name.Contains("--", StringComparison.Ordinal) || name.Contains("//", StringComparison.Ordinal)
-            || name.Contains("/*", StringComparison.Ordinal) || name.EndsWith(':')) return 0;
+        var body = source[(equals + 1)..];
+        if (name.IsEmpty || name[0] is '(' or '\'' || name.ContainsAny(DefinitionDelimiters)
+            || name[0] == '@' && !ParameterPrefixedName().IsMatch(name)
+            || name.Contains("--", StringComparison.Ordinal) && (!JoinedDashName().IsMatch(name) || HasCommentContinuation(body, cancellationToken))
+            || name.Contains("//", StringComparison.Ordinal) || name.Contains("/*", StringComparison.Ordinal) || name.EndsWith(':')) return 0;
         var quote = name.IndexOf('"');
         if (quote >= 0)
         {
@@ -254,15 +310,13 @@ public static partial class DaxFormatter
             if (prefix.EndsWith("dt", StringComparison.OrdinalIgnoreCase)) prefix = prefix[..^2].TrimEnd();
             if (prefix.IsEmpty || "(,{;+-*/^&|".Contains(prefix[^1], StringComparison.Ordinal)) return 0;
         }
-        var body = source[(equals + 1)..];
         if (IsQueryAssignment(name, body, cancellationToken)
             || VariableDefinitionPrefix().IsMatch(name) && HasOuterClause(body, "RETURN", cancellationToken)) return 0;
         if (!name.ContainsAnyExcept(NumericExpressionCharacters))
         {
-            // 完整输入中的紧凑 YYYY-YYYY 与减法有歧义, 优先保留名称. 正文和查询仍按算术排版.
-            var yearRange = name.Length == 9 && name[4] == '-'
-                && !name[..4].ContainsAnyExceptInRange('0', '9') && !name[5..].ContainsAnyExceptInRange('0', '9');
-            return yearRange ? name.Length : 0;
+            // 普通减法允许横线任一侧有一个空格. 紧凑或显式留有多个空格、制表符的年份范围保留原名.
+            var nameSpacing = name.Length == 9 || name.Contains("  ", StringComparison.Ordinal) || name.Contains('\t');
+            return nameSpacing && YearRangeName().IsMatch(name) ? name.Length : 0;
         }
         var open = name.IndexOf('(');
         if (open >= 0)
@@ -277,7 +331,7 @@ public static partial class DaxFormatter
                 if (--depth < 0) return 0;
                 if (depth == 0 && close < 0) close = index;
             }
-            if (depth != 0) return 0;
+            if (depth != 0) return depth == 1 && IsOpenNameParenthesis(name, open, body, cancellationToken) ? name.Length : 0;
             if (UdfDaxBuiltins.Contains(prefix.ToString()) || prefix.Contains('.') && !prefix.Contains(' '))
             {
                 // 函数调用可单独比较或接二元运算. 右括号后还有单位或业务词时, 保留完整名称.

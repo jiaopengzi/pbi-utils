@@ -33,6 +33,7 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         var stage = await Compose(template, SampleRequest(template) with { Calendar = new("full", 2024, 2024, NumberedColumns: true) });
         using var database = ReadDatabase(stage);
         var model = database.Model;
+        SampleModelAssert.CsvPartitions(model, SampleTables.AllFiles);
         foreach (var file in SampleTables.AllFiles.Where(file => file != SampleTables.FileSaleTarget))
         {
             var table = model.Tables[Path.GetFileNameWithoutExtension(file)];

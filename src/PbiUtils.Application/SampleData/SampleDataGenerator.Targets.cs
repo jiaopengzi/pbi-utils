@@ -59,7 +59,7 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>结合上级年度表现、本级季度变化和当月扰动, 返回可从维度编号和年月重建的 [0,1) 系数.</summary>
-    private static decimal PerformanceScore(int parentId, int id, DateOnly month)
+    private static decimal PerformanceScore(long parentId, int id, DateOnly month)
     {
         var year = month.Year;
         var quarter = (month.Month - 1) / 3 + 1;
@@ -121,7 +121,7 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>门店/年月确定性目标系数, 保留上游无符号 64 位溢出语义.</summary>
-    internal static double TargetFactorUniform(int storeId, int ym)
+    internal static double TargetFactorUniform(long storeId, int ym)
     {
         var x = unchecked((ulong)storeId * 2654435761 + (ulong)ym * 40503);
         x ^= x >> 13;

@@ -78,7 +78,7 @@ table T04_订单主表
 				let
 				  源 = Csv.Document(
 				    File.Contents(Path & "\T04_订单主表.csv"), 
-				    [Delimiter = ",", Columns = 7, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				    [Delimiter = ",", Columns = 7, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
 				  ), 
 				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
 				  更改的类型 = Table.TransformColumnTypes(
