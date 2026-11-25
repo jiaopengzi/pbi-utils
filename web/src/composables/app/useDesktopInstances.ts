@@ -150,6 +150,15 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
         return connection?.kind === "desktop" && !!instance.instanceId && connection.instanceId === instance.instanceId
     }
 
+    /** 仅将同一实例最新读取的报表页数并入已连接摘要, 表和度量仍取当前模型快照. */
+    function instanceSummary(instance: PowerBiInstance) {
+        const model = instance.models.length === 1 ? instance.models[0] : undefined
+        const scan = model ? scannedSummary(model) : null
+        if (!props.activeProject || !isCurrentInstance(instance)) return scan
+        const current = projectSummary(props.activeProject)
+        return { ...current, reportPageCount: scan?.reportPageCount ?? current.reportPageCount }
+    }
+
     /** 按宿主状态和稳定错误码给出短标签, 不根据标题或错误正文猜测连接模式. */
     function instanceStatusLabel(instance: PowerBiInstance): string | undefined {
         if (instance.status === "starting") return t("powerbi.starting")
@@ -290,8 +299,7 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
         activateInstance,
         locale,
         t,
-        projectSummary,
-        scannedSummary,
+        instanceSummary,
         hostText,
     }
 }

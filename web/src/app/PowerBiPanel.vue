@@ -34,8 +34,7 @@ const {
     activateInstance,
     locale,
     t,
-    projectSummary,
-    scannedSummary,
+    instanceSummary,
 } = useDesktopInstances(props, emit)
 useMessageNotices("desktop-instances", () => [!!error.value && { key: "error", message: error.value, type: "error" }])
 </script>
@@ -80,13 +79,7 @@ useMessageNotices("desktop-instances", () => [!!error.value && { key: "error", m
                             ? instance.filePath
                             : t(instance.fileIdentityStatus === 'unsaved' ? 'powerbi.fileUnsaved' : 'powerbi.fileUnavailable')
                     "
-                    :summary="
-                        isCurrentInstance(instance) && activeProject
-                            ? projectSummary(activeProject)
-                            : instance.models.length === 1 && instance.models[0]
-                              ? scannedSummary(instance.models[0])
-                              : null
-                    "
+                    :summary="instanceSummary(instance)"
                     :current="isCurrentInstance(instance)"
                     :operation-locked="preserveAppearance && !snapshotStale && (isCurrentInstance(instance) || hasReadableModel(instance))"
                     :status="instance.status"

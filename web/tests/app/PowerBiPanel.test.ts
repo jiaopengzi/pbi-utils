@@ -32,7 +32,15 @@ it("同名实例关闭后无需点击刷新并保留当前连接", async () => {
         filePath: null,
         errorCode: null,
         message: null,
-        models: [{ name: "demo", compatibilityLevel: 1600, measureCount: 0, tableCount: 1 }],
+        models: [
+            {
+                name: "demo",
+                compatibilityLevel: 1600,
+                measureCount: 0,
+                tableCount: 1,
+                summary: { compatibilityLevel: 1600, measureCount: 0, tableCount: 1, reportPageCount: processId * 3 },
+            },
+        ],
     }))
     const scan = pendingResult<PowerBiSnapshot>()
     const request = vi
@@ -44,6 +52,7 @@ it("同名实例关闭后无需点击刷新并保留当前连接", async () => {
     try {
         await flushPromises()
         expect(wrapper.findAll(".instance-file-location").map((row) => row.text())).toEqual(["报表尚未保存", "文件路径不可用"])
+        expect(wrapper.findAll('[data-stat="reportPageCount"] dd').map((cell) => cell.text())).toEqual(["3", "6"])
         await vi.advanceTimersByTimeAsync(9000)
         expect(request.mock.calls).toEqual([
             ["powerbi.instances", {}],
@@ -51,10 +60,16 @@ it("同名实例关闭后无需点击刷新并保留当前连接", async () => {
         ])
         expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeUndefined()
         expect(wrapper.get(".powerbi-panel").attributes("aria-busy")).toBe("false")
-        scan.resolve({ timestamp: new Date().toISOString(), instances: rows.slice(0, 1) })
+        const first = rows[0]!
+        const model = first.models[0]!
+        scan.resolve({
+            timestamp: new Date().toISOString(),
+            instances: [{ ...first, models: [{ ...model, summary: { ...model.summary!, reportPageCount: 4 } }] }],
+        })
         await flushPromises()
         expect(wrapper.findAll(".instance-card")).toHaveLength(1)
         expect(wrapper.get(".instance-card.is-current").text()).toContain("查看模型")
+        expect(wrapper.get('[data-stat="reportPageCount"] dd').text()).toBe("4")
         expect(wrapper.get(".scan-summary").text()).toContain("发现 1 个实例")
         expect(wrapper.emitted("connected")).toBeUndefined()
     } finally {

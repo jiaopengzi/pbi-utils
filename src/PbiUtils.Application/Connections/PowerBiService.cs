@@ -26,9 +26,12 @@ public sealed record PowerBiEndpoint(int ProcessId, string Title, int? EnginePro
 /// <summary>不包含表达式、数据源或行数据的模型摘要.</summary>
 public sealed record PowerBiModel(string Name, int CompatibilityLevel, int TableCount, int MeasureCount)
 {
-    /// <summary>扫描只读取在线模型元数据, 报表页面数量保持未提供.</summary>
+    /// <summary>当前 Desktop 窗口提供的报表页数, 仅通过统一摘要发布.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? ReportPageCount { get; init; }
+    /// <summary>合并已读取的模型计数与窗口报表页数.</summary>
     /// <value>与当前连接快照共用的模型展示摘要.</value>
-    public ModelSummary Summary => ModelSummaryFactory.FromCounts(CompatibilityLevel, TableCount, MeasureCount);
+    public ModelSummary Summary => ModelSummaryFactory.FromCounts(CompatibilityLevel, TableCount, MeasureCount, ReportPageCount);
 }
 /// <summary>单个实例的可展示状态, InstanceId 仅供与当前 Desktop 来源比对; 无有效身份时不标记已连接.</summary>
 public sealed record PowerBiInstance(int ProcessId, string Title, int? Port, string Status, string? ErrorCode, string? Message, IReadOnlyList<PowerBiModel> Models, string? InstanceId = null,

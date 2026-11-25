@@ -210,8 +210,13 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
         }), cancellationToken);
         if (target.Endpoint is { } fileEndpoint)
         {
+            var pageCount = await Task.Run(() => DesktopReportPageCount.Read(fileEndpoint, cancellationToken), cancellationToken);
             var file = await discovery.ReadFileIdentityAsync(fileEndpoint, cancellationToken);
-            snapshot = snapshot with { Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode, DesktopHasUnsavedChanges = file.HasUnsavedChanges } };
+            snapshot = snapshot with
+            {
+                LinkedReportPageCount = pageCount,
+                Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode, DesktopHasUnsavedChanges = file.HasUnsavedChanges }
+            };
         }
         return target.Endpoint is null ? snapshot : await RetryCompletedConfigurationCleanupAsync(snapshot, target, cancellationToken);
     });

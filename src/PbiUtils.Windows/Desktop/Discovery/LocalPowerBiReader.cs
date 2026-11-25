@@ -90,6 +90,8 @@ public sealed class LocalPowerBiReader : IPowerBiReader
                     var model = database.Model;
                     models.Add(new(ConnectedModelReader.DesktopModelName(endpoint.Title), database.CompatibilityLevel, model.Tables.Count, model.Tables.Sum(table => table.Measures.Count)));
                 }
+                if (models.Count == 1)
+                    models[0] = models[0] with { ReportPageCount = DesktopReportPageCount.Read(endpoint, cancellationToken) };
                 cancellationToken.ThrowIfCancellationRequested();
                 return models;
             }

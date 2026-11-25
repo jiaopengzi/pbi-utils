@@ -27,7 +27,7 @@ public static class ModelSummaryFactory
 
     /// <summary>从当前权威快照生成摘要; 在线空页面集合表示布局未提供, 不表示零页面.</summary>
     /// <param name="snapshot">宿主实际读取的当前模型或离线 PBIP 快照.</param>
-    /// <returns>共用对象计数和来源能力的摘要; 在线页面数量始终为 null.</returns>
+    /// <returns>共用对象计数及实际读到的报表页数, 未提供的项为 null.</returns>
     public static ModelSummary FromSnapshot(ProjectSnapshot snapshot)
     {
         var hasReportLayout = snapshot.Connection?.Kind is null or "pbip"
