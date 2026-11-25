@@ -75,6 +75,7 @@ export function snapshotFrontendInputs(repositoryRoot: string): { fingerprint: s
     visit(dependencyRoot, true)
     // 双端契约测试和模拟目录还读取仓库内的共享输入, 这些文件变化同样使本轮检查失效.
     for (const name of ["contracts", "tests/contracts", "src/PbiUtils.Application/Scaffolding/Templates"]) visit(join(root, name), false)
+    visit(join(root, "src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo.SemanticModel/definition/tables/Unit.tmdl"), false)
     // 格式工具可读取祖先目录规则, 规则文件的新增或删除也必须使本轮检查失效.
     for (const name of [".gitignore", ".editorconfig"]) {
         const path = join(root, name)

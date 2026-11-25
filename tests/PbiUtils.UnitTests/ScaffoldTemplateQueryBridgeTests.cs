@@ -60,7 +60,7 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
         Assert.All(new[] { items["万"], items["万亿"], items["KMB"] }, item =>
         {
             Assert.Contains(search, item.FormatStringDefinition.Expression, StringComparison.Ordinal);
-            Assert.Contains("""SEARCH ( "%", MeasureName, 1, 0 )""", item.FormatStringDefinition.Expression, StringComparison.Ordinal);
+            Assert.Contains("""SEARCH ( ".%", MeasureName, 1, 0 )""", item.FormatStringDefinition.Expression, StringComparison.Ordinal);
         });
     }
 

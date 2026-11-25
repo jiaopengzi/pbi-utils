@@ -26,7 +26,7 @@
                   "Property": "订单数量.单位"
                 }
               },
-              "queryRef": "Measure.004_订单数量_单位",
+              "queryRef": "Measure.订单数量.单位",
               "displayName": "订单数"
             }
           ]

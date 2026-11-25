@@ -38,11 +38,11 @@ public sealed class ScaffoldSampleModelTests : IDisposable
             var table = model.Tables[Path.GetFileNameWithoutExtension(file)];
             foreach (var name in SampleTables.Header(file)) Assert.True(table.Columns.ContainsName(name));
         }
-        var sale = model.Tables["Measure"].Measures["001_销售金额_单位"];
+        var sale = model.Tables["Measure"].Measures["销售金额.单位"];
         Assert.Equal("\nSUM ( 'T05_订单子表'[F_06_产品销售金额] )", sale.Expression);
-        Assert.Equal(13, model.Tables["Measure"].Measures.Count);
-        Assert.Equal("ImageUrl", model.Tables["Measure"].Measures["011_大区idphotoURL"].DataCategory);
-        Assert.Equal("0.00%;-0.00%;0.00%", model.Tables["Measure"].Measures["006_毛利率%"].FormatString);
+        Assert.Equal(19, model.Tables["Measure"].Measures.Count);
+        Assert.Equal("ImageUrl", model.Tables["Measure"].Measures["大区idphotoURL"].DataCategory);
+        Assert.Equal("0.00%;-0.00%;0.00%", model.Tables["Measure"].Measures["毛利率.%"].FormatString);
         Assert.True(model.Tables["RefreshTime"].Columns.ContainsName("RefreshTime"));
         Assert.True(model.Tables["MQHY"].Columns.ContainsName("MQHY"));
         var details = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
@@ -102,7 +102,6 @@ public sealed class ScaffoldSampleModelTests : IDisposable
                 var name = original.GetProperty("nodeIndex").GetString() switch
                 {
                     "Calendar" => "订单日历",
-                    "02_Unit" => "Unit",
                     var other => other!
                 };
                 Assert.Equal(model.Tables[name].Name, node.GetProperty("nodeIndex").GetString());
@@ -180,12 +179,12 @@ public sealed class ScaffoldSampleModelTests : IDisposable
 
     /// <summary>基础度量跨表同名按全模型大小写不敏感规则拒绝, 不发布重名模型.</summary>
     [Theory]
-    [InlineData("001_销售金额_单位")]
-    [InlineData("011_大区idphotourl")]
+    [InlineData("销售金额.单位")]
+    [InlineData("大区idphotourl")]
     public async Task BaseMeasureNameInAnotherTableFailsBeforePublishing(string name)
     {
         var builtin = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
-        var content = Encoding.UTF8.GetBytes($"table ExistingMeasures\n\tmeasure {name} = 123\n");
+        var content = Encoding.UTF8.GetBytes($"table ExistingMeasures\n\tmeasure '{name}' = 123\n");
         var template = builtin with
         {
             Info = builtin.Info with { Id = "user:measure-conflict", Source = "user" },
@@ -208,11 +207,11 @@ public sealed class ScaffoldSampleModelTests : IDisposable
             Info = builtin.Info with { Id = "user:measure-replace", Source = "user" },
             Files = [.. builtin.Files.Where(file => file.RelativePath != "pbi-utils.template.json"),
                 new("blank.SemanticModel/definition/tables/Measure.tmdl",
-                    Encoding.UTF8.GetBytes("table Measure\n\tmeasure 001_销售金额_单位 = 123\n\tmeasure ExistingCustom = 456\n"))]
+                    Encoding.UTF8.GetBytes("table Measure\n\tmeasure '销售金额.单位' = 123\n\tmeasure ExistingCustom = 456\n"))]
         };
         var stage = await Compose(template, SampleRequest(template));
         using var database = ReadDatabase(stage);
-        Assert.Equal("\nSUM ( 'T05_订单子表'[F_06_产品销售金额] )", database.Model.Tables["Measure"].Measures["001_销售金额_单位"].Expression);
+        Assert.Equal("\nSUM ( 'T05_订单子表'[F_06_产品销售金额] )", database.Model.Tables["Measure"].Measures["销售金额.单位"].Expression);
         Assert.Equal("456", database.Model.Tables["Measure"].Measures["ExistingCustom"].Expression.Trim());
     }
 

@@ -74,13 +74,13 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
         Assert.Equal(["Hour24", "MQHY", "RefreshTime", "Unit"], database.Model.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
         var unit = database.Model.Tables["Unit"];
         Assert.True(database.Model.DiscourageImplicitMeasures);
-        Assert.Same(unit.Columns["Ordinal"], unit.Columns["单位"].SortByColumn);
+        Assert.Same(unit.Columns["Ordinal"], unit.Columns["Unit"].SortByColumn);
         Assert.True(unit.Columns["Ordinal"].IsHidden);
         Assert.IsType<TOM.CalculationGroupSource>(Assert.Single(unit.Partitions).Source);
         var items = unit.CalculationGroup.CalculationItems.OrderBy(item => item.Ordinal).ToArray();
         Assert.Equal(["常规", "万", "万亿", "KMB"], items.Select(item => item.Name));
-        Assert.All(items.Skip(1), item => Assert.Contains("\".unit\"", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
-        Assert.All(items.Skip(1).Take(2), item => Assert.Contains("\".unit\"", item.Expression, StringComparison.Ordinal));
+        Assert.All(items.Skip(1), item => Assert.Contains("\".单位\"", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
+        Assert.All(items.Skip(1).Take(2), item => Assert.Contains("\".单位\"", item.Expression, StringComparison.Ordinal));
         Assert.All(items.Skip(1), item => Assert.Contains("SELECTEDMEASURENAME", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
         Assert.DoesNotContain("Unit", database.Model.Annotations["PBI_QueryOrder"].Value, StringComparison.Ordinal);
         Assert.Equal(["PbiUtilsProjectRoot", "TypeDetails"], database.Model.Expressions.Select(expression => expression.Name).Order(StringComparer.Ordinal));

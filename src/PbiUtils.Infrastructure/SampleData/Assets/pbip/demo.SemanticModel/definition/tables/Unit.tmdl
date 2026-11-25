@@ -27,7 +27,7 @@ table Unit
 					VAR HasUnit =
 					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
 					VAR HasPercent =
-					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0 
+					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0
 					VAR SelectedMeasure =
 					    SELECTEDMEASURE ()
 					VAR Result =
@@ -39,7 +39,6 @@ table Unit
 					    )
 					RETURN
 					    Result
-					
 					```
 
 		calculationItem 万亿 =
@@ -65,7 +64,7 @@ table Unit
 					VAR HasUnit =
 					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
 					VAR HasPercent =
-					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0 
+					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0
 					VAR SelectedMeasure =
 					    SELECTEDMEASURE ()
 					VAR Result =
@@ -78,7 +77,6 @@ table Unit
 					    )
 					RETURN
 					    Result
-					
 					```
 
 		calculationItem KMB = SELECTEDMEASURE ()
@@ -89,7 +87,7 @@ table Unit
 					VAR HasUnit =
 					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
 					VAR HasPercent =
-					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0 
+					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0
 					VAR SelectedMeasure =
 					    SELECTEDMEASURE ()
 					VAR Result =

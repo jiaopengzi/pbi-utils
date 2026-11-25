@@ -26,7 +26,7 @@
                   "Property": "毛利率.%"
                 }
               },
-              "queryRef": "Measure.008_毛利率%",
+              "queryRef": "Measure.毛利率.%",
               "displayName": "毛利率"
             }
           ]

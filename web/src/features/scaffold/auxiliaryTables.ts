@@ -8,7 +8,7 @@
 import type { TemplateQueryDefinition } from "./contracts"
 import type { ConfigurationDraft } from "../configuration/draft"
 
-export const defaultUnitMarker = ".unit"
+export const defaultUnitMarker = ".单位"
 
 /** 替换固定 Unit 模板的 SEARCH 参数, 仅转义已校验标记的字面通配符与 DAX 双引号, 不解释替换值中的美元符号. */
 export function unitPreview(template: string, marker: string): string {

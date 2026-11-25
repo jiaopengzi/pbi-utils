@@ -45,7 +45,7 @@
                   "Property": "销售金额.单位"
                 }
               },
-              "queryRef": "Measure.001_销售金额_单位",
+              "queryRef": "Measure.销售金额.单位",
               "displayName": "销售额"
             }
           ]

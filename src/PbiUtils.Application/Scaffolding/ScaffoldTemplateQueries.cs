@@ -57,7 +57,7 @@ public static class ScaffoldTemplateQueries
         if (marker is null) return template;
         var literal = DaxLiterals.Text(marker.Replace("~", "~~", StringComparison.Ordinal)
             .Replace("*", "~*", StringComparison.Ordinal).Replace("?", "~?", StringComparison.Ordinal));
-        return template.Replace("""SEARCH ( ".unit", MeasureName, 1, 0 )""", $"SEARCH ( {literal}, MeasureName, 1, 0 )", StringComparison.Ordinal);
+        return template.Replace("""SEARCH ( ".单位", MeasureName, 1, 0 )""", $"SEARCH ( {literal}, MeasureName, 1, 0 )", StringComparison.Ordinal);
     }
 
     /// <summary>针对真实模型表名绑定内置计算项的变量, 按产品生成规则返回 Long 格式的 DAX.</summary>

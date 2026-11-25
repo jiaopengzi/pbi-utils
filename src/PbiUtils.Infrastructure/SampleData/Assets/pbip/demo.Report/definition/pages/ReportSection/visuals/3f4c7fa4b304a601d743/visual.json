@@ -26,7 +26,7 @@
                   "Property": "门店数量.单位"
                 }
               },
-              "queryRef": "Measure.011_门店数量",
+              "queryRef": "Measure.门店数量.单位",
               "displayName": "门店数"
             }
           ]

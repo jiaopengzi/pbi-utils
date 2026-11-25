@@ -137,7 +137,10 @@ export default defineConfig(({ command, mode }) => {
             // 模拟与测试在构建配置阶段读取后台模板; 不暴露仓库其他路径, 正式包从宿主获取真实目录.
             "import.meta.env.MOCK_UNIT_TMDL": JSON.stringify(
                 command === "serve" && (mode === "mock" || mode === "test")
-                    ? readFileSync(new URL("../src/PbiUtils.Application/Scaffolding/Templates/Unit.tmdl", import.meta.url), "utf8")
+                    ? readFileSync(
+                          new URL("../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo.SemanticModel/definition/tables/Unit.tmdl", import.meta.url),
+                          "utf8",
+                      )
                     : "",
             ),
             __MOCK_BRIDGE__: JSON.stringify(command === "serve" && mode === "mock"),

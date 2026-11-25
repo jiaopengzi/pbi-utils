@@ -208,7 +208,7 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     expect(button.attributes("disabled")).toBeDefined()
     await wrapper.get('[data-template-group="Hour24"] input').setValue("")
     const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
-    expect((marker.element as HTMLInputElement).value).toBe(".unit")
+    expect((marker.element as HTMLInputElement).value).toBe(".单位")
     await marker.setValue("   ")
     expect(button.attributes("disabled")).toBeDefined()
     await marker.setValue(' 量"级 ')

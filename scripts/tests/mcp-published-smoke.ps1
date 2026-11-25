@@ -129,8 +129,8 @@ try {
     $catalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{} }
     $unit = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
     if ($catalog.isError -or $unit.Count -ne 1 -or $unit[0].kind -cne 'calculationGroup' -or $unit[0].expression -notmatch 'calculationItem KMB' -or
-        !$unit[0].expression.Contains('".unit"', [StringComparison]::Ordinal)) {
-        throw 'MCP 发布目录缺少默认使用 .unit 的计算组模板'
+        !$unit[0].expression.Contains('".单位"', [StringComparison]::Ordinal)) {
+        throw 'MCP 发布目录缺少默认使用 .单位 的计算组模板'
     }
     $formattedUnit = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_code'; arguments = @{ language = 'tmdl'; text = $unit[0].expression } }
     if ($formattedUnit.isError -or $formattedUnit.structuredContent.executed -ne $false -or $formattedUnit.structuredContent.text -cne $unit[0].expression) {

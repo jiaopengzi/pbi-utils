@@ -9,8 +9,11 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AnalysisServices.Tabular.Serialization;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
+using PbiUtils.Infrastructure.Calendar;
+using TOM = Microsoft.AnalysisServices.Tabular;
 
 namespace PbiUtils.Infrastructure.SampleData;
 
@@ -18,8 +21,11 @@ namespace PbiUtils.Infrastructure.SampleData;
 internal static partial class SampleResources
 {
     private const string Prefix = "PbiUtils.Sample/";
-    internal const string CalendarPath = "demo.SemanticModel/definition/tables/Calendar.tmdl";
-    private const string ExpressionPath = "demo.SemanticModel/definition/expressions.tmdl";
+    private const string DefinitionPath = "demo.SemanticModel/definition";
+    private const string SourceRoot = "pbip/" + DefinitionPath + "/";
+    internal const string CalendarPath = DefinitionPath + "/tables/Calendar.tmdl";
+    private const string ExpressionPath = DefinitionPath + "/expressions.tmdl";
+    private static readonly string[] CalendarDocuments = ["database", "model", "expressions", "tables/Calendar"];
     private static readonly Assembly Assembly = typeof(SampleResources).Assembly;
     private static readonly IReadOnlyDictionary<string, string> ResourceNames = Assembly.GetManifestResourceNames()
         .Where(name => name.StartsWith(Prefix, StringComparison.Ordinal))
@@ -29,10 +35,20 @@ internal static partial class SampleResources
     /// <summary>线程安全地取得完整地理与姓名基础数据.</summary>
     internal static SampleDataset Load() => Dataset.Value;
 
-    /// <summary>全量覆盖模板同名条目且保留未知文件, 只替换 Path 和日历年份.</summary>
-    internal static void Install(string directory, string dataDirectory, SampleDataOptions options, CancellationToken cancellationToken)
+    /// <summary>将准备好的日期表与模板写入本轮暂存目录; 增量只写需要扩张的日期表.</summary>
+    /// <param name="directory">本轮隔离的 PBIP 目录.</param>
+    /// <param name="dataDirectory">全量生成后供 Path 参数引用的数据目录.</param>
+    /// <param name="calendarContent">按实际模型验证后生成的日期表, null 表示保持原字节.</param>
+    /// <param name="incremental">是否仅更新现有日期表.</param>
+    /// <param name="cancellationToken">写入过程中检查取消.</param>
+    internal static void WriteTemplate(string directory, string dataDirectory, byte[]? calendarContent, bool incremental, CancellationToken cancellationToken)
     {
-        var (start, end) = options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (incremental)
+        {
+            if (calendarContent is not null) File.WriteAllBytes(Path.Combine(directory, CalendarPath), calendarContent);
+            return;
+        }
         using var manifest = JsonDocument.Parse(Read("manifest.json"));
         var resources = manifest.RootElement.GetProperty("files").EnumerateArray().Select(entry => entry.GetProperty("path").GetString()!)
             .Where(name => name.StartsWith("pbip/", StringComparison.Ordinal)).ToArray();
@@ -53,51 +69,47 @@ internal static partial class SampleResources
                 text = text[..match.Groups[1].End()] + value + text[match.End()..];
                 content = Encoding.UTF8.GetBytes(text);
             }
-            else if (relative == CalendarPath) content = ReplaceYears(content, start.Year, end.Year);
+            else if (relative == CalendarPath && calendarContent is not null) content = calendarContent;
             var target = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllBytes(target, content);
         }
     }
 
-    /// <summary>增量只扩张当前模板日历年份; 模板缺失保持缺失.</summary>
-    internal static void ExpandCalendar(string directory, SampleDataOptions options)
+    /// <summary>生成 CSV 前验证日期范围和模型绑定, 仅准备受影响的日期表字节.</summary>
+    /// <param name="directory">增量时从本轮隔离的 PBIP 目录读取, 全量读取内嵌模型.</param>
+    /// <param name="options">请求的示例日期范围.</param>
+    /// <param name="incremental">全量精确设定年份, 增量只扩张现有范围.</param>
+    /// <param name="token">回读和编译时检查取消.</param>
+    /// <returns>需要写入的 TMDL 字节; 范围未变或增量日历缺失时返回 null. 无效归属或年份导致失败.</returns>
+    internal static byte[]? PrepareCalendar(string directory, SampleDataOptions options, bool incremental, CancellationToken token)
     {
-        var path = Path.Combine(directory, CalendarPath.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(path)) return;
+        if (incremental && !File.Exists(Path.Combine(directory, CalendarPath))) return null;
         var (start, end) = options.Validate();
-        var content = File.ReadAllBytes(path);
-        var text = Encoding.UTF8.GetString(content);
-        var currentStart = ReadYear(text, CalendarStart());
-        var currentEnd = ReadYear(text, CalendarEnd());
-        var nextStart = Math.Min(currentStart, start.Year);
-        var nextEnd = Math.Max(currentEnd, end.Year);
-        if (nextStart != currentStart || nextEnd != currentEnd) File.WriteAllBytes(path, ReplaceYears(content, nextStart, nextEnd));
+        token.ThrowIfCancellationRequested();
+        using var database = LoadModel(CalendarDocuments, incremental ? Path.Combine(directory, DefinitionPath) : null);
+        var calendar = database.Model.Tables.Find("Calendar") ?? throw TemplateError();
+        return ScaffoldCalendarWriter.SetSampleYears(calendar, start.Year, end.Year, incremental, token)
+            ? Encoding.UTF8.GetBytes(TOM.TmdlSerializer.SerializeObject(calendar, qualifyObject: false)) : null;
     }
 
-    /// <summary>替换首个年份捕获组, 保留 BOM, 原换行, 月日与其他文本.</summary>
-    private static byte[] ReplaceYears(byte[] content, int start, int end)
+    /// <summary>使用官方 TMDL 上下文读取内嵌元数据, 不释放额外工程或执行资源中的 M/DAX.</summary>
+    /// <param name="documents">不带扩展名的逻辑文档路径; 省略时读取内嵌模型全部定义.</param>
+    /// <param name="definitionDirectory">增量时从暂存目录读取实际日历及函数, 其余情况读取内嵌资源.</param>
+    /// <returns>由调用者释放的独立资源数据库; 资源缺失或引用不完整时抛出加载错误.</returns>
+    internal static TOM.Database LoadModel(IEnumerable<string>? documents = null, string? definitionDirectory = null)
     {
-        var text = Encoding.UTF8.GetString(content);
-        text = ReplaceYear(text, CalendarStart(), start);
-        text = ReplaceYear(text, CalendarEnd(), end);
-        return Encoding.UTF8.GetBytes(text);
-    }
-
-    /// <summary>在确切捕获位置替换年份, 不执行其他表达式改写.</summary>
-    private static string ReplaceYear(string text, Regex regex, int year)
-    {
-        var group = regex.Match(text).Groups[1];
-        if (!group.Success) throw TemplateError();
-        return text[..group.Index] + year.ToString(CultureInfo.InvariantCulture) + text[group.End()..];
-    }
-
-    /// <summary>解析日历首个年值, 缺少表达式时明确失败.</summary>
-    private static int ReadYear(string text, Regex regex)
-    {
-        var group = regex.Match(text).Groups[1];
-        if (!group.Success || !int.TryParse(group.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var value)) throw TemplateError();
-        return value;
+        var context = MetadataSerializationContext.Create(MetadataSerializationStyle.Tmdl);
+        documents ??= ResourceNames.Keys.Where(path => path.StartsWith(SourceRoot, StringComparison.Ordinal) && path.EndsWith(".tmdl", StringComparison.Ordinal))
+            .Select(path => path[SourceRoot.Length..^5]);
+        foreach (var document in documents)
+        {
+            var file = document + ".tmdl";
+            using Stream stream = definitionDirectory is null ? new MemoryStream(Read(SourceRoot + file), false)
+                : File.OpenRead(Path.Combine(definitionDirectory, file));
+            context.ReadFromDocument(document, stream);
+        }
+        return context.ToDatabase();
     }
 
     /// <summary>读取内嵌资源原始字节, 缺失视为打包失败.</summary>
@@ -141,12 +153,6 @@ internal static partial class SampleResources
     /// <summary>匹配固定 Path 参数前缀与旧引号值.</summary>
     [GeneratedRegex("(expression\\s+Path\\s*=\\s*)\"[^\"]*\"", RegexOptions.CultureInvariant)]
     private static partial Regex PathExpression();
-    /// <summary>匹配日历开始年份, 保留月日和注释.</summary>
-    [GeneratedRegex(@"date_start\s*=\s*#date\(\s*(\d{4})", RegexOptions.CultureInvariant)]
-    private static partial Regex CalendarStart();
-    /// <summary>匹配日历结束年份, 保留月日和注释.</summary>
-    [GeneratedRegex(@"date_end\s*=\s*#date\(\s*(\d{4})", RegexOptions.CultureInvariant)]
-    private static partial Regex CalendarEnd();
     /// <summary>计算捕获段末尾, 便于按位置保留未修改文本.</summary>
     private static int End(this Capture capture) => capture.Index + capture.Length;
 }

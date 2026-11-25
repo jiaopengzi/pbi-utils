@@ -75,6 +75,36 @@ internal static partial class ScaffoldCalendarWriter
     /// <summary>只回读工具记录的选项, 不从任意M推导更新权限.</summary>
     internal static ScaffoldCalendarOptions ReadOptions(TOM.Table table) => ReadDocument(table).Options;
 
+    /// <summary>按独立示例请求调整年份, 保留已有字段、分区、函数定义及其余选项.</summary>
+    /// <param name="table">本轮暂存模型的示例日期表, 归属或函数绑定改变时拒绝更新.</param>
+    /// <param name="start">请求开始年份.</param>
+    /// <param name="end">请求结束年份.</param>
+    /// <param name="expandOnly">增量保留已有范围, 全量使用请求范围.</param>
+    /// <param name="token">编译调用时使用的取消令牌.</param>
+    /// <returns>是否需要写回日期表文档. 超出实际字段的年份范围时抛出业务错误.</returns>
+    internal static bool SetSampleYears(TOM.Table table, int start, int end, bool expandOnly, CancellationToken token)
+    {
+        ModelConfigurationOwnership.Require(table, table.Annotations);
+        var document = ReadDocument(table);
+        var options = document.Options with
+        {
+            StartYear = expandOnly ? Math.Min(start, document.Options.StartYear) : start,
+            EndYear = expandOnly ? Math.Max(end, document.Options.EndYear) : end
+        };
+        if (options == document.Options) return false;
+        var binding = document.Function!;
+        var mapping = document.Columns!.Select(column => new ScaffoldCalendarColumn(column.SourceColumn, column.Field)).ToArray();
+        var program = ScaffoldCalendarM.Compile(options, mapping, binding.Locale, binding.FunctionName, token);
+        ((TOM.MPartitionSource)table.Partitions[0].Source).Expression = program.InvocationExpression;
+        table.Annotations[OptionsAnnotation].Value = JsonSerializer.Serialize(document with
+        {
+            Options = options,
+            Function = binding with { InvocationHash = CalendarProgramPlanner.CodeHash(program.InvocationExpression) }
+        });
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        return true;
+    }
+
     /// <summary>完整归属、当前 schema3 与函数绑定都有效才接受日期定义.</summary>
     internal static bool IsSelfContained(TOM.Table table)
     {

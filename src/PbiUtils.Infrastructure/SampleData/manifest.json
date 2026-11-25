@@ -31,11 +31,6 @@
       "path": "pbip/demo.Report/StaticResources/RegisteredResources/jiaopengzi8100348133741206.json"
     },
     {
-      "sha256": "6038083dc0aa7cfa6cd9f65a95bdadaa6a92683c7959dfbeead79cfe39a46e8b",
-      "bytes": 4143,
-      "path": "pbip/demo.Report/StaticResources/RegisteredResources/logo-1006654521385949771.png"
-    },
-    {
       "sha256": "ef2a5fdd68874fc40ceb6ece4847233539b27335c519ac63b6948aa243efb225",
       "bytes": 11736,
       "path": "pbip/demo.Report/StaticResources/SharedResources/BaseThemes/CY21SU07.json"
@@ -51,8 +46,8 @@
       "path": "pbip/demo.Report/definition/pages/ReportSection/page.json"
     },
     {
-      "sha256": "51866513b49e29c8a4c7111838e967c985dc0c6e5cba168ba5e01a9eb790069f",
-      "bytes": 2503,
+      "sha256": "39845b45f504e4a7dd69d86f3620c88b671466544e6a50c660421a1a64e58b4c",
+      "bytes": 2495,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/27db28911d3a7a267080/visual.json"
     },
     {
@@ -61,33 +56,33 @@
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/3a955f2d1a519d3e2e22/visual.json"
     },
     {
-      "sha256": "3b351fdece20807db76e886853968309222589155cc7b1bc21ffb27a894e8485",
-      "bytes": 2503,
+      "sha256": "30a1653b8c8a5778ef3985b289bba91cec5897703b1cdac4336ad49a5f91e7d9",
+      "bytes": 2498,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/3f4c7fa4b304a601d743/visual.json"
     },
     {
-      "sha256": "2530bca4b4f925d085707737b4cd41a4c8822b7f1dd6ff1c329ddec3fc3422a1",
-      "bytes": 11083,
+      "sha256": "84d386d1814a7ce627c0a16811b2f0d2b12e89295e246885e3439ab7d65c1c12",
+      "bytes": 11063,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/489cc4d29b2f2e6b31d6/visual.json"
     },
     {
-      "sha256": "6fa11fb50500d350785cf30715fe9ac9db22077aadf7bc8ca37e1d22a1a100d1",
-      "bytes": 2510,
+      "sha256": "f7192ceddc9c216fea02b6d358111ec67aeb88b0627c87cd35c4052e958de3bd",
+      "bytes": 2498,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/52b52e000be6d9194501/visual.json"
     },
     {
-      "sha256": "e90fac89d09a3e8458427da08df79100991bcecd6a5c2be155fe30afb9b9ac2c",
-      "bytes": 12018,
+      "sha256": "883c50eb35021d2a224ac6d48323ebb3dac27967caf26b459adb43a0b79e4c70",
+      "bytes": 11990,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/54d2a5ffc43f7c6cf201/visual.json"
     },
     {
-      "sha256": "ff35f799363c8d7789895b9b2517c3d81301f6bd363b7ee2ceb7248112ad0b47",
-      "bytes": 11562,
+      "sha256": "0c65c29035b9ac3f120c6cdea2fd992b480e5c1517cf2a32da0b554ceeb0e94b",
+      "bytes": 11473,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/558f930c54ac661522c9/visual.json"
     },
     {
-      "sha256": "62bdedf9750b13f167ae1345b837bc20f4c4749aaa32af9c34d0ae9244246019",
-      "bytes": 2509,
+      "sha256": "829f255622306ba596b39adc9550f0023946a6fcb34f295988cece0099f7a634",
+      "bytes": 2497,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/73f12e93892e61e761db/visual.json"
     },
     {
@@ -96,13 +91,13 @@
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/81f336d43a0a7400115b/visual.json"
     },
     {
-      "sha256": "4c631af8add52814eec276dc4eac892ef64de2850c5d476343ff27ba629a1a0f",
-      "bytes": 2795,
+      "sha256": "df97cf4be6d2ccdb2e2835d40f48a98c2b9159b72fff3b55588fa1a0c533b3ee",
+      "bytes": 2952,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/86eb301ce59baac560de/visual.json"
     },
     {
-      "sha256": "d52be6b2567343534bcf11e6dbe44e0547496d71e51693060b05fcf71b8a57fa",
-      "bytes": 6676,
+      "sha256": "ea625206e59c7e331cf5446915d8ec5d9ed76433630ba6f9cf4938c2b9ecd4b9",
+      "bytes": 7070,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/89bc14267d9d7e763c57/visual.json"
     },
     {
@@ -111,23 +106,23 @@
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/9403af7079b680aa1724/visual.json"
     },
     {
-      "sha256": "a31514ce9f4c1ea68b099437970cceb40e6aa13265afbd371a2c88ccbbb56678",
-      "bytes": 2483,
+      "sha256": "2f46b98290e43fe0e33fa84d128c0758fc6489ace8248b662fa7c0add39d7792",
+      "bytes": 2474,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/9c1ee723e00a392c888e/visual.json"
     },
     {
-      "sha256": "b68ffbf1b1f711bfd6058d5488ccb47c855a2391686c38f9c37c3d23b5d1f315",
-      "bytes": 11085,
+      "sha256": "6dea8a56f66b1eb0d4ce258e46e21aaf64f789559f2c138b986b59be84b0c811",
+      "bytes": 11065,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/a11bf139af50a08050d9/visual.json"
     },
     {
-      "sha256": "82dcf85d05db8b89e5dbf07939fa7e7a9dbdce576462decc132dd413e5b923ad",
-      "bytes": 2827,
+      "sha256": "5c753d2e390df220ca401f8138611ee33fa6a8fa1500868b64179f30a57fddaa",
+      "bytes": 2823,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/b41e049d760021032464/visual.json"
     },
     {
-      "sha256": "c3b620c12f39f254a4afd346965f5659dc6eaca4855dd875d2822fe59451a803",
-      "bytes": 23348,
+      "sha256": "4fc52146e797c364a7d1a01bcac1eb22421d0413ced3e7b3011554d8c630b2e7",
+      "bytes": 23208,
       "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/f3df3ce031b7a34101b8/visual.json"
     },
     {
@@ -136,8 +131,8 @@
       "path": "pbip/demo.Report/definition/pages/pages.json"
     },
     {
-      "sha256": "4d07fca42e5f9b4bdd71a1e0d5054af7e30bf1972558d3b7f91b645191d44a9b",
-      "bytes": 2599,
+      "sha256": "a8d38451991bc73b40988dff76aa92f7cf7a11cc32ef79127b317e61fd5bb8f3",
+      "bytes": 2485,
       "path": "pbip/demo.Report/definition/report.json"
     },
     {
@@ -161,8 +156,8 @@
       "path": "pbip/demo.SemanticModel/definition.pbism"
     },
     {
-      "sha256": "22ba2b5eba4c2109c08fb36c88ce930346a835f5ca3c25b2b90715d392e37685",
-      "bytes": 220255,
+      "sha256": "e14fe08f89f05ed2fd8907b0727b5718ce64e0f1ab10c75a2c0fa496cf40a657",
+      "bytes": 219312,
       "path": "pbip/demo.SemanticModel/definition/cultures/zh-CN.tmdl"
     },
     {
@@ -171,34 +166,34 @@
       "path": "pbip/demo.SemanticModel/definition/database.tmdl"
     },
     {
-      "sha256": "f6e739da55e6034db9c5dad9c2af93e021523994465de2d839ecec45374778f1",
-      "bytes": 565,
+      "sha256": "83d6e2cf9c9a3d4de3874f1cc4102d19fce382024a704edd0cf3a11b72a5f5cb",
+      "bytes": 27203,
       "path": "pbip/demo.SemanticModel/definition/expressions.tmdl"
     },
     {
-      "sha256": "bdbcb6984273205e6e5a13d7ad59259f221c7b6967a4a3bd18f05f0b2cca252d",
-      "bytes": 1091,
+      "sha256": "e38cab687fb90ee05d6f49986e8a77e8aa63f36fe9f1a3bc9d7f899c8fb7cdc4",
+      "bytes": 1311,
       "path": "pbip/demo.SemanticModel/definition/model.tmdl"
     },
     {
-      "sha256": "ab3aac4c90300e831ef4812c4a1a75f592cf463fedf412ef680f2ea5eec31e97",
-      "bytes": 2866,
+      "sha256": "3930f6ab54098c6b27c7bf1f7d795bc79a375bfa36e6941df0ff93daee8b9cd0",
+      "bytes": 2889,
       "path": "pbip/demo.SemanticModel/definition/relationships.tmdl"
     },
     {
-      "sha256": "f6cca720349c376280af9cdc29beef1e08ad3dd6379384838a2ed6c4f5bc2e40",
-      "bytes": 3425,
+      "sha256": "3ff669c235ab64f583a16ed9e3c70ea8688cb07b28d7a0a3b4179d84157d36b8",
+      "bytes": 9007,
       "path": "pbip/demo.SemanticModel/definition/tables/Measure.tmdl"
     },
     {
-      "sha256": "1e85ee8ade04698ab5c6fa64d016d9056cd08b072ba4bf48e11e6856e5dcf10b",
-      "bytes": 7182,
+      "sha256": "8bbf7c94663015f241cc01016e2179739dba42e148ed23482bf1733bc91ee481",
+      "bytes": 23393,
       "path": "pbip/demo.SemanticModel/definition/tables/Calendar.tmdl"
     },
     {
-      "sha256": "2545421ec1362396097af68a79c2435fd41566b8ebda6836f717195e3ed4c34e",
-      "bytes": 3481,
-      "path": "pbip/demo.SemanticModel/definition/tables/02_Unit.tmdl"
+      "sha256": "8c05f61a3f01dee37db3af76204f1c1eeb4dc277da9fdc3a59b6e5b1166b06ea",
+      "bytes": 3225,
+      "path": "pbip/demo.SemanticModel/definition/tables/Unit.tmdl"
     },
     {
       "sha256": "e3593545db92c74b1fe48305d9d71c6654b63ebb9381627293531802a2a98b0b",
@@ -266,8 +261,8 @@
       "path": "pbip/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
     },
     {
-      "sha256": "c40fe3b5d07e8a6638704c3b8c962e594fa338604716cee482985b31661d311a",
-      "bytes": 13010,
+      "sha256": "2ab949dfe822bcd8b4550ffe59517bcbbfddf080c4a52f427fd3938a6076afae",
+      "bytes": 14168,
       "path": "pbip/demo.SemanticModel/diagramLayout.json"
     },
     {

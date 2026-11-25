@@ -13,5 +13,5 @@
   <ItemGroup><EmbeddedResource Include="../../web/public/branding/logo.svg" LogicalName="PbiUtils.Branding.Logo.svg" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Calendar/Resources/lunar-years-1999-2099-v1.bin"><LogicalName>PbiUtils.Scaffolding.Lunar.Years.v1</LogicalName></EmbeddedResource></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Scaffolding/Templates/templateQueries.json"><LogicalName>PbiUtils.Scaffolding.TemplateQueries.v1</LogicalName></EmbeddedResource></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="Scaffolding/Templates/Unit.tmdl" LogicalName="PbiUtils.Scaffolding.Unit.tmdl" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../PbiUtils.Infrastructure/SampleData/Assets/pbip/demo.SemanticModel/definition/tables/Unit.tmdl" LogicalName="PbiUtils.Scaffolding.Unit.tmdl" /></ItemGroup>
 </Project>

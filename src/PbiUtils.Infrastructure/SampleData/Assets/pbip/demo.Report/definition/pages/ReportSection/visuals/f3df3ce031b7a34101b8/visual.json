@@ -46,7 +46,7 @@
                   "Property": "大区idphotoURL"
                 }
               },
-              "queryRef": "Measure.010_大区idphotoURL",
+              "queryRef": "Measure.大区idphotoURL",
               "nativeQueryRef": "头像",
               "displayName": "头像"
             },
@@ -61,7 +61,7 @@
                   "Property": "大区负责人"
                 }
               },
-              "queryRef": "Measure.012_大区负责人",
+              "queryRef": "Measure.大区负责人",
               "nativeQueryRef": "负责人",
               "displayName": "负责人"
             },
@@ -76,7 +76,7 @@
                   "Property": "销售金额.单位"
                 }
               },
-              "queryRef": "Measure.001_销售金额_单位",
+              "queryRef": "Measure.销售金额.单位",
               "nativeQueryRef": "销售额",
               "displayName": "销售额"
             },
@@ -91,7 +91,7 @@
                   "Property": "毛利.单位"
                 }
               },
-              "queryRef": "Measure.005_毛利_单位",
+              "queryRef": "Measure.毛利.单位",
               "nativeQueryRef": "毛利",
               "displayName": "毛利"
             },
@@ -106,7 +106,7 @@
                   "Property": "订单数量.单位"
                 }
               },
-              "queryRef": "Measure.002_订单数量_单位",
+              "queryRef": "Measure.订单数量.单位",
               "nativeQueryRef": "订单数",
               "displayName": "订单数"
             },
@@ -121,7 +121,7 @@
                   "Property": "门店数量.单位"
                 }
               },
-              "queryRef": "Measure.009_门店数量_单位",
+              "queryRef": "Measure.门店数量.单位",
               "nativeQueryRef": "门店数",
               "displayName": "门店数"
             },
@@ -136,7 +136,7 @@
                   "Property": "客户数量_单位"
                 }
               },
-              "queryRef": "Measure.010_客户数量_单位",
+              "queryRef": "Measure.客户数量_单位",
               "nativeQueryRef": "客户数",
               "displayName": "客户数"
             },
@@ -151,7 +151,7 @@
                   "Property": "产品数量.单位"
                 }
               },
-              "queryRef": "Measure.008_产品数量_单位",
+              "queryRef": "Measure.产品数量.单位",
               "nativeQueryRef": "产品数",
               "displayName": "产品数"
             }
@@ -275,7 +275,7 @@
         {
           "properties": {},
           "selector": {
-            "metadata": "Measure.010_大区idphotoURL"
+            "metadata": "Measure.大区idphotoURL"
           }
         },
         {
@@ -372,7 +372,7 @@
             }
           },
           "selector": {
-            "metadata": "Measure.010_大区idphotoURL"
+            "metadata": "Measure.大区idphotoURL"
           }
         },
         {
@@ -393,84 +393,7 @@
             }
           },
           "selector": {
-            "metadata": "Measure.012_大区负责人"
-          }
-        },
-        {
-          "properties": {
-            "alignment": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Center'"
-                }
-              }
-            },
-            "styleTotal": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
-                }
-              }
-            },
-            "styleHeader": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleValues": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
-                }
-              }
-            },
-            "styleSubtotals": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
-                }
-              }
-            }
-          },
-          "selector": {
-            "metadata": "Measure.005_毛利_单位"
-          }
-        },
-        {
-          "properties": {
-            "alignment": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Center'"
-                }
-              }
-            },
-            "styleValues": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
-                }
-              }
-            },
-            "styleSubtotals": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
-                }
-              }
-            },
-            "styleHeader": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            }
-          },
-          "selector": {
-            "metadata": "Measure.002_订单数量_单位"
+            "metadata": "Measure.大区负责人"
           }
         },
         {
@@ -512,7 +435,84 @@
             }
           },
           "selector": {
-            "metadata": "Measure.009_门店数量_单位"
+            "metadata": "Measure.毛利.单位"
+          }
+        },
+        {
+          "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "styleValues": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "styleSubtotals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Measure.订单数量.单位"
+          }
+        },
+        {
+          "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "styleTotal": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleValues": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "styleSubtotals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Measure.门店数量.单位"
           }
         },
         {
@@ -610,7 +610,7 @@
             }
           },
           "selector": {
-            "metadata": "Measure.001_销售金额_单位"
+            "metadata": "Measure.销售金额.单位"
           }
         },
         {
@@ -638,7 +638,7 @@
             }
           },
           "selector": {
-            "metadata": "Measure.010_客户数量_单位"
+            "metadata": "Measure.客户数量_单位"
           }
         },
         {
@@ -666,7 +666,7 @@
             }
           },
           "selector": {
-            "metadata": "Measure.008_产品数量_单位"
+            "metadata": "Measure.产品数量.单位"
           }
         }
       ],
@@ -720,7 +720,7 @@
                 }
               }
             ],
-            "metadata": "Measure.001_销售金额_单位"
+            "metadata": "Measure.销售金额.单位"
           }
         },
         {
@@ -733,7 +733,7 @@
                 }
               }
             ],
-            "metadata": "Measure.005_毛利_单位"
+            "metadata": "Measure.毛利.单位"
           }
         }
       ]

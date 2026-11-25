@@ -171,7 +171,7 @@ public sealed class TmdlFormatterTests
         Assert.NotEqual(source, formatted);
         Assert.Equal(TOM.JsonSerializer.SerializeObject(original.Model.Tables["Unit"]), TOM.JsonSerializer.SerializeObject(reparsed.Model.Tables["Unit"]));
         Assert.Equal(formatted, TmdlFormatter.Format(formatted));
-        Assert.Contains("""SEARCH ( ".unit", MeasureName, 1, 0 )""", formatted, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".单位", MeasureName, 1, 0 )""", formatted, StringComparison.Ordinal);
     }
 
     /// <summary>未闭合名称和表达式围栏拒绝整次格式化, 取消优先于内容校验.</summary>

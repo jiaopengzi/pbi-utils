@@ -156,9 +156,16 @@ public sealed class ModelConfigurationTests : IDisposable
     public async Task SampleCalendarPreviewMatchesExplicitReplacement(bool removeAll)
     {
         var project = Path.Combine(root, "project");
-        SampleResources.Install(project, Path.Combine(root, "data"), new("zh-cn", 1, 1, 7, "2022-01-01", "2026-12-31"), default);
+        SampleResources.WriteTemplate(project, Path.Combine(root, "data"), null, false, default);
         var entry = Path.Combine(project, "demo.pbip");
         var definition = Path.Combine(project, "demo.SemanticModel", "definition");
+        // 模拟用户修改示例日历后显式接管; 配套函数仍属于该表.
+        using (var modified = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition))
+        {
+            var table = modified.Model.Tables["Calendar"];
+            table.Description = "用户修改的示例日历";
+            File.WriteAllText(Path.Combine(definition, "tables", "Calendar.tmdl"), TOM.TmdlSerializer.SerializeObject(table, qualifyObject: false));
+        }
         var reader = new ProjectReader();
         var snapshot = await reader.ReadAsync(entry, default);
         using var original = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
@@ -168,7 +175,7 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal("dates", Assert.Single(capability.OutputColumns!).Name);
         var options = new ScaffoldCalendarOptions("full", 2022, 2026, calendar.Name, Fields: [.. ScaffoldCalendarFields.Recommended]);
         var preview = CalendarProgramPlanner.Preview(original, options, "zh-cn", default, previewReplacement: true);
-        Assert.DoesNotContain(original.Model.Expressions, expression => expression.Name == preview.FunctionName);
+        Assert.Equal("PbiUtilsCalendar", preview.FunctionName);
         var request = new ModelConfigurationRequest(Calendar: options);
         using var compiler = new ModelConfigurationCompiler();
         var denied = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(request, snapshot, default));
@@ -189,7 +196,7 @@ public sealed class ModelConfigurationTests : IDisposable
             Assert.Equal(ScaffoldCalendarFields.All.Select(field => field.Id == "Dates" ? "dates" : ScaffoldCalendarFields.ColumnName(field.Id, true)), conflict.From.Candidates);
             Assert.Null(conflict.To.Candidates);
         }
-        var rebound = preview.RelationshipConflicts.Single(item => item.From.Column == "M");
+        var rebound = preview.RelationshipConflicts.Single(item => item.From.Column == "MonthM");
         var target = ScaffoldCalendarFields.ColumnName("MonthM", true);
         Assert.Contains(target, rebound.From.Candidates!);
         var choices = preview.RelationshipConflicts.Select(item => item == rebound && !removeAll

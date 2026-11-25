@@ -56,6 +56,8 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
             {
                 CopyTree(Path.Combine(root, "data"), Path.Combine(stage, "data"), cancellationToken);
                 CopyTree(Path.Combine(root, "pbip"), Path.Combine(stage, "pbip"), cancellationToken);
+                var pbip = Path.Combine(stage, "pbip");
+                var calendar = SampleResources.PrepareCalendar(pbip, options, incremental, cancellationToken);
                 var storage = new SampleCsvStorage(Path.Combine(stage, "data"));
                 var lastPercent = 0.0;
                 var generator = new SampleDataGenerator(options, SampleResources.Load(), new InlineProgress(value =>
@@ -67,8 +69,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 var result = incremental ? generator.AppendIncremental(storage, cancellationToken) : generator.GenerateAll(storage, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(new(lastPercent, "stagePbip"));
-                if (incremental) SampleResources.ExpandCalendar(Path.Combine(stage, "pbip"), options);
-                else SampleResources.Install(Path.Combine(stage, "pbip"), Path.Combine(root, "data"), options, cancellationToken);
+                SampleResources.WriteTemplate(pbip, Path.Combine(root, "data"), calendar, incremental, cancellationToken);
                 progress?.Report(new(lastPercent, "stageSummary"));
                 var state = Inspect(stage, root, cancellationToken);
                 if (beforeCommit is not null)

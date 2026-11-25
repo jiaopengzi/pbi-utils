@@ -99,7 +99,7 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
             Sample = new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42)
         });
         Assert.NotNull(database.Model.Tables.Find("RefreshTime"));
-        Assert.Contains("RefreshTime[RefreshTime]", database.Model.Tables["Measure"].Measures["000_刷新时间"].Expression, StringComparison.Ordinal);
+        Assert.Contains("RefreshTime[RefreshTime]", database.Model.Tables["Measure"].Measures["refresh.time"].Expression, StringComparison.Ordinal);
     }
 
     /// <summary>四个固定目录项及其独立分组可一起冻结, 不因旧三项上限被拒绝.</summary>
@@ -224,9 +224,9 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
         using var database = await ComposeAsync(template, Request(template) with
         {
             Sample = new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42),
-            Measures = [new("001_销售金额_单位", "用户显式配置", "Uncategorized", enabled, "用户说明", "用户目录")]
+            Measures = [new("销售金额.单位", "用户显式配置", "Uncategorized", enabled, "用户说明", "用户目录")]
         });
-        var measure = database.Model.Tables["Measure"].Measures["001_销售金额_单位"];
+        var measure = database.Model.Tables["Measure"].Measures["销售金额.单位"];
         Assert.Equal(enabled ? "\"用户显式配置\"" : "SUM ( 'T05_订单子表'[F_06_产品销售金额] )", measure.Expression.Trim());
         Assert.Equal(!enabled, measure.IsHidden);
         if (enabled)

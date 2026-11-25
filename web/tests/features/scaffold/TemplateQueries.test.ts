@@ -157,7 +157,7 @@ it("Unit 标记只在选中时校验, 错误可定位, 新建冻结原始值并�
         await flushPromises()
         const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
         const create = wrapper.findAll("button").find((item) => item.text() === "创建项目")!
-        expect((marker.element as HTMLInputElement).value).toBe(".unit")
+        expect((marker.element as HTMLInputElement).value).toBe(".单位")
         await marker.setValue("")
         expect(create.attributes("disabled")).toBeUndefined()
         await wrapper.get('[data-template-query="Unit"] input').setValue(true)
@@ -180,7 +180,7 @@ it("Unit 标记只在选中时校验, 错误可定位, 新建冻结原始值并�
         await wrapper.get('button[aria-label*="Unit"][aria-expanded]').trigger("click")
         const code = String(wrapper.getComponent(CodeEditor).props("modelValue"))
         expect(code.split('SEARCH ( " ~~$&~*~?""单位 ", MeasureName, 1, 0 )')).toHaveLength(6)
-        expect(code.split('SEARCH ( "%", MeasureName, 1, 0 )')).toHaveLength(4)
+        expect(code.split('SEARCH ( ".%", MeasureName, 1, 0 )')).toHaveLength(4)
         await wrapper.get('[data-template-copy="Unit"]').trigger("click")
         expect(writeText).toHaveBeenCalledExactlyOnceWith(code)
         await create.trigger("click")

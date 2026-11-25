@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url"
 import { snapshotFrontendInputs } from "../../scripts/frontend-inputs"
 
 const fixtures: string[] = []
+const unitTemplate = "src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo.SemanticModel/definition/tables/Unit.tmdl"
 const scriptPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../scripts/frontend-inputs.ts")
 
 /** 创建独立仓库文件树并返回根目录; 文件创建失败直接抛出, 测试结束后统一删除. */
@@ -28,10 +29,12 @@ function repository(): string {
         "contracts",
         "tests/contracts",
         "src/PbiUtils.Application/Scaffolding/Templates",
+        dirname(unitTemplate),
     ]) {
         mkdirSync(join(root, path), { recursive: true })
     }
     for (const [path, content] of Object.entries({
+        [unitTemplate]: "table Unit",
         "web/src/App.vue": "<template><div>A</div></template>",
         "src/PbiUtils.Application/Scaffolding/Templates/templateQueries.json": "[]",
         "contracts/bridge.schema.json": "{}",
@@ -60,6 +63,7 @@ it("未变化输入快照稳定并允许同轮复用", () => {
 })
 
 it.each([
+    unitTemplate,
     "web/src/App.vue",
     "web/src/env.d.ts",
     "web/.oxfmtrc.json",

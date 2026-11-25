@@ -4,8 +4,6 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 新建时复用内嵌样例关系和基础度量, 原位覆盖同名表数据并保留模板引用.
 
-using System.Text.Json;
-using Microsoft.AnalysisServices.Tabular.Serialization;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.SampleData;
@@ -21,7 +19,6 @@ namespace PbiUtils.Infrastructure.SampleData.Model;
 /// <summary>仅修改新建工作区的私有 TOM 副本, 不用于绕过已有模型的生成归属核验.</summary>
 internal static class ScaffoldSampleModel
 {
-    private const string SourceRoot = "pbip/demo.SemanticModel/definition/";
     private static readonly HashSet<string> Tables = SampleTables.AllFiles.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase)!;
 
     /// <summary>在同名模板表保留对象和额外成员, 替换标准字段及导入分区; 不兼容计算列明确失败.</summary>
@@ -80,7 +77,7 @@ internal static class ScaffoldSampleModel
     /// <param name="warnings">关系缺失及覆盖摘要.</param>
     internal static void ApplyDefinitions(TOM.Model model, Dictionary<string, string> roles, TOM.Table? calendar, List<string> warnings)
     {
-        using var source = LoadSource();
+        using var source = SampleResources.LoadModel();
         var measures = model.Tables.Find("Measure");
         var measureNames = source.Model.Tables["Measure"].Measures.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (model.Tables.Where(table => table != measures).SelectMany(table => table.Measures).Any(measure => measureNames.Contains(measure.Name)))
@@ -90,8 +87,7 @@ internal static class ScaffoldSampleModel
         TOM.Column? CalendarColumn(string name)
         {
             if (calendar is null) return null;
-            var field = name switch { "dates" => "Dates", "M" => "MonthM", "Q" => "QuarterQ", "H" => "HalfOfYearEN", "FY" => "FY", _ => null };
-            if (field is null) return null;
+            var field = name == "dates" ? "Dates" : name;
             if (calendar.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
             {
                 var mapping = ScaffoldCalendarWriter.ReadMapping(calendar).FirstOrDefault(value => value.Field == field);
@@ -143,7 +139,7 @@ internal static class ScaffoldSampleModel
     {
         var tables = new Dictionary<string, TOM.Table>(StringComparer.Ordinal);
         if (names.Length == 0) return tables;
-        using var source = LoadSource();
+        using var source = SampleResources.LoadModel();
         foreach (var name in names)
         {
             var table = source.Model.Tables[name].Clone();
@@ -174,21 +170,5 @@ internal static class ScaffoldSampleModel
         var table = source.Clone();
         foreach (var partition in table.Partitions) partition.QueryGroup = null;
         model.Tables.Add(table); roles[table.Name] = "sample-helper";
-    }
-
-    /// <summary>使用官方 TMDL 上下文读取内嵌元数据, 不释放额外工程或执行资源中的 M/DAX.</summary>
-    /// <returns>由调用者释放的独立资源数据库; 资源缺失或引用不完整时抛出加载错误.</returns>
-    private static TOM.Database LoadSource()
-    {
-        var context = MetadataSerializationContext.Create(MetadataSerializationStyle.Tmdl);
-        using var manifest = JsonDocument.Parse(SampleResources.Read("manifest.json"));
-        foreach (var entry in manifest.RootElement.GetProperty("files").EnumerateArray())
-        {
-            var path = entry.GetProperty("path").GetString()!;
-            if (!path.StartsWith(SourceRoot, StringComparison.Ordinal) || !path.EndsWith(".tmdl", StringComparison.Ordinal)) continue;
-            using var stream = new MemoryStream(SampleResources.Read(path), false);
-            context.ReadFromDocument(path[SourceRoot.Length..^5], stream);
-        }
-        return context.ToDatabase();
     }
 }

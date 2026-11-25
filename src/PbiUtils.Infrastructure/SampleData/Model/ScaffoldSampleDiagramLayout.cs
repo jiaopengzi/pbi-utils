@@ -31,12 +31,7 @@ internal static class ScaffoldSampleDiagramLayout
             {
                 var node = nodes[index]!.AsObject();
                 var name = node["nodeIndex"]!.GetValue<string>();
-                var table = name switch
-                {
-                    "Calendar" => calendar,
-                    "02_Unit" when model.Tables.Find("Unit") is { CalculationGroup: not null } unit => unit,
-                    _ => model.Tables.Find(name)
-                };
+                var table = name == "Calendar" ? calendar : model.Tables.Find(name);
                 // 日期表允许使用 Hour24 等名称, 只占用其实际业务角色的位置.
                 if (table is null || (table == calendar && name != "Calendar"))
                 {

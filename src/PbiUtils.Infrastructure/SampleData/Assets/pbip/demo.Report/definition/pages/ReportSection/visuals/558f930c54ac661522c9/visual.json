@@ -64,7 +64,7 @@
                   "Property": "毛利.单位"
                 }
               },
-              "queryRef": "Measure.005_毛利_单位",
+              "queryRef": "Measure.毛利.单位",
               "displayName": "毛利"
             }
           ]
@@ -82,7 +82,7 @@
                   "Property": "毛利率.%"
                 }
               },
-              "queryRef": "Measure.006_毛利率%",
+              "queryRef": "Measure.毛利率.%",
               "displayName": "毛利率%"
             },
             {
@@ -96,7 +96,7 @@
                   "Property": "销售金额.单位"
                 }
               },
-              "queryRef": "Measure.003_销售金额_单位",
+              "queryRef": "Measure.销售金额.单位",
               "displayName": "销售额"
             },
             {
@@ -110,7 +110,7 @@
                   "Property": "订单数量.单位"
                 }
               },
-              "queryRef": "Measure.002_订单数量_单位",
+              "queryRef": "Measure.订单数量.单位",
               "displayName": "订单数"
             },
             {
@@ -124,7 +124,7 @@
                   "Property": "产品数量.单位"
                 }
               },
-              "queryRef": "Measure.008_产品数量_单位",
+              "queryRef": "Measure.产品数量.单位",
               "displayName": "产品数"
             },
             {
@@ -138,7 +138,7 @@
                   "Property": "门店数量.单位"
                 }
               },
-              "queryRef": "Measure.009_门店数量_单位",
+              "queryRef": "Measure.门店数量.单位",
               "displayName": "门店数"
             },
             {
@@ -152,7 +152,7 @@
                   "Property": "客户数量_单位"
                 }
               },
-              "queryRef": "Measure.010_客户数量_单位",
+              "queryRef": "Measure.客户数量_单位",
               "displayName": "客户数"
             }
           ]

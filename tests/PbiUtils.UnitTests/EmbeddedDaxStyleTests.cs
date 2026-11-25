@@ -19,7 +19,7 @@ public sealed partial class EmbeddedDaxStyleTests
 {
     /// <summary>固定迁移前所有活动 DAX 字符串的多重集合, 保护多行 SVG、业务键值与格式串的逐字符语义.</summary>
     [Theory]
-    [InlineData("SampleData/Assets/pbip/demo.SemanticModel", "1a320d31edc51d99d595d229a4bb92582b3bd20350c5735fc2d6d466a74e59ad")]
+    [InlineData("SampleData/Assets/pbip/demo.SemanticModel", "354552661fc010640e940fcc0c2edbfaed3afe7321d670b96c6a127927705150")]
     public void FormattingPreservesEveryBusinessLiteral(string model, string expected)
     {
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));

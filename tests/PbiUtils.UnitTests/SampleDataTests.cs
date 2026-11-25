@@ -15,6 +15,8 @@ using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.SampleData;
+using PbiUtils.Infrastructure.Calendar;
+using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
@@ -92,7 +94,7 @@ public sealed class SampleDataTests : IDisposable
         using var document = JsonDocument.Parse(SampleResources.Read("manifest.json"));
         Assert.Equal("197aaf4b6c3fac28990814851640c21796d49263", document.RootElement.GetProperty("commit").GetString());
         var entries = document.RootElement.GetProperty("files").EnumerateArray().ToArray();
-        Assert.Equal(56, entries.Length);
+        Assert.Equal(55, entries.Length);
         var names = entries.Select(entry => entry.GetProperty("path").GetString()!).Order(StringComparer.Ordinal).ToArray();
         var actual = typeof(SampleDataAdapter).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("PbiUtils.Sample/", StringComparison.Ordinal))
             .Select(name => name["PbiUtils.Sample/".Length..].Replace('\\', '/')).Where(name => name != "manifest.json").Order(StringComparer.Ordinal).ToArray();
@@ -137,9 +139,8 @@ public sealed class SampleDataTests : IDisposable
         Assert.Contains("expression Path = \"" + Path.Combine(root, "data") + "\"", expression);
         Assert.Contains("meta [IsParameterQuery=true", expression);
         Assert.Contains("\r\n", expression);
-        Assert.Contains("date_start=#date(2021, 1, 1)", File.ReadAllText(Calendar(root)));
-        Assert.Contains("date_end=#date(2025, 12, 31)", File.ReadAllText(Calendar(root)));
-        Assert.Equal(51, Directory.EnumerateFiles(Path.Combine(root, "pbip"), "*", SearchOption.AllDirectories).Count());
+        AssertCalendarYears(Path.Combine(root, "pbip"), 2021, 2025);
+        Assert.Equal(50, Directory.EnumerateFiles(Path.Combine(root, "pbip"), "*", SearchOption.AllDirectories).Count());
         var project = await new ProjectService(new ProjectReader()).InspectAsync(Path.Combine(root, "pbip", "demo.pbip"), CancellationToken.None);
         Assert.Equal("TMDL", project.ModelFormat);
         Assert.Equal("PBIR", project.ReportFormat);
@@ -239,8 +240,7 @@ public sealed class SampleDataTests : IDisposable
         var unchangedBefore = new DateOnly(start.Year, start.Month, 1);
         foreach (var pair in targets.Where(pair => DateOnly.ParseExact(pair.Key[(pair.Key.IndexOf(':') + 1)..], "yyyy-MM-dd", CultureInfo.InvariantCulture) < unchangedBefore))
             Assert.Equal(pair.Value, newTargets[pair.Key]);
-        Assert.Contains("date_start=#date(2021, 1, 1)", File.ReadAllText(Calendar(root)));
-        Assert.Contains("date_end=#date(" + start.AddDays(400).Year + ", 12, 31)", File.ReadAllText(Calendar(root)));
+        AssertCalendarYears(Path.Combine(root, "pbip"), 2021, start.AddDays(400).Year);
         Assert.True(response.State.Tables.Single(table => table.Name == "T04_订单主表").Rows > original.Result.Orders);
     }
 
@@ -451,16 +451,32 @@ public sealed class SampleDataTests : IDisposable
     public void TemplateCalendarOnlyExpandsAndEscapesMPath()
     {
         var root = Root("模板#(路径)");
-        SampleResources.Install(root, Path.Combine(root, "data"), Options, CancellationToken.None);
+        WriteSampleTemplate(root, Options, incremental: false);
         var calendar = Path.Combine(root, SampleResources.CalendarPath.Replace('/', Path.DirectorySeparatorChar));
-        SampleResources.ExpandCalendar(root, Options with { StartDate = "2019-01-01", EndDate = "2027-12-31" });
+        WriteSampleTemplate(root, Options with { StartDate = "2019-01-01", EndDate = "2027-12-31" }, incremental: true);
         var content = File.ReadAllBytes(calendar);
-        Assert.Contains("date_start=#date(2019, 1, 1)", Encoding.UTF8.GetString(content));
-        Assert.Contains("date_end=#date(2027, 12, 31)", Encoding.UTF8.GetString(content));
-        SampleResources.ExpandCalendar(root, Options);
+        AssertCalendarYears(root, 2019, 2027);
+        WriteSampleTemplate(root, Options, incremental: true);
         Assert.Equal(content, File.ReadAllBytes(calendar));
         var expression = File.ReadAllText(Path.Combine(root, "demo.SemanticModel", "definition", "expressions.tmdl"));
         Assert.Contains("模板#(#)(路径)", expression);
+    }
+
+    /// <summary>内置农历字段不能在请求年份刷新时, 全量生成在开始生成 CSV 前失败并保留已有产物.</summary>
+    [Fact]
+    public async Task InvalidLunarRangePreservesOutput()
+    {
+        var root = Root("农历范围");
+        await service.GenerateAsync(root, Options);
+        var baseline = File.ReadAllBytes(Expression(root));
+        List<SampleDataProgress> progress = [];
+        var error = await Assert.ThrowsAsync<AppException>(() => service.GenerateAsync(root,
+            Options with { StartDate = "1999-01-01" }, overwrite: true, progress: new InlineProgress(progress.Add)));
+        Assert.Equal("INVALID_DATE_RANGE", error.Code);
+        Assert.Empty(progress);
+        Assert.Equal(baseline, File.ReadAllBytes(Expression(root)));
+        AssertCalendarYears(Path.Combine(root, "pbip"), 2021, 2025);
+        AssertNoStage();
     }
 
     /// <summary>缺少当前日历时保持缺失, 不按其他文件名猜测或修改未知模型文件.</summary>
@@ -468,12 +484,12 @@ public sealed class SampleDataTests : IDisposable
     public void MissingCurrentCalendarDoesNotModifyOtherModelFiles()
     {
         var root = Root("旧名日历");
-        SampleResources.Install(root, Path.Combine(root, "data"), Options, CancellationToken.None);
+        WriteSampleTemplate(root, Options, incremental: false);
         var current = Path.Combine(root, SampleResources.CalendarPath.Replace('/', Path.DirectorySeparatorChar));
         var legacy = Path.Combine(Path.GetDirectoryName(current)!, "01_Calendar.tmdl");
         File.Move(current, legacy);
         var original = File.ReadAllBytes(legacy);
-        SampleResources.ExpandCalendar(root, Options with { StartDate = "2019-01-01", EndDate = "2027-12-31" });
+        WriteSampleTemplate(root, Options with { StartDate = "2019-01-01", EndDate = "2027-12-31" }, incremental: true);
         Assert.Equal(original, File.ReadAllBytes(legacy));
         Assert.False(File.Exists(current));
     }
@@ -487,8 +503,24 @@ public sealed class SampleDataTests : IDisposable
 
     /// <summary>按固定文化返回上游日期文本.</summary>
     private static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    /// <summary>返回生成目录内固定日历路径.</summary>
-    private static string Calendar(string root) => Path.Combine(root, "pbip", SampleResources.CalendarPath.Replace('/', Path.DirectorySeparatorChar));
+    /// <summary>在测试目录执行独立示例的模板准备和写入, 传播年份或绑定错误.</summary>
+    private static void WriteSampleTemplate(string directory, SampleDataOptions options, bool incremental)
+    {
+        var calendar = SampleResources.PrepareCalendar(directory, options, incremental, default);
+        SampleResources.WriteTemplate(directory, Path.Combine(directory, "data"), calendar, incremental, default);
+    }
+
+    /// <summary>回读指定 PBIP 的分区调用、年份选项与表和函数归属.</summary>
+    private static void AssertCalendarYears(string pbip, int start, int end)
+    {
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(pbip, "demo.SemanticModel", "definition"));
+        var table = database.Model.Tables["Calendar"];
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
+        var options = ScaffoldCalendarWriter.ReadOptions(table);
+        Assert.Equal((start, end), (options.StartYear, options.EndYear));
+        Assert.Equal($"PbiUtilsCalendar({start}, {end}, {{0, 1, 2, 3, 4}}, {{}})",
+            Assert.IsType<TOM.MPartitionSource>(Assert.Single(table.Partitions).Source).Expression);
+    }
     /// <summary>返回生成目录内固定参数路径.</summary>
     private static string Expression(string root) => Path.Combine(root, "pbip", "demo.SemanticModel", "definition", "expressions.tmdl");
     /// <summary>断言成功或失败都没有残留隔离发布目录.</summary>
