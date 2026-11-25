@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "89bc14267d9d7e763c57",
   "position": {
     "x": 784,
@@ -20,13 +20,14 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "02_Unit"
+                      "Entity": "Unit"
                     }
                   },
-                  "Property": "单位"
+                  "Property": "Unit"
                 }
               },
               "queryRef": "02_Unit.单位",
+              "nativeQueryRef": "Unit",
               "active": true
             }
           ]
@@ -104,7 +105,7 @@
                 "From": [
                   {
                     "Name": "0",
-                    "Entity": "02_Unit",
+                    "Entity": "Unit",
                     "Type": 0
                   }
                 ],
@@ -120,7 +121,7 @@
                                   "Source": "0"
                                 }
                               },
-                              "Property": "单位"
+                              "Property": "Unit"
                             }
                           }
                         ],
@@ -279,5 +280,23 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "53630ba5d80af19a2b14",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Unit"
+              }
+            },
+            "Property": "Unit"
+          }
+        },
+        "type": "Categorical"
+      }
+    ]
   }
 }

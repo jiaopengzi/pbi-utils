@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "489cc4d29b2f2e6b31d6",
   "position": {
     "x": 464,
@@ -42,7 +42,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "001_销售金额_单位"
+                  "Property": "销售金额.单位"
                 }
               },
               "queryRef": "Measure.001_销售金额_单位",
@@ -61,7 +61,7 @@
                     "Entity": "Measure"
                   }
                 },
-                "Property": "001_销售金额_单位"
+                "Property": "销售金额.单位"
               }
             },
             "direction": "Descending"
@@ -394,7 +394,7 @@
                                 "Source": "0"
                               }
                             },
-                            "Property": "001_销售金额_单位"
+                            "Property": "销售金额.单位"
                           }
                         }
                       }
@@ -447,7 +447,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "001_销售金额_单位"
+            "Property": "销售金额.单位"
           }
         },
         "type": "Advanced"

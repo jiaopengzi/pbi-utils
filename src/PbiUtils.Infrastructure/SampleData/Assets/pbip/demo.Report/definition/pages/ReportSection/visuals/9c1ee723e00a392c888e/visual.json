@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "9c1ee723e00a392c888e",
   "position": {
     "x": 278,
@@ -23,7 +23,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "006_毛利率%"
+                  "Property": "毛利率.%"
                 }
               },
               "queryRef": "Measure.008_毛利率%",
@@ -42,7 +42,7 @@
                     "Entity": "Measure"
                   }
                 },
-                "Property": "006_毛利率%"
+                "Property": "毛利率.%"
               }
             },
             "direction": "Descending"

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "27db28911d3a7a267080",
   "position": {
     "x": 1064,
@@ -23,7 +23,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "008_产品数量_单位"
+                  "Property": "产品数量.单位"
                 }
               },
               "queryRef": "Measure.010产品数量",
@@ -42,7 +42,7 @@
                     "Entity": "Measure"
                   }
                 },
-                "Property": "008_产品数量_单位"
+                "Property": "产品数量.单位"
               }
             },
             "direction": "Descending"

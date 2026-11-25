@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.3.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.4.0/schema.json",
   "themeCollection": {
     "baseTheme": {
       "name": "CY21SU07",
@@ -40,7 +40,7 @@
           "expanded": {
             "expr": {
               "Literal": {
-                "Value": "true"
+                "Value": "false"
               }
             }
           },
@@ -80,11 +80,6 @@
           "name": "jiaopengzi8100348133741206.json",
           "path": "jiaopengzi8100348133741206.json",
           "type": "CustomTheme"
-        },
-        {
-          "name": "logo-1006654521385949771.png",
-          "path": "logo-1006654521385949771.png",
-          "type": "Image"
         }
       ]
     }
@@ -102,5 +97,6 @@
     "isFilterSelectionsButtonEnabled": false,
     "isFieldWellButtonEnabled": false,
     "isApplyAllButtonEnabled": false
-  }
+  },
+  "linguisticSchemaSyncVersion": 2
 }

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "558f930c54ac661522c9",
   "position": {
     "x": 688,
@@ -61,7 +61,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "005_毛利_单位"
+                  "Property": "毛利.单位"
                 }
               },
               "queryRef": "Measure.005_毛利_单位",
@@ -79,7 +79,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "006_毛利率%"
+                  "Property": "毛利率.%"
                 }
               },
               "queryRef": "Measure.006_毛利率%",
@@ -93,7 +93,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "001_销售金额_单位"
+                  "Property": "销售金额.单位"
                 }
               },
               "queryRef": "Measure.003_销售金额_单位",
@@ -107,7 +107,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "002_订单数量_单位"
+                  "Property": "订单数量.单位"
                 }
               },
               "queryRef": "Measure.002_订单数量_单位",
@@ -121,7 +121,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "008_产品数量_单位"
+                  "Property": "产品数量.单位"
                 }
               },
               "queryRef": "Measure.008_产品数量_单位",
@@ -135,7 +135,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "009_门店数量_单位"
+                  "Property": "门店数量.单位"
                 }
               },
               "queryRef": "Measure.009_门店数量_单位",
@@ -149,7 +149,7 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "010_客户数量_单位"
+                  "Property": "客户数量_单位"
                 }
               },
               "queryRef": "Measure.010_客户数量_单位",
@@ -313,7 +313,7 @@
                     "Entity": "Measure"
                   }
                 },
-                "Property": "005_毛利_单位"
+                "Property": "毛利.单位"
               }
             },
             "Right": {
@@ -325,7 +325,7 @@
                         "Entity": "Measure"
                       }
                     },
-                    "Property": "005_毛利_单位"
+                    "Property": "毛利.单位"
                   }
                 },
                 "Scope": []
@@ -360,7 +360,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "001_销售金额_单位"
+            "Property": "销售金额.单位"
           }
         },
         "type": "Advanced"
@@ -374,7 +374,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "002_订单数量_单位"
+            "Property": "订单数量.单位"
           }
         },
         "type": "Advanced"
@@ -388,7 +388,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "005_毛利_单位"
+            "Property": "毛利.单位"
           }
         },
         "type": "Advanced"
@@ -402,7 +402,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "008_产品数量_单位"
+            "Property": "产品数量.单位"
           }
         },
         "type": "Advanced"
@@ -416,7 +416,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "009_门店数量_单位"
+            "Property": "门店数量.单位"
           }
         },
         "type": "Advanced"
@@ -430,7 +430,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "010_客户数量_单位"
+            "Property": "客户数量_单位"
           }
         },
         "type": "Advanced"
@@ -444,7 +444,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "006_毛利率%"
+            "Property": "毛利率.%"
           }
         },
         "type": "Advanced"

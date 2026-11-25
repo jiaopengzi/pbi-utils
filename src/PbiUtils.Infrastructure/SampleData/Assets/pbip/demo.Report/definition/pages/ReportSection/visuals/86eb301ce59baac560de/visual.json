@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "86eb301ce59baac560de",
   "position": {
     "x": 1224,
@@ -48,25 +48,35 @@
                 "name": {
                   "expr": {
                     "Literal": {
-                      "Value": "'logo-100.png'"
+                      "Value": "''"
                     }
                   }
                 },
                 "url": {
                   "expr": {
-                    "ResourcePackageItem": {
-                      "PackageName": "RegisteredResources",
-                      "PackageType": 1,
-                      "ItemName": "logo-1006654521385949771.png"
-                    }
-                  }
-                },
-                "scaling": {
-                  "expr": {
                     "Literal": {
-                      "Value": "'Normal'"
+                      "Value": "''"
                     }
                   }
+                }
+              }
+            },
+            "sourceType": {
+              "expr": {
+                "Literal": {
+                  "Value": "'imageData'"
+                }
+              }
+            },
+            "sourceField": {
+              "expr": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Measure"
+                    }
+                  },
+                  "Property": "logo"
                 }
               }
             }

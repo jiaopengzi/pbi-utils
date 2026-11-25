@@ -59,17 +59,12 @@ relationship d90a526a-7208-4c6b-8ee9-004433988b16
 	toColumn: T04_订单主表.F_01_订单编号
 
 relationship 4ddeb43b-121f-40a7-8d98-2710fa3db7c5
-	fromColumn: Calendar.M
+	fromColumn: Calendar.MonthM
 	toColumn: MQHY.MQHY
 
 relationship 792ad695-70f2-4333-a353-39b9c53b99fa
 	isActive: false
-	fromColumn: Calendar.Q
-	toColumn: MQHY.MQHY
-
-relationship 00ecafd7-a2be-473a-8ae2-3fb58be56a29
-	isActive: false
-	fromColumn: Calendar.H
+	fromColumn: Calendar.QuarterQ
 	toColumn: MQHY.MQHY
 
 relationship 522e03e4-11cf-41f3-8979-50cb2c44ef96
@@ -88,4 +83,9 @@ relationship 1e5a3bfc-db1f-606d-ff74-92b092d9662f
 relationship 64cb718b-943f-cbc9-c470-d4b046f109ee
 	fromColumn: T06_销售目标表.F_03_月份
 	toColumn: Calendar.dates
+
+relationship 021d4589-5098-62f5-f9f4-789d57250f84
+	isActive: false
+	fromColumn: Calendar.HalfOfYearEN
+	toColumn: MQHY.MQHY
 

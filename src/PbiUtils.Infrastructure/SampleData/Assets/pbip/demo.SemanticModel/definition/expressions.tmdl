@@ -1,4 +1,4 @@
-expression Path = "C:\Users\jiaopengzi\PowerBISampleData" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+expression Path = "C:\Users\jiaopengzi\PowerBISampleData\data" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
 	lineageTag: ea8e5e9c-89f5-4385-9dfe-dc4f8070af85
 	queryGroup: 基础必备
 
@@ -17,4 +17,468 @@ expression TypeList =
 	annotation PBI_NavigationStepName = 导航
 
 	annotation PBI_ResultType = List
+
+/// pbi-utils 生成的日期函数.
+expression PbiUtilsCalendar =
+		let
+		    // 按显式参数生成所选字段, 不读取外部数据源.
+		    PbiUtilsCalendar = (StartYear as number, EndYear as number, Workdays as list, Overrides as list) as table =>
+		        let
+		            // 先验证年份, 工作周和全部自定义覆盖, 再生成日期.
+		            Integer = (x as any) as logical => Value.Is(x, type number) and Number.RoundDown(x) = x,
+		            Fail = (message as text) => error Error.Record("InvalidCalendar", message, null),
+		            // 内置农历规则支持公历 2000 至 2099 年.
+		            ValidYears = Integer(StartYear) and Integer(EndYear) and StartYear <= EndYear and StartYear >= 2000 and EndYear <= 2099,
+		            // 每周有 7 天, 周一为 0, 周日为 6, 每个工作日序号只能出现一次.
+		            ValidWeek = List.Count(Workdays) <= 7 and List.Count(List.Distinct(Workdays)) = List.Count(Workdays) and List.AllTrue(List.Transform(Workdays, each Integer(_) and _ >= 0 and _ <= 6)),
+		            // 日期范围从开始年的 1 月 1 日到结束年的 12 月 31 日.
+		            First = #date(StartYear, 1, 1),
+		            Last = #date(EndYear, 12, 31),
+		            // 描述最多 200 个字符, 排除 0 至 31 和 127 至 159 的控制字符以及 BOM (U+FEFF = 65279).
+		            CleanText = (x as any) as logical =>
+		                Value.Is(x, type text) and Text.Length(x) <= 200 and List.AllTrue(
+		                    List.Transform(
+		                        Text.ToList(x),
+		                        each let
+		                            n = Character.ToNumber(_)
+		                        in
+		                            n >= 32 and n <> 65279 and (n < 127 or n > 159)
+		                    )
+		                ),
+		            AllowedStatuses = {"工作日", "周末", "补班", "调休", "假期"},
+		            // 每条自定义覆盖恰好包含 Date, Status 和 Description 这 3 个字段.
+		            OverrideOk = (o as any) as logical =>
+		                Value.Is(o, type record) and Record.HasFields(o, {"Date", "Status", "Description"}) and Record.FieldCount(o) = 3 and Value.Is(o[Date], type date) and o[Date] >= First and o[Date] <= Last and Value.Is(o[Status], type text) and List.Contains(AllowedStatuses, o[Status]) and CleanText(o[Description]),
+		            // 自定义覆盖与批量导入共用 10000 条上限, 每个日期只能有一条记录.
+		            ValidOverrides = List.Count(Overrides) <= 10000 and List.AllTrue(List.Transform(Overrides, OverrideOk)) and List.Count(List.Distinct(List.Transform(Overrides, each [Date]))) = List.Count(Overrides),
+		            WeekCN = {"一", "二", "三", "四", "五", "六", "日"},
+		            WeekEN = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
+		            // 标签左侧补零. 完整年份用 4 位, 短年份与月周标签用 2 位, 季度和半年标签用 1 位.
+		            Pad = (n as number, size as number) as text => Text.PadStart(Number.ToText(n, "0", "en-US"), size, "0"),
+		            MonthCN = {"一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"},
+		            MonthEN = {
+		                "January",
+		                "February",
+		                "March",
+		                "April",
+		                "May",
+		                "June",
+		                "July",
+		                "August",
+		                "September",
+		                "October",
+		                "November",
+		                "December"
+		            },
+		            // 覆盖记录使用 yyyy-MM-dd 作为键, 年占 4 位, 月与日各占 2 位.
+		            OverrideKey = (d as date) as text => Pad(Date.Year(d), 4) & "-" & Pad(Date.Month(d), 2) & "-" & Pad(Date.Day(d), 2),
+		            // 自定义覆盖优先于每周工作日集合.
+		            OverrideMap = Record.FromList(Overrides, List.Transform(Overrides, each OverrideKey([Date]))),
+		            Animals = {"鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"},
+		            // 用 Base64 内嵌 315 字节的固定农历年规则, 运行时无需读取文件.
+		            LunarBytes = List.Buffer(
+		                Binary.ToList(
+		                    Binary.FromText(
+		                        "TE5ZMc8HZQDPBwIQSQcAkwYAK5UAKwUAWwoAWlUAagUAVfsApAsASQsAk7oAlQoALQUArYoAtQoAqjUB0gUApQ0ASt0ASg0AlQwALpUAVgUAtQoAslUA0gYApc4AJQcASwYAl6wAqwwAWgUA1moAaQsAUncBUgsAJQsAS9oASwoAqwQAW6UArQUAagsAUlsAkg0AJf0AJQ0AVQoArbQAtgQAtQUAqm0AyQ4Akh4Bkg4AJg0AVsoAVwoA1gQA1YYAVQcASQcAk24AkwYAK/UAKwUAWwoAWrUAagUAZQsASpcASgsAlRoBlQoALQUArcoAtQoAqgUApYsApQ0ASg0AlXwAlgwATvkAVgUAtQoAsrUA0gYApQ4ASo4AiwYAlwwBqwQAWwUA1soAagsAUgcAJZcARQsAiwoAm1QA",
+		                        BinaryEncoding.Base64
+		                    )
+		                )
+		            ),
+		            // 跳过 12 字节文件头, 读取 1999 至 2099 的 101 条农历年规则. 每条为 3 字节小端整数, 字节权重为 1, 256 和 65536.
+		            YearRules = List.Buffer(
+		                List.Transform(
+		                    {0 .. 100},
+		                    (i) =>
+		                        let
+		                            at = 12 + i * 3
+		                        in
+		                            LunarBytes{at} + LunarBytes{at + 1} * 256 + LunarBytes{at + 2} * 65536
+		                )
+		            ),
+		            // 除以 8192 (2 的 13 次方) 再对 16 取余, 取位索引 13 至 16 的闰月位置. 0 表示无闰月 (12 个月), 其余值表示在对应月后插入闰月 (13 个月). 位索引 0 至 12 依次标记各月为 29 天 (0) 或 30 天 (1).
+		            MonthRules = List.Buffer(
+		                List.Combine(
+		                    List.Transform(
+		                        {0 .. 100},
+		                        (i) =>
+		                            let
+		                                rule = YearRules{i},
+		                                leap = Number.Mod(Number.IntegerDivide(rule, 8192), 16)
+		                            in
+		                                List.Transform(
+		                                    {1 .. (if leap = 0 then 12 else 13)},
+		                                    (m) =>
+		                                        [
+		                                            Year = 1999 + i,
+		                                            Month = m - (if leap <> 0 and m > leap then 1 else 0),
+		                                            Leap = leap <> 0 and m = leap + 1,
+		                                            Days = 29 + Number.Mod(Number.IntegerDivide(rule, Number.Power(2, m - 1)), 2)
+		                                        ]
+		                                )
+		                    )
+		                )
+		            ),
+		            // 公历 1999-02-16 是农历 1999 年正月初一. 从该日逐月累加天数, 得到后续农历月的首日.
+		            MonthStarts = List.Buffer(
+		                List.Generate(
+		                    () => [i = 0, date = #date(1999, 2, 16)],
+		                    each [i] < List.Count(MonthRules),
+		                    each [i = [i] + 1, date = Date.AddDays([date], MonthRules{[i]}[Days])],
+		                    each [date]
+		                )
+		            ),
+		            LunarMonths = List.Buffer(
+		                List.Transform(List.Positions(MonthRules), (i) => Record.Combine({MonthRules{i}, [Start = MonthStarts{i}]}))
+		            ),
+		            // 二分查找不晚于当天的最后一个农历月首日. 中点向上取整, 保证只剩两个候选时也能缩小范围.
+		            FindMonth = (d as date, lo as number, hi as number) as record =>
+		                if lo = hi then
+		                    LunarMonths{lo}
+		                else
+		                    let
+		                        mid = Number.IntegerDivide(lo + hi + 1, 2)
+		                    in
+		                        if LunarMonths{mid}[Start] <= d then @FindMonth(d, mid, hi) else @FindMonth(d, lo, mid - 1),
+		            LunarDayCN = {
+		                "初一",
+		                "初二",
+		                "初三",
+		                "初四",
+		                "初五",
+		                "初六",
+		                "初七",
+		                "初八",
+		                "初九",
+		                "初十",
+		                "十一",
+		                "十二",
+		                "十三",
+		                "十四",
+		                "十五",
+		                "十六",
+		                "十七",
+		                "十八",
+		                "十九",
+		                "二十",
+		                "廿一",
+		                "廿二",
+		                "廿三",
+		                "廿四",
+		                "廿五",
+		                "廿六",
+		                "廿七",
+		                "廿八",
+		                "廿九",
+		                "三十"
+		            },
+		            LunarMonthCN = {"正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "腊月"},
+		            // 只计算所需依赖; 输出别名保持固定字段目录顺序.
+		            Row = (d as date) as list =>
+		                let
+		                    day = Date.Day(d),
+		                    wd = Date.DayOfWeek(d, Day.Monday),
+		                    y = Date.Year(d),
+		                    ys = #date(y, 1, 1),
+		                    dy = Duration.Days(d - ys) + 1,
+		                    // 每周从周一开始. 计算时将 1 月 1 日对齐到所在周的周一, 该周记为第 1 周, 即使年内不足 7 天.
+		                    wn = Number.IntegerDivide(dy - 1 + Date.DayOfWeek(ys, Day.Monday), 7) + 1,
+		                    // 年份对 100 取余得到末两位, 如 2024 变为 24.
+		                    shortYear = Number.Mod(y, 100),
+		                    shortYearLabel = Pad(shortYear, 2),
+		                    m = Date.Month(d),
+		                    // 每 3 个月为一季, 先把月份换成从 0 起算, 再将季度序号还原为 1 至 4.
+		                    q = Number.IntegerDivide(m - 1, 3) + 1,
+		                    // 上半年从 1 月开始, 下半年从 7 月开始.
+		                    h = if m < 7 then 1 else 2,
+		                    ws = Date.AddDays(d, -wd),
+		                    ms = #date(y, m, 1),
+		                    qs = #date(y, (q - 1) * 3 + 1, 1),
+		                    hs = #date(y, if h = 1 then 1 else 7, 1),
+		                    me = Date.AddDays(Date.AddMonths(ms, 1), -1),
+		                    // 季首加 3 个月得到下一季首日, 回退 1 天得到本季末日.
+		                    qe = Date.AddDays(Date.AddMonths(qs, 3), -1),
+		                    // 半年首日加 6 个月得到下一段首日, 回退 1 天得到本段末日.
+		                    he = Date.AddDays(Date.AddMonths(hs, 6), -1),
+		                    ye = Date.AddDays(Date.AddYears(ys, 1), -1),
+		                    dq = Duration.Days(d - qs) + 1,
+		                    dh = Duration.Days(d - hs) + 1,
+		                    nm = Date.Day(me),
+		                    nq = Duration.Days(qe - qs) + 1,
+		                    nh = Duration.Days(he - hs) + 1,
+		                    ny = Duration.Days(ye - ys) + 1,
+		                    o = Record.FieldOrDefault(OverrideMap, OverrideKey(d), null),
+		                    work = List.Contains(Workdays, wd),
+		                    // 自定义覆盖优先, 其次按工作周设置判断. 未选作工作日的周六 (5) 和周日 (6) 为周末, 其余未选日期为调休.
+		                    status = if o <> null then o[Status] else if work then "工作日" else if wd >= 5 then "周末" else "调休",
+		                    lm = FindMonth(d, 0, List.Count(LunarMonths) - 1),
+		                    ld = Duration.Days(d - lm[Start]) + 1
+		                in
+		                    {
+		                        d,
+		                        day,
+		                        wd,
+		                        WeekCN{wd},
+		                        "星期" & WeekCN{wd},
+		                        Text.Start(WeekEN{wd}, 1),
+		                        Text.Start(WeekEN{wd}, 3),
+		                        WeekEN{wd},
+		                        // 连续周序号以 1900-01-01 (周一) 为第 1 周, 之后每 7 天递增.
+		                        Number.IntegerDivide(Duration.Days(d - #date(1900, 1, 1)), 7) + 1,
+		                        wn,
+		                        "W" & Pad(wn, 2),
+		                        Pad(y, 4) & "W" & Pad(wn, 2),
+		                        shortYearLabel & "W" & Pad(wn, 2),
+		                        m,
+		                        "M" & Pad(m, 2),
+		                        MonthCN{m - 1},
+		                        Text.Start(MonthEN{m - 1}, 3),
+		                        MonthEN{m - 1},
+		                        Pad(y, 4) & "M" & Pad(m, 2),
+		                        shortYearLabel & "M" & Pad(m, 2),
+		                        // 英文年月使用英文月份前三个字母和年份末两位, 如 Jan-24.
+		                        Text.Start(MonthEN{m - 1}, 3) & "-" & Pad(Number.Mod(y, 100), 2),
+		                        // 年份乘以 100 给月份留两位, 如 2024 年 1 月的排序键为 202401.
+		                        y * 100 + m,
+		                        // 短年份乘以 100 给月份留两位, 如 2024 年 1 月的缩写排序键为 2401.
+		                        shortYear * 100 + m,
+		                        q,
+		                        "Q" & Pad(q, 1),
+		                        Pad(y, 4) & "Q" & Pad(q, 1),
+		                        shortYearLabel & "Q" & Pad(q, 1),
+		                        // 年份乘以 100 给季度留两位, 如 2024 年第 1 季度的排序键为 202401.
+		                        y * 100 + q,
+		                        // 短年份乘以 100 给季度留两位, 如 2024 年第 1 季度的缩写排序键为 2401.
+		                        shortYear * 100 + q,
+		                        if h = 1 then "上半年" else "下半年",
+		                        "H" & Pad(h, 1),
+		                        Pad(y, 4) & "H" & Pad(h, 1),
+		                        shortYearLabel & "H" & Pad(h, 1),
+		                        y,
+		                        shortYear,
+		                        // 年份对 100 取余并补齐两位, 如 2024 的标签为 FY24.
+		                        "FY" & Pad(Number.Mod(y, 100), 2),
+		                        "FY",
+		                        ws,
+		                        ms,
+		                        qs,
+		                        hs,
+		                        ys,
+		                        // 周一加 6 天得到周日.
+		                        Date.AddDays(ws, 6),
+		                        me,
+		                        qe,
+		                        he,
+		                        ye,
+		                        wd + 1,
+		                        day,
+		                        dq,
+		                        dh,
+		                        dy,
+		                        7,
+		                        nm,
+		                        nq,
+		                        nh,
+		                        ny,
+		                        (wd + 1) / 7,
+		                        day / nm,
+		                        dq / nq,
+		                        dh / nh,
+		                        dy / ny,
+		                        status,
+		                        if o <> null then o[Description] else "",
+		                        // 生肖每 12 年循环. 农历年份减 4 后取余, 使鼠年 (如 2020 年) 与索引 0 对应.
+		                        Animals{Number.Mod(lm[Year] - 4, 12)},
+		                        LunarDayCN{ld - 1},
+		                        (if lm[Leap] then "闰" else "") & LunarMonthCN{lm[Month] - 1},
+		                        ld,
+		                        lm[Month],
+		                        lm[Year],
+		                        // 农历年份对 100 取余得到末两位.
+		                        Number.Mod(lm[Year], 100)
+		                    },
+		            // 日期列表以 1 天为步长, 首尾天数差加 1 以包含最后一天.
+		            Result = if not ValidYears then
+		                Fail("Lunar fields require years 2000-2099")
+		            else if not ValidWeek then
+		                Fail("Workdays must contain unique integers from 0 to 6")
+		            else if not ValidOverrides then
+		                Fail(
+		                    "Overrides must have unique dates in range, a supported status and a valid description; maximum 10000 rows"
+		                )
+		            else
+		                Table.TransformColumnTypes(
+		                    Table.FromRows(
+		                        List.Transform(List.Dates(First, Duration.Days(Last - First) + 1, #duration(1, 0, 0, 0)), Row),
+		                        {
+		                            "dates",
+		                            "Day",
+		                            "WeekDay",
+		                            "WeekCNS1",
+		                            "WeekCNS3",
+		                            "WeekENS1",
+		                            "WeekENS3",
+		                            "WeekEN",
+		                            "WeekIndex",
+		                            "WeekNumber",
+		                            "Week",
+		                            "YearWeek",
+		                            "YearWeekShort",
+		                            "Month",
+		                            "MonthM",
+		                            "MonthCN",
+		                            "MonthENS3",
+		                            "MonthEN",
+		                            "YearMonthM",
+		                            "YearMonthMShort",
+		                            "YearMonthUS",
+		                            "YearMonth",
+		                            "YearMonthShort",
+		                            "Quarter",
+		                            "QuarterQ",
+		                            "YearQuarterQ",
+		                            "YearQuarterQShort",
+		                            "YearQuarter",
+		                            "YearQuarterShort",
+		                            "HalfOfYearCN",
+		                            "HalfOfYearEN",
+		                            "YearHalf",
+		                            "YearHalfShort",
+		                            "Year",
+		                            "YearShort",
+		                            "FY00",
+		                            "FY",
+		                            "StartOfWeek",
+		                            "StartOfMonth",
+		                            "StartOfQuarter",
+		                            "StartOfHalfYear",
+		                            "StartOfYear",
+		                            "EndOfWeek",
+		                            "EndOfMonth",
+		                            "EndOfQuarter",
+		                            "EndOfHalfYear",
+		                            "EndOfYear",
+		                            "DayOfWeek",
+		                            "DayOfMonth",
+		                            "DayOfQuarter",
+		                            "DayOfHalfYear",
+		                            "DayOfYear",
+		                            "DaysOfWeek",
+		                            "DaysOfMonth",
+		                            "DaysOfQuarter",
+		                            "DaysOfHalfYear",
+		                            "DaysOfYear",
+		                            "ProgressOfWeek",
+		                            "ProgressOfMonth",
+		                            "ProgressOfQuarter",
+		                            "ProgressOfHalfYear",
+		                            "ProgressOfYear",
+		                            "Status",
+		                            "Description",
+		                            "Animal",
+		                            "LunarDateCN",
+		                            "LunarMonthCN",
+		                            "LunarDate",
+		                            "LunarMonth",
+		                            "LunarYear",
+		                            "LunarYearShort"
+		                        }
+		                    ),
+		                    {
+		                        {"dates", type date},
+		                        {"Day", Int64.Type},
+		                        {"WeekDay", Int64.Type},
+		                        {"WeekCNS1", type text},
+		                        {"WeekCNS3", type text},
+		                        {"WeekENS1", type text},
+		                        {"WeekENS3", type text},
+		                        {"WeekEN", type text},
+		                        {"WeekIndex", Int64.Type},
+		                        {"WeekNumber", Int64.Type},
+		                        {"Week", type text},
+		                        {"YearWeek", type text},
+		                        {"YearWeekShort", type text},
+		                        {"Month", Int64.Type},
+		                        {"MonthM", type text},
+		                        {"MonthCN", type text},
+		                        {"MonthENS3", type text},
+		                        {"MonthEN", type text},
+		                        {"YearMonthM", type text},
+		                        {"YearMonthMShort", type text},
+		                        {"YearMonthUS", type text},
+		                        {"YearMonth", Int64.Type},
+		                        {"YearMonthShort", Int64.Type},
+		                        {"Quarter", Int64.Type},
+		                        {"QuarterQ", type text},
+		                        {"YearQuarterQ", type text},
+		                        {"YearQuarterQShort", type text},
+		                        {"YearQuarter", Int64.Type},
+		                        {"YearQuarterShort", Int64.Type},
+		                        {"HalfOfYearCN", type text},
+		                        {"HalfOfYearEN", type text},
+		                        {"YearHalf", type text},
+		                        {"YearHalfShort", type text},
+		                        {"Year", Int64.Type},
+		                        {"YearShort", Int64.Type},
+		                        {"FY00", type text},
+		                        {"FY", type text},
+		                        {"StartOfWeek", type date},
+		                        {"StartOfMonth", type date},
+		                        {"StartOfQuarter", type date},
+		                        {"StartOfHalfYear", type date},
+		                        {"StartOfYear", type date},
+		                        {"EndOfWeek", type date},
+		                        {"EndOfMonth", type date},
+		                        {"EndOfQuarter", type date},
+		                        {"EndOfHalfYear", type date},
+		                        {"EndOfYear", type date},
+		                        {"DayOfWeek", Int64.Type},
+		                        {"DayOfMonth", Int64.Type},
+		                        {"DayOfQuarter", Int64.Type},
+		                        {"DayOfHalfYear", Int64.Type},
+		                        {"DayOfYear", Int64.Type},
+		                        {"DaysOfWeek", Int64.Type},
+		                        {"DaysOfMonth", Int64.Type},
+		                        {"DaysOfQuarter", Int64.Type},
+		                        {"DaysOfHalfYear", Int64.Type},
+		                        {"DaysOfYear", Int64.Type},
+		                        {"ProgressOfWeek", type number},
+		                        {"ProgressOfMonth", type number},
+		                        {"ProgressOfQuarter", type number},
+		                        {"ProgressOfHalfYear", type number},
+		                        {"ProgressOfYear", type number},
+		                        {"Status", type text},
+		                        {"Description", type text},
+		                        {"Animal", type text},
+		                        {"LunarDateCN", type text},
+		                        {"LunarMonthCN", type text},
+		                        {"LunarDate", Int64.Type},
+		                        {"LunarMonth", Int64.Type},
+		                        {"LunarYear", Int64.Type},
+		                        {"LunarYearShort", Int64.Type}
+		                    },
+		                    "en-US"
+		                )
+		        in
+		            Result,
+		    // 函数说明随界面语言变化, 业务名称和值保持原样.
+		    FunctionType = type function (
+		        StartYear as (type number meta [Documentation.FieldCaption = "开始年份(包含)", Documentation.AllowedValues = {2000 .. 2099}]),
+		        EndYear as (type number meta [Documentation.FieldCaption = "结束年份(包含)", Documentation.AllowedValues = {2000 .. 2099}]),
+		        Workdays as list,
+		        Overrides as list
+		    ) as table meta [
+		        Documentation.Name = "PbiUtilsCalendar",
+		        Documentation.Description = "生成所选日期表字段，输出名称固定，不读取外部数据源。#(lf)#(lf)参数#(lf)• StartYear / EndYear: 含首尾年份。含农历字段时支持公历整数年份 2000 至 2099, 开始年份不能晚于结束年份.#(lf)• Workdays (每周工作日): 填写不重复的星期序号，周一为 0、周日为 6。{} 表示没有固定工作日。#(lf)• Overrides (自定义覆盖): 按日期覆盖 Workdays 的规则。{} 表示不覆盖。#(lf)  记录格式: [Date = date, Status = text, Description = text]#(lf)  可用状态: 工作日, 周末, 补班, 调休, 假期#(lf)  限制: 所选年份内最多记录 10,000 个不同日期。描述可留空，最多 200 个字符。#(lf)#(lf)M 调用示例#(lf)在另一条查询中用 M 调用传入两个列表。#(lf)1. 生成 2024 年的 366 个日期, 周一至周五为工作日.#(lf)    PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4}, {})#(lf)2. 将 1 月 1 日设为假期并指定描述, 已选的 Status 与 Description 列显示该覆盖.#(lf)    PbiUtilsCalendar(2024, 2024, {0, 1, 2, 3, 4},#(lf)        {[Date = #(#)date(2026, 1, 1), Status = ""假期"", Description = ""元旦""]}#(lf)    )#(lf)#(lf)作者: 焦棚子 · www.jiaopengzi.com"
+		    ],
+		    TypedFunction = Value.ReplaceType(PbiUtilsCalendar, FunctionType)
+		in
+		    TypedFunction
+	lineageTag: ded658b1-cea9-20c8-609b-8b29b61f53dd
+	queryGroup: functions
+
+	annotation PBI_ResultType = Function
+
+	annotation 'PbiUtils.Configuration.CalendarFunction.v1' = {"SchemaVersion":1,"TableName":"Calendar","GeneratorVersion":"calendar-m-v5","Locale":"zh-cn"}
+
+	annotation 'PbiUtils.Configuration.v1' = v2:867ffc0525741cc76f32cbfa0f77c3371d2eab433a65fc4351d6058d7eae2141
 

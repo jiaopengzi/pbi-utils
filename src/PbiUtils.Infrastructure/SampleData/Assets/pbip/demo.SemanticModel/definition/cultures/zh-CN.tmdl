@@ -42,7 +42,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "006_毛利率%"
+			          "ConceptualProperty": "毛利率.%"
 			        }
 			      },
 			      "State": "Generated",
@@ -98,7 +98,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "002_订单数量_单位"
+			          "ConceptualProperty": "订单数量.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -131,7 +131,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "009_门店数量_单位"
+			          "ConceptualProperty": "门店数量.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -164,7 +164,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "008_产品数量_单位"
+			          "ConceptualProperty": "产品数量.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -197,7 +197,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "011_大区idphotoURL"
+			          "ConceptualProperty": "大区idphotoURL"
 			        }
 			      },
 			      "State": "Generated",
@@ -260,7 +260,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "012_大区负责人"
+			          "ConceptualProperty": "大区负责人"
 			        }
 			      },
 			      "State": "Generated",
@@ -293,7 +293,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "001_销售金额_单位"
+			          "ConceptualProperty": "销售金额.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -326,7 +326,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "007_目标完成率%"
+			          "ConceptualProperty": "目标完成率.%"
 			        }
 			      },
 			      "State": "Generated",
@@ -362,7 +362,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "010_客户数量_单位"
+			          "ConceptualProperty": "客户数量_单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -395,7 +395,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "005_毛利_单位"
+			          "ConceptualProperty": "毛利.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -511,12 +511,6 @@ cultureInfo zh-CN
 			          }
 			        },
 			        {
-			          "measure": {
-			            "State": "Generated",
-			            "Weight": 0.97
-			          }
-			        },
-			        {
 			          "00 degree": {
 			            "Type": "Noun",
 			            "State": "Suggested",
@@ -622,7 +616,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "003_销售目标_单位"
+			          "ConceptualProperty": "销售目标.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -645,7 +639,7 @@ cultureInfo zh-CN
 			      "Definition": {
 			        "Binding": {
 			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "004_产品成本金额_单位"
+			          "ConceptualProperty": "产品成本金额.单位"
 			        }
 			      },
 			      "State": "Generated",
@@ -657,29 +651,6 @@ cultureInfo zh-CN
 			        },
 			        {
 			          "004_产品成本金额_单位": {
-			            "Type": "Noun",
-			            "State": "Generated",
-			            "Weight": 0.99
-			          }
-			        }
-			      ]
-			    },
-			    "entity_00_measure.entity_000_刷新时间": {
-			      "Definition": {
-			        "Binding": {
-			          "ConceptualEntity": "Measure",
-			          "ConceptualProperty": "000_刷新时间"
-			        }
-			      },
-			      "State": "Generated",
-			      "Terms": [
-			        {
-			          "000 刷新时间": {
-			            "State": "Generated"
-			          }
-			        },
-			        {
-			          "000_刷新时间": {
 			            "Type": "Noun",
 			            "State": "Generated",
 			            "Weight": 0.99
@@ -992,12 +963,6 @@ cultureInfo zh-CN
 			            "Type": "Noun",
 			            "State": "Generated",
 			            "Weight": 0.99
-			          }
-			        },
-			        {
-			          "calendar": {
-			            "State": "Generated",
-			            "Weight": 0.97
 			          }
 			        },
 			        {
@@ -3867,7 +3832,7 @@ cultureInfo zh-CN
 			    "entity_02_unit": {
 			      "Definition": {
 			        "Binding": {
-			          "ConceptualEntity": "02_Unit"
+			          "ConceptualEntity": "Unit"
 			        }
 			      },
 			      "State": "Generated",
@@ -3995,8 +3960,8 @@ cultureInfo zh-CN
 			    "entity_02_unit.单位": {
 			      "Definition": {
 			        "Binding": {
-			          "ConceptualEntity": "02_Unit",
-			          "ConceptualProperty": "单位"
+			          "ConceptualEntity": "Unit",
+			          "ConceptualProperty": "Unit"
 			        }
 			      },
 			      "State": "Generated",
@@ -4011,7 +3976,7 @@ cultureInfo zh-CN
 			    "entity_02_unit.ordinal": {
 			      "Definition": {
 			        "Binding": {
-			          "ConceptualEntity": "02_Unit",
+			          "ConceptualEntity": "Unit",
 			          "ConceptualProperty": "Ordinal"
 			        }
 			      },
@@ -4590,7 +4555,7 @@ cultureInfo zh-CN
 			    },
 			    "entity_02_unit_has_单位": {
 			      "Binding": {
-			        "ConceptualEntity": "02_Unit"
+			        "ConceptualEntity": "Unit"
 			      },
 			      "State": "Generated",
 			      "Roles": {

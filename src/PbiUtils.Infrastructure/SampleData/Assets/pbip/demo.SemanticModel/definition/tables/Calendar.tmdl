@@ -1,9 +1,12 @@
 table Calendar
 	lineageTag: 6e2a2e83-4bae-4ec9-b7ca-e011c083f74e
+	dataCategory: Time
 
 	column dates
 		dataType: dateTime
+		isKey
 		formatString: Long Date
+		displayOrdinal: 1
 		lineageTag: 5987290b-afd4-4e3a-9fe4-028c78cdc9a6
 		summarizeBy: none
 		sourceColumn: dates
@@ -12,170 +15,69 @@ table Calendar
 
 		annotation UnderlyingDateTimeDataType = Date
 
-	column year
+	column Year
 		dataType: int64
 		formatString: 0
+		displayOrdinal: 34
 		lineageTag: 3ce8fb59-fb46-4174-9af2-9c2704bd5f03
 		summarizeBy: sum
-		sourceColumn: year
+		sourceColumn: Year
 
 		annotation SummarizationSetBy = Automatic
 
-	column month
+	column Month
 		dataType: int64
 		formatString: 0
+		displayOrdinal: 14
 		lineageTag: 3c7261d3-d487-4c84-8cfc-5ac6eaa2619a
 		summarizeBy: sum
-		sourceColumn: month
+		sourceColumn: Month
 
 		annotation SummarizationSetBy = Automatic
 
-	column day
+	column Day
 		dataType: int64
 		formatString: 0
+		displayOrdinal: 2
 		lineageTag: 0f16f853-6c83-4f41-8eae-17fbc2413b49
 		summarizeBy: sum
-		sourceColumn: day
+		sourceColumn: Day
 
 		annotation SummarizationSetBy = Automatic
 
-	column year_m
+	column Quarter
 		dataType: int64
 		formatString: 0
-		lineageTag: 07307808-21bd-4bd3-82ab-4f7ccb50005a
-		summarizeBy: sum
-		sourceColumn: year_m
-
-		annotation SummarizationSetBy = Automatic
-
-	column quarter
-		dataType: int64
-		formatString: 0
+		displayOrdinal: 24
 		lineageTag: 63b39211-6b6a-4dd8-871f-55643f34c617
 		summarizeBy: sum
-		sourceColumn: quarter
+		sourceColumn: Quarter
 
 		annotation SummarizationSetBy = Automatic
 
-	column year_q
+	column WeekNumber
 		dataType: int64
 		formatString: 0
-		lineageTag: c09ac521-a1df-49a7-bf97-f5c7acdb458d
-		summarizeBy: sum
-		sourceColumn: year_q
-
-		annotation SummarizationSetBy = Automatic
-
-	column weeknumber
-		dataType: int64
-		formatString: 0
+		displayOrdinal: 10
 		lineageTag: bf3c678d-ad47-4662-982a-6b3f3df10acc
 		summarizeBy: sum
-		sourceColumn: weeknumber
+		sourceColumn: WeekNumber
 
 		annotation SummarizationSetBy = Automatic
 
-	column weekday
+	column WeekDay
 		dataType: int64
 		formatString: 0
+		displayOrdinal: 3
 		lineageTag: 746fc042-fda4-4335-9f4a-cc2858aa41b0
 		summarizeBy: sum
-		sourceColumn: weekday
+		sourceColumn: WeekDay
 
 		annotation SummarizationSetBy = Automatic
-
-	column weekus
-		dataType: string
-		lineageTag: 7301e57a-54b7-4e0e-8afb-abe754c0011d
-		summarizeBy: none
-		sourceColumn: weekus
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column weekcn
-		dataType: string
-		lineageTag: d40d1ecf-9569-475c-8997-369020e84b98
-		summarizeBy: none
-		sourceColumn: weekcn
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column weekcna
-		dataType: string
-		lineageTag: 74eba389-bd89-4207-9aa9-d391b6946c02
-		summarizeBy: none
-		sourceColumn: weekcna
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column M
-		dataType: string
-		lineageTag: 24ad2c6d-031d-4439-a97d-896f0e90fd14
-		summarizeBy: none
-		sourceColumn: M
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column YM
-		dataType: string
-		lineageTag: bbb938dd-54f6-430d-984b-3939577a29e8
-		summarizeBy: none
-		sourceColumn: YM
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column Q
-		dataType: string
-		lineageTag: 70ba1d90-e9b1-4de5-aa42-3ae10ae32c7b
-		summarizeBy: none
-		sourceColumn: Q
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column YQ
-		dataType: string
-		lineageTag: 37ac0f0b-777c-42c3-9a36-9721a3decce8
-		summarizeBy: none
-		sourceColumn: YQ
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column H
-		dataType: string
-		lineageTag: b8851340-cace-44b4-b8ad-27050a72d715
-		summarizeBy: none
-		sourceColumn: H
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
-
-	column YH
-		dataType: string
-		lineageTag: 2d63f26c-04d2-49f5-bb41-75897fe57440
-		summarizeBy: none
-		sourceColumn: YH
-
-		annotation SummarizationSetBy = Automatic
-
-		annotation PBI_FormatHint = {"isText":true}
 
 	column FY
 		dataType: string
+		displayOrdinal: 37
 		lineageTag: 6804aaee-e521-449f-a76d-36b906753b93
 		summarizeBy: none
 		sourceColumn: FY
@@ -184,81 +86,623 @@ table Calendar
 
 		annotation PBI_FormatHint = {"isText":true}
 
+	column WeekCNS3
+		dataType: string
+		displayOrdinal: 5
+		lineageTag: fae8419f-35d9-d3b8-9905-0c1758e34cc2
+		summarizeBy: none
+		sourceColumn: WeekCNS3
+		sortByColumn: WeekDay
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearWeek
+		dataType: string
+		displayOrdinal: 12
+		lineageTag: 011127d0-1dc5-dec7-78a9-4353505d5d9e
+		summarizeBy: none
+		sourceColumn: YearWeek
+
+		annotation SummarizationSetBy = Automatic
+
+	column MonthM
+		dataType: string
+		displayOrdinal: 15
+		lineageTag: 69a71e05-faaf-7f6c-aa65-c5c456fcd4c1
+		summarizeBy: none
+		sourceColumn: MonthM
+		sortByColumn: Month
+
+		annotation SummarizationSetBy = Automatic
+
+	column MonthCN
+		dataType: string
+		displayOrdinal: 16
+		lineageTag: fd55ce33-a01f-7af4-2ef1-772675995642
+		summarizeBy: none
+		sourceColumn: MonthCN
+		sortByColumn: Month
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearMonthM
+		dataType: string
+		displayOrdinal: 19
+		lineageTag: 4f84bb42-821a-782b-7261-722ec2bfa13b
+		summarizeBy: none
+		sourceColumn: YearMonthM
+		sortByColumn: YearMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearMonth
+		dataType: int64
+		displayOrdinal: 22
+		lineageTag: 3e1c9194-8043-94f2-7240-38545a2e7e29
+		summarizeBy: sum
+		sourceColumn: YearMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column QuarterQ
+		dataType: string
+		displayOrdinal: 25
+		lineageTag: 16f141fd-1bce-374f-b725-a36086935fbd
+		summarizeBy: none
+		sourceColumn: QuarterQ
+		sortByColumn: Quarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearQuarterQ
+		dataType: string
+		displayOrdinal: 26
+		lineageTag: dbd945d5-2c99-6b15-93b1-8f9c40e14220
+		summarizeBy: none
+		sourceColumn: YearQuarterQ
+		sortByColumn: YearQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearQuarter
+		dataType: int64
+		displayOrdinal: 28
+		lineageTag: 0aee7d56-9a0d-600c-0610-2e3dfbffc67a
+		summarizeBy: sum
+		sourceColumn: YearQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column HalfOfYearCN
+		dataType: string
+		displayOrdinal: 30
+		lineageTag: ef8850f3-5df8-cbb1-e3ce-7c276fa1c2d4
+		summarizeBy: none
+		sourceColumn: HalfOfYearCN
+
+		annotation SummarizationSetBy = Automatic
+
+	column Status
+		dataType: string
+		displayOrdinal: 63
+		lineageTag: a297a587-6e9f-d844-9cae-d7e56ed51e03
+		summarizeBy: none
+		sourceColumn: Status
+
+		annotation SummarizationSetBy = Automatic
+
+	column WeekCNS1
+		dataType: string
+		displayOrdinal: 4
+		lineageTag: 2ae7474d-6b8d-61d1-bdc1-f291210b2839
+		summarizeBy: none
+		sourceColumn: WeekCNS1
+		sortByColumn: WeekDay
+
+		annotation SummarizationSetBy = Automatic
+
+	column WeekENS1
+		dataType: string
+		displayOrdinal: 6
+		lineageTag: cd4228fb-1e5c-4368-baf4-9cc63f90940c
+		summarizeBy: none
+		sourceColumn: WeekENS1
+
+		annotation SummarizationSetBy = Automatic
+
+	column WeekENS3
+		dataType: string
+		displayOrdinal: 7
+		lineageTag: c32d0467-41fc-e7ba-bdc6-e95a30ef0e5c
+		summarizeBy: none
+		sourceColumn: WeekENS3
+		sortByColumn: WeekDay
+
+		annotation SummarizationSetBy = Automatic
+
+	column WeekEN
+		dataType: string
+		displayOrdinal: 8
+		lineageTag: d4d74761-9c0a-ffca-4d53-9398cdd60ebc
+		summarizeBy: none
+		sourceColumn: WeekEN
+		sortByColumn: WeekDay
+
+		annotation SummarizationSetBy = Automatic
+
+	column WeekIndex
+		dataType: int64
+		displayOrdinal: 9
+		lineageTag: 2bec7be2-8bf5-b3cd-10b3-dc27c33064bf
+		summarizeBy: sum
+		sourceColumn: WeekIndex
+
+		annotation SummarizationSetBy = Automatic
+
+	column Week
+		dataType: string
+		displayOrdinal: 11
+		lineageTag: 52943639-f0b2-10db-dfdd-9ecd97f0cce3
+		summarizeBy: none
+		sourceColumn: Week
+		sortByColumn: WeekNumber
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearWeekShort
+		dataType: string
+		displayOrdinal: 13
+		lineageTag: 16969c8e-2c3e-be49-65c0-9cd35dd4e7d3
+		summarizeBy: none
+		sourceColumn: YearWeekShort
+
+		annotation SummarizationSetBy = Automatic
+
+	column MonthENS3
+		dataType: string
+		displayOrdinal: 17
+		lineageTag: 150d36ae-f2c4-c0dc-408a-f0df6ad943c2
+		summarizeBy: none
+		sourceColumn: MonthENS3
+		sortByColumn: Month
+
+		annotation SummarizationSetBy = Automatic
+
+	column MonthEN
+		dataType: string
+		displayOrdinal: 18
+		lineageTag: 951e8a16-2227-7a98-75a1-ca4f703f1e47
+		summarizeBy: none
+		sourceColumn: MonthEN
+		sortByColumn: Month
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearMonthMShort
+		dataType: string
+		displayOrdinal: 20
+		lineageTag: 82528a6b-9713-e3b2-cab6-dfec9cbfa7a3
+		summarizeBy: none
+		sourceColumn: YearMonthMShort
+		sortByColumn: YearMonthShort
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearMonthUS
+		dataType: string
+		displayOrdinal: 21
+		lineageTag: bbe72eee-ff3f-e028-77d4-ca4a14215a43
+		summarizeBy: none
+		sourceColumn: YearMonthUS
+		sortByColumn: YearMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearMonthShort
+		dataType: int64
+		formatString: 0000
+		displayOrdinal: 23
+		lineageTag: 86d302ce-77ab-1b14-3a63-f17c553ae05b
+		summarizeBy: sum
+		sourceColumn: YearMonthShort
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearQuarterQShort
+		dataType: string
+		displayOrdinal: 27
+		lineageTag: 6774b696-bc29-1def-c3b2-edfd003eca90
+		summarizeBy: none
+		sourceColumn: YearQuarterQShort
+		sortByColumn: YearQuarterShort
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearQuarterShort
+		dataType: int64
+		formatString: 0000
+		displayOrdinal: 29
+		lineageTag: 28d6fb42-3cfe-709c-b778-df93580312cf
+		summarizeBy: sum
+		sourceColumn: YearQuarterShort
+
+		annotation SummarizationSetBy = Automatic
+
+	column HalfOfYearEN
+		dataType: string
+		displayOrdinal: 31
+		lineageTag: b65c67d9-60c2-3454-0842-39e549b069c1
+		summarizeBy: none
+		sourceColumn: HalfOfYearEN
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearHalf
+		dataType: string
+		displayOrdinal: 32
+		lineageTag: 63e99563-ecd5-563d-2370-d6b80bbc8bb4
+		summarizeBy: none
+		sourceColumn: YearHalf
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearHalfShort
+		dataType: string
+		displayOrdinal: 33
+		lineageTag: 4f2b4cbe-f804-765f-0f89-4d5eed553cf9
+		summarizeBy: none
+		sourceColumn: YearHalfShort
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearShort
+		dataType: int64
+		formatString: 00
+		displayOrdinal: 35
+		lineageTag: 552e5760-f6b3-5711-d91b-2a89aaafd2a3
+		summarizeBy: sum
+		sourceColumn: YearShort
+
+		annotation SummarizationSetBy = Automatic
+
 	column FY00
 		dataType: string
-		lineageTag: 3ed2c635-128f-420d-b404-8b9650623e94
+		displayOrdinal: 36
+		lineageTag: cac28e0a-cdb0-c9a1-a4a6-c8c06e667911
 		summarizeBy: none
 		sourceColumn: FY00
 
 		annotation SummarizationSetBy = Automatic
 
-		annotation PBI_FormatHint = {"isText":true}
+	column StartOfWeek
+		dataType: dateTime
+		displayOrdinal: 38
+		lineageTag: f3240303-e95d-ba6a-c292-d6654e40559c
+		summarizeBy: none
+		sourceColumn: StartOfWeek
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column StartOfMonth
+		dataType: dateTime
+		displayOrdinal: 39
+		lineageTag: dfc4bee0-2f3e-2aa9-4457-0e8e42f2a3dd
+		summarizeBy: none
+		sourceColumn: StartOfMonth
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column StartOfQuarter
+		dataType: dateTime
+		displayOrdinal: 40
+		lineageTag: 6a64d727-6bcb-634d-b694-6cb3ca214ae0
+		summarizeBy: none
+		sourceColumn: StartOfQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column StartOfHalfYear
+		dataType: dateTime
+		displayOrdinal: 41
+		lineageTag: f846aeac-5d06-fa42-7db2-c570dfe4b61d
+		summarizeBy: none
+		sourceColumn: StartOfHalfYear
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column StartOfYear
+		dataType: dateTime
+		displayOrdinal: 42
+		lineageTag: b9c4af5c-63f5-5584-f9c7-d74f6b18fe73
+		summarizeBy: none
+		sourceColumn: StartOfYear
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column EndOfWeek
+		dataType: dateTime
+		displayOrdinal: 43
+		lineageTag: dc2283bf-0195-6247-5326-21a3a7618bdf
+		summarizeBy: none
+		sourceColumn: EndOfWeek
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column EndOfMonth
+		dataType: dateTime
+		displayOrdinal: 44
+		lineageTag: 142d5e98-0ef8-c5eb-70e4-c1d76992f3c6
+		summarizeBy: none
+		sourceColumn: EndOfMonth
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column EndOfQuarter
+		dataType: dateTime
+		displayOrdinal: 45
+		lineageTag: 68a3fa97-b8d4-5e8e-76bf-e558ec4580d2
+		summarizeBy: none
+		sourceColumn: EndOfQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column EndOfHalfYear
+		dataType: dateTime
+		displayOrdinal: 46
+		lineageTag: cb6835b8-a3bd-48e9-4eb3-61723c11cba3
+		summarizeBy: none
+		sourceColumn: EndOfHalfYear
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column EndOfYear
+		dataType: dateTime
+		displayOrdinal: 47
+		lineageTag: 72c3570a-aabd-24ee-af0e-575174785e97
+		summarizeBy: none
+		sourceColumn: EndOfYear
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column DayOfWeek
+		dataType: int64
+		displayOrdinal: 48
+		lineageTag: 07e65b98-80f6-ef9f-9f3b-69c1821a2d28
+		summarizeBy: sum
+		sourceColumn: DayOfWeek
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayOfMonth
+		dataType: int64
+		displayOrdinal: 49
+		lineageTag: a03f32a8-d2d3-c93e-a794-4d78d28fa57a
+		summarizeBy: sum
+		sourceColumn: DayOfMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayOfQuarter
+		dataType: int64
+		displayOrdinal: 50
+		lineageTag: 92f65c79-b4da-c018-447b-3e49b08e07f9
+		summarizeBy: sum
+		sourceColumn: DayOfQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayOfHalfYear
+		dataType: int64
+		displayOrdinal: 51
+		lineageTag: f075153d-e633-f492-0e04-0629eae73828
+		summarizeBy: sum
+		sourceColumn: DayOfHalfYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayOfYear
+		dataType: int64
+		displayOrdinal: 52
+		lineageTag: 396a8fae-d183-a088-cc0e-2ccf8135bcd0
+		summarizeBy: sum
+		sourceColumn: DayOfYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column DaysOfWeek
+		dataType: int64
+		displayOrdinal: 53
+		lineageTag: a42a46fa-aafa-cb28-71b2-81b5c4b48f54
+		summarizeBy: sum
+		sourceColumn: DaysOfWeek
+
+		annotation SummarizationSetBy = Automatic
+
+	column DaysOfMonth
+		dataType: int64
+		displayOrdinal: 54
+		lineageTag: e379ed80-02b1-4f36-96f5-6b2b02725481
+		summarizeBy: sum
+		sourceColumn: DaysOfMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column DaysOfQuarter
+		dataType: int64
+		displayOrdinal: 55
+		lineageTag: f3f577ad-2a56-bed9-1607-125faa9f6b3b
+		summarizeBy: sum
+		sourceColumn: DaysOfQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column DaysOfHalfYear
+		dataType: int64
+		displayOrdinal: 56
+		lineageTag: d62aae9b-0d95-3d24-70a7-318f0e1a7c52
+		summarizeBy: sum
+		sourceColumn: DaysOfHalfYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column DaysOfYear
+		dataType: int64
+		displayOrdinal: 57
+		lineageTag: 5b71bbaf-3b82-f7f3-3f7d-b61380beb804
+		summarizeBy: sum
+		sourceColumn: DaysOfYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column ProgressOfWeek
+		dataType: double
+		displayOrdinal: 58
+		lineageTag: 563ce3f1-7078-aaf5-987c-3599e6f8d929
+		summarizeBy: sum
+		sourceColumn: ProgressOfWeek
+
+		annotation SummarizationSetBy = Automatic
+
+	column ProgressOfMonth
+		dataType: double
+		displayOrdinal: 59
+		lineageTag: 8b459842-485b-2898-cf45-8f0f5d3868d9
+		summarizeBy: sum
+		sourceColumn: ProgressOfMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column ProgressOfQuarter
+		dataType: double
+		displayOrdinal: 60
+		lineageTag: d0f942a2-256f-fef8-1d2e-9b0ee8b6fac3
+		summarizeBy: sum
+		sourceColumn: ProgressOfQuarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column ProgressOfHalfYear
+		dataType: double
+		displayOrdinal: 61
+		lineageTag: 8faef3ad-8bad-544b-21f0-a1f9f4dfc05a
+		summarizeBy: sum
+		sourceColumn: ProgressOfHalfYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column ProgressOfYear
+		dataType: double
+		displayOrdinal: 62
+		lineageTag: 221d44db-0b97-18a8-290a-90d4eaed5520
+		summarizeBy: sum
+		sourceColumn: ProgressOfYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column Description
+		dataType: string
+		displayOrdinal: 64
+		lineageTag: c6dd45af-ce43-901d-cc4b-3dc4627e0011
+		summarizeBy: none
+		sourceColumn: Description
+
+		annotation SummarizationSetBy = Automatic
+
+	column Animal
+		dataType: string
+		displayOrdinal: 65
+		lineageTag: 381deaa8-2cc1-000c-eb4c-d4e9392fe5b7
+		summarizeBy: none
+		sourceColumn: Animal
+
+		annotation SummarizationSetBy = Automatic
+
+	column LunarDateCN
+		dataType: string
+		displayOrdinal: 66
+		lineageTag: 17e15c8e-ae0b-cb24-4bbc-17946ee3cd68
+		summarizeBy: none
+		sourceColumn: LunarDateCN
+		sortByColumn: LunarDate
+
+		annotation SummarizationSetBy = Automatic
+
+	column LunarMonthCN
+		dataType: string
+		displayOrdinal: 67
+		lineageTag: 8195f75b-02e4-612d-be3d-1dac41e9d481
+		summarizeBy: none
+		sourceColumn: LunarMonthCN
+
+		annotation SummarizationSetBy = Automatic
+
+	column LunarDate
+		dataType: int64
+		displayOrdinal: 68
+		lineageTag: 3bc3080f-6d4e-19ff-2454-b53f22653680
+		summarizeBy: sum
+		sourceColumn: LunarDate
+
+		annotation SummarizationSetBy = Automatic
+
+	column LunarMonth
+		dataType: int64
+		displayOrdinal: 69
+		lineageTag: 8733b947-658c-0789-bcaf-7914aa70f79d
+		summarizeBy: sum
+		sourceColumn: LunarMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column LunarYear
+		dataType: int64
+		displayOrdinal: 70
+		lineageTag: fdf5a547-efef-2f58-1ccd-401a1f6dc747
+		summarizeBy: sum
+		sourceColumn: LunarYear
+
+		annotation SummarizationSetBy = Automatic
+
+	column LunarYearShort
+		dataType: int64
+		formatString: 00
+		displayOrdinal: 71
+		lineageTag: de563366-d44f-39cb-40d8-649509d16326
+		summarizeBy: sum
+		sourceColumn: LunarYearShort
+
+		annotation SummarizationSetBy = Automatic
 
 	partition Calendar-49f3e331-89a0-4804-b0b1-3dd45f58cbdb = m
 		mode: import
 		queryGroup: 基础必备
-		source = ```
-				let
-				    date_start=#date(2017, 1, 1),//开始日期
-				    date_end=#date(2022, 12, 31),//结束日期
-				    count=Duration.Days(date_end-date_start),//间隔天数
-				    calendar = #table
-				        (
-				        type table
-				            [
-				                dates=date
-				                ,year=Int64.Type
-				                ,month=Int64.Type
-				                ,day=Int64.Type
-				                ,year_m=Int64.Type
-				                ,quarter=Int64.Type
-				                ,year_q=Int64.Type
-				                ,weeknumber=Int64.Type
-				                ,weekday=Int64.Type
-				                ,weekus=text
-				                ,weekcn=text
-				                ,weekcna=text
-				                ,M=text
-				                ,YM=text
-				                ,Q=text
-				                ,YQ=text
-				                ,H=text
-				                ,YH=text
-				                ,FY=text
-				                ,FY00=text
-				
-				            ]
-				        ,List.Transform({0..count},(n)=> 
-				            let d=Date.AddDays(date_start,n) in 
-				                    {
-				                        d//日期
-				                        ,Date.Year(d)//年
-				                        ,Date.Month(d)//月
-				                        ,Date.Day(d)//天
-				                        ,Date.Year(d)*100+Date.Month(d)//年月组合
-				                        ,Date.QuarterOfYear(d)//季度
-				                        ,Date.Year(d)*100+Date.QuarterOfYear(d)//年季度组合
-				                        ,Date.WeekOfYear(d,1)//周一开始的一年第几周
-				                        ,Date.DayOfWeek(d,1)//星期几
-				                        ,Date.DayOfWeekName(d, "en-US")//星期几英文
-				                        ,Date.DayOfWeekName(d, "zh-CN")//星期几中文
-				                        ,Text.End(Date.DayOfWeekName(d, "zh-CN"),1)//星期几简写
-				                        ,"M"&Date.ToText(d,"MM")
-				                        ,Date.ToText(d,"Yyy")&"M"&Date.ToText(d,"MM")
-				                        ,"Q"&Number.ToText(Date.QuarterOfYear(d))
-				                        ,Date.ToText(d,"Yyy")&"Q"&Number.ToText(Date.QuarterOfYear(d))
-				                        ,if Date.Month(d)<7 then "H1" else "H2"
-				                        ,if Date.Month(d)<7 then Date.ToText(d,"Yyy")&"H1" else Date.ToText(d,"Yyy")&"H2"
-				                        ,"FY"
-				                        ,"FY"&Date.ToText(d,"yy")
-				                    }
-				                        )
-				        )
-				in
-				    calendar
-				```
+		source = PbiUtilsCalendar(2022, 2026, {0, 1, 2, 3, 4}, {})
 
 	annotation PBI_ResultType = Table
 
 	annotation PBI_NavigationStepName = 导航
+
+	annotation 'PbiUtils.Configuration.Calendar.v1' = {"SchemaVersion":3,"Options":{"Kind":"simple","StartYear":2022,"EndYear":2026,"TableName":"Calendar","Overrides":[],"Fields":["Dates","Day","WeekDay","WeekCNS1","WeekCNS3","WeekENS1","WeekENS3","WeekEN","WeekIndex","WeekNumber","Week","YearWeek","YearWeekShort","Month","MonthM","MonthCN","MonthENS3","MonthEN","YearMonthM","YearMonthMShort","YearMonthUS","YearMonth","YearMonthShort","Quarter","QuarterQ","YearQuarterQ","YearQuarterQShort","YearQuarter","YearQuarterShort","HalfOfYearCN","HalfOfYearEN","YearHalf","YearHalfShort","Year","YearShort","FY00","FY","StartOfWeek","StartOfMonth","StartOfQuarter","StartOfHalfYear","StartOfYear","EndOfWeek","EndOfMonth","EndOfQuarter","EndOfHalfYear","EndOfYear","DayOfWeek","DayOfMonth","DayOfQuarter","DayOfHalfYear","DayOfYear","DaysOfWeek","DaysOfMonth","DaysOfQuarter","DaysOfHalfYear","DaysOfYear","ProgressOfWeek","ProgressOfMonth","ProgressOfQuarter","ProgressOfHalfYear","ProgressOfYear","Status","Description","Animal","LunarDateCN","LunarMonthCN","LunarDate","LunarMonth","LunarYear","LunarYearShort"],"NumberedColumns":false,"Workdays":[0,1,2,3,4]},"StorageMode":"function-m","GeneratorVersion":"calendar-m-v5","ResourceVersion":"lunar-years-1999-2099-v1","Columns":[{"Name":"dates","SourceColumn":"dates","Field":"Dates"},{"Name":"Year","SourceColumn":"Year","Field":"Year"},{"Name":"Month","SourceColumn":"Month","Field":"Month"},{"Name":"Day","SourceColumn":"Day","Field":"Day"},{"Name":"Quarter","SourceColumn":"Quarter","Field":"Quarter"},{"Name":"WeekNumber","SourceColumn":"WeekNumber","Field":"WeekNumber"},{"Name":"WeekDay","SourceColumn":"WeekDay","Field":"WeekDay"},{"Name":"FY","SourceColumn":"FY","Field":"FY"},{"Name":"WeekCNS3","SourceColumn":"WeekCNS3","Field":"WeekCNS3"},{"Name":"YearWeek","SourceColumn":"YearWeek","Field":"YearWeek"},{"Name":"MonthM","SourceColumn":"MonthM","Field":"MonthM"},{"Name":"MonthCN","SourceColumn":"MonthCN","Field":"MonthCN"},{"Name":"YearMonthM","SourceColumn":"YearMonthM","Field":"YearMonthM"},{"Name":"YearMonth","SourceColumn":"YearMonth","Field":"YearMonth"},{"Name":"QuarterQ","SourceColumn":"QuarterQ","Field":"QuarterQ"},{"Name":"YearQuarterQ","SourceColumn":"YearQuarterQ","Field":"YearQuarterQ"},{"Name":"YearQuarter","SourceColumn":"YearQuarter","Field":"YearQuarter"},{"Name":"HalfOfYearCN","SourceColumn":"HalfOfYearCN","Field":"HalfOfYearCN"},{"Name":"Status","SourceColumn":"Status","Field":"Status"},{"Name":"WeekCNS1","SourceColumn":"WeekCNS1","Field":"WeekCNS1"},{"Name":"WeekENS1","SourceColumn":"WeekENS1","Field":"WeekENS1"},{"Name":"WeekENS3","SourceColumn":"WeekENS3","Field":"WeekENS3"},{"Name":"WeekEN","SourceColumn":"WeekEN","Field":"WeekEN"},{"Name":"WeekIndex","SourceColumn":"WeekIndex","Field":"WeekIndex"},{"Name":"Week","SourceColumn":"Week","Field":"Week"},{"Name":"YearWeekShort","SourceColumn":"YearWeekShort","Field":"YearWeekShort"},{"Name":"MonthENS3","SourceColumn":"MonthENS3","Field":"MonthENS3"},{"Name":"MonthEN","SourceColumn":"MonthEN","Field":"MonthEN"},{"Name":"YearMonthMShort","SourceColumn":"YearMonthMShort","Field":"YearMonthMShort"},{"Name":"YearMonthUS","SourceColumn":"YearMonthUS","Field":"YearMonthUS"},{"Name":"YearMonthShort","SourceColumn":"YearMonthShort","Field":"YearMonthShort"},{"Name":"YearQuarterQShort","SourceColumn":"YearQuarterQShort","Field":"YearQuarterQShort"},{"Name":"YearQuarterShort","SourceColumn":"YearQuarterShort","Field":"YearQuarterShort"},{"Name":"HalfOfYearEN","SourceColumn":"HalfOfYearEN","Field":"HalfOfYearEN"},{"Name":"YearHalf","SourceColumn":"YearHalf","Field":"YearHalf"},{"Name":"YearHalfShort","SourceColumn":"YearHalfShort","Field":"YearHalfShort"},{"Name":"YearShort","SourceColumn":"YearShort","Field":"YearShort"},{"Name":"FY00","SourceColumn":"FY00","Field":"FY00"},{"Name":"StartOfWeek","SourceColumn":"StartOfWeek","Field":"StartOfWeek"},{"Name":"StartOfMonth","SourceColumn":"StartOfMonth","Field":"StartOfMonth"},{"Name":"StartOfQuarter","SourceColumn":"StartOfQuarter","Field":"StartOfQuarter"},{"Name":"StartOfHalfYear","SourceColumn":"StartOfHalfYear","Field":"StartOfHalfYear"},{"Name":"StartOfYear","SourceColumn":"StartOfYear","Field":"StartOfYear"},{"Name":"EndOfWeek","SourceColumn":"EndOfWeek","Field":"EndOfWeek"},{"Name":"EndOfMonth","SourceColumn":"EndOfMonth","Field":"EndOfMonth"},{"Name":"EndOfQuarter","SourceColumn":"EndOfQuarter","Field":"EndOfQuarter"},{"Name":"EndOfHalfYear","SourceColumn":"EndOfHalfYear","Field":"EndOfHalfYear"},{"Name":"EndOfYear","SourceColumn":"EndOfYear","Field":"EndOfYear"},{"Name":"DayOfWeek","SourceColumn":"DayOfWeek","Field":"DayOfWeek"},{"Name":"DayOfMonth","SourceColumn":"DayOfMonth","Field":"DayOfMonth"},{"Name":"DayOfQuarter","SourceColumn":"DayOfQuarter","Field":"DayOfQuarter"},{"Name":"DayOfHalfYear","SourceColumn":"DayOfHalfYear","Field":"DayOfHalfYear"},{"Name":"DayOfYear","SourceColumn":"DayOfYear","Field":"DayOfYear"},{"Name":"DaysOfWeek","SourceColumn":"DaysOfWeek","Field":"DaysOfWeek"},{"Name":"DaysOfMonth","SourceColumn":"DaysOfMonth","Field":"DaysOfMonth"},{"Name":"DaysOfQuarter","SourceColumn":"DaysOfQuarter","Field":"DaysOfQuarter"},{"Name":"DaysOfHalfYear","SourceColumn":"DaysOfHalfYear","Field":"DaysOfHalfYear"},{"Name":"DaysOfYear","SourceColumn":"DaysOfYear","Field":"DaysOfYear"},{"Name":"ProgressOfWeek","SourceColumn":"ProgressOfWeek","Field":"ProgressOfWeek"},{"Name":"ProgressOfMonth","SourceColumn":"ProgressOfMonth","Field":"ProgressOfMonth"},{"Name":"ProgressOfQuarter","SourceColumn":"ProgressOfQuarter","Field":"ProgressOfQuarter"},{"Name":"ProgressOfHalfYear","SourceColumn":"ProgressOfHalfYear","Field":"ProgressOfHalfYear"},{"Name":"ProgressOfYear","SourceColumn":"ProgressOfYear","Field":"ProgressOfYear"},{"Name":"Description","SourceColumn":"Description","Field":"Description"},{"Name":"Animal","SourceColumn":"Animal","Field":"Animal"},{"Name":"LunarDateCN","SourceColumn":"LunarDateCN","Field":"LunarDateCN"},{"Name":"LunarMonthCN","SourceColumn":"LunarMonthCN","Field":"LunarMonthCN"},{"Name":"LunarDate","SourceColumn":"LunarDate","Field":"LunarDate"},{"Name":"LunarMonth","SourceColumn":"LunarMonth","Field":"LunarMonth"},{"Name":"LunarYear","SourceColumn":"LunarYear","Field":"LunarYear"},{"Name":"LunarYearShort","SourceColumn":"LunarYearShort","Field":"LunarYearShort"}],"Function":{"FunctionName":"PbiUtilsCalendar","DefinitionHash":"f7cb65b7c33265a2fc3030dcc960aee58a47e906bb9576092366b5fb02f188bb","InvocationHash":"a95471421178c71b8aa35f31f9298de3c0e748a31d681e735aa9d44a2915aac5","GeneratorVersion":"calendar-m-v5","ResourceVersion":"lunar-years-1999-2099-v1","Locale":"zh-cn"}}
+
+	annotation 'PbiUtils.Configuration.v1' = v2:7cd25f046558137946f8819d113000d45982791ce3eecd7f33eacc17e3ba0e4e
 

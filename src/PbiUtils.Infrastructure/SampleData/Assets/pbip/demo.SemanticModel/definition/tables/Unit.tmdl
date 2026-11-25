@@ -1,0 +1,118 @@
+table Unit
+	lineageTag: a75536fa-574d-44c9-b568-3f43e54ef28e
+
+	calculationGroup
+
+		calculationItem 常规 = SELECTEDMEASURE ()
+
+		calculationItem 万 =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasUnit =
+				    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+				VAR SelectedMeasure =
+				    SELECTEDMEASURE ()
+				VAR Result =
+				    SWITCH (
+				        TRUE (),
+				        HasUnit && ABS ( SelectedMeasure ) >= 1E4, SelectedMeasure * 1E2,
+				        SelectedMeasure
+				    )
+				RETURN
+				    Result
+
+			formatStringDefinition = ```
+					VAR MeasureName =
+					    SELECTEDMEASURENAME ()
+					VAR HasUnit =
+					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+					VAR HasPercent =
+					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0 
+					VAR SelectedMeasure =
+					    SELECTEDMEASURE ()
+					VAR Result =
+					    SWITCH (
+					        TRUE (),
+					        HasPercent, "0.0%",
+					        HasUnit && ABS ( SelectedMeasure ) >= 1E6, "#,0,,.0万",
+					        HasUnit && ABS ( SelectedMeasure ) >= 0, "#,0"
+					    )
+					RETURN
+					    Result
+					
+					```
+
+		calculationItem 万亿 =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasUnit =
+				    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+				VAR SelectedMeasure =
+				    SELECTEDMEASURE ()
+				VAR Result =
+				    SWITCH (
+				        TRUE (),
+				        HasUnit && ABS ( SelectedMeasure ) >= 1E8, SelectedMeasure * 1E4,
+				        HasUnit && ABS ( SelectedMeasure ) >= 1E4, SelectedMeasure * 1E2,
+				        SelectedMeasure
+				    )
+				RETURN
+				    Result
+
+			formatStringDefinition = ```
+					VAR MeasureName =
+					    SELECTEDMEASURENAME ()
+					VAR HasUnit =
+					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+					VAR HasPercent =
+					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0 
+					VAR SelectedMeasure =
+					    SELECTEDMEASURE ()
+					VAR Result =
+					    SWITCH (
+					        TRUE (),
+					        HasPercent, "0.0%",
+					        HasUnit && ABS ( SelectedMeasure ) >= 1E12, "#,0,,,,.00亿",
+					        HasUnit && ABS ( SelectedMeasure ) >= 1E6, "#,0,,.0万",
+					        HasUnit && ABS ( SelectedMeasure ) >= 0, "#,0"
+					    )
+					RETURN
+					    Result
+					
+					```
+
+		calculationItem KMB = SELECTEDMEASURE ()
+
+			formatStringDefinition = ```
+					VAR MeasureName =
+					    SELECTEDMEASURENAME ()
+					VAR HasUnit =
+					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+					VAR HasPercent =
+					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0 
+					VAR SelectedMeasure =
+					    SELECTEDMEASURE ()
+					VAR Result =
+					    SWITCH (
+					        TRUE (),
+					        HasPercent, "0.0%",
+					        HasUnit && ABS ( SelectedMeasure ) >= 1E9, "#,0,,,.00B",
+					        HasUnit && ABS ( SelectedMeasure ) >= 1E6, "#,0,,.0M",
+					        HasUnit && ABS ( SelectedMeasure ) >= 1E3, "#,0,.0K"
+					    )
+					RETURN
+					    Result
+					```
+
+	column Unit
+		dataType: string
+		lineageTag: a9fddcf3-f87c-4b83-8cdc-8ae9abc524ce
+		sourceColumn: Name
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		lineageTag: 06a80c8c-c01f-4beb-89f7-fb0a403fa28f
+		sourceColumn: Ordinal
+
