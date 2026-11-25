@@ -74,13 +74,20 @@ table T04_订单主表
 
 	partition T04_订单主表-c54a5a21-c6d8-42a4-b52d-1058d9abb321 = m
 		mode: import
-		source =
+		source = ```
 				let
-				  源 = Csv.Document(File.Contents(Path&"\T04_订单主表.csv"), [Delimiter = ",", Columns = 7, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
-				    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true]),
-				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_03_下单日期", type date}, {"F_04_送货日期", type date}})
+				  源 = Csv.Document(
+				    File.Contents(Path & "\T04_订单主表.csv"), 
+				    [Delimiter = ",", Columns = 7, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				  ), 
+				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
+				  更改的类型 = Table.TransformColumnTypes(
+				    提升的标题, 
+				    {{"F_00_自动编号", Int64.Type}, {"F_03_下单日期", type date}, {"F_04_送货日期", type date}}
+				  )
 				in
-				    更改的类型
+				  更改的类型
+				```
 
 	annotation PBI_ResultType = Table
 

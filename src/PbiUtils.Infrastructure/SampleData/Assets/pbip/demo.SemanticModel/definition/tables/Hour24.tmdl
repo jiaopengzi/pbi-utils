@@ -45,24 +45,15 @@ table Hour24
 		queryGroup: 基础必备
 		source = ```
 				let
-				    源=#table(
-				        type table
-				        [ID=Int64.Type
-				        ,小时=text
-				        ,小时L=Int64.Type
-				        ,小时R=Int64.Type
-				        ]
-				        ,
-				        
-				        
-				        List.Transform({1..24},(n)=>
-				            {n, "("&Text.From(n-1)&","&Text.From(n)&"]"  , n-1,n }
-				
-				            
-				        )
+				  源 = #table(
+				    type table [ID = Int64.Type, 小时 = text, 小时L = Int64.Type, 小时R = Int64.Type], 
+				    List.Transform(
+				      {1 .. 24}, 
+				      (n) => {n, "(" & Text.From(n - 1) & "," & Text.From(n) & "]", n - 1, n}
 				    )
+				  )
 				in
-				    源
+				  源
 				```
 
 	annotation PBI_NavigationStepName = 导航

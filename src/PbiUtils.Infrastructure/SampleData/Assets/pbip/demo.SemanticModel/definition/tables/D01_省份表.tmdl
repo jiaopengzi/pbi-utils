@@ -80,13 +80,26 @@ table D01_省份表
 
 	partition D01_省份表-ed73a28f-b699-4b84-a3de-c48b852e7ed6 = m
 		mode: import
-		source =
+		source = ```
 				let
-				  源 = Csv.Document(File.Contents(Path&"\D01_省份表.csv"), [Delimiter = ",", Columns = 8, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
-				    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true]),
-				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_01_大区ID", Int64.Type}, {"F_02_省ID", Int64.Type}, {"F_06_纬度", type number}, {"F_07_经度", type number}})
+				  源 = Csv.Document(
+				    File.Contents(Path & "\D01_省份表.csv"), 
+				    [Delimiter = ",", Columns = 8, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				  ), 
+				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
+				  更改的类型 = Table.TransformColumnTypes(
+				    提升的标题, 
+				    {
+				      {"F_00_自动编号", Int64.Type}, 
+				      {"F_01_大区ID", Int64.Type}, 
+				      {"F_02_省ID", Int64.Type}, 
+				      {"F_06_纬度", type number}, 
+				      {"F_07_经度", type number}
+				    }
+				  )
 				in
-				    更改的类型
+				  更改的类型
+				```
 
 	annotation PBI_ResultType = Table
 

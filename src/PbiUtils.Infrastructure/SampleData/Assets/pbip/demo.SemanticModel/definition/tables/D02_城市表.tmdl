@@ -63,13 +63,26 @@ table D02_城市表
 
 	partition D02_城市表-7a6f0aa1-c7dd-460a-b4b4-0d4305cf78a4 = m
 		mode: import
-		source =
+		source = ```
 				let
-				  源 = Csv.Document(File.Contents(Path&"\D02_城市表.csv"), [Delimiter = ",", Columns = 6, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
-				    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true]),
-				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_01_省ID", Int64.Type}, {"F_02_城市ID", Int64.Type}, {"F_04_纬度", type number}, {"F_05_经度", type number}})
+				  源 = Csv.Document(
+				    File.Contents(Path & "\D02_城市表.csv"), 
+				    [Delimiter = ",", Columns = 6, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				  ), 
+				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
+				  更改的类型 = Table.TransformColumnTypes(
+				    提升的标题, 
+				    {
+				      {"F_00_自动编号", Int64.Type}, 
+				      {"F_01_省ID", Int64.Type}, 
+				      {"F_02_城市ID", Int64.Type}, 
+				      {"F_04_纬度", type number}, 
+				      {"F_05_经度", type number}
+				    }
+				  )
 				in
-				    更改的类型
+				  更改的类型
+				```
 
 	annotation PBI_ResultType = Table
 

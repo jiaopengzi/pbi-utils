@@ -14,19 +14,23 @@ table RefreshTime
 	partition RefreshTime-8a57e3b3-b526-4050-8fa8-c46b0ecce6f7 = m
 		mode: import
 		queryGroup: 基础必备
-		source =
+		source = ```
 				let
-				    源=#table(
-				        type table
-				        [
-				            RefreshTime=text
-				        ]
-				        ,{
-				            {Text.Format("#(000021BB) #[date]", [date =  DateTime.LocalNow()+#duration(0,0,0,0)], "zh-CN")}
-				        }
-				    )
+				  源 = #table(
+				    type table [RefreshTime = text], 
+				    {
+				      {
+				        Text.Format(
+				          "#(000021BB) #[date]", 
+				          [date = DateTime.LocalNow() + #duration(0, 0, 0, 0)], 
+				          "zh-CN"
+				        )
+				      }
+				    }
+				  )
 				in
-				    源
+				  源
+				```
 
 	annotation PBI_ResultType = Table
 

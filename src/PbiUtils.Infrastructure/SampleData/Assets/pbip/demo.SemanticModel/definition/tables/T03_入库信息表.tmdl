@@ -52,13 +52,20 @@ table T03_入库信息表
 
 	partition T03_入库信息表-64b20158-49ac-4283-a49e-19feffeb4dc8 = m
 		mode: import
-		source =
+		source = ```
 				let
-				  源 = Csv.Document(File.Contents(Path&"\T03_入库信息表.csv"), [Delimiter = ",", Columns = 5, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
-				    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true]),
-				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_02_入库产品数量", Int64.Type}, {"F_04_入库日期", type date}})
+				  源 = Csv.Document(
+				    File.Contents(Path & "\T03_入库信息表.csv"), 
+				    [Delimiter = ",", Columns = 5, Encoding = 65001, QuoteStyle = QuoteStyle.None]
+				  ), 
+				  提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]), 
+				  更改的类型 = Table.TransformColumnTypes(
+				    提升的标题, 
+				    {{"F_00_自动编号", Int64.Type}, {"F_02_入库产品数量", Int64.Type}, {"F_04_入库日期", type date}}
+				  )
 				in
-				    更改的类型
+				  更改的类型
+				```
 
 	annotation PBI_ResultType = Table
 
