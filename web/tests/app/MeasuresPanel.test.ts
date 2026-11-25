@@ -15,6 +15,7 @@ import { BridgeClient, type MeasureChange, type MeasureFormatRequest, type Opera
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
 import MeasuresPanel from "@/app/MeasuresPanel.vue"
+import MeasureHierarchy from "@/app/MeasureHierarchy.vue"
 import MeasureFields from "@/app/MeasureFields.vue"
 import { setLocale, setUiSettings } from "@/i18n"
 
@@ -47,6 +48,11 @@ it.each([
         const batchDelete = actions.get(".el-button--danger")
         expect(batchDelete.text()).toBe(batchLabel)
         expect(batchDelete.find(".ui-icon").exists()).toBe(false)
+        await batchDelete.trigger("click")
+        await flushPromises()
+        const confirm = dialogButton(locale === "en-us" ? "Confirm deletion" : "确认删除")
+        expect(confirm.exists()).toBe(true)
+        expect(confirm.element.closest('[role="dialog"]')?.textContent).toContain(locale === "en-us" ? "report visuals" : "报表视觉对象")
     } finally {
         cleanup()
         setLocale("zh-cn")
@@ -419,6 +425,10 @@ it("折叠和临时搜索展开不改变选择, 清除搜索恢复折叠, 同名
         request.mockImplementationOnce(() => ({ id: "delete", promise: Promise.resolve(hierarchy) }) as ReturnType<BridgeClient["request"]>)
         await button("删除").trigger("click")
         await flushPromises()
+        expect(document.querySelector('[role="dialog"] li')?.textContent).toBe("其他表 · 销售额")
+        expect(request).not.toHaveBeenCalled()
+        await dialogButton("确认删除").trigger("click")
+        await flushPromises()
         const call = request.mock.calls.find(([method]) => method === "model.edit")!
         expect(JSON.parse((call[1] as { value: string }).value).items).toEqual([{ action: "delete", table: "其他表", name: "销售额" }])
     } finally {
@@ -638,6 +648,13 @@ it("已编辑的度量值主动删除成功后清除选择, 不作为外部删�
         editor.vm.$emit("update:modelValue", { ...editor.props("modelValue"), description: "未保存输入" })
         await flushPromises()
         await button("删除").trigger("click")
+        await flushPromises()
+        await dialogButton("取消").trigger("click")
+        expect(request).not.toHaveBeenCalled()
+        expect(editor.props("modelValue").description).toBe("未保存输入")
+        await button("删除").trigger("click")
+        await flushPromises()
+        await dialogButton("确认删除").trigger("click")
         await flushPromises()
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(1)
         const saved = wrapper.emitted("updated")!.at(-1)![0] as typeof previewProject
@@ -1166,11 +1183,66 @@ it("批量创建和删除通过单个保存请求, 取消新增没有写入", as
         await button("全选").trigger("click")
         await button("删除（4）").trigger("click")
         await flushPromises()
+        expect([...document.querySelectorAll('[role="dialog"] li')].map((item) => item.textContent)).toEqual(
+            updated.model.measures.map((item) => `${item.table} · ${item.name}`),
+        )
+        await dialogButton("取消").trigger("click")
+        expect(wrapper.emitted("updated")).toHaveLength(1)
+        expect(wrapper.text()).toContain("已选 4 个")
+        await button("删除（4）").trigger("click")
+        await flushPromises()
+        const confirm = dialogButton("确认删除")
+        await confirm.trigger("click")
+        await confirm.trigger("click")
+        await flushPromises()
         expect((wrapper.emitted("updated")![1]![0] as typeof previewProject).model.measures).toHaveLength(0)
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(2)
         await button("新建度量值").trigger("click")
         await button("返回编辑").trigger("click")
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(2)
+    } finally {
+        cleanup()
+    }
+})
+
+it.each(["selection", "target", "baseline", "pending", "lock"] as const)("删除确认等待期间发生 %s 变化, 迟到确认不再发送请求", async (change) => {
+    const { project, wrapper, button, request, cleanup } = await setup()
+    try {
+        await button("删除").trigger("click")
+        await flushPromises()
+        const confirm = dialogButton("确认删除")
+        if (change === "selection") wrapper.findComponent(MeasureHierarchy).vm.$emit("select", project.model.measures[1]!)
+        if (change === "target") await wrapper.setProps({ project: { ...project, projectPath: "other.pbip" } })
+        if (change === "baseline") await wrapper.setProps({ project: { ...project, baselineId: "other-baseline" } })
+        if (change === "pending") await wrapper.setProps({ project: { ...project, hasPendingChanges: true } })
+        if (change === "lock") {
+            await wrapper.setProps({ locked: true })
+            await wrapper.setProps({ locked: false })
+        }
+        await confirm.trigger("click")
+        await flushPromises()
+        expect(request).not.toHaveBeenCalled()
+        expect(wrapper.emitted("updated")).toBeUndefined()
+    } finally {
+        cleanup()
+    }
+})
+
+it("Desktop 确认后权威读取发现无关对象变化, 必须重新核对完整基线才可删除", async () => {
+    const { project, wrapper, button, request, cleanup } = await setup()
+    try {
+        const connected = { ...project, projectPath: "model://isolated", connection: { kind: "desktop" as const, label: "isolated" } }
+        await wrapper.setProps({ project: connected })
+        await button("删除").trigger("click")
+        await flushPromises()
+        const fresh = { ...connected, baselineId: "external" }
+        request.mockImplementationOnce(() => ({ id: "inspect", promise: Promise.resolve(fresh) }) as ReturnType<BridgeClient["request"]>)
+        await dialogButton("确认删除").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.map(([method]) => method)).toEqual(["project.inspect"])
+        expect(wrapper.emitted("updated")).toEqual([[fresh]])
+        await wrapper.setProps({ project: fresh })
+        expect(document.querySelector(".el-message--warning")?.textContent).toContain("重新确认删除")
     } finally {
         cleanup()
     }

@@ -52,6 +52,8 @@ const {
     saveCreates,
     saveFormatted,
     deleteSelected,
+    pendingDeletion,
+    resolveDeletion,
     format,
     t,
     hostText,
@@ -98,7 +100,7 @@ useMessageNotices("measures-panel", () => [
                     :measures="project.model.measures"
                     :query="query"
                     :selected-count="chosen.length"
-                    :disabled="busy || confirming || locked"
+                    :disabled="busy || confirming || !!pendingDeletion || locked"
                     :current-key="current ? keyOf(current) : undefined"
                     @select="selectOne"
                     @select-all="selectVisible"
@@ -229,6 +231,18 @@ useMessageNotices("measures-panel", () => [
                 <el-button type="primary" :disabled="blocked || savingDraft" :loading="savingDraft" @click="resolveDraft('save')">{{
                     t("model.saveEdits")
                 }}</el-button>
+            </template>
+        </UiDialog>
+        <UiDialog :model-value="!!pendingDeletion" :title="t('model.measureDeleteTitle')" @update:model-value="!$event && resolveDeletion(false)">
+            <template v-if="pendingDeletion">
+                <p>{{ t("model.measureDeletePrompt", { count: pendingDeletion.length }) }}</p>
+                <ul>
+                    <li v-for="item in pendingDeletion" :key="keyOf(item)">{{ item.table }} · {{ item.name }}</li>
+                </ul>
+            </template>
+            <template #footer>
+                <el-button @click="resolveDeletion(false)">{{ t("model.cancel") }}</el-button>
+                <el-button type="danger" @click="resolveDeletion(true)">{{ t("model.measureDeleteConfirm") }}</el-button>
             </template>
         </UiDialog>
     </UiPanel>

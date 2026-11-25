@@ -8,9 +8,14 @@ namespace PbiUtils.Application.SampleData;
 
 public sealed partial class SampleDataGenerator
 {
-    /// <summary>三事实表独立流式写出; using 确保中途失败仍释放已打开的写入器.</summary>
+    /// <summary>按注册日排列客户后流式写出三张事实表, 从指定订单号续编. 中途失败释放写入器.</summary>
     private void GenerateOrders(ISampleTableStorage storage, bool incremental, int startingOrderNumber)
     {
+        _customers.Sort((left, right) =>
+        {
+            var byDate = left.Registration.CompareTo(right.Registration);
+            return byDate != 0 ? byDate : left.Id.CompareTo(right.Id);
+        });
         using var inventory = incremental ? storage.Append(SampleTables.FileInventory) : storage.Create(SampleTables.FileInventory, SampleTables.HeaderInventory);
         using var order = incremental ? storage.Append(SampleTables.FileOrder) : storage.Create(SampleTables.FileOrder, SampleTables.HeaderOrder);
         using var item = incremental ? storage.Append(SampleTables.FileOrderItem) : storage.Create(SampleTables.FileOrderItem, SampleTables.HeaderOrderItem);
@@ -19,47 +24,19 @@ public sealed partial class SampleDataGenerator
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var store = _stores[i];
-            if (incremental) GenerateStoreOrdersRange(inventory, order, item, store, ref orderNumber);
-            else GenerateStoreOrders(inventory, order, item, store, ref orderNumber);
+            var from = store.OpenDate > _start ? store.OpenDate : _start;
+            var to = store.CloseDate is { } close && close < _end ? close : _end;
+            // 全量的结束日和关店日不出单, 追加包含这两个端点.
+            if (!incremental) to = to.AddDays(-1);
+            GenerateStoreOrders(inventory, order, item, store, from, to, ref orderNumber);
             Report(incremental ? (i + 1) * 100.0 / _stores.Count : 55 + (i + 1) * 35.0 / _stores.Count, "stageOrders");
         }
     }
 
-    /// <summary>全量按营业天数遍历, 结束日不生成订单; 保留随机 5–7 日补货调度.</summary>
-    private void GenerateStoreOrders(ISampleRowWriter inventory, ISampleRowWriter order, ISampleRowWriter item, Store store, ref int orderNumber)
+    /// <summary>在门店的本次有效日期闭区间内生成订单, 每满配置天数结算销量, 期末只结算一次剩余批量.</summary>
+    private void GenerateStoreOrders(ISampleRowWriter inventory, ISampleRowWriter order, ISampleRowWriter item, Store store,
+        DateOnly from, DateOnly to, ref int orderNumber)
     {
-        var end = store.CloseDate ?? _end;
-        var days = end.DayNumber - store.OpenDate.DayNumber;
-        if (days < 1) return;
-        var inventoryDays = BuildInventoryDays(days);
-        var pointer = 0;
-        Dictionary<string, int> quantities = [];
-        List<string> keys = [];
-        for (var day = 1; day <= days; day++)
-        {
-            var date = store.OpenDate.AddDays(day - 1);
-            GenerateDayOrders(order, item, store, date, day, ref orderNumber, quantities, keys);
-            if (pointer < inventoryDays.Count && inventoryDays[pointer] == day && day < days)
-            {
-                pointer++;
-                FlushInventory(inventory, store, date, quantities, keys, 0);
-                quantities.Clear(); keys.Clear();
-            }
-            else if (day == days)
-            {
-                FlushInventory(inventory, store, date, quantities, keys, RoundInt(_random.NextDouble() * 5));
-                quantities.Clear(); keys.Clear();
-            }
-        }
-    }
-
-    /// <summary>增量按自然日期交集遍历, 包含结束日和关店日, 每入库周期结算.</summary>
-    private void GenerateStoreOrdersRange(ISampleRowWriter inventory, ISampleRowWriter order, ISampleRowWriter item, Store store, ref int orderNumber)
-    {
-        var naturalEnd = store.CloseDate is { } close && close < _end ? close : _end;
-        var from = store.OpenDate > _start ? store.OpenDate : _start;
-        var to = naturalEnd < _end ? naturalEnd : _end;
-        if (from > to) return;
         Dictionary<string, int> quantities = [];
         List<string> keys = [];
         var day = 0;
@@ -68,7 +45,7 @@ public sealed partial class SampleDataGenerator
             var date = DateOnly.FromDayNumber(dayNumber);
             day++;
             GenerateDayOrders(order, item, store, date, day, ref orderNumber, quantities, keys);
-            if ((day % _options.InventoryCycle == 0 && date != to) || date == to)
+            if (day % _options.InventoryCycle == 0 || date == to)
             {
                 var extra = date == to ? RoundInt(_random.NextDouble() * 5) : 0;
                 FlushInventory(inventory, store, date, quantities, keys, extra);
@@ -77,21 +54,21 @@ public sealed partial class SampleDataGenerator
         }
     }
 
-    /// <summary>无偏日订单数, 客户搜索, 渠道与送货日期共用全量/增量规则.</summary>
+    /// <summary>按门店及日期抽取订单数, 从此前已注册的客户中分配订单, 无人符合时写空客户编号.</summary>
     private void GenerateDayOrders(ISampleRowWriter order, ISampleRowWriter item, Store store, DateOnly date, int day, ref int orderNumber, Dictionary<string, int> quantities, List<string> keys)
     {
         _cancellationToken.ThrowIfCancellationRequested();
         var month = date.Month;
         var count = StochasticFloor(_random.NextDouble() * 4 * MonthTrend[month - 1] * CityOrderFactor(store.CityId) * OrderVolumeFactor(store, date));
-        var customerMax = _customers.Count - 1;
+        var customerMax = RegisteredBefore(date) - 1;
         for (var i = 1; i <= count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             orderNumber = checked(orderNumber + 1);
             var code = "OC_" + Pad(orderNumber, 7);
             var sj = (_random.NextDouble() + CustomerDistribution[day * i % 12]) / 2;
-            var customerIndex = SelectCustomer(store, RoundInt(customerMax * sj), customerMax, orderNumber);
-            var customerCode = customerIndex >= 0 && customerIndex <= customerMax ? _customers[customerIndex].Code : "";
+            var customerIndex = customerMax < 0 ? -1 : RoundInt(customerMax * sj);
+            var customerCode = customerIndex >= 0 ? _customers[customerIndex].Code : "";
             var delivery = date.AddDays(RoundInt(4 * sj + 8) + 1);
             _idOrder = checked(_idOrder + 1);
             order.Write([I(_idOrder), code, store.Code, D(date), D(delivery), customerCode, sj >= 0.7 ? "线下" : "线上"]);
@@ -149,57 +126,18 @@ public sealed partial class SampleDataGenerator
         return 1;
     }
 
-    /// <summary>忠实保留上游注册日期/月启发式左右搜索, 包括已关店右搜索第二分支.</summary>
-    private int SelectCustomer(Store store, int customerIndex, int customerMax, int orderNumber)
+    /// <summary>在按注册日排序的客户列表中二分定位下单日前已注册的人数, 相同注册日整体排除.</summary>
+    private int RegisteredBefore(DateOnly orderDate)
     {
-        if (customerMax < 0) return -1;
-        customerIndex = Math.Clamp(customerIndex, 0, customerMax);
-        var open = store.OpenDate;
-        if (store.CloseDate is null)
+        var lower = 0;
+        var upper = _customers.Count;
+        while (lower < upper)
         {
-            if (_customers[customerIndex].Registration >= open && orderNumber % 13 > 6) return customerIndex;
-            for (var i = customerIndex; i <= customerMax; i++)
-            {
-                var registration = _customers[i].Registration;
-                if (registration >= open && (registration.Month > 8 || registration.Month % 3 > 1)) return i;
-            }
-            for (var i = customerIndex; i >= 0; i--)
-            {
-                var registration = _customers[i].Registration;
-                if (registration >= open && (registration.Month <= 8 || registration.Month % 3 <= 1)) return i;
-            }
-            return customerIndex;
+            var middle = lower + (upper - lower) / 2;
+            if (_customers[middle].Registration < orderDate) lower = middle + 1;
+            else upper = middle;
         }
-        var close = store.CloseDate.Value;
-        var selected = _customers[customerIndex].Registration;
-        if (selected >= open && selected < close && orderNumber % 13 < 6) return customerIndex;
-        for (var i = customerIndex; i <= customerMax; i++)
-        {
-            var registration = _customers[i].Registration;
-            if (registration >= open && registration < close && registration.Month > 8) return i;
-            // 上游此分支不要求注册早于关店; 严格翻译, 不替换为新的客户资格规则.
-            if (registration >= open && registration.Month % 3 > 1) return i;
-        }
-        for (var i = customerIndex; i >= 0; i--)
-        {
-            var registration = _customers[i].Registration;
-            if (registration >= open && registration < close && (registration.Month <= 8 || registration.Month % 3 <= 1)) return i;
-        }
-        return customerIndex;
-    }
-
-    /// <summary>首调度日为营业天数%周期+1, 此后随机 5–7 天, 沿用全量规则.</summary>
-    private List<int> BuildInventoryDays(int days)
-    {
-        var d = days % _options.InventoryCycle + 1;
-        List<int> result = [d];
-        while (true)
-        {
-            d += RoundInt(_random.NextDouble() * 2 + 5);
-            if (d > days) break;
-            result.Add(d);
-        }
-        return result;
+        return lower;
     }
 
     /// <summary>累计销量结算为入库, 末批每种产品增加相同随机缓冲量.</summary>

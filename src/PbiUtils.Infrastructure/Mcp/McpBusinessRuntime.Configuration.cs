@@ -21,11 +21,14 @@ public sealed partial class McpBusinessRuntime
 {
     private readonly Dictionary<string, ConfigurationPlan> configurationPlans = new(StringComparer.Ordinal);
 
-    /// <summary>固定当前 PBIP 及配置, 在只读内存草稿核验真实生成结果后保存有时限的进程内计划.</summary>
+    /// <summary>固定当前 PBIP 及配置, 核验候选模型后将冻结资产交给本客户端的限时计划.</summary>
+    /// <param name="input">包含离线工程、已观察基线与所选配置的请求.</param>
+    /// <param name="token">准备和发布预览前的取消令牌.</param>
     /// <returns>精确计划摘要及实际候选模型, 不代表文件或引擎提交.</returns>
+    /// <exception cref="AppException">基线、配置或资产无效, 或已达本客户端计划数量上限.</exception>
     private async Task<object> PrepareConfigurationAsync(ConfigurationInput input, CancellationToken token)
     {
-        foreach (var expired in configurationPlans.Where(pair => pair.Value.ExpiresAt < DateTimeOffset.UtcNow).Select(pair => pair.Key).ToArray()) DiscardConfiguration(expired);
+        foreach (var expired in configurationPlans.Where(pair => pair.Value.ExpiresAt <= planClock.GetUtcNow()).Select(pair => pair.Key).ToArray()) DiscardConfiguration(expired);
         if (configurationPlans.Count >= 8) throw new AppException("PLAN_LIMIT", "已有 8 个配置预览, 请先应用或放弃", 3);
         var snapshot = await InspectAsync(input.Project, token);
         if (snapshot.BaselineId != input.Baseline) throw new AppException("STALE_BASELINE", "工程基线已变化, 请重新读取", 3);
@@ -33,23 +36,27 @@ public sealed partial class McpBusinessRuntime
         try
         {
             using var workspace = new ChangeWorkspace(logger: logs.CreateLogger<ChangeWorkspace>());
-            await using var draft = await workspace.CreateDraftAsync(snapshot, token);
-            await draft.ApplyAsync(prepared, token);
+            var config = prepared.Configuration!;
+            var model = await workspace.PreviewConfigurationAsync(snapshot, config, token);
             await scaffold.Configuration.VerifyAsync(prepared, token);
             token.ThrowIfCancellationRequested();
             var id = Guid.NewGuid().ToString("N");
-            var expires = DateTimeOffset.UtcNow.AddMinutes(15);
+            var expires = planClock.GetUtcNow().AddMinutes(15);
             configurationPlans.Add(id, new ConfigurationPlan(snapshot, prepared, expires));
-            return new { planId = id, digest = prepared.Configuration!.Digest, expiresAt = expires, snapshot.ProjectId, snapshot.BaselineId, snapshot.ProjectPath, request = prepared.Configuration.Request, model = draft.Snapshot.Model, warnings = draft.Snapshot.Warnings };
+            return new { planId = id, digest = config.Digest, expiresAt = expires, snapshot.ProjectId, snapshot.BaselineId, snapshot.ProjectPath, request = config.Request, model, snapshot.Warnings };
         }
-        catch { prepared.Configuration?.Dispose(); throw; }
+        catch { scaffold.Configuration.Release(prepared); throw; }
     }
 
     /// <summary>摘要匹配后先消费计划, 再通过共享编辑服务提交; 任何失败不得重放同一计划.</summary>
+    /// <param name="input">本客户端的计划标识及批准摘要.</param>
+    /// <param name="token">消费和实际提交前的取消令牌.</param>
+    /// <returns>离线写入及权威回读的实际业务结果.</returns>
+    /// <exception cref="AppException">计划、摘要、目标基线或提交条件无效.</exception>
     private async Task<object> ApplyConfigurationAsync(PlanApplyInput input, CancellationToken token)
     {
         if (!configurationPlans.TryGetValue(input.PlanId, out var plan)) throw new AppException("PLAN_NOT_FOUND", "配置计划不存在、已消费或属于另一 MCP 进程", 3);
-        if (plan.ExpiresAt < DateTimeOffset.UtcNow) { DiscardConfiguration(input.PlanId); throw new AppException("PLAN_EXPIRED", "配置计划已过期", 3); }
+        if (plan.ExpiresAt <= planClock.GetUtcNow()) { DiscardConfiguration(input.PlanId); throw new AppException("PLAN_EXPIRED", "配置计划已过期", 3); }
         if (!string.Equals(input.Approve, plan.Request.Configuration!.Digest, StringComparison.Ordinal)) throw new AppException("APPROVAL_MISMATCH", "批准摘要与配置计划不一致", 3);
         token.ThrowIfCancellationRequested();
         configurationPlans.Remove(input.PlanId);
@@ -63,14 +70,16 @@ public sealed partial class McpBusinessRuntime
                 beforeCommit: ct => scaffold.Configuration.VerifyAsync(plan.Request, ct), toolWrite: (runId, ToolWritePolicy.AuthenticatedMcp));
             return new McpToolValue(new { input.PlanId, saved.ProjectId, saved.BaselineId, saved.ProjectPath, saved.SaveResult, saved.Warnings }, BusinessOutcome.From(saved));
         }
-        finally { plan.Request.Configuration.Dispose(); }
+        finally { scaffold.Configuration.Release(plan.Request); }
     }
 
     /// <summary>只释放本进程实际拥有的配置资产; 已消费或未知身份返回 false.</summary>
+    /// <param name="id">本客户端的一次计划标识.</param>
+    /// <returns>找到并移除计划时为 true.</returns>
     private bool DiscardConfiguration(string id)
     {
         if (!configurationPlans.Remove(id, out var plan)) return false;
-        plan.Request.Configuration?.Dispose();
+        scaffold.Configuration.Release(plan.Request);
         return true;
     }
 

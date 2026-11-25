@@ -73,22 +73,34 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
     }
 
     private FileStream Gate() { UserDataStore.Check(_root); Directory.CreateDirectory(_root); UserDataStore.Check(_root); return UserDataStore.Lock(Path.Combine(_root, ".store.lock")); }
+    /// <summary>只接受宿主签发的 32 位小写十六进制 ID, 拒绝用无效标识查询其他文件.</summary>
     private string PathFor(string id)
     {
-        if (!Guid.TryParseExact(id, "N", out _) || !id.Equals(id, StringComparison.InvariantCultureIgnoreCase)) throw new AppException("UDF_LOCAL_ID_INVALID", "本地函数标识无效");
+        if (id is not { Length: 32 } || !id.All(char.IsAsciiHexDigitLower)) throw new AppException("UDF_LOCAL_ID_INVALID", "本地函数标识无效");
         var path = Path.Combine(_root, id + ".json"); UserDataStore.Check(path); return path;
     }
+    /// <summary>按稳定 ID 打开当前条目. 区分已删除、存储损坏及文件读取故障, 保留其余业务校验错误.</summary>
     private LocalUdfEntry Read(string id)
     {
         var path = PathFor(id);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > 256 * 1024) throw new AppException("UDF_STORE_INVALID", "本地函数文件超出限制");
-        var bytes = new byte[(int)stream.Length]; stream.ReadExactly(bytes);
-        using var document = UdfJson.Parse(bytes);
-        var saved = document.RootElement.Deserialize<Saved>(Json) ?? throw new AppException("UDF_STORE_INVALID", "本地函数文件损坏");
-        if (saved.SchemaVersion != 1 || saved.Id != id) throw new AppException("UDF_STORE_INVALID", "本地函数存储版本或身份无效");
-        Validate(saved.Definition);
-        return new(id, Hash(bytes), saved.Definition);
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > 256 * 1024) throw new AppException("UDF_STORE_INVALID", "本地函数文件超出限制");
+            var bytes = new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            using var document = UdfJson.Parse(bytes);
+            var saved = document.RootElement.Deserialize<Saved>(Json);
+            if (saved?.Definition is null || saved.Definition.Dependencies?.Any(dependency => dependency is null) == true)
+                throw new AppException("UDF_STORE_INVALID", "本地函数文件损坏");
+            if (saved.SchemaVersion != 1 || saved.Id != id) throw new AppException("UDF_STORE_INVALID", "本地函数存储版本或身份无效");
+            Validate(saved.Definition);
+            return new(id, Hash(bytes), saved.Definition);
+        }
+        catch (FileNotFoundException) { throw new AppException("UDF_LOCAL_NOT_FOUND", "本地函数不存在或已删除"); }
+        catch (JsonException) { throw new AppException("UDF_STORE_INVALID", "本地函数文件损坏"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { throw new AppException("UDF_STORE_READ_FAILED", "无法读取本地函数文件, 请检查访问权限或文件占用情况", 4); }
     }
     private LocalUdfEntry Write(string id, LocalUdfDefinition definition, Action? committing)
     {

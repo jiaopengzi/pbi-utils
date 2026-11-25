@@ -20,31 +20,56 @@ public static partial class PowerQueryFormatter
         /// <summary>完整消费表达式或 section 文档, 不接受被忽略的尾部语法.</summary>
         internal Node Parse()
         {
-            Node root;
-            if (At("section"))
+            if (At("section")) return Section();
+            var root = Expression();
+            if (root.Kind == "record" && At("section"))
             {
-                var start = Take("section");
-                Identifier();
-                Take(";");
-                var members = new List<Node>();
-                while (!Done)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var memberStart = Current;
-                    var children = new List<Node>();
-                    if (At("[")) children.Add(Record());
-                    _ = Match("shared");
-                    Identifier();
-                    Take("=");
-                    children.Add(Expression());
-                    Take(";");
-                    members.Add(new("member", memberStart, position, children));
-                }
-                root = new("section", start, position, members);
+                RequireAttributes(root);
+                var section = Section();
+                return new("attributedSection", root.Start, section.End, [root, section]);
             }
-            else root = Expression();
             if (!Done) throw Invalid();
             return root;
+        }
+
+        /// <summary>从 section 关键字读到最后一个成员的分号, 保留各成员可选的属性记录.</summary>
+        private Node Section()
+        {
+            var start = Take("section");
+            Identifier();
+            Take(";");
+            var members = new List<Node>();
+            while (!Done)
+            {
+                var memberStart = Current;
+                var children = new List<Node>();
+                if (At("[")) children.Add(RequireAttributes(Record()));
+                _ = Match("shared");
+                Identifier();
+                Take("=");
+                children.Add(Expression());
+                Take(";");
+                members.Add(new("member", memberStart, position, children));
+            }
+            return new("section", start, position, members);
+        }
+
+        /// <summary>节和成员属性只允许字面量记录; 普通表达式文档的记录字段仍接受任意表达式.</summary>
+        private Node RequireAttributes(Node record)
+            => record.Kind == "record" && IsAttributeLiteral(record) ? record : throw Invalid();
+
+        /// <summary>核验已解析的属性值, 允许列表和记录内嵌字面量, 拒绝选择器、引用和运算.</summary>
+        private bool IsAttributeLiteral(Node node)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return node.Kind switch
+            {
+                "record" => node.Children.All(field => IsAttributeLiteral(field.Children[1])),
+                "list" => node.Children.All(IsAttributeLiteral),
+                "atom" => tokens[node.Start].Kind is TokenKind.Number or TokenKind.Text
+                    || tokens[node.Start].Text is "null" or "true" or "false" or "#nan" or "#infinity",
+                _ => false
+            };
         }
 
         /// <summary>Pratt 解析保留原始运算符次序; 同优先级链平铺以避免长链递归耗尽栈.</summary>

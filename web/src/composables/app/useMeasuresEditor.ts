@@ -27,7 +27,7 @@ import { useConnectionDraft } from "./useConnectionDrafts"
 import { useMeasureDraftGuard, type MeasureNavigation } from "./useMeasureDraftGuard"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { readModelForOperation } from "@/features/model/operationFreshness"
-import { sameModelTarget } from "@/features/model/modelTarget"
+import { modelBaselineKey, sameModelTarget } from "@/features/model/modelTarget"
 import { filterHierarchyMeasures, measureKey as keyOf } from "@/features/model/measureHierarchy"
 
 export type MeasuresEditorProps = { project: ProjectSnapshot; bridge: BridgeClient; locked?: boolean }
@@ -94,6 +94,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     const creating = ref(false)
     const drafts = ref<{ id: number; table: string; name: string; fields: Fields }[]>([])
     const orphaned = ref<Measure[]>([])
+    const pendingDeletion = shallowRef<MeasureChange[]>()
     let draftId = 0
     let generation = 0,
         disposed = false,
@@ -109,7 +110,8 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     )
     // 草稿与用户选择时的完整权威定义绑定, 自动回读不能把旧输入静默改绑到外部新定义.
     const selectionProject = shallowRef(props.project)
-    const blocked = computed(() => busy.value || !!props.locked || hasPendingModelUpdate(props.project) || orphaned.value.length > 0)
+    const operationBlocked = computed(() => busy.value || !!props.locked || hasPendingModelUpdate(props.project) || orphaned.value.length > 0)
+    const blocked = computed(() => operationBlocked.value || !!pendingDeletion.value)
     const measures = computed(() => filterHierarchyMeasures(props.project.model.measures, query.value))
     const chosen = computed(() => {
         const keys = new Set(selected.value)
@@ -193,6 +195,10 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         apply: applyNavigation,
     })
     const { confirming, saving: savingDraft, resolve: resolveDraft } = draftGuard
+    // 确认仅对打开时的目标、完整基线和选择有效, 临时锁消失后也不恢复旧意图.
+    watch([() => modelBaselineKey(props.project), selected, operationBlocked, readOnly, confirming], () => (pendingDeletion.value = undefined), {
+        flush: "sync",
+    })
     const displayFolders = computed(() => props.project.model.measures.map((measure) => measure.displayFolder ?? ""))
 
     /** 确认后才改变草稿所属对象; 过滤已经消失的身份, 并重新绑定当前权威快照. */
@@ -264,6 +270,11 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             setBusy(true, action)
             const fresh = await readModelForOperation(props.bridge, original, (id) => (requestId.value = id))
             if (disposed || stopRequested || epoch !== generation || !sameModelTarget(original, props.project)) return false
+            if (action === "delete" && fresh.baselineId !== original.baselineId) {
+                showFeedback({ message: t("model.measureDeleteStale"), type: "warning" })
+                emit("updated", fresh)
+                return false
+            }
             if (!Array.isArray(changes)) {
                 // 预览绑定完整基线, 单项或无关对象发生外部变化都须重新预览.
                 if (fresh.baselineId !== changes.baselineId) {
@@ -365,12 +376,16 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     function saveFormatted(): Promise<boolean> {
         return formatted.value ? save(formatted.value.request, "formatted") : Promise.resolve(false)
     }
-    /** 提交选中的准确删除对象, 由宿主核验目标并直接持久化. */
+    /** 冻结当前选择并列出全部目标; 打开确认窗口不发起读写请求或改变已有草稿. */
     function deleteSelected(): void {
-        void save(
-            chosen.value.map((m) => ({ action: "delete", table: m.table, name: m.name })),
-            "delete",
-        )
+        if (disposed || blocked.value || readOnly.value || confirming.value || creating.value || !chosen.value.length) return
+        pendingDeletion.value = chosen.value.map(({ table, name }) => ({ action: "delete", table, name }))
+    }
+    /** 消费一次确认; 取消、关闭或意图失效时保留模型, 仅确认后的原批次进入共享基线及依赖检查. */
+    function resolveDeletion(confirmed: boolean): void {
+        const items = pendingDeletion.value
+        pendingDeletion.value = undefined
+        if (confirmed && items && !disposed) void save(items, "delete")
     }
     /** 接收本请求的宿主计数, 忽略无效、倒退、迟到或取消后的进度, 不通过进度推断操作结束. */
     function onFormatProgress(event: OperationEvent): void {
@@ -480,6 +495,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     }
     onUnmounted(() => {
         disposed = true
+        pendingDeletion.value = undefined
         generation++
         void cancel()
     })
@@ -515,6 +531,8 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         saveCreates,
         saveFormatted,
         deleteSelected,
+        pendingDeletion,
+        resolveDeletion,
         format,
         t,
         hostText,

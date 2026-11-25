@@ -165,12 +165,13 @@ export class UdfMock {
         if (method === "udf.localList") return { items: copy(this.locals) }
         if (method === "udf.localGet") {
             const item = this.locals.find((entry) => entry.id === params.id)
-            if (!item) throw new Error("UDF_NOT_FOUND")
+            if (!item) throw new Error("UDF_LOCAL_NOT_FOUND")
             return copy(item)
         }
         if (method === "udf.localSave") {
             const previous = this.locals.find((entry) => entry.id === params.id)
-            if (params.id && (!previous || previous.baseline !== params.baseline)) throw new Error("UDF_BASELINE_CHANGED")
+            if (params.id && !previous) throw new Error("UDF_LOCAL_NOT_FOUND")
+            if (previous && previous.baseline !== params.baseline) throw new Error("UDF_BASELINE_CHANGED")
             const definition = params.definition as LocalUdfDefinition
             if (
                 this.locals.some(
@@ -191,7 +192,9 @@ export class UdfMock {
         }
         if (method === "udf.localDelete") {
             const previous = this.locals.find((entry) => entry.id === params.id)
-            if (!previous || previous.baseline !== params.baseline || params.confirm !== true) throw new Error("UDF_BASELINE_CHANGED")
+            if (params.confirm !== true) throw new Error("INVALID_ARGUMENT")
+            if (!previous) throw new Error("UDF_LOCAL_NOT_FOUND")
+            if (previous.baseline !== params.baseline) throw new Error("UDF_BASELINE_CHANGED")
             this.locals = this.locals.filter((entry) => entry.id !== previous.id)
             return { deleted: true }
         }

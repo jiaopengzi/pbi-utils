@@ -45,6 +45,40 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(csv));
     }
 
+    /// <summary>离线预览仅借用冻结文件; 每个计划独立保留暂存内容至释放, 原 PBIP 不发生写入.</summary>
+    [Fact]
+    public async Task PreviewBorrowsConfigAndSampleAssetsUntilTheirOwnPlansAreReleased()
+    {
+        var entry = PbipFixture.Create(Path.Combine(root, "project", "pbip"));
+        var reader = new ProjectReader();
+        var baseline = await reader.ReadAsync(entry, default);
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var compiler = new ModelConfigurationCompiler();
+        var config = await compiler.PrepareAsync(new(Measures: [new("Caption", "Frozen", "Uncategorized", true, "", "")],
+            MeasuresMode: "config"), baseline, default);
+        var sample = await compiler.PrepareAsync(new(Sample: new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42)), baseline, default);
+        var configPlan = config.Configuration!;
+        var samplePlan = sample.Configuration!;
+        var configFile = Assert.Single(configPlan.Assets).SourceFile!;
+        var sampleFiles = samplePlan.Assets.Select(asset => asset.SourceFile!).ToArray();
+        Assert.NotEmpty(sampleFiles);
+        var preview = await workspace.PreviewConfigurationAsync(baseline, configPlan, default);
+        Assert.Contains(preview.Measures, measure => measure.Name == "Caption");
+        await workspace.PreviewConfigurationAsync(baseline, samplePlan, default);
+        await compiler.VerifyAsync(config, default);
+        await compiler.VerifyAsync(sample, default);
+        Assert.True(File.Exists(configFile));
+        Assert.All(sampleFiles, file => Assert.True(File.Exists(file)));
+        Assert.Equal(baseline.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
+        Assert.False(Directory.Exists(Path.Combine(root, "project", "pbi-utils")));
+        Assert.False(Directory.Exists(Path.Combine(root, "project", "data")));
+        compiler.Release(config);
+        Assert.False(File.Exists(configFile));
+        await compiler.VerifyAsync(sample, default);
+        compiler.Release(sample);
+        Assert.All(sampleFiles, file => Assert.False(File.Exists(file)));
+    }
+
     /// <summary>创建后同目录依次配置四段, 不重新创建工程, 重复配置不保存.</summary>
     [Theory]
     [InlineData("blank")]

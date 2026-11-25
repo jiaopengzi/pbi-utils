@@ -42,6 +42,10 @@ public static partial class PowerQueryFormatter
                     WriteUntil(node.Marker + 1, indent);
                     Child(node.Children[^1], indent + 1, true);
                     break;
+                case "attributedSection":
+                    Child(node.Children[0], indent);
+                    Child(node.Children[1], indent, true);
+                    break;
                 case "section":
                     foreach (var member in node.Children) Child(member, indent + 1, true);
                     break;

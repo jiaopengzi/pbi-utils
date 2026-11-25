@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 完整移植增量维度复用, 日期冲突, 事实续号和全部实绩目标重建.
+// Description : 核验增量历史日期、金额和订单所属关系后复用维度, 续编事实并重算目标.
 
 using System.Globalization;
 using PbiUtils.Core;
@@ -21,27 +21,24 @@ public sealed partial class SampleDataGenerator
         Begin(cancellationToken);
         foreach (var file in new[] { SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer, SampleTables.FileOrder })
             if (!storage.Exists(file)) throw new AppException("SAMPLE_NO_BASE_DATA", "该目录没有基础示例数据, 请先全量生成.", 3);
-        LoadExistingDimensions(storage);
-        var (number, id, min, max) = ScanExistingOrders(storage);
+        var (stores, registrations) = LoadExistingDimensions(storage);
+        Dictionary<string, (string Store, DateOnly Date)> locations = [];
+        var (number, min, max) = ScanExistingOrders(storage, stores, registrations, locations);
         if (min is { } existingMin && max is { } existingMax && _start <= existingMax && _end >= existingMin)
             throw new SampleDateConflictException(existingMin, existingMax);
-        _idOrder = id;
-        _idInventory = ScanMaxAutoId(storage, SampleTables.FileInventory);
-        _idItem = ScanMaxAutoId(storage, SampleTables.FileOrderItem);
-        // 核对目标文件表头后读取历史订单, 新增明细使用相同的门店累计入口.
+        foreach (var (row, line) in ReadRows(storage, SampleTables.FileInventory))
+            _idInventory = Math.Max(_idInventory, ReadAutoId(row, SampleTables.FileInventory, line));
         var hasTargets = storage.Exists(SampleTables.FileSaleTarget);
+        LoadOrderItems(storage, locations, hasTargets);
         var observedThrough = max is { } latest && latest > _end ? latest : _end;
         if (hasTargets)
         {
             // 前置追加时保留已有目标覆盖的最后一天, 即使当天或整月没有订单.
-            foreach (var row in storage.Read(SampleTables.FileSaleTarget))
+            foreach (var (row, line) in ReadRows(storage, SampleTables.FileSaleTarget))
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-                RequireColumns(row, SampleTables.HeaderSaleTarget.Count);
-                var through = ParseRequiredDate(row[6]);
+                var through = ReadDate(row, 6, SampleTables.FileSaleTarget, line);
                 if (through > observedThrough) observedThrough = through;
             }
-            LoadStoreMonthSales(storage);
         }
         GenerateOrders(storage, true, number);
         if (hasTargets) GenerateSaleTargets(storage, observedThrough);
@@ -49,121 +46,129 @@ public sealed partial class SampleDataGenerator
         return Result();
     }
 
-    /// <summary>读取 T00/T01/T02, 门店衍生系数按 CSV 行序和可重建规模计算.</summary>
-    private void LoadExistingDimensions(ISampleTableStorage storage)
+    /// <summary>读取 T00/T01/T02, 按原行序计算门店系数并返回核验订单归属所需的门店及客户注册日.</summary>
+    private (HashSet<string> Stores, Dictionary<string, DateOnly> Registrations) LoadExistingDimensions(ISampleTableStorage storage)
     {
-        foreach (var r in storage.Read(SampleTables.FileProduct))
-        {
-            _cancellationToken.ThrowIfCancellationRequested();
-            RequireColumns(r, 6);
+        HashSet<string> stores = [];
+        Dictionary<string, DateOnly> registrations = [];
+        foreach (var (r, _) in ReadRows(storage, SampleTables.FileProduct))
             _products.Add(new(ParseInt(r[0]), r[1], r[2], r[3], ParseFloat(r[4]), ParseFloat(r[5])));
-        }
-        foreach (var r in storage.Read(SampleTables.FileStore))
+        foreach (var (r, line) in ReadRows(storage, SampleTables.FileStore))
         {
-            _cancellationToken.ThrowIfCancellationRequested();
-            RequireColumns(r, 10);
+            const string file = SampleTables.FileStore;
+            if (string.IsNullOrWhiteSpace(r[1]) || !stores.Add(r[1]))
+                throw InvalidField(file, line, 1, "门店编号为空或重复", "The store code is empty or duplicated");
             _stores.Add(new()
             {
                 Id = ParseInt(r[0]),
                 Code = r[1],
                 Name = r[2],
                 Manager = r[3],
-                OpenDate = ParseRequiredDate(r[4]),
+                OpenDate = ReadDate(r, 4, file, line),
                 CityId = ParseInt(r[5]),
                 City = r[6],
                 Lat = ParseFloat(r[7]),
                 Lng = ParseFloat(r[8]),
-                CloseDate = string.IsNullOrWhiteSpace(r[9]) ? null : ParseRequiredDate(r[9])
+                CloseDate = string.IsNullOrWhiteSpace(r[9]) ? null : ReadDate(r, 9, file, line)
             });
         }
         AssignStoreTraffic();
         AssignProvinceStoreComp();
         AssignDiscountClasses();
-        foreach (var r in storage.Read(SampleTables.FileCustomer))
+        foreach (var (r, line) in ReadRows(storage, SampleTables.FileCustomer))
         {
-            _cancellationToken.ThrowIfCancellationRequested();
-            RequireColumns(r, 8);
-            _customers.Add(new(ParseInt(r[0]), r[1], r[2], ParseRequiredDate(r[3]), r[4], ParseRequiredDate(r[5]), r[6], r[7]));
+            const string file = SampleTables.FileCustomer;
+            var registration = ReadDate(r, 5, file, line);
+            if (string.IsNullOrWhiteSpace(r[1]) || !registrations.TryAdd(r[1], registration))
+                throw InvalidField(file, line, 1, "客户编号为空或重复", "The customer code is empty or duplicated");
+            _customers.Add(new(ParseInt(r[0]), r[1], r[2], ReadDate(r, 3, file, line), r[4], registration, r[6], r[7]));
         }
         if (_products.Count == 0) throw new AppException("SAMPLE_NO_BASE_DATA", "现有产品表为空, 请先全量生成.", 3);
+        return (stores, registrations);
     }
 
-    /// <summary>扫描当前订单表的业务编号, 自动编号和日期范围.</summary>
-    private (int OrderNumber, int AutoId, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage)
+    /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期范围和明细关联索引.</summary>
+    private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, HashSet<string> stores,
+        Dictionary<string, DateOnly> registrations, Dictionary<string, (string Store, DateOnly Date)> locations)
     {
-        var orderMax = 0; var idMax = 0;
+        const string file = SampleTables.FileOrder;
+        var orderMax = 0;
         DateOnly? min = null, max = null;
-        foreach (var r in storage.Read(SampleTables.FileOrder))
+        foreach (var (row, line) in ReadRows(storage, file))
         {
-            _cancellationToken.ThrowIfCancellationRequested();
-            var (id, code, _, date) = OrderRowParts(r);
-            var underscore = code.LastIndexOf('_');
-            var number = underscore >= 0 ? ParseInt(code[(underscore + 1)..]) : 0;
+            var code = row[1];
+            if (!code.StartsWith("OC_", StringComparison.Ordinal) ||
+                !int.TryParse(code.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1)
+                throw InvalidField(file, line, 1, "订单编号应为 OC_ 加正整数", "An order code must start with OC_ followed by a positive integer");
+            var date = ReadDate(row, 3, file, line);
+            if (!stores.Contains(row[2])) throw InvalidField(file, line, 2, "找不到对应门店", "The referenced store does not exist");
+            if (row[5].Length != 0 && (!registrations.TryGetValue(row[5], out var registered) || registered >= date))
+                throw InvalidField(file, line, 5, "找不到对应客户或客户注册日未早于下单日", "The customer does not exist or registered on or after the order date");
+            if (!locations.TryAdd(code, (row[2], date))) throw InvalidField(file, line, 1, "订单编号重复", "The order code is duplicated");
             orderMax = Math.Max(orderMax, number);
-            idMax = Math.Max(idMax, ParseInt(id));
-            if (ParseDate(date) is not { } d) continue;
-            if (min is null || d < min) min = d;
-            if (max is null || d > max) max = d;
+            _idOrder = Math.Max(_idOrder, ReadAutoId(row, file, line));
+            if (min is null || date < min) min = date;
+            if (max is null || date > max) max = date;
         }
-        return (orderMax, idMax, min, max);
+        return (orderMax, min, max);
     }
 
-    /// <summary>扫描当前完整事实表的最大自动编号, 缺列时拒绝增量.</summary>
-    private int ScanMaxAutoId(ISampleTableStorage storage, string file)
+    /// <summary>逐条核验历史明细主从键和以分计的非负金额, 记录最大自动编号, 存在目标表时累计店月实绩.</summary>
+    private void LoadOrderItems(ISampleTableStorage storage, Dictionary<string, (string Store, DateOnly Date)> locations, bool hasTargets)
     {
-        var max = 0;
+        const string file = SampleTables.FileOrderItem;
+        foreach (var (row, line) in ReadRows(storage, file))
+        {
+            if (!locations.TryGetValue(row[1], out var location))
+                throw InvalidField(file, line, 1, "找不到对应的订单主表记录", "The referenced order does not exist in the order header table");
+            if (!decimal.TryParse(row[6], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ||
+                amount != decimal.Round(amount, 2) || amount > long.MaxValue / 100m)
+                throw InvalidField(file, line, 6, "销售金额必须为可按分计数的非负十进制数", "The sales amount must be a nonnegative decimal amount representable in whole cents");
+            _idItem = Math.Max(_idItem, ReadAutoId(row, file, line));
+            if (hasTargets) AccumulateStoreSales(location.Store, location.Date, amount);
+        }
+    }
+
+    /// <summary>逐条检查取消和字段数, 返回含表头的 CSV 记录序号供业务诊断定位.</summary>
+    private IEnumerable<(string[] Row, int Line)> ReadRows(ISampleTableStorage storage, string file)
+    {
+        var count = SampleTables.Header(file).Count;
+        var line = 1;
         foreach (var row in storage.Read(file))
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            RequireColumns(row, SampleTables.Header(file).Count);
-            max = Math.Max(max, ParseInt(row[0]));
-        }
-        return max;
-    }
-
-    /// <summary>先建立轻量订单到门店和下单日期的索引, 再逐行读取明细累计, 不缓存整张事实表.</summary>
-    private void LoadStoreMonthSales(ISampleTableStorage storage)
-    {
-        Dictionary<string, (string Store, DateOnly Date)> locations = [];
-        foreach (var row in storage.Read(SampleTables.FileOrder))
-        {
-            _cancellationToken.ThrowIfCancellationRequested();
-            var (_, code, store, text) = OrderRowParts(row);
-            if (code.Length > 0 && ParseDate(text) is { } date) locations[code] = (store, date);
-        }
-        foreach (var row in storage.Read(SampleTables.FileOrderItem))
-        {
-            _cancellationToken.ThrowIfCancellationRequested();
-            RequireColumns(row, SampleTables.Header(SampleTables.FileOrderItem).Count);
-            var code = row[1];
-            var amount = row[6];
-            if (!locations.TryGetValue(code, out var location) || amount.Length == 0) continue;
-            AccumulateStoreSales(location.Store, location.Date, (decimal)ParseFloat(amount));
+            line++;
+            if (row.Length != count)
+                throw new AppException("SAMPLE_DATA_INVALID", _options.Locale == "en-us"
+                    ? $"{file}, row {line}: The field count does not match the header."
+                    : $"{file} 第 {line} 行字段数与表头不一致.", 3);
+            yield return (row, line);
         }
     }
 
-    /// <summary>提取当前完整 T04 的自动编号, 业务编号, 门店和日期; 缺列时拒绝增量.</summary>
-    private static (string Id, string Code, string Store, string Date) OrderRowParts(string[] row)
+    /// <summary>读取事实续号所需的正整数自动编号, 无效时给出表和字段位置.</summary>
+    private int ReadAutoId(string[] row, string file, int line) =>
+        int.TryParse(row[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id :
+            throw InvalidField(file, line, 0, "自动编号必须为正整数", "The row identifier must be a positive integer");
+
+    /// <summary>按固定格式解析指定列的有效日期, 拒绝让缺失或无效日期参与范围判断或计算.</summary>
+    private DateOnly ReadDate(string[] row, int column, string file, int line) =>
+        DateOnly.TryParseExact(row[column].Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date :
+            throw InvalidField(file, line, column, "日期必须为有效的 yyyy-MM-dd", "The date must be a valid yyyy-MM-dd date");
+
+    /// <summary>只包含固定表名、行号、表头及原因的业务错误, 不回显外部路径或行内容.</summary>
+    private AppException InvalidField(string file, int line, int column, string chinese, string english)
     {
-        RequireColumns(row, SampleTables.Header(SampleTables.FileOrder).Count);
-        return (row[0], row[1], row[2], row[3]);
+        var field = SampleTables.Header(file)[column];
+        var message = _options.Locale == "en-us"
+            ? $"{file}, row {line} ({field}): {english}."
+            : $"{file} 第 {line} 行 ({field}): {chinese}.";
+        return new AppException("SAMPLE_DATA_INVALID", message, 3);
     }
 
-    /// <summary>要求数据行与当前固定列数一致, 避免格式漂移进入业务计算.</summary>
-    private static void RequireColumns(string[] row, int count)
-    {
-        if (row.Length != count) throw new AppException("SAMPLE_DATA_INVALID", "示例 CSV 数据行字段数与当前结构不一致.", 3);
-    }
-
-    /// <summary>按固定文化宽松解析整数, 无效输入返回 0.</summary>
+    /// <summary>按固定文化宽松解析维度整数, 无效输入返回 0.</summary>
     private static int ParseInt(string text) => int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
 
-    /// <summary>宽松有限浮点解析, 与上游失败取 0 一致, 非有限输入不进入业务计算.</summary>
+    /// <summary>宽松解析维度浮点值, 非有限输入不进入计算.</summary>
     private static double ParseFloat(string text) => double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : 0;
-
-    /// <summary>文化无关日期解析, 无效时返回 null.</summary>
-    private static DateOnly? ParseDate(string text) => DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
-
-    /// <summary>必需维度日期非法时拒绝增量, 避免上游零值日期导致溢出或超量生成.</summary>
-    private static DateOnly ParseRequiredDate(string text) => ParseDate(text) ?? throw new AppException("SAMPLE_DATA_INVALID", "示例维度 CSV 包含无效日期.", 3);
 }

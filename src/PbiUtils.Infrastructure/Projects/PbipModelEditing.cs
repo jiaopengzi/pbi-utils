@@ -5,6 +5,9 @@
 // Description : PBIP 内存草稿创建和批量事务保存, 复用原子替换及失败恢复.
 
 using PbiUtils.Infrastructure.Models.Pbip;
+using PbiUtils.Infrastructure.Models;
+using PbiUtils.Infrastructure.Models.Configuration;
+using PbiUtils.Application.Models.Configuration;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using PbiUtils.Application;
@@ -15,8 +18,38 @@ namespace PbiUtils.Infrastructure.Projects;
 
 public sealed partial class ChangeWorkspace
 {
-    /// <summary>读取已验证定义到内存, 在解析前后复核快照; 不创建临时副本或写文件.</summary>
+    /// <summary>从已验证的离线定义创建草稿, 草稿接管私有模型并在保存时提交暂存的编辑.</summary>
+    /// <param name="baseline">已读取的具体 PBIP 及其完整基线.</param>
+    /// <param name="token">读取及复核基线的取消令牌.</param>
+    /// <returns>由调用方负责释放的可保存草稿.</returns>
+    /// <exception cref="AppException">离线入口无效、只读、基线变化或存在未应用的修改.</exception>
     public Task<IModelDraft> CreateDraftAsync(ProjectSnapshot baseline, CancellationToken token) => Task.Run<IModelDraft>(async () =>
+    {
+        var db = await ReadBaselineDatabaseAsync(baseline, token);
+        return new MemoryModelDraft(baseline, db, (edits, ct, committing) => SaveDraftAsync(baseline, edits, committing, ct));
+    }, token);
+
+    /// <summary>在私有 TOM 上应用冻结配置并映射预览, 文件资产持续由准备计划持有.</summary>
+    /// <param name="baseline">准备该计划时观察的离线 PBIP 身份与完整基线.</param>
+    /// <param name="plan">调用方持有的冻结配置, 仅在本次只读预览期间借用.</param>
+    /// <param name="token">模型读取、应用与投影期间的取消令牌.</param>
+    /// <returns>实际候选模型的展示信息.</returns>
+    /// <exception cref="AppException">源基线、配置或模型绑定无效.</exception>
+    internal Task<ModelInfo> PreviewConfigurationAsync(ProjectSnapshot baseline, ModelConfigurationPlan plan, CancellationToken token) => Task.Run(async () =>
+    {
+        using var db = await ReadBaselineDatabaseAsync(baseline, token);
+        ModelConfigurationMutation.Apply(db, plan, token: token);
+        var model = ModelSnapshotMapper.Map(db, baseline.Model.Name);
+        token.ThrowIfCancellationRequested();
+        return model;
+    }, token);
+
+    /// <summary>在调用方后台线程读取完整 PBIP 定义并在解析前后复核基线, 失败时释放已打开的模型.</summary>
+    /// <param name="baseline">已观察的本地工程入口和基线.</param>
+    /// <param name="token">读取和复核期间的取消令牌.</param>
+    /// <returns>由调用方独占并负责释放的 TOM 数据库.</returns>
+    /// <exception cref="AppException">目标只读、入口无效、基线变化或工程含未应用的修改.</exception>
+    private async Task<TOM.Database> ReadBaselineDatabaseAsync(ProjectSnapshot baseline, CancellationToken token)
     {
         if (ModelAccessPolicy.IsReadOnly(baseline) || baseline.ProjectPath.StartsWith("model://", StringComparison.Ordinal)) throw new AppException("READ_ONLY_MODEL", "当前模型只读", 3);
         if (!File.Exists(baseline.ProjectPath) || !Path.GetExtension(baseline.ProjectPath).Equals(".pbip", StringComparison.OrdinalIgnoreCase)) throw new AppException("PBIP_REQUIRED", "编辑需要具体 PBIP 入口", 3);
@@ -28,10 +61,10 @@ public sealed partial class ChangeWorkspace
         try
         {
             await AssertBaselineAsync(baseline, token);
-            return new MemoryModelDraft(baseline, db, (edits, ct, committing) => SaveDraftAsync(baseline, edits, committing, ct));
+            return db;
         }
         catch { db.Dispose(); throw; }
-    }, token);
+    }
 
     /// <summary>一次保存全部编辑, 保存阶段才创建私有 staging, 原工程通过本轮临时回滚材料逐文件替换.</summary>
     /// <param name="baseline">保留 PBIP 父目录相对文件清单的原始快照.</param>

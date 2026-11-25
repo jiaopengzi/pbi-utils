@@ -122,6 +122,9 @@ export const hostMessages: Record<string, string> = {
     "数据超过 Excel 行数、列数或单元格长度上限, 请使用 CSV": "The data exceeds Excel's row, column or cell length limits. Use CSV.",
     "本地函数已存在同名同版本, 请编辑已有版本或使用不同版本号":
         "A local function with this name and version already exists. Edit that version or use a different tag.",
+    本地函数不存在或已删除: "The local function does not exist or has been deleted.",
+    本地函数文件损坏: "The local function file is damaged.",
+    "无法读取本地函数文件, 请检查访问权限或文件占用情况": "Cannot read the local function file. Check access permissions and whether the file is in use.",
     "本地函数存在同名同版本的重复记录, 请核对本地函数库":
         "The local library contains duplicate records for the same name and version. Check the local library before making changes.",
     切换函数库版本前请在同批重新选择全部已安装本地函数以核实其精确依赖:

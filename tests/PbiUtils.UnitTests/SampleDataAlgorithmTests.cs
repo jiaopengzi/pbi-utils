@@ -124,7 +124,7 @@ public sealed class SampleDataAlgorithmTests
             Assert.True(date >= Date(store[4]));
             Assert.True(date < Date(store[9].Length == 0 ? Options.EndDate : store[9]));
             Assert.InRange(Date(row[4]).DayNumber - date.DayNumber, 9, 13);
-            if (row[5].Length > 0) Assert.True(customers.ContainsKey(row[5]));
+            if (row[5].Length > 0) Assert.True(Date(Assert.Contains(row[5], customers)[5]) < date);
             Assert.Contains(row[6], collection);
         }
         foreach (var row in storage.Tables[SampleTables.FileOrderItem])
@@ -244,6 +244,94 @@ public sealed class SampleDataAlgorithmTests
         Assert.Equal("SAMPLE_DATA_INVALID", error.Code);
         Assert.Equal(0, storage.AppendCount);
         foreach (var (name, rows) in before) Assert.Equal(rows, storage.Tables[name].Select(row => string.Join('|', row)));
+    }
+
+    /// <summary>从实际订单日期独立归集每批结算日期, 对比每家门店的全量和追加入库记录.</summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(90)]
+    [InlineData(180)]
+    public void FullAndAppendSettleEveryConfiguredCycleAndAtWindowEnd(int cycle)
+    {
+        var options = new SampleDataOptions("zh-cn", 5, 3, cycle, "2023-01-01", "2024-02-15", 2605);
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(options, Dataset).GenerateAll(storage);
+        var stores = storage.Tables[SampleTables.FileStore].ToDictionary(row => row[1]);
+        var orders = storage.Tables[SampleTables.FileOrder];
+        var inventory = storage.Tables[SampleTables.FileInventory];
+        AssertDates(orders, inventory, Date(options.StartDate), Date(options.EndDate).AddDays(-1));
+        var orderCount = orders.Count;
+        var inventoryCount = inventory.Count;
+        var append = options with { StartDate = "2024-02-16", EndDate = "2024-10-31" };
+        new SampleDataGenerator(append, Dataset).AppendIncremental(storage);
+        AssertDates(orders.Skip(orderCount), inventory.Skip(inventoryCount), Date(append.StartDate), Date(append.EndDate));
+
+        void AssertDates(IEnumerable<string[]> sales, IEnumerable<string[]> receipts, DateOnly start, DateOnly end)
+        {
+            var expected = sales.Select(row =>
+            {
+                var open = Date(stores[row[2]][4]);
+                var from = open > start ? open : start;
+                var batch = (Date(row[3]).DayNumber - from.DayNumber) / cycle + 1;
+                return (row[2], Math.Min(end.DayNumber, from.DayNumber + batch * cycle - 1));
+            }).ToHashSet();
+            Assert.NotEmpty(expected);
+            Assert.Equal(expected.Order(), receipts.Select(row => (row[3], Date(row[4]).DayNumber)).Distinct().Order());
+        }
+    }
+
+    /// <summary>复制同一种子基线, 将唯一客户注册日设为第一笔新增订单当天, 验证仅次日起可关联.</summary>
+    [Fact]
+    public void AppendAssignsOnlyCustomersRegisteredBeforeEachOrder()
+    {
+        var options = new SampleDataOptions("zh-cn", 5, 3, 90, "2023-01-01", "2024-02-15", 2605);
+        var append = options with { StartDate = "2024-02-16", EndDate = "2024-10-31" };
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(options, Dataset).GenerateAll(storage);
+        var historical = storage.Tables[SampleTables.FileOrder];
+        foreach (var row in historical) row[5] = "";
+        var count = historical.Count;
+        var probe = new SampleTestStorage();
+        foreach (var (file, rows) in storage.Tables) probe.Tables[file] = [.. rows];
+        new SampleDataGenerator(append, Dataset).AppendIncremental(probe);
+        var registration = probe.Tables[SampleTables.FileOrder][count][3];
+        var customer = storage.Tables[SampleTables.FileCustomer][0];
+        customer[5] = registration;
+        storage.Tables[SampleTables.FileCustomer] = [customer];
+        new SampleDataGenerator(append, Dataset).AppendIncremental(storage);
+        var added = historical.Skip(count).ToArray();
+        Assert.Contains(added, row => row[3] == registration);
+        Assert.Contains(added, row => Date(row[3]) > Date(registration));
+        Assert.All(added, row => Assert.Equal(Date(row[3]) > Date(registration) ? customer[1] : "", row[5]));
+    }
+
+    /// <summary>损坏事实时在打开任何追加写入器之前报告固定表、行、字段, 缺少可选目标表也必须核验.</summary>
+    [Theory]
+    [InlineData(SampleTables.FileOrderItem, 6, "invalid", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, 6, "", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, 6, "NaN", false, "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, 6, "Infinity", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, 1, "OC_missing", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, 1, "", false, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, 1, "OC_0000001", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, 2, "SC_missing", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, 3, "2024-02-31", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, 5, "CC_missing", true, "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, 1, "OC_missing", true, "en-us")]
+    public void RejectsInvalidHistoricalFactWithLocationBeforeWriting(string file, int column, string value, bool hasTargets, string locale)
+    {
+        var options = new SampleDataOptions(locale, 5, 3, 90, "2023-01-01", "2024-02-15", 2605);
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(options, Dataset).GenerateAll(storage);
+        if (!hasTargets) storage.Tables.Remove(SampleTables.FileSaleTarget);
+        storage.Tables[file][1][column] = value;
+        var error = Assert.Throws<AppException>(() => new SampleDataGenerator(options with { StartDate = "2024-02-16", EndDate = "2024-10-31" }, Dataset).AppendIncremental(storage));
+        Assert.Equal("SAMPLE_DATA_INVALID", error.Code);
+        Assert.Contains(file, error.Message, StringComparison.Ordinal);
+        Assert.Contains(locale == "en-us" ? "row 3" : "第 3 行", error.Message, StringComparison.Ordinal);
+        if (locale == "en-us") Assert.Contains("The referenced order does not exist", error.Message, StringComparison.Ordinal);
+        Assert.Contains(SampleTables.Header(file)[column], error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, storage.AppendCount);
     }
 
     /// <summary>配置边界保持上游范围, 预取消不写任何表, 同生成器不允许重放.</summary>

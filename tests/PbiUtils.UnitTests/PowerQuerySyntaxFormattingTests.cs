@@ -18,6 +18,10 @@ public sealed class PowerQuerySyntaxFormattingTests
     [InlineData("(x as function) as null=>...", "(x as function) as null => ...")]
     [InlineData("type table [A,optional B=nullable number]", "type table [A, optional B = nullable number]")]
     [InlineData("#\"Sales Area\"!#\"Get Sales\"(1)", "#\"Sales Area\"!#\"Get Sales\"(1)")]
+    [InlineData("[Documentation.Name=\"Sales\"] section Sales;shared Total=1;", "[Documentation.Name = \"Sales\"]\nsection Sales;\n  shared Total = 1;")]
+    [InlineData("[] section Empty;", "[]\nsection Empty;")]
+    [InlineData("[A={1,[B=null]},Note=true] // header\nsection S; [Doc=\"Total\"] /* member */ shared T=1;",
+        "[A = {1, [B = null]}, Note = true] // header\nsection S;\n  [Doc = \"Total\"] /* member */ shared T = 1;")]
     public void PreservesValidPowerQuerySyntax(string source, string expected)
     {
         var formatted = PowerQueryFormatter.Format(source);
@@ -51,6 +55,8 @@ public sealed class PowerQuerySyntaxFormattingTests
     [InlineData("f(1..3)")]
     [InlineData("{1..2..3}")]
     [InlineData("[#\"First\" Second = 1]")]
+    [InlineData("[Field] section S;")]
+    [InlineData("[A={1,SomeFunction()}] section S;")]
     public void RejectsMalformedRangeAndFieldSyntax(string source)
     {
         var error = Assert.Throws<AppException>(() => PowerQueryFormatter.Format(source));

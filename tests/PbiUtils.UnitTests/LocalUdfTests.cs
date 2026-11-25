@@ -138,6 +138,9 @@ public sealed class LocalUdfTests
             Assert.Equal(one.Id, two.Id); Assert.NotEqual(one.Baseline, two.Baseline);
             await Assert.ThrowsAnyAsync<Exception>(() => store.DeleteAsync(one.Id, one.Baseline, default));
             await store.DeleteAsync(two.Id, two.Baseline, default);
+            var reader = new LocalUdfStore(root);
+            Assert.Equal("UDF_LOCAL_NOT_FOUND", (await Assert.ThrowsAsync<AppException>(() => reader.GetAsync(two.Id, default))).Code);
+            Assert.Equal("UDF_LOCAL_ID_INVALID", (await Assert.ThrowsAsync<AppException>(() => reader.GetAsync(" " + two.Id, default))).Code);
             Assert.Empty(await store.ListAsync(default));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -152,9 +155,14 @@ public sealed class LocalUdfTests
             var store = new LocalUdfStore(root);
             var one = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
             var path = Path.Combine(root, "udf", "local", one.Id + ".json");
+            var original = await File.ReadAllTextAsync(path);
+            await File.WriteAllTextAsync(path, original.Replace("\"dependencies\":[]", "\"dependencies\":[null]", StringComparison.Ordinal));
+            Assert.Equal("UDF_STORE_INVALID", (await Assert.ThrowsAsync<AppException>(() => store.GetAsync(one.Id, default))).Code);
             await File.WriteAllTextAsync(path, "{\"schemaVersion\":999}");
-            await Assert.ThrowsAnyAsync<Exception>(() => store.UpdateAsync(one.Id, one.Baseline, one.Definition, default));
+            Assert.Equal("UDF_STORE_INVALID", (await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(one.Id, one.Baseline, one.Definition, default))).Code);
             Assert.Equal("{\"schemaVersion\":999}", await File.ReadAllTextAsync(path));
+            using var locked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.Equal("UDF_STORE_READ_FAILED", (await Assert.ThrowsAsync<AppException>(() => store.GetAsync(one.Id, default))).Code);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

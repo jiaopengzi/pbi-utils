@@ -20,6 +20,54 @@ public sealed class McpToolCoverageTests : IDisposable
     private static readonly string[] Categories = ["success", "write-denied", "input-rejected", "prerequisite-rejected"];
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-mcp-coverage-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>同一工程上各计划独立持有 Config, 丢弃、到期及错误摘要不会破坏其他客户端或同一客户端的有效计划.</summary>
+    [Fact]
+    public async Task ConfigAssetsSurviveOtherPlansBeingDiscardedOrExpiring()
+    {
+        var clock = new PlanClock();
+        var user = Path.Combine(root, "user");
+        await using var owner = new McpBusinessRuntime(true, user, NullLoggerFactory.Instance, planClock: clock);
+        await using var other = new McpBusinessRuntime(true, user, NullLoggerFactory.Instance);
+        var fixture = await CreateFixtureAsync();
+        var project = Path.Combine(fixture, "test.pbip");
+        var config = Path.Combine(fixture, "pbi-utils", "config.json");
+        var baseline = Success(await CallAsync(owner, "project_inspect", new { project })).GetProperty("baselineId").GetString();
+        var request = new
+        {
+            measuresMode = "config",
+            measures = new[] { new { name = "Caption", value = "Frozen", dataCategory = "Uncategorized", enabled = true, description = "", displayFolder = "" } }
+        };
+        var input = new { project, baseline, request };
+        var expires = Success(await CallAsync(owner, "configuration_plan", input));
+        clock.Now += TimeSpan.FromMinutes(1);
+        var discarded = Success(await CallAsync(owner, "configuration_plan", input));
+        var active = Success(await CallAsync(owner, "configuration_plan", input));
+        var activeId = active.GetProperty("planId").GetString();
+        var approved = new { planId = activeId, approve = active.GetProperty("digest").GetString() };
+        Assert.False(Success(await CallAsync(other, "configuration_discard", new { id = activeId })).GetProperty("discarded").GetBoolean());
+        AssertError(await CallAsync(other, "configuration_apply", approved), "PLAN_NOT_FOUND");
+        Assert.True(Success(await CallAsync(owner, "configuration_discard", new { id = discarded.GetProperty("planId") })).GetProperty("discarded").GetBoolean());
+        AssertError(await CallAsync(owner, "configuration_apply", new { planId = discarded.GetProperty("planId"), approve = discarded.GetProperty("digest") }), "PLAN_NOT_FOUND");
+        AssertError(await CallAsync(owner, "configuration_apply", new { planId = activeId, approve = "wrong" }), "APPROVAL_MISMATCH");
+        clock.Now = expires.GetProperty("expiresAt").GetDateTimeOffset();
+        AssertError(await CallAsync(owner, "configuration_apply", new { planId = expires.GetProperty("planId"), approve = expires.GetProperty("digest") }), "PLAN_EXPIRED");
+        Assert.False(File.Exists(config));
+        Assert.Equal(baseline, Success(await CallAsync(other, "project_inspect", new { project })).GetProperty("baselineId").GetString());
+        Success(await CallAsync(owner, "configuration_apply", approved));
+        using var stored = JsonDocument.Parse(await File.ReadAllBytesAsync(config));
+        var row = Assert.Single(stored.RootElement.GetProperty("MeasureTemplates").EnumerateArray());
+        Assert.Equal("Caption", row.GetProperty("name").GetString());
+        Assert.Equal("Frozen", row.GetProperty("value").GetString());
+        AssertError(await CallAsync(owner, "configuration_apply", approved), "PLAN_NOT_FOUND");
+    }
+
+    /// <summary>以确定的 UTC 时刻触达本客户端计划过期边界, 不修改系统时钟.</summary>
+    private sealed class PlanClock : TimeProvider
+    {
+        internal DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     /// <summary>从仓库机器契约读取显式用例; 未找到仓库或 JSON 无效时让测试失败.</summary>
     public static TheoryData<string, string> Cases()
     {

@@ -39,6 +39,7 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
     private readonly string userRoot;
     private readonly ILoggerFactory logs;
     private readonly ScaffoldRuntime scaffold;
+    private readonly TimeProvider planClock;
     private readonly SampleDataService sample;
     private readonly ProductUpdateService productUpdates;
     private ExecutionJournal.Execution? currentExecution;
@@ -57,14 +58,16 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
     /// <param name="clientFactory">隔离测试可替换 HTTP 传输, 仍执行真实 Git 解析、快照事务及回执.</param>
     /// <param name="desktopContext">共享宿主内此连接专属的模型上下文, 不由工具参数构造.</param>
     /// <param name="productUpdates">可选受信更新用例, 隔离测试替换传输; 工具不能注入服务或地址.</param>
+    /// <param name="planClock">计算本客户端离线配置计划有效期的时钟, 默认系统 UTC 时间.</param>
     public McpBusinessRuntime(bool allowWrite, string userRoot, ILoggerFactory logs, Func<UdfSourceEntry, HttpClient>? clientFactory = null,
-        IMcpDesktopContext? desktopContext = null, ProductUpdateService? productUpdates = null)
+        IMcpDesktopContext? desktopContext = null, ProductUpdateService? productUpdates = null, TimeProvider? planClock = null)
     {
         AllowWrite = allowWrite;
         this.userRoot = userRoot;
         this.logs = logs;
         this.desktopContext = desktopContext;
         this.productUpdates = productUpdates ?? ProductUpdateFactory.Create(userRoot);
+        this.planClock = planClock ?? TimeProvider.System;
         scaffold = new ScaffoldRuntime(userRoot, logs, clientFactory);
         sample = new SampleDataService(new SampleDataAdapter(logs.CreateLogger<SampleDataAdapter>()), logs.CreateLogger<SampleDataService>());
         RegisterCoreTools();
@@ -199,7 +202,7 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            foreach (var plan in configurationPlans.Values) plan.Request.Configuration?.Dispose();
+            foreach (var plan in configurationPlans.Values) scaffold.Configuration.Release(plan.Request);
             configurationPlans.Clear();
             // 模型上下文由连接组合根拥有并排空, 不能随核心工具释放而提前销毁.
             try
