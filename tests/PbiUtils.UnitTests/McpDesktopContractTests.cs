@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证 MCP 覆盖全部桌面业务、拒绝内部授权通道并严格限制本机传输帧.
 
+using PbiUtils.Application.Code;
 using PbiUtils.Host.Bridge.Protocol;
 using System.Buffers.Binary;
 using System.Text.Json;
@@ -22,8 +23,8 @@ public sealed class McpDesktopContractTests
     public void CatalogCoversEveryBusinessMethodAndExcludesPrivateControls()
     {
         string[] internalControls = ["project.open", "ui.dialogRespond", "request.cancel", "app.resetUserData", "project.connectExternalTool", "learning.update", "learning.close", "mcp.connections", "mcp.disconnect", "mcp.setAdmission", "updates.open"];
-        // 外部客户端可读取固定发布页链接; 系统浏览器打开留给 GUI, 联网检查由共享查询工具提供.
-        string[] sharedQueries = ["updates.check"];
+        // 联网检查和三种本地格式化均有独立共享工具. GUI 使用同名格式入口, 无需再发布一组桌面包装工具.
+        string[] sharedQueries = ["updates.check", .. CodeFormatting.All.Select(operation => operation.Name)];
         Assert.Equal(BridgeMethods.All.Except(internalControls).Except(sharedQueries).Order(), McpDesktopCatalog.All.Select(item => item.Method).Order());
         Assert.All(internalControls.Concat(sharedQueries), method => Assert.False(McpDesktopCatalog.TryGet(method, out _)));
         Assert.All(McpDesktopCatalog.All, operation =>

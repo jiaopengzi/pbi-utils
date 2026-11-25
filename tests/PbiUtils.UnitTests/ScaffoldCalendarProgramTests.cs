@@ -53,7 +53,7 @@ public sealed partial class ScaffoldCalendarProgramTests
         Assert.Contains("PbiUtilsCalendar = (", code, StringComparison.Ordinal);
         Assert.Contains("Value.ReplaceType(PbiUtilsCalendar, FunctionType)", code, StringComparison.Ordinal);
         Assert.Equal(expectedFields, DocumentationFieldPattern().Matches(code).Select(match => match.Groups["field"].Value).ToArray());
-        Assert.Contains("Documentation.FieldCaption = \"" + caption + "\"", code, StringComparison.Ordinal);
+        Assert.Matches(@"Documentation\.FieldCaption\s*=\s*""" + Regex.Escape(caption) + "\"", code);
         Assert.Equal(2, code.Split("Documentation.AllowedValues = " + (lunar ? "{2000 .. 2099}" : "{1900 .. 2100}")).Length - 1);
         Assert.Matches(@"StartYear\s+as\s+\(\s*type number\s+meta\s+\[", code);
         Assert.Matches(@"EndYear\s+as\s+\(\s*type number\s+meta\s+\[", code);

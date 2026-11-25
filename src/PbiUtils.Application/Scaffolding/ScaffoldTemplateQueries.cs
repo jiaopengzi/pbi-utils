@@ -7,6 +7,7 @@
 using System.Text.Json;
 using System.Collections.ObjectModel;
 using PbiUtils.Application.Code.Dax;
+using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Application.Code.Tmdl;
 using PbiUtils.Core;
 
@@ -77,13 +78,15 @@ public static class ScaffoldTemplateQueries
     public static string BindCalculationExpression(string template, IReadOnlySet<string> tableNames, string? unitMarker) =>
         BindCalculationExpression(BindUnitMarker(template, unitMarker), tableNames);
 
-    /// <summary>读取 M 目录并一次性格式化 Unit TMDL, 供预览、复制和实际生成共同使用.</summary>
+    /// <summary>加载时统一排版内置 M 查询和 Unit TMDL, 供预览、复制和实际生成共同使用.</summary>
     private static ReadOnlyCollection<ScaffoldTemplateQuery> Load()
     {
         using var resource = typeof(ScaffoldTemplateQueries).Assembly.GetManifestResourceStream("PbiUtils.Scaffolding.TemplateQueries.v1")
             ?? throw new InvalidOperationException("固定 M 查询资源缺失");
         var queries = JsonSerializer.Deserialize<List<ScaffoldTemplateQuery>>(resource, JsonSerializerOptions.Web)
             ?? throw new InvalidOperationException("固定 M 查询资源无效");
+        for (var i = 0; i < queries.Count; i++)
+            queries[i] = queries[i] with { Expression = PowerQueryFormatter.Format(queries[i].Expression) };
         using var unit = typeof(ScaffoldTemplateQueries).Assembly.GetManifestResourceStream("PbiUtils.Scaffolding.Unit.tmdl")
             ?? throw new InvalidOperationException("Unit 计算组模板缺失");
         using var reader = new StreamReader(unit);

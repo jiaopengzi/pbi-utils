@@ -36,6 +36,12 @@ import type {
 import type { LogLevel, LoggingView } from "./loggingContracts"
 import type { McpConfiguration, McpConnectionsSnapshot, McpDisconnectResult } from "./mcpContracts"
 
+/** 纯文本格式化的入口和返回值使用同一种语言, 宿主只返回排版结果. */
+type TextFormatMethod<Language extends "m" | "dax" | "tmdl"> = {
+    params: { text: string }
+    result: { language: Language; text: string; executed: false }
+}
+
 export interface Methods extends ScaffoldMethods {
     "updates.status": { params: Record<string, never>; result: ProductUpdateState }
     "updates.save": { params: Partial<ProductUpdateSettings>; result: ProductUpdateState }
@@ -68,6 +74,9 @@ export interface Methods extends ScaffoldMethods {
     "ui.settings": { params: Record<string, never>; result: UiSettings }
     "app.resetUserData": { params: Record<string, never>; result: { scheduled: boolean; isSimulation?: boolean } }
     "ui.saveSettings": { params: Partial<Pick<UiSettings, "locale" | "showRecentFiles" | "daxFormatStyle">>; result: UiSettings }
+    format_m: TextFormatMethod<"m">
+    format_dax: TextFormatMethod<"dax">
+    format_tmdl: TextFormatMethod<"tmdl">
     "dax.format": { params: { value: string; style: "short" | "long" }; result: { expressions: string[]; isSimulation?: boolean } }
     "model.formatMeasures": { params: MeasureFormatRequest; result: { items: MeasureChange[]; skippedCount: number; isSimulation?: boolean } }
     "model.edit": { params: ModelEditRequest; result: ProjectSnapshot }

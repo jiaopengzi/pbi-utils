@@ -24,8 +24,8 @@ internal sealed record UpdateReleasePageInput(string? Source = null);
 internal sealed record ConfigurationCatalogInput(string? UnitMarker = null);
 /// <summary>具体本机 PBIP 入口.</summary>
 internal sealed record ProjectInput(string Project);
-/// <summary>仅排版的本地代码输入, 由共享格式化入口核验语言与长度.</summary>
-internal sealed record FormatInput(string Language, string Text);
+/// <summary>本地格式化的原始文本. 工具名确定语言, 共享操作核验文本预算.</summary>
+internal sealed record FormatInput(string Text);
 /// <summary>实际模板目录中的身份与完整基线.</summary>
 internal sealed record TemplateInput(string TemplateId, string TemplateBaseline);
 /// <summary>完整日期选项与生成语言.</summary>

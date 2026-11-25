@@ -11,6 +11,7 @@ using System.Text;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Scaffolding;
+using PbiUtils.Infrastructure.SampleData;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
@@ -20,6 +21,19 @@ namespace PbiUtils.UnitTests;
 public sealed class ScaffoldTemplateLoadingTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-template-loading-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>辅助表预览与写入共享的目录应逐字匹配示例模型中同名的 M 查询.</summary>
+    [Fact]
+    public void CatalogMatchesSamplePowerQueryLayout()
+    {
+        var catalog = ScaffoldTemplateQueries.PreviewCatalog(null);
+        using var sample = SampleResources.LoadModel(["database", "model", "tables/Hour24", "tables/MQHY", "tables/RefreshTime"]);
+        foreach (var table in sample.Model.Tables)
+        {
+            var source = Assert.IsType<TOM.MPartitionSource>(Assert.Single(table.Partitions).Source);
+            Assert.Equal(source.Expression.ReplaceLineEndings("\n"), Assert.Single(catalog, item => item.Id == table.Name).Expression);
+        }
+    }
 
     /// <summary>当前内置来源的显式选择均产生类型完整的导入表, 查询不再停留在禁用加载表达式.</summary>
     [Theory]

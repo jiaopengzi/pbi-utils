@@ -23,6 +23,7 @@
 
 ## 来源、协议与大小边界
 
+- 桌面页面以 `await bridge.request("format_m", { text }).promise` 格式化独立源码。DAX 和 TMDL 分别调用 `format_dax` 和 `format_tmdl`。三个只读方法与 CLI、MCP 共用 `CodeFormatting` 目录，返回语言、正文和 `executed: false`。度量值编辑器继续通过 `dax.format` 指定样式和度量值上下文。
 - 页面只经 `web/src/bridge/client.ts` 的类型化客户端调用宿主能力；业务用例不依赖 WebView2、窗口句柄或进程启动类型。生产缺少宿主时明确报错，禁止自动转为 mock 成功。
 - 生产来源由 `src/PbiUtils.Infrastructure/Gui/OriginPolicy.cs` 固定为 `https://app.pbi-utils.local` 并映射发布静态资源。开发来源仅允许 Debug 显式启用精确的 `http://127.0.0.1:5173`；Release 拒绝开发 URL。按真实消息/导航 URI 的 scheme、host、port 和凭据核验，不信 JSON 自报 origin，不用前缀或通配匹配。
 - `src/PbiUtils.Desktop/Shell/MainForm.cs` 的 WebMessage 回调只复制真实来源和 JSON，回调返回后经 UI 队列处理；执行前重验窗口、句柄、桥接和当前文档来源。阻止未允许导航、子框架导航、新窗口、下载和非必要权限；外部文档只按现有明确地址白名单及真实用户点击交给系统浏览器。

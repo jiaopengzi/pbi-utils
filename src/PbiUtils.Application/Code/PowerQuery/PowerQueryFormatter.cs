@@ -21,7 +21,7 @@ public static partial class PowerQueryFormatter
     public const int MaximumTokens = 262144;
     /// <summary>表达式与容器的最大嵌套深度.</summary>
     public const int MaximumDepth = 128;
-    private const int TargetWidth = 120;
+    private const int TargetWidth = 100;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly HashSet<string> Intrinsics = new("#binary #date #datetime #datetimezone #duration #infinity #nan #sections #shared #table #time".Split(' '), StringComparer.Ordinal);
     private enum TokenKind { Word, Number, Text, QuotedName, Verbatim, Symbol, BlockComment, LineComment }
@@ -31,7 +31,7 @@ public static partial class PowerQueryFormatter
     /// <summary>解析后仅调整可修改的空白, 重扫并核对结构及全部原始词元后一次返回.</summary>
     /// <param name="expression">完整的 M 表达式或 section 文档.</param>
     /// <param name="cancellationToken">取消扫描, 解析和布局的令牌.</param>
-    /// <returns>四空格缩进, 目标宽度 120 的完整源码.</returns>
+    /// <returns>两空格缩进, 目标宽度 100 的完整源码.</returns>
     /// <exception cref="AppException">源码残缺, 不支持或超出硬限额.</exception>
     /// <exception cref="OperationCanceledException">取消令牌已触发.</exception>
     public static string Format(string expression, CancellationToken cancellationToken = default)

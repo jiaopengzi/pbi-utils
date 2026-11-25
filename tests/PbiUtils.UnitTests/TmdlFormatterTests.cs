@@ -44,13 +44,32 @@ public sealed class TmdlFormatterTests
         Assert.Equal(native, TmdlFormatter.Format(native));
     }
 
+    /// <summary>通过 TOM 回读分区中的嵌套 let、注释和可选字段, 核对每个内部空格及换行.</summary>
+    /// <param name="m">本轮差异对应的原始 M 源码.</param>
+    /// <param name="expected">回读后应保留的完整 M 正文, 包含仅有缩进的空行.</param>
+    [Theory]
+    [InlineData("let x=try let a=5 in a otherwise 2 in x", "let\n  x = try\n    \n      let\n        a = 5\n      in\n        a\n  otherwise\n    2\nin\n  x")]
+    [InlineData("f(1, /*inline*/ 2)", "f(1,  /*inline*/2)")]
+    [InlineData("f(1, // inline comment\n2)", "f(1,  // inline comment\n2)")]
+    [InlineData("type table [a, optional b=number]", "type table [a, optional b = number]")]
+    public void PreservesPartitionLayoutThroughTom(string m, string expected)
+    {
+        const string indent = "\t\t\t\t";
+        var source = "table T\n\tpartition T = m\n\t\tsource =\n" + indent + m.Replace("\n", "\n" + indent, StringComparison.Ordinal);
+        var formatted = TmdlFormatter.Format(source);
+        using var database = ParseTable(formatted, "T");
+        var partition = Assert.IsType<TOM.MPartitionSource>(database.Model.Tables["T"].Partitions["T"].Source);
+        Assert.Equal(expected, partition.Expression.ReplaceLineEndings("\n"));
+        Assert.Equal(formatted, TmdlFormatter.Format(formatted));
+    }
+
     /// <summary>单行命名 M 可展开为多行, 分组属性仍归属原对象且再次格式化稳定.</summary>
     [Fact]
     public void FormatsInlineNamedMAndKeepsFollowingProperty()
     {
         const string input = "expression   Helper=let x=1,y=x+2 in y\n    kind : m";
         var formatted = TmdlFormatter.Format(input);
-        Assert.Contains("expression Helper =\n\t\tlet\n\t\t    x = 1,", formatted, StringComparison.Ordinal);
+        Assert.Contains("expression Helper = ```\n\t\tlet\n\t\t  x = 1, \n", formatted, StringComparison.Ordinal);
         Assert.EndsWith("\n\tkind: m", formatted, StringComparison.Ordinal);
         Assert.Equal(formatted, TmdlFormatter.Format(formatted));
     }

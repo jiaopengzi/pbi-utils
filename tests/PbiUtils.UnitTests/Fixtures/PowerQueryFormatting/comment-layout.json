@@ -1,0 +1,102 @@
+{
+  "reference": "https://github.com/mogulargmbh/m-formatter",
+  "commit": "789d108075a7457c3e655000b4e165ed5836c32c",
+  "firstPass": [
+    {
+      "name": "afterComma/lineThenBlock",
+      "source": "f(1, //a\n/*b*/ 2)",
+      "expected": "f(1,  //a\n/*b*/2)"
+    },
+    {
+      "name": "beforeComma/lineThenBlock",
+      "source": "f(1 //a\n/*b*/, 2)",
+      "expected": "f(1 //a\n/*b*/, 2)"
+    },
+    {
+      "name": "beforeClose/lineThenBlock",
+      "source": "f(1, 2 //a\n/*b*/)",
+      "expected": "f(1, 2 //a\n/*b*/)"
+    },
+    {
+      "name": "afterOpen/line",
+      "source": "f(//a\n 1, 2)",
+      "expected": "f(\n  //a\n  1, \n  2\n)"
+    },
+    {
+      "name": "afterOpen/blockThenLine",
+      "source": "f(/*a*/ //b\n 1, 2)",
+      "expected": "f(\n  /*a*/\n  //b\n  1, \n  2\n)"
+    },
+    {
+      "name": "beforeRecord/lineThenBlock",
+      "source": "f(1, //a\n/*b*/ [x=2, yy=4])",
+      "expected": "f(1,  //a\n/*b*/[x = 2, yy = 4])"
+    },
+    {
+      "name": "tryBeforeCall/lineThenBlock",
+      "source": "try //a\n/*b*/ f(1, 2) otherwise let x=3 in x",
+      "expected": "try //a\n  /*b*/f(1, 2)\notherwise\n  \n    let\n      x = 3\n    in\n      x"
+    },
+    {
+      "name": "tryBeforeCall/precedingNewlineBlock",
+      "source": "try \n/*a*/ f(1, 2) otherwise let x=3 in x",
+      "expected": "try\n  /*a*/f(1, 2)\notherwise\n  \n    let\n      x = 3\n    in\n      x"
+    }
+  ],
+  "secondPass": [
+    {
+      "name": "afterComma/precedingNewlineBlock",
+      "source": "f(1, \n/*a*/ 2)",
+      "expected": "f(1,  /*a*/2)",
+      "first": "f(1, /*a*/2)"
+    },
+    {
+      "name": "beforeComma/precedingNewlineBlock",
+      "source": "f(1 \n/*a*/, 2)",
+      "expected": "f(1 /*a*/, 2)",
+      "first": "f(1/*a*/, 2)"
+    },
+    {
+      "name": "beforeComma/standaloneBlock",
+      "source": "f(1 \n/*a*/\n, 2)",
+      "expected": "f(1 /*a*/, 2)",
+      "first": "f(\n  1/*a*/\n  , \n  2\n)"
+    },
+    {
+      "name": "beforeClose/precedingNewlineBlock",
+      "source": "f(1, 2 \n/*a*/)",
+      "expected": "f(1, 2 /*a*/)",
+      "first": "f(1, 2/*a*/)"
+    },
+    {
+      "name": "beforeRecord/precedingNewlineBlock",
+      "source": "f(1, \n/*a*/ [x=2, yy=4])",
+      "expected": "f(1,  /*a*/[x = 2, yy = 4])",
+      "first": "f(1, /*a*/[x = 2, yy = 4])"
+    },
+    {
+      "name": "tryBeforeLet/lineThenBlock",
+      "source": "try //a\n/*b*/ let x=1 in x otherwise 0",
+      "expected": "try //a\n  /*b*/\n  \n    let\n      x = 1\n    in\n      x\notherwise\n  0",
+      "first": "try //a\n  /*b*/\n    let\n      x = 1\n    in\n      x\notherwise\n  0"
+    },
+    {
+      "name": "tryBeforeLet/precedingNewlineBlock",
+      "source": "try \n/*a*/ let x=1 in x otherwise 0",
+      "expected": "try\n  /*a*/\n  \n    let\n      x = 1\n    in\n      x\notherwise\n  0",
+      "first": "try\n  /*a*/\n    let\n      x = 1\n    in\n      x\notherwise\n  0"
+    },
+    {
+      "name": "otherwiseBeforeLet/lineThenBlock",
+      "source": "try 0 otherwise //a\n/*b*/ let x=1 in x",
+      "expected": "try\n  0\notherwise //a\n  /*b*/\n  \n    let\n      x = 1\n    in\n      x",
+      "first": "try\n  0\notherwise //a\n  /*b*/\n    let\n      x = 1\n    in\n      x"
+    },
+    {
+      "name": "otherwiseBeforeLet/precedingNewlineBlock",
+      "source": "try 0 otherwise \n/*a*/ let x=1 in x",
+      "expected": "try\n  0\notherwise\n  /*a*/\n  \n    let\n      x = 1\n    in\n      x",
+      "first": "try\n  0\notherwise\n  /*a*/\n    let\n      x = 1\n    in\n      x"
+    }
+  ]
+}

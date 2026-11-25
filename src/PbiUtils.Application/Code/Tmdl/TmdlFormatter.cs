@@ -184,10 +184,19 @@ public static class TmdlFormatter
     private static string FormatExpression(string source, Language language, CancellationToken token) => language == Language.M
         ? PowerQueryFormatter.Format(source, token) : DaxFormatter.Format(source, DaxFormattingStyle.Long, token);
 
-    /// <summary>短代码保留在等号后面; 多行表达式单独写入对象或属性对应的缩进层.</summary>
+    /// <summary>按表达式布局选择行内、普通块或逐字围栏. TOM 只在围栏内保留物理行末空白.</summary>
     private static void WriteExpression(StringBuilder output, string value, string indent, string firstEnding, string lastEnding)
     {
-        if (value.AsSpan().ContainsAny('\r', '\n')) WriteBlock(output, value, indent, firstEnding, lastEnding);
+        var lines = SplitLines(value);
+        if (lines.Any(line => line.Text.EndsWith(' ') || line.Text.EndsWith('\t')))
+        {
+            // M 字符串或注释自身可能含有结束围栏, 此时不能生成歧义的元数据.
+            if (lines.Any(line => line.Text.Trim(' ', '\t') == "```")) throw Invalid();
+            output.Append(" ```");
+            WriteBlock(output, value, indent, firstEnding, firstEnding);
+            output.Append(indent).Append("```").Append(lastEnding);
+        }
+        else if (value.AsSpan().ContainsAny('\r', '\n')) WriteBlock(output, value, indent, firstEnding, lastEnding);
         else output.Append(' ').Append(value).Append(lastEnding);
     }
 

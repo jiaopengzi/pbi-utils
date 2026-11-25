@@ -196,68 +196,68 @@
       "path": "pbip/demo.SemanticModel/definition/tables/Unit.tmdl"
     },
     {
-      "sha256": "e3593545db92c74b1fe48305d9d71c6654b63ebb9381627293531802a2a98b0b",
-      "bytes": 1572,
+      "sha256": "eb5f56550d67ede813f59d26ac8b6af974ffb7a25d2d5545f4db4a01a6a1ab79",
+      "bytes": 1454,
       "path": "pbip/demo.SemanticModel/definition/tables/Hour24.tmdl"
     },
     {
-      "sha256": "0962c6f1c3ad491c165fb9e5d88d988299e037187100564a5fc84ac95b26ec75",
-      "bytes": 1430,
+      "sha256": "b1edfa01761a38c44835800eaa9359c188e294a85004768c06cb5f7c6df01016",
+      "bytes": 1260,
       "path": "pbip/demo.SemanticModel/definition/tables/MQHY.tmdl"
     },
     {
-      "sha256": "8c283bddfc6d4b03c82e34165114e0d2460be0a2c5eb572af410c93dccdb590c",
-      "bytes": 815,
+      "sha256": "caf55a203d38f250901ba063e9c75a8fccb8f016c4e07b2f5052031f292d97b5",
+      "bytes": 856,
       "path": "pbip/demo.SemanticModel/definition/tables/RefreshTime.tmdl"
     },
     {
-      "sha256": "709b9e893a3fde07670bf3a33fe4b1f7e5453545f02e123cccdc41239382dea0",
-      "bytes": 2805,
+      "sha256": "b6e48c21202b7f9568c4ecc7f12fa866fde9dbc6314f3b5cde431afcf115d130",
+      "bytes": 2947,
       "path": "pbip/demo.SemanticModel/definition/tables/D00_大区表.tmdl"
     },
     {
-      "sha256": "f9fd3ada9ebade291e1102c12281f80ad723d751820d51bae67e0a112075a1a9",
-      "bytes": 2653,
+      "sha256": "6b25e7739e7a433adb8d99c24df13f7b992df20c08a7fde0e6e382127dac0213",
+      "bytes": 2793,
       "path": "pbip/demo.SemanticModel/definition/tables/D01_省份表.tmdl"
     },
     {
-      "sha256": "658b3438502ea69005253d07df66c4a1ac6971b2fe9ef02b4883e266f69bd258",
-      "bytes": 2219,
+      "sha256": "c3ba278a4e1718ae9947b3a34eed4007862ac42d512589b03895039fe2fdcb5d",
+      "bytes": 2359,
       "path": "pbip/demo.SemanticModel/definition/tables/D02_城市表.tmdl"
     },
     {
-      "sha256": "25a2f2f5a5598794fef8c70d323a0411570312e1b5194ea05130d0359cd14242",
-      "bytes": 2279,
+      "sha256": "02635ec4dbd9ade57a473257ba8c97a72f63965720128ef67b2289851901296f",
+      "bytes": 2349,
       "path": "pbip/demo.SemanticModel/definition/tables/T00_产品表.tmdl"
     },
     {
-      "sha256": "c7aca838cde3006d94d1f396ceff0cf67ad2d776749e8a6ed10f43004bbfdcc7",
-      "bytes": 3338,
+      "sha256": "85c6dc24fef7e28a9a2409217bdebd78881b1f0cf3f4bd014a4c040863fc345d",
+      "bytes": 3490,
       "path": "pbip/demo.SemanticModel/definition/tables/T01_门店表.tmdl"
     },
     {
-      "sha256": "e7735bdb9bfeb49d1e843ad017a8bf7dd1af2b3ea619f8c61bdf15ab6fae73c7",
-      "bytes": 2502,
+      "sha256": "d3a21c3318346c749322a59549ed049df83e553bed05e03de3dcd00c1d0d96e5",
+      "bytes": 2572,
       "path": "pbip/demo.SemanticModel/definition/tables/T02_客户表.tmdl"
     },
     {
-      "sha256": "f5207442e690849d47b64e8c061cd70cdf588f2ab4416e4834510069138d9326",
-      "bytes": 1994,
+      "sha256": "0c79bf2250c62ce48780a0b81ce8009ebcea7aa0747aad0a6f50312fd230e83a",
+      "bytes": 2064,
       "path": "pbip/demo.SemanticModel/definition/tables/T03_入库信息表.tmdl"
     },
     {
-      "sha256": "f31bf6b21d0e207cc7eb90cf006ae24ca8f2497ba8c911f71da2b554e9b40acb",
-      "bytes": 2510,
+      "sha256": "86ab0e917e87c8ccd9c1c51887965870fc065ffa82fd5068a3af6fd185d89095",
+      "bytes": 2580,
       "path": "pbip/demo.SemanticModel/definition/tables/T04_订单主表.tmdl"
     },
     {
-      "sha256": "2e9b47f511f61acf6bb26c47cabf775c1bd98343f567c53e341109ac28fd6c64",
-      "bytes": 2571,
+      "sha256": "2a27d08d3cf0e21354390e7c4d3067e509dec7974a20119e518e084ed89e81fb",
+      "bytes": 2711,
       "path": "pbip/demo.SemanticModel/definition/tables/T05_订单子表.tmdl"
     },
     {
-      "sha256": "a5f8cd70d1d4cf492aae039f0be9fa82688c8096955324b244b5124802e84b46",
-      "bytes": 3058,
+      "sha256": "da716eee77d2aeab2acc8142d76bfb5bbb46fe44a4184d119c70e82f70b01916",
+      "bytes": 3216,
       "path": "pbip/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
     },
     {

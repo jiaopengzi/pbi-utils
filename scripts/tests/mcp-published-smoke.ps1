@@ -111,7 +111,7 @@ try {
     foreach ($method in @('resources/list', 'resources/templates/list', 'prompts/list', 'tasks/list', 'roots/list', 'ping')) {
         $null = Invoke-McpSmoke $method @{ _meta = $meta } -ExpectedProtocolError -32601
     }
-    foreach ($required in @('server_info', 'updates_check', 'format_code', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_configuration_apply')) {
+    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_configuration_apply')) {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
     # 隔离只读发现与设置写授权, 不依赖真实外网或打开浏览器.
@@ -125,14 +125,20 @@ try {
     if (!$deniedPreference.isError -or $deniedPreference.structuredContent.error.code -cne 'MCP_WRITE_DISABLED') { throw '只读 MCP 未拒绝更新设置写入' }
     $invalidUpdate = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'updates_check'; arguments = @{ source = 'https://example.invalid' } }
     if (!$invalidUpdate.isError -or $invalidUpdate.structuredContent.error.code -cne 'INVALID_UPDATE_SOURCE') { throw 'MCP 更新工具没有拒绝任意来源' }
-    $format = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_code'; arguments = @{ language = 'dax'; text = 'SUM(Sales[Amount])' } }
+    $format = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_dax'; arguments = @{ text = 'SUM(Sales[Amount])' } }
+    $mSource = 'let Source={1..3} in Source'
+    $expectedM = "let`n  Source = {1 .. 3}`nin`n  Source"
+    $formattedM = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_m'; arguments = @{ text = $mSource } }
+    if ($formattedM.isError -or $formattedM.structuredContent.language -cne 'm' -or $formattedM.structuredContent.executed -ne $false -or $formattedM.structuredContent.text -cne $expectedM) {
+        throw 'MCP 发布包 Power Query M 格式化结果不符'
+    }
     $catalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{} }
     $unit = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
     if ($catalog.isError -or $unit.Count -ne 1 -or $unit[0].kind -cne 'calculationGroup' -or $unit[0].expression -notmatch 'calculationItem KMB' -or
         !$unit[0].expression.Contains('".单位"', [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录缺少默认使用 .单位 的计算组模板'
     }
-    $formattedUnit = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_code'; arguments = @{ language = 'tmdl'; text = $unit[0].expression } }
+    $formattedUnit = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_tmdl'; arguments = @{ text = $unit[0].expression } }
     if ($formattedUnit.isError -or $formattedUnit.structuredContent.executed -ne $false -or $formattedUnit.structuredContent.text -cne $unit[0].expression) {
         throw '只读 MCP 的 TMDL 格式化与辅助表 Unit 目录不一致'
     }
@@ -169,8 +175,8 @@ try {
     $process.StandardInput.Flush()
     $handshakeTools = Invoke-McpSmoke 'tools/list' @{} -Handshake
     if (@($handshakeTools.tools).Count -ne $names.Count -or (Compare-Object $names @($handshakeTools.tools.name) -CaseSensitive)) { throw 'MCP 两种入口工具集合不一致' }
-    $handshakeFormat = Invoke-McpSmoke 'tools/call' @{ name = 'format_code'; arguments = @{ language = 'dax'; text = 'SUM(Sales[Amount])' } } -Handshake
-    if ($handshakeFormat.isError -or $handshakeFormat.structuredContent.text -cne 'SUM ( Sales[Amount] )') { throw 'MCP 握手入口正式业务调用失败' }
+    $handshakeFormat = Invoke-McpSmoke 'tools/call' @{ name = 'format_m'; arguments = @{ text = $mSource } } -Handshake
+    if ($handshakeFormat.isError -or $handshakeFormat.structuredContent.text -cne $expectedM) { throw 'MCP 握手入口 Power Query M 格式化结果不符' }
     $handshakeDenied = Invoke-McpSmoke 'tools/call' @{ name = 'desktop_model_edit'; arguments = @{ parameters = @{} } } -Handshake
     if (!$handshakeDenied.isError -or $handshakeDenied.structuredContent.error.code -cne 'MCP_WRITE_DISABLED') { throw 'MCP 握手入口绕过默认只读' }
     $process.StandardInput.Close()

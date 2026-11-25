@@ -83,10 +83,18 @@ public sealed class McpSchemaTests : IDisposable
         Assert.Equal(["string", "integer"], Types(options.GetProperty("startYear")));
         Assert.Equal(["array", "null"], Types(options.GetProperty("workdays")));
         Assert.Equal(["string", "integer"], Types(options.GetProperty("workdays").GetProperty("items")));
-        var format = runtime.Tools.Single(tool => tool.Name == "format_code").InputSchema;
-        Assert.False(format.GetProperty("additionalProperties").GetBoolean());
-        Assert.Equal(["dax", "m", "tmdl"], format.GetProperty("properties").GetProperty("language").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
-        Assert.Equal(["language", "text"], format.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+        foreach (var name in new[] { "format_m", "format_dax", "format_tmdl" })
+        {
+            var tool = runtime.Tools.Single(tool => tool.Name == name);
+            var format = tool.InputSchema;
+            Assert.True(tool.Annotations!.ReadOnlyHint);
+            Assert.False(format.GetProperty("additionalProperties").GetBoolean());
+            var property = Assert.Single(format.GetProperty("properties").EnumerateObject());
+            Assert.Equal("text", property.Name);
+            Assert.Equal(1, property.Value.GetProperty("minLength").GetInt32());
+            Assert.Equal(16000, property.Value.GetProperty("maxLength").GetInt32());
+            Assert.Equal(["text"], format.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+        }
     }
 
     /// <summary>条件禁止字段仍为恒假 schema, 任意 JSON 草稿基础域保持完整, 原 bridge 契约不被修改.</summary>
@@ -107,19 +115,20 @@ public sealed class McpSchemaTests : IDisposable
 
     /// <summary>发布表示变化不放宽实际反序列化, null/缺字段/未知字段/错类型仍拒绝; 失败后正常调用可继续.</summary>
     [Theory]
-    [InlineData("{\"language\":\"dax\"}")]
-    [InlineData("{\"language\":\"dax\",\"text\":null}")]
-    [InlineData("{\"language\":\"dax\",\"text\":42}")]
-    [InlineData("{\"language\":\"dax\",\"text\":\"1\",\"allowWrite\":true}")]
+    [InlineData("{}")]
+    [InlineData("{\"text\":null}")]
+    [InlineData("{\"text\":42}")]
+    [InlineData("{\"text\":\"1\",\"allowWrite\":true}")]
+    [InlineData("{\"text\":\"1\",\"language\":\"dax\"}")]
     public async Task InvalidInputsRemainRejectedAndDoNotEnableWrites(string json)
     {
         await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance);
-        var invalid = await runtime.CallAsync(new CallToolRequestParams { Name = "format_code", Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) }, CancellationToken.None);
+        var invalid = await runtime.CallAsync(new CallToolRequestParams { Name = "format_dax", Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) }, CancellationToken.None);
         Assert.True(invalid.IsError);
         Assert.Equal("INVALID_ARGUMENT", invalid.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
         var denied = await runtime.CallAsync(new CallToolRequestParams { Name = "desktop_model_edit", Arguments = new Dictionary<string, JsonElement>() }, CancellationToken.None);
         Assert.Equal("MCP_WRITE_DISABLED", denied.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
-        var valid = await runtime.CallAsync(new CallToolRequestParams { Name = "format_code", Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("{\"language\":\"dax\",\"text\":\"SUM(Sales[Amount])\"}") }, CancellationToken.None);
+        var valid = await runtime.CallAsync(new CallToolRequestParams { Name = "format_dax", Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("{\"text\":\"SUM(Sales[Amount])\"}") }, CancellationToken.None);
         Assert.False(valid.IsError);
         Assert.Equal("SUM ( Sales[Amount] )", valid.StructuredContent!.Value.GetProperty("text").GetString());
     }

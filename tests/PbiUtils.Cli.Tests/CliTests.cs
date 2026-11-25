@@ -113,6 +113,7 @@ public sealed class CliTests
         Assert.Contains("pbi-utils new plan", Out);
         Assert.Contains("pbi-utils mcp serve [--allow-write]", Out);
         Assert.Contains("format dax|m|tmdl", Out);
+        foreach (var name in new[] { "format_m", "format_dax", "format_tmdl" }) Assert.Contains($"pbi-utils {name} --text", Out);
         Assert.DoesNotContain("pbi-utils ai", Out);
         Assert.DoesNotContain("pbi-utils hello", Out);
         Assert.DoesNotContain("pbi-utils agent hello", Out);

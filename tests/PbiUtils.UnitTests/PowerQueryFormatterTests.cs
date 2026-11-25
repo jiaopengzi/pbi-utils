@@ -18,7 +18,7 @@ public sealed class PowerQueryFormatterTests
     [Fact]
     public void FormatsLetBindingsAndShortCalls()
     {
-        Assert.Equal("let\n    x = #date(2024, 1, 1),\n    y = Date.AddDays(x, 1)\nin\n    y", Format("let x=#date(2024,1,1),y=Date.AddDays(x,1) in y"));
+        Assert.Equal("let\n  x = #date(2024, 1, 1), \n  y = Date.AddDays(x, 1)\nin\n  y", Format("let x=#date(2024,1,1),y=Date.AddDays(x,1) in y"));
     }
 
     /// <summary>广义标识符的内部多空格与 quoted 标识符的转义保持原文.</summary>

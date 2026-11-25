@@ -27,14 +27,27 @@ public sealed class FormatCliTests
     [Theory]
     [InlineData("dax", "SUM(Sales[Amount])", "SUM ( Sales[Amount] )")]
     [InlineData("tmdl", "table Example\n\tcolumn Amount\n\t\tdataType:   int64", "table Example\n\tcolumn Amount\n\t\tdataType: int64")]
-    [InlineData("m", "let X=1 in X", "let\n    X = 1\nin\n    X")]
+    [InlineData("m", "let Source={1..3} in Source", "let\n  Source = {1 .. 3}\nin\n  Source")]
+    [InlineData("m", "--1", "- -1")]
     public async Task LocalFormatWorksWithoutModelOrCredentials(string language, string text, string expected)
     {
-        var (code, output, error) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "format", language, "--text", text, "--json");
+        var (code, output, error) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "format_" + language, "--text", text, "--json");
         Assert.Equal(0, code); Assert.Empty(error);
         using var document = JsonDocument.Parse(output);
+        Assert.Equal("format_" + language, document.RootElement.GetProperty("command").GetString());
+        Assert.Equal(language, document.RootElement.GetProperty("data").GetProperty("language").GetString());
         Assert.Equal(expected, document.RootElement.GetProperty("data").GetProperty("text").GetString());
         Assert.False(document.RootElement.GetProperty("data").GetProperty("executed").GetBoolean());
+    }
+
+    /// <summary>不完整的 M 源码通过 CLI 返回明确的语法错误码, 调用方不会收到部分格式化文本.</summary>
+    [Fact]
+    public async Task InvalidPowerQueryReturnsSyntaxError()
+    {
+        var (code, output, _) = await CliTests.Run("dotnet", typeof(PbiUtils.Cli.Program).Assembly.Location, "format", "m", "--text", "let Source = in Source", "--json");
+        Assert.Equal(2, code);
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal("M_FORMAT_INVALID", document.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
     /// <summary>格式化的未知语言、未知选项和缺值按参数错误拒绝.</summary>

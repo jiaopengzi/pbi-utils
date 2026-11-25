@@ -9,6 +9,7 @@ using PbiUtils.Infrastructure.Diagnostics;
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Application.Logging;
 using PbiUtils.Application.Diagnostics;
+using PbiUtils.Application.Code;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -49,6 +50,7 @@ public static class Program
             {
                 Console.WriteLine("pbi-utils --help | --version\npbi-utils doctor [--json]\npbi-utils inspect --project <路径> [--json]\npbi-utils measure list|model inspect|udf list|report inspect --project <路径> [--json]\npbi-utils mcp serve [--allow-write]\npbi-utils format dax|m|tmdl --text <代码> [--json]\npbi-utils sample generate --output <示例目录> --request <参数.json> [--overwrite] [--json]\npbi-utils sample append --output <示例目录> --request <参数.json> [--json]\npbi-utils sample inspect --output <示例目录> [--json]\npbi-utils sample clear --output <示例目录> --confirm [--json]\n--help > --version > --json; 元命令不执行业务.");
                 Console.WriteLine(ScaffoldCommands.HelpText);
+                foreach (var formatter in CodeFormatting.All) Console.WriteLine($"pbi-utils {formatter.Name} --text <{formatter.DisplayName}> [--json]");
                 Console.WriteLine(DesktopCommands.HelpText);
                 Console.WriteLine(McpJournalCommands.HelpText);
                 Console.WriteLine("pbi-utils updates check [--source github|gitee] [--json]");
@@ -90,9 +92,9 @@ public static class Program
                 command = hostedCommand;
                 data = await CliHostCommand.RunAsync(args, cancellation.Token);
             }
-            else if (command == "format")
+            else if (command == "format" || CodeFormatting.All.Any(formatter => formatter.Name == command))
             {
-                command = "format " + (args.ElementAtOrDefault(1) ?? "unknown");
+                if (command == "format") command += " " + (args.ElementAtOrDefault(1) ?? "unknown");
                 data = FormatCommands.Run(args, cancellation.Token);
             }
             else if (command is "inspect" or "measure" or "model" or "udf" or "report")

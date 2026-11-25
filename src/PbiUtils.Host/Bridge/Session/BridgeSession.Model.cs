@@ -2,8 +2,9 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 分发显式模型编辑、保存、放弃及本地 DAX 格式化.
+// Description : 分发模型操作、度量值格式化和无模型的本地代码排版.
 
+using PbiUtils.Application.Code;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Code.Dax;
@@ -20,7 +21,7 @@ namespace PbiUtils.Host.Bridge.Session;
 
 public sealed partial class BridgeSession
 {
-    /// <summary>分发显式模型编辑、保存、放弃及本地 DAX 格式化.</summary>
+    /// <summary>分发模型操作与本地格式化; 纯文本入口只向共享格式化器传递源码和取消令牌.</summary>
     /// <param name="method">属于当前业务的固定方法名.</param>
     /// <param name="parameters">来源和重复字段已经核验的参数对象.</param>
     /// <param name="id">当前请求身份, 用于阶段及事件关联.</param>
@@ -39,6 +40,11 @@ public sealed partial class BridgeSession
                 return await ReadExportLocationAsync(parameters, flight);
             case "model.openExportDirectory":
                 return await OpenExportDirectoryAsync(parameters, id, flight);
+            case "format_m":
+            case "format_dax":
+            case "format_tmdl":
+                var text = Strings(parameters, ["text"], CodeFormatting.MaximumTextLength)["text"];
+                return CodeFormatting.ForOperation(method).Format(text, flight.Cancellation.Token);
             case "dax.format":
                 var daxInput = Strings(parameters, ["value", "style"], 30000);
                 var daxStyle = daxInput["style"] switch

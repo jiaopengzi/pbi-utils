@@ -1,0 +1,87 @@
+{
+  "reference": "https://www.powerqueryformatter.com/api",
+  "endpoint": "https://m-formatter.azurewebsites.net/api/v2",
+  "resultType": "text",
+  "cases": [
+    {
+      "name": "bindings",
+      "source": "let a=1,longer={1..4} in longer",
+      "expected": "let\n  a      = 1, \n  longer = {1 .. 4}\nin\n  longer"
+    },
+    {
+      "name": "comments",
+      "source": "let // input values\n  First=1, // end of binding\n  Last=First+2 in Last",
+      "expected": "let\n  // input values\n  First = 1,  // end of binding\n  Last = First + 2\nin\n  Last"
+    },
+    {
+      "name": "conditional",
+      "source": "(n as number) as text => if n<0 then \"below\" else if n=0 then \"zero\" else \"above\"",
+      "expected": "(n as number) as text => if n < 0 then \"below\" else if n = 0 then \"zero\" else \"above\""
+    },
+    {
+      "name": "contextual-call",
+      "source": "let table=(n)=>n+1 in table(1)",
+      "expected": "let\n  table = (n) => n + 1\nin\n  table(1)"
+    },
+    {
+      "name": "long-list",
+      "source": "List.Transform({1..5}, (n) => [Number=n, Label=if n<2 then \"first coefficient\" else \"remaining coefficients\", Square=n*n])",
+      "expected": "List.Transform(\n  {1 .. 5}, \n  (n) => [\n    Number = n, \n    Label  = if n < 2 then \"first coefficient\" else \"remaining coefficients\", \n    Square = n * n\n  ]\n)"
+    },
+    {
+      "name": "multiline-condition",
+      "source": "if List.Contains({\"first sample value for a long membership test\", \"second sample value for a long membership test\"}, \"none\") then 1 else 2",
+      "expected": "if List.Contains(\n  {\n    \"first sample value for a long membership test\", \n    \"second sample value for a long membership test\"\n  }, \n  \"none\"\n)\nthen\n  1\nelse\n  2"
+    },
+    {
+      "name": "nested",
+      "source": "let x=[First=1,Last=2],result=List.Transform({1..4},each [N=_,Prev=x[First]]) in result",
+      "expected": "let\n  x      = [First = 1, Last = 2], \n  result = List.Transform({1 .. 4}, each [N = _, Prev = x[First]])\nin\n  result"
+    },
+    {
+      "name": "recover",
+      "source": "let attempt=try Number.FromText(\"none\") otherwise 0 in attempt",
+      "expected": "let\n  attempt = try Number.FromText(\"none\") otherwise 0\nin\n  attempt"
+    },
+    {
+      "name": "try-let",
+      "source": "let x=try let a=5 in a otherwise 2 in x",
+      "expected": "let\n  x = try\n    \n      let\n        a = 5\n      in\n        a\n  otherwise\n    2\nin\n  x"
+    },
+    {
+      "name": "inline-block-argument",
+      "source": "f(1, /*inline*/ 2)",
+      "expected": "f(1,  /*inline*/2)"
+    },
+    {
+      "name": "inline-line-argument",
+      "source": "f(1, // inline comment\n2)",
+      "expected": "f(1,  // inline comment\n2)"
+    },
+    {
+      "name": "nested-call-comment",
+      "source": "let x=f(1, /*keep*/ g(2, // keep\n3)) in x",
+      "expected": "let\n  x = f(1,  /*keep*/g(2,  // keep\n  3))\nin\n  x"
+    },
+    {
+      "name": "try-handler-let",
+      "source": "try 1 otherwise let a=2 in a",
+      "expected": "try\n  1\notherwise\n  \n    let\n      a = 2\n    in\n      a"
+    },
+    {
+      "name": "try-parenthesized-let",
+      "source": "try (let a=1 in a) otherwise 0",
+      "expected": "try\n  (\n    let\n      a = 1\n    in\n      a\n  )\notherwise\n  0"
+    },
+    {
+      "name": "preceding-line-comment",
+      "source": "f(1,\n//alone\n2)",
+      "expected": "f(\n  1, \n  //alone\n  2\n)"
+    },
+    {
+      "name": "long-arg-inline-block",
+      "source": "f(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", /*kept*/ 2)",
+      "expected": "f(\n  \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",  /*kept*/\n  2\n)"
+    }
+  ]
+}

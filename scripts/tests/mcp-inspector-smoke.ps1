@@ -72,7 +72,7 @@ if ((Compare-Object @($listed.result.tools.name) @($handshakeTools.result.tools.
 if (![string]::IsNullOrWhiteSpace((Get-Content (Join-Path $evidence 'handshake-tools-published.stderr.txt') -Raw))) { throw '握手入口严格发现产生未预期 stderr' }
 $checks.legacyDiscovery = 'PASS'
 $checks.formatter = 'FAIL'
-$handshakeFormat = Invoke-Inspector 'handshake-format-published' @('--method', 'tools/call', '--tool-name', 'format_code', '--tool-arg', 'language=dax', 'text=SUM(Sales[Amount])') -Era legacy
+$handshakeFormat = Invoke-Inspector 'handshake-format-published' @('--method', 'tools/call', '--tool-name', 'format_dax', '--tool-arg', 'text=SUM(Sales[Amount])') -Era legacy
 if ($handshakeFormat.result.structuredContent.text -cne 'SUM ( Sales[Amount] )' -or $handshakeFormat.result.structuredContent.executed -ne $false) { throw '握手入口格式化调用不符' }
 $checks.formatter = 'UNRUN'
 $checks.modernPermission = 'FAIL'
@@ -95,8 +95,8 @@ $handshakeAppInfo = Invoke-Inspector 'handshake-app-info-published' @('--method'
 if ($handshakeAppInfo.result.structuredContent.version -cne $releaseTag) { throw '握手入口的共享后台发布标签与清单不一致' }
 $checks.legacyBackgroundCall = 'PASS'
 $checks.formatter = 'FAIL'
-$format = Invoke-Inspector 'format-code-published' @('--method', 'tools/call', '--tool-name', 'format_code', '--tool-arg', 'language=dax', 'text=SUM(Sales[Amount])')
-if ($format.result.structuredContent.text -cne 'SUM ( Sales[Amount] )' -or $format.result.structuredContent.executed -ne $false) { throw '格式化调用结果不符' }
+$format = Invoke-Inspector 'format-m-published' @('--method', 'tools/call', '--tool-name', 'format_m', '--tool-args-json', '{"text":"let Source={1..3} in Source"}')
+if ($format.result.structuredContent.text -cne "let`n  Source = {1 .. 3}`nin`n  Source" -or $format.result.structuredContent.executed -ne $false) { throw 'Power Query M 格式化调用结果不符' }
 $checks.formatter = 'PASS'
 $checks.calendarEquivalence = 'FAIL'
 $numeric = Invoke-Inspector 'calendar-numeric-published' @('--method', 'tools/call', '--tool-name', 'calendar_preview', '--tool-args-json', '{"options":{"kind":"simple","startYear":2024,"endYear":2024}}')
@@ -115,7 +115,8 @@ $summary.allowWrite = $info.result.structuredContent.allowWrite
 $summary.handshakeAllowWrite = $handshakeInfo.result.structuredContent.allowWrite
 $summary.backgroundVersion = $appInfo.result.structuredContent.version
 $summary.handshakeBackgroundVersion = $handshakeAppInfo.result.structuredContent.version
-$summary.daxExecuted = $format.result.structuredContent.executed
+$summary.daxExecuted = $handshakeFormat.result.structuredContent.executed
+$summary.mExecuted = $format.result.structuredContent.executed
 }
 catch {
     $operationFailure = $_

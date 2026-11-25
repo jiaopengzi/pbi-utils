@@ -120,6 +120,8 @@ UDF 首次使用时，先选择来源并点击“更新来源”。内置来源�
 
 MCP 可用于模型读取与编辑、格式化、工程创建、示例数据、日期和 UDF 等业务。本机通信不代表 AI 的后续处理也在本机：第三方客户端可能将工具返回的信息发送给其模型提供方，请按所用客户端的数据规则管理访问。
 
+格式化可在未连接模型的只读会话中使用。按语言调用 `format_m`（Power Query）、`format_dax` 或 `format_tmdl`，参数只有 `text`。例如，向 `format_m` 发送 `{"text":"let Source={1..3} in Source"}`。三个工具都在本机排版，返回 `language`、`text` 和 `executed: false`。单次输入和输出各限 16,000 个字符，序列化结果另有传输上限。Power Query 使用两空格缩进，目标行宽为 100 个字符，保留注释原文、字段名和 `optional` 修饰符。
+
 对已缓存的精确版本，MCP 工具 `udf_catalog_show` 及 CLI 命令 `pbi-utils.exe udf catalog show --package PQL.Assert --version 0.9.1 --json` 均返回 `installTmdl`。只需脚本时，CLI 或 MCP 的 `desktop_udf_catalog` 也可通过 `action: "tmdl"`、`packageId` 和 `version` 读取。
 
 MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完整发布标签，例如 `v0.1.0-rc1`。
@@ -132,7 +134,9 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 .\pbi-utils.exe --help
 .\pbi-utils.exe --version
 .\pbi-utils.exe doctor --json
-.\pbi-utils.exe format tmdl --text (Get-Content -Raw -Encoding utf8 .\Unit.tmdl) --json
+.\pbi-utils.exe format_m --text 'let Source={1..3} in Source' --json
+.\pbi-utils.exe format_dax --text 'SUM(Sales[Amount])' --json
+.\pbi-utils.exe format_tmdl --text (Get-Content -Raw -Encoding utf8 .\Unit.tmdl) --json
 .\pbi-utils.exe inspect --project "D:\Reports\Sales.pbip" --json
 .\pbi-utils.exe new templates --json
 .\pbi-utils.exe updates check --source github --json
@@ -142,6 +146,8 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 ```
 
 `desktop list` 列出可在命令行执行的业务，加上业务名可查看参数、说明和写权限要求。`desktop run <业务名> --request <参数.json> --json` 执行一次调用。例如，`configuration_catalog` 列出辅助表和计算组；请求文件写入 `{"unitMarker":".amount"}` 可预览能匹配该标记的 Unit 定义。`inspect --project` 可直接读取磁盘上的 PBIP。
+
+三个格式化操作也可经 `desktop run` 或 `desktop session` 调用。例如，执行 `pbi-utils.exe desktop session --json` 后输入一行 `{"name":"format_m","arguments":{"text":"let Source={1..3} in Source"}}`，即可读取格式化结果。单次 CLI 也支持 `format m`、`format dax` 和 `format tmdl` 子命令。
 
 要在同一模型上连续操作，启动 `pbi-utils.exe desktop session --allow-write --json`。每次输入一行 JSON 并回车，会立即收到一行结果。例如，下面两行依次打开指定工程、读取当前模型的配置身份和基线。请替换为自己的文件路径。
 

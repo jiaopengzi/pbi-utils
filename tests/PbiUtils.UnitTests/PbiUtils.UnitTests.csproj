@@ -18,5 +18,7 @@
     <EmbeddedResource Include="Fixtures/Scaffolding/lunar-2000-2099-v1.bin" LogicalName="PbiUtils.Tests.Scaffolding.Lunar.v1" />
     <EmbeddedResource Include="Fixtures/DaxFormatting/oracle.json" LogicalName="PbiUtils.Tests.DaxFormatting.Oracle" />
     <EmbeddedResource Include="Fixtures/DaxFormatting/production.tmdl" LogicalName="PbiUtils.Tests.DaxFormatting.ProductionTmdl" />
+    <EmbeddedResource Include="Fixtures/PowerQueryFormatting/oracle.json" LogicalName="PbiUtils.Tests.PowerQueryFormatting.Oracle" />
+    <EmbeddedResource Include="Fixtures/PowerQueryFormatting/comment-layout.json" LogicalName="PbiUtils.Tests.PowerQueryFormatting.CommentLayout" />
   </ItemGroup>
 </Project>

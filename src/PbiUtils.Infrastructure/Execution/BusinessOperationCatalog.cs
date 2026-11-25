@@ -4,6 +4,8 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 声明全客户端业务副作用与既有回执边界, 不决定 MCP 可发现范围或传输权限.
 
+using PbiUtils.Application.Code;
+
 namespace PbiUtils.Infrastructure.Execution;
 
 /// <summary>业务方法的副作用事实和现行可靠回执策略; 独立宿主控制沿用其自身协调边界.</summary>
@@ -52,6 +54,7 @@ public static class BusinessOperationCatalog
         new("project.connectExternalTool", true, false),
         new("project.connectRemote", true, true),
         new("project.connectService", true, true),
+        .. CodeFormatting.All.Select(operation => new BusinessOperationMetadata(operation.Name, false, false)),
         new("dax.format", false, false),
         new("model.formatMeasures", false, false),
         new("model.udfLint", false, false),

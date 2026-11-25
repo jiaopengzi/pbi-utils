@@ -2,153 +2,198 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 按 M 语法节点与行宽排版, 仅写入已确认可修改的词元间隙.
-
-using System.Text;
+// Description : 按实际起始列排版 M 表达式, 对齐可内联的步骤及记录字段.
 
 namespace PbiUtils.Application.Code.PowerQuery;
 
 public static partial class PowerQueryFormatter
 {
-    private sealed class Layout
-    {
-        internal int Indent;
-        internal bool NewLine;
-        internal bool Join;
-    }
-    private static readonly HashSet<string> SpacedOpeners = new("as is type table nullable function then else in otherwise each error meta let try and or not catch".Split(' '), StringComparer.Ordinal);
-
-    /// <summary>从语法节点生成有界布局, 保留所有不可修改片段, 返回完整源码.</summary>
+    /// <summary>写入完整 M 源码, 仅调整已确认可修改的间隙. 取消或超出输出预算时终止.</summary>
     private static string Write(IReadOnlyList<Token> tokens, Node root, Dictionary<int, string> protectedGaps, CancellationToken token)
+        => new LayoutWriter(tokens, protectedGaps, token).Format(root);
+
+    private sealed partial class LayoutWriter
     {
-        var layout = Enumerable.Range(0, tokens.Count).Select(_ => new Layout()).ToArray();
-        var lengths = new long[tokens.Count + 1];
-        var forced = new int[tokens.Count + 1];
-        for (var index = 0; index < tokens.Count; index++)
+        /// <summary>先记录不可内联的位置与各词元宽度, 再从根节点写到末尾注释.</summary>
+        internal string Format(Node root)
         {
-            token.ThrowIfCancellationRequested();
-            lengths[index + 1] = lengths[index] + tokens[index].Text.Length + (protectedGaps.TryGetValue(index, out var gap) ? gap.Length : NeedsSpace(tokens, index) ? 1 : 0);
-            forced[index + 1] = forced[index] + (IsComment(tokens[index]) || tokens[index].Text.ContainsAny('\r', '\n') ? 1 : 0);
-        }
-        Visit(root, 0);
-        var output = new StringBuilder();
-        var byteCount = 0;
-        for (var index = 0; index < tokens.Count; index++)
-        {
-            token.ThrowIfCancellationRequested();
-            if (protectedGaps.TryGetValue(index, out var gap)) Emit(gap);
-            else
-            {
-                if (layout[index].NewLine || IsComment(tokens[index]) && tokens[index].StartsLine) NewLine();
-                if (output.Length == 0 || output[^1] == '\n') Emit(new string(' ', layout[index].Indent * 4));
-                else if (!layout[index].Join && NeedsSpace(tokens, index) && !char.IsWhiteSpace(output[^1])) Emit(" ");
-            }
-            Emit(tokens[index].Text);
-            if (tokens[index].Kind == TokenKind.LineComment) Emit("\n");
-        }
-        return output.ToString().TrimEnd('\n');
-
-        /// <summary>每次写入均按 UTF8 字节累计, 不反复物化已经生成的全文.</summary>
-        void Emit(string value)
-        {
-            token.ThrowIfCancellationRequested();
-            byteCount += Utf8.GetByteCount(value);
-            if (byteCount > MaximumOutputBytes) throw Limit();
-            output.Append(value);
+            Measure(root);
+            WriteUntil(root.Start, 0);
+            Visit(root, 0);
+            WriteUntil(tokens.Count, 0);
+            return output.ToString().TrimEnd('\n');
         }
 
-        /// <summary>只追加布局换行, 不修剪任何词元内部或行注释尾部空格.</summary>
-        void NewLine()
+        /// <summary>从当前列排版节点. 父节点负责节点前分隔符和换行, 每个词元仅输出一次.</summary>
+        private void Visit(Node node, int indent, bool forceBreak = false)
         {
-            if (output.Length > 0 && output[^1] != '\n') Emit("\n");
+            cancellationToken.ThrowIfCancellationRequested();
+            var startColumn = StartColumn(indent);
+            var broken = forceBreak || !Fits(node, startColumn, indent);
+            if (node.Children.Count == 0 || node.Children[0].Start > node.Start) WriteUntil(node.Start + 1, indent);
+            switch (node.Kind)
+            {
+                case "let":
+                    var bindings = node.Children.Count - 1;
+                    AlignPairs(node.Children, bindings, indent + 1);
+                    if (tokens[position].Kind == TokenKind.LineComment) NewLine();
+                    for (var i = 0; i < bindings; i++) Child(node.Children[i], indent + 1, true);
+                    Before(node.Marker, indent, true);
+                    WriteUntil(node.Marker + 1, indent);
+                    Child(node.Children[^1], indent + 1, true);
+                    break;
+                case "section":
+                    foreach (var member in node.Children) Child(member, indent + 1, true);
+                    break;
+                case "function":
+                    for (var i = 0; i < node.Children.Count - 1; i++) Child(node.Children[i], indent);
+                    var body = node.Children[^1];
+                    // 分行的花括号与箭头并排, 其内容自带一级缩进.
+                    var pack = body.Kind is "record" or "list" or "parentheses" && !Fits(body, (indent + 1) * IndentWidth, indent + 1);
+                    var move = broken && !pack;
+                    WriteUntil(node.Marker + 1, indent);
+                    Child(body, move ? indent + 1 : indent, move);
+                    break;
+                case "if":
+                    Conditional(node, indent, broken);
+                    break;
+                case "try" when broken:
+                    TryBranch(node.Children[0], indent + 1);
+                    if (node.Children.Count > 1)
+                    {
+                        var handler = node.Children[1];
+                        var keyword = PreviousCode(handler.Start);
+                        Before(keyword, indent, true);
+                        WriteUntil(keyword + 1, indent);
+                        TryBranch(handler, indent + 1);
+                    }
+                    break;
+                case "binding" or "field" when broken && node.Children[^1].Kind == "atom" && forced[node.End] == forced[node.Start]:
+                    var value = node.Children[^1];
+                    var equals = PreviousCode(value.Start);
+                    if (node.Kind == "field") Child(node.Children[0], indent);
+                    Before(equals, indent + 1, true);
+                    WriteUntil(equals + 1, indent + 1);
+                    Child(value, indent + 1);
+                    break;
+                case "arguments" or "parameters" or "list" or "record" or "parentheses":
+                    if (broken && node.Children.Count > 0)
+                    {
+                        if (node.Kind == "record") AlignPairs(node.Children, node.Children.Count, indent + 1);
+                        // 起始分隔符后尚无前一项可挂注释. 展开的容器按原顺序逐行写入首项说明.
+                        while (position < node.Children[0].Start)
+                        {
+                            NewLine();
+                            WriteUntil(position + 1, indent + 1);
+                        }
+                        foreach (var child in node.Children) Child(child, indent + 1, true);
+                        Before(node.End - 1, indent, true);
+                    }
+                    else foreach (var child in node.Children) Child(child, indent);
+                    break;
+                default:
+                    if (broken && node.Kind.StartsWith("binary", StringComparison.Ordinal))
+                    {
+                        Child(node.Children[0], indent);
+                        for (var i = 1; i < node.Children.Count; i++)
+                        {
+                            var operand = node.Children[i];
+                            var op = PreviousCode(operand.Start);
+                            Before(op, indent + 1, true);
+                            WriteUntil(op + 1, indent + 1);
+                            Child(operand, indent + 1);
+                        }
+                    }
+                    else
+                    {
+                        foreach (var child in node.Children)
+                        {
+                            // let 或长 if 在赋值、each 等前缀之后另起一层, 已起行的子项沿用其容器缩进.
+                            var startLine = child.Start > node.Start && (child.Kind == "let"
+                                || child.Kind == "if" && !Fits(child, startColumn + FlatPrefix(node.Start, child.Start) + gaps[child.Start], indent));
+                            Child(child, startLine ? indent + 1 : indent, startLine);
+                        }
+                    }
+                    break;
+            }
+            WriteUntil(node.End, indent);
         }
 
-        /// <summary>前置独立注释跟随其结构节点, 行尾注释继续附着原来的前置词元.</summary>
-        void Break(int index, int indent)
+        /// <summary>错误处理分支占一行; 直接嵌入的 let 和分行 if 从下一缩进层起排, 保留分支自身的空行与前置注释.</summary>
+        private void TryBranch(Node branch, int indent)
         {
-            while (index > 0 && IsComment(tokens[index - 1]) && tokens[index - 1].StartsLine) index--;
-            layout[index].NewLine = true;
-            layout[index].Indent = indent;
+            var extraLine = branch.Kind == "let" || branch.Kind == "if" && !Fits(branch, indent * IndentWidth, indent);
+            // 分支前同一行的块注释属于分支正文, 行尾注释及完整独占行则留在原行.
+            var joinComment = !extraLine && position < branch.Start && tokens[branch.Start - 1] is { Kind: TokenKind.BlockComment, StartsLine: true }
+                && !tokens[branch.Start].StartsLine;
+            Before(branch.Start, indent, true, joinComment);
+            if (joinComment) gaps[branch.Start] = 0;
+            if (extraLine)
+            {
+                Append(new string(' ', indent * IndentWidth));
+                Append("\n");
+                indent++;
+            }
+            Visit(branch, indent);
         }
 
-        /// <summary>容器按目标宽度和结构性换行决定内联或分行, 不拆开字符串和字段名.</summary>
-        bool Multiline(Node node, int indent) => lengths[node.End] - lengths[node.Start] + indent * 4 > TargetWidth
-            || forced[node.End] != forced[node.Start] || node.Children.Any(child => child.Kind is "let" or "section");
-
-        /// <summary>仅为真实语法节点分配缩进; 子节点覆盖父节点的默认级别.</summary>
-        void Visit(Node node, int indent)
+        /// <summary>长条件的 then 与 if 对齐, else if 沿用首层缩进且整条链使用同一断行方式.</summary>
+        private void Conditional(Node node, int indent, bool broken)
         {
-            token.ThrowIfCancellationRequested();
-            for (var index = node.Start; index < node.End; index++) { token.ThrowIfCancellationRequested(); layout[index].Indent = indent; }
-            if (node.Kind == "let")
+            var beforeCondition = lineRevision;
+            Child(node.Children[0], indent);
+            var whenTrue = node.Children[1];
+            var then = PreviousCode(whenTrue.Start);
+            Before(then, indent, broken && beforeCondition != lineRevision);
+            WriteUntil(then + 1, indent);
+            Child(whenTrue, broken ? indent + 1 : indent, broken);
+            Before(node.Marker, indent, broken);
+            WriteUntil(node.Marker + 1, indent);
+            var whenFalse = node.Children[2];
+            var elseIf = whenFalse.Kind == "if";
+            Child(whenFalse, broken && !elseIf ? indent + 1 : indent, broken && !elseIf, broken && elseIf);
+        }
+
+        /// <summary>输出下一个子节点前的标点及注释, 递归处理其缩进与可选结构性断行.</summary>
+        private void Child(Node child, int indent, bool newLine = false, bool forceBreak = false)
+        {
+            Before(child.Start, indent, newLine);
+            Visit(child, indent, forceBreak);
+        }
+
+        /// <summary>同组键值均能以最长键的宽度单行排版时对齐等号, 有多行值时使用普通空格.</summary>
+        private void AlignPairs(IReadOnlyList<Node> items, int count, int indent)
+        {
+            if (count < 2) return;
+            var longest = 0;
+            for (var i = 0; i < count; i++)
             {
-                foreach (var binding in node.Children.Take(node.Children.Count - 1))
-                {
-                    Visit(binding, indent + 1);
-                    Break(binding.Start, indent + 1);
-                }
-                Break(node.Marker, indent);
-                var body = node.Children[^1];
-                Visit(body, indent + 1);
-                Break(body.Start, indent + 1);
+                var item = items[i];
+                if (item.Kind is not ("binding" or "field" or "typeField") || item.Kind == "typeField" && item.Children.Count < 2) return;
+                if (item.Start > 0 && IsComment(tokens[item.Start - 1]) && (i == 0 || tokens[item.Start - 1].StartsLine)) return;
+                var equals = PreviousCode(item.Children[^1].Start);
+                longest = Math.Max(longest, FlatPrefix(item.Start, equals));
             }
-            else if (node.Kind == "section")
+            for (var i = 0; i < count; i++)
             {
-                foreach (var child in node.Children) { Visit(child, indent); Break(child.Start, indent); }
+                var item = items[i];
+                var equals = PreviousCode(item.Children[^1].Start);
+                if (nextInlineLineEnd[item.Start] < item.End || !Fits(item, indent * IndentWidth + longest - FlatPrefix(item.Start, equals), indent)) return;
             }
-            else if (node.Kind == "function")
+            for (var i = 0; i < count; i++)
             {
-                foreach (var child in node.Children.Take(node.Children.Count - 1)) Visit(child, indent);
-                var body = node.Children[^1];
-                var broken = body.Kind == "let" || Multiline(node, indent);
-                Visit(body, broken ? indent + 1 : indent);
-                if (broken) Break(body.Start, indent + 1);
-            }
-            else if (node.Kind == "if")
-            {
-                var broken = Multiline(node, indent);
-                Visit(node.Children[0], indent);
-                Visit(node.Children[1], broken ? indent + 1 : indent);
-                Visit(node.Children[2], broken && node.Children[2].Kind != "if" ? indent + 1 : indent);
-                if (broken)
-                {
-                    Break(node.Children[1].Start, indent + 1);
-                    Break(node.Marker, indent);
-                    if (node.Children[2].Kind != "if") Break(node.Children[2].Start, indent + 1);
-                }
-            }
-            else if (node.Kind is "arguments" or "parameters" or "list" or "record" or "parentheses")
-            {
-                var broken = node.Children.Count > 0 && Multiline(node, indent);
-                foreach (var child in node.Children)
-                {
-                    Visit(child, broken ? indent + 1 : indent);
-                    if (broken) Break(child.Start, indent + 1);
-                }
-                if (broken) Break(node.End - 1, indent);
-            }
-            else
-            {
-                foreach (var child in node.Children) Visit(child, indent);
-                if (node.Kind == "unary" && tokens[node.Start].Text is "+" or "-" or "@")
-                {
-                    var next = node.Start + 1;
-                    if (next < node.End && !IsComment(tokens[next]) && tokens[next].Text is not ("+" or "-")) layout[next].Join = true;
-                }
+                var item = items[i];
+                var equals = PreviousCode(item.Children[^1].Start);
+                gaps[equals] += longest - FlatPrefix(item.Start, equals);
             }
         }
-    }
 
-    /// <summary>只计算 M 词元间的空格; 广义名称的内部间隙由原文单独提供.</summary>
-    private static bool NeedsSpace(IReadOnlyList<Token> tokens, int index)
-    {
-        if (index == 0) return false;
-        var current = tokens[index];
-        var previous = tokens[index - 1];
-        if (IsComment(current) || IsComment(previous)) return true;
-        if (current.Text is ")" or "]" or "}" or "," or ";" or "." or "?" || previous.Text is "(" or "[" or "{" or "." or "@") return false;
-        if (current.Text is "(" or "[" or "{" && (previous.Kind == TokenKind.QuotedName || previous.Kind == TokenKind.Word && !SpacedOpeners.Contains(previous.Text)
-            || previous.Text is ")" or "]" or "}" or "?")) return false;
-        return true;
+        /// <summary>从子节点向前越过注释, 返回已经由解析器确认的等号或运算符.</summary>
+        private int PreviousCode(int start)
+        {
+            var index = start - 1;
+            while (IsComment(tokens[index])) index--;
+            return index;
+        }
     }
 }

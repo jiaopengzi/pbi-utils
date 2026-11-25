@@ -155,10 +155,12 @@ public static partial class PowerQueryFormatter
             }
             if (At("[")) return Postfix(Record());
             if (Match("{")) return Postfix(Sequence("list", start, "}", false));
+            if (Match("...")) return Postfix(new("atom", start, position, []));
             if (Current < tokens.Count && (tokens[Current].Kind is TokenKind.Number or TokenKind.Text or TokenKind.Verbatim or TokenKind.QuotedName
                 || tokens[Current].Kind == TokenKind.Word && (!Reserved.Contains(Text) || Text is "true" or "false" or "null")))
             {
                 Advance();
+                if (IsIdentifier(tokens[start]) && Match("!")) Identifier();
                 return Postfix(new("atom", start, position, []));
             }
             throw Invalid();
@@ -192,41 +194,46 @@ public static partial class PowerQueryFormatter
             return false;
         }
 
-        /// <summary>解析调用, 项目访问和字段选择/投影, 后缀问号不改变节点边界.</summary>
+        /// <summary>按源码顺序返回调用、项目访问和字段选择/投影; 平铺连续后缀使布局和复核的栈深只随实际嵌套增长.</summary>
         private Node Postfix(Node value)
         {
+            List<Node>? chain = null;
             while (!Done)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 // 普通限定名称已作为一个原始词元扫描; 点号不能跨空白或接到字符串上.
-                if (At("("))
-                {
-                    var start = Take("(");
-                    var arguments = Sequence("arguments", start, ")", false);
-                    value = new("call", value.Start, position, [value, arguments]);
-                }
-                else if (At("["))
-                {
-                    var fields = Selector();
-                    value = new("access", value.Start, position, [value, fields]);
-                }
+                var start = Current;
+                Node suffix;
+                if (Match("(")) suffix = Sequence("arguments", start, ")", false);
+                else if (At("[")) suffix = Selector();
                 else if (Match("{"))
                 {
                     var item = Expression();
                     Take("}");
                     _ = Match("?");
-                    value = new("item", value.Start, position, [value, item]);
+                    suffix = new("item", start, position, [item]);
                 }
                 else break;
+                (chain ??= [value]).Add(suffix);
             }
-            return value;
+            return chain is null ? value : new("postfix", value.Start, position, chain);
         }
 
-        /// <summary>解析逗号分隔的列表/调用参数, 明确拒绝残缺尾项.</summary>
+        /// <summary>返回逗号分隔的列表、调用参数或类型序列; 仅列表值允许两个完整表达式组成范围, 缺少端点或尾项则拒绝.</summary>
         private Node Sequence(string kind, int start, string closing, bool types)
         {
             var children = new List<Node>();
-            if (!At(closing)) do { children.Add(types ? Type() : Expression()); } while (Match(","));
+            if (!At(closing))
+                do
+                {
+                    var item = types ? Type() : Expression();
+                    if (!types && kind == "list" && Match(".."))
+                    {
+                        var last = Expression();
+                        item = new("range", item.Start, last.End, [item, last]);
+                    }
+                    children.Add(item);
+                } while (Match(","));
             Take(closing);
             return new(kind, start, position, children);
         }
@@ -282,23 +289,24 @@ public static partial class PowerQueryFormatter
             return new("selector", start, position, fields);
         }
 
-        /// <summary>广义字段名称的整个源片段保持原样, 内部空白不交给布局引擎.</summary>
+        /// <summary>字段名是单个 quoted 标识符或仅以普通空格连接的广义名称; 记录原文以核对布局后的引用.</summary>
         private Node FieldName()
         {
             var start = Current;
-            var end = start;
-            while (!Done && (tokens[Current].Kind is TokenKind.Word or TokenKind.QuotedName or TokenKind.Number || At(".")))
+            if (Done || tokens[start].Kind is not (TokenKind.QuotedName or TokenKind.Word or TokenKind.Number)) throw Invalid();
+            Advance();
+            if (tokens[start].Kind != TokenKind.QuotedName)
             {
-                end = Current;
-                Advance();
+                while (!Done && tokens[Current].Kind is TokenKind.Word or TokenKind.Number)
+                {
+                    var next = Current;
+                    var gap = source.AsSpan(tokens[position - 1].End, tokens[next].Start - tokens[position - 1].End);
+                    if (gap.ContainsAnyExcept(' ')) throw Invalid();
+                    ProtectedGaps[next] = gap.ToString();
+                    Advance();
+                }
             }
-            if (end == start && position <= start) throw Invalid();
-            if (start >= tokens.Count || tokens[start].Kind is not (TokenKind.Word or TokenKind.QuotedName or TokenKind.Number)) throw Invalid();
-            if (tokens[end].Text == ".") throw Invalid();
-            var raw = source[tokens[start].Start..tokens[end].End];
-            if (raw.Any(LineEnd)) throw Invalid();
-            Names.Add(raw);
-            for (var index = start + 1; index <= end; index++) ProtectedGaps[index] = source[tokens[index - 1].End..tokens[index].Start];
+            Names.Add(source[tokens[start].Start..tokens[position - 1].End]);
             return new("name", start, position, []);
         }
 
@@ -332,17 +340,17 @@ public static partial class PowerQueryFormatter
                             if (Match("...")) { fields.Add(new("atom", fieldStart, position, [])); break; }
                             _ = Match("optional");
                             var name = FieldName();
-                            Take("=");
-                            var fieldType = Type();
-                            fields.Add(new("typeField", fieldStart, position, [name, fieldType]));
+                            var fieldType = Match("=") ? Type() : null;
+                            fields.Add(new("typeField", fieldStart, position, fieldType is null ? [name] : [name, fieldType]));
                         } while (Match(","));
                     Take("]");
                     var record = new Node("record", recordStart, position, fields);
                     return start == recordStart ? record : new("tableType", start, position, [record]);
                 }
                 if (Match("{")) return Sequence("list", start, "}", true);
-                if (Match("function"))
+                if (At("function") && Next(Current + 1) < tokens.Count && tokens[Next(Current + 1)].Text == "(")
                 {
+                    Advance();
                     var parameterStart = Take("(");
                     var parameters = new List<Node>();
                     if (!At(")"))
@@ -361,17 +369,21 @@ public static partial class PowerQueryFormatter
                     var result = Type();
                     return new("functionType", start, position, [arguments, result]);
                 }
-                if (Done || tokens[Current].Kind != TokenKind.Word || Reserved.Contains(Text) && Text is not ("type")) throw Invalid();
+                if (Done || tokens[Current].Kind != TokenKind.Word || Reserved.Contains(Text) && Text is not ("type" or "null")) throw Invalid();
                 Advance();
                 return new("typeAtom", start, position, []);
             }
             finally { depth--; }
         }
 
-        /// <summary>裸名称必须不是保留关键字; quoted 名称保留原文.</summary>
+        /// <summary>判断原始词元能否用作声明或 section 引用名称, 排除未加引号的关键字和内置常量.</summary>
+        private static bool IsIdentifier(Token value) => value.Kind == TokenKind.QuotedName
+            || value.Kind == TokenKind.Word && !Reserved.Contains(value.Text) && !Intrinsics.Contains(value.Text);
+
+        /// <summary>读取一个普通或 quoted 标识符; 缺失或遇到保留名称时报语法错误.</summary>
         private void Identifier()
         {
-            if (Done || tokens[Current].Kind != TokenKind.QuotedName && (tokens[Current].Kind != TokenKind.Word || Reserved.Contains(Text))) throw Invalid();
+            if (Done || !IsIdentifier(tokens[Current])) throw Invalid();
             Advance();
         }
 
@@ -394,7 +406,6 @@ public static partial class PowerQueryFormatter
             "<" or ">" or "<=" or ">=" => 6,
             "+" or "-" or "&" => 7,
             "*" or "/" => 8,
-            ".." => 9,
             _ => -1
         };
 

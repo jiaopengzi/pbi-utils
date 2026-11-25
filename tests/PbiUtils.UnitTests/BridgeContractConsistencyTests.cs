@@ -102,7 +102,7 @@ public sealed partial class BridgeContractConsistencyTests
     /// <summary>提取实际 switch 的固定 handler 名称.</summary>
     [GeneratedRegex("case \"([^\"]+)\":")]
     private static partial Regex DispatcherCases();
-    /// <summary>提取 TypeScript 方法映射的声明, 不匹配其他类型字段.</summary>
-    [GeneratedRegex("^    (?:\"([^\"]+)\"|(doctor)): ", RegexOptions.Multiline)]
+    /// <summary>从顶层方法映射中提取带引号的名称或普通标识符, 不匹配嵌套的类型字段.</summary>
+    [GeneratedRegex("^    (?:\"([^\"]+)\"|([a-zA-Z_][a-zA-Z_0-9]*)): ", RegexOptions.Multiline)]
     private static partial Regex TypeScriptMethods();
 }
