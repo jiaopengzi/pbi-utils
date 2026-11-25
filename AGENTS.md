@@ -107,9 +107,9 @@
 
 ## 5. UI、桥接、数据和日志
 
-- 桌面应用自有页面、表单、消息、进度、确认、授权和关闭提示全部使用 Vue 与共享 UI. WinForms 仅保留外壳、WebView2、生命周期和受限系统适配. 系统文件/目录选择器、微软登录和 Power BI Desktop 自身 UI 为系统/外部例外. 安装与卸载向导由 NSIS 负责, 不迁入应用业务 UI; 学习网站使用无应用桥接的独立 WebView2, 不放宽应用页面来源策略.
+- 桌面应用自有页面、表单、消息、进度、确认、授权和关闭提示全部使用 Vue 与共享 UI. WinForms 仅保留外壳、WebView2、生命周期和受限系统适配. 系统文件/目录选择器、微软登录和 Power BI Desktop 自身 UI 为系统/外部例外. 安装与卸载向导由 NSIS 负责, 不迁入应用业务 UI; 侧栏“网站”打开作者主站, 使用无应用桥接的独立 WebView2, 不放宽应用页面来源策略.
 - 复用 UiTabs、UiSteps、CodeEditor、HostDialog、useOperationMessage 和 operation-lock; 不重复造组件或用视觉稳定绕过业务 disabled/guard. 连接页自动核验静默仍执行真实请求; 用户主动操作保留在途与取消入口.
-- 前端固定文案集中在 `web/src/i18n`, 支持 zh-cn/en-us, 默认中文. 偏好持久化成功后才切换; 不用 localStorage 或系统区域另建来源. 切语言保留草稿/选区/历史, 不改写业务名称或已有源码. 未知值共用 `-`; 未读取报表页数仅 UI 显示 0, 后台仍为 null.
+- 前端固定文案集中在 `web/src/i18n`, 支持 zh-cn/en-us, 默认中文. 偏好持久化成功后才切换; 不用 localStorage 或系统区域另建来源. 切语言保留草稿/选区/历史, 不改写业务名称或已有源码. 未知值共用 `-`; Desktop 报表页数来自报表视图的导航标签, 包含隐藏页. 数据视图等无法读取标签栏时, 后台返回 null, UI 显示 0.
 - 桌面最小内容区 1422×800, 保留侧栏折叠和并排工作区, 验证较宽窗口及双语布局. 所有模态双轴居中、正文可滚动、操作可达, 确认按钮间距 12px. 样式使用 SCSS、共享品牌变量及本地资源, 不加载远程字体/图标/脚本.
 - 生产仅接受打包资源固定虚拟 HTTPS origin. Debug 开发 origin 必须显式启用并精确匹配, Release 不启用开发入口. 校验真实来源/导航、请求身份、参数/长度、超时和取消; 不提供通用文件、shell、eval 或反射桥接.
 - 桥接变更同步 `BridgeMethods.cs` 中的方法名和处理领域、`BridgeSession` 的领域处理器、TypeScript Methods、`contracts/bridge.schema.json` 及 `tests/contracts/` 中的样例; 以一致性测试为准, 不将旧固定方法数量或 `.docs` 副本当机器契约. 生产缺桥接明确失败, 不降级模拟成功.
