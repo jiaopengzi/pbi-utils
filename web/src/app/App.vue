@@ -17,6 +17,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import SearchDialog from "./SearchDialog.vue"
 import HostDialog from "./HostDialog.vue"
 import ModelPanel from "./ModelPanel.vue"
+import FormatPanel from "./FormatPanel.vue"
 import ModelEditPanel from "./ModelEditPanel.vue"
 import SettingsWorkspace from "./SettingsWorkspace.vue"
 import NewPanel from "./NewPanel.vue"
@@ -257,7 +258,7 @@ useMessageNotices("application-workspace", () => [
                     />
                     <SamplePanel v-else-if="page === 'sample' && bridge" :bridge="bridge" @busy="operationBusy = $event" />
                     <LearningPanel v-else-if="page === 'learning' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
-                    <UiPanel v-else class="connect-first-panel"
+                    <UiPanel v-else-if="page !== 'format' || !bridge" class="connect-first-panel"
                         ><el-empty :description="t('app.connectFirst')" :image-size="88"
                             ><p>{{ t("app.accessBoundary") }}</p>
                             <el-button type="primary" :disabled="busy || !bridge" @click="navigate('connections')">
@@ -265,6 +266,9 @@ useMessageNotices("application-workspace", () => [
                             ></el-empty
                         ></UiPanel
                     >
+                    <KeepAlive>
+                        <FormatPanel v-if="page === 'format' && bridge" :bridge="bridge" :disabled="busy" />
+                    </KeepAlive>
                     <ModelEditPanel
                         ref="modelTableEditor"
                         v-if="modelEditorCreated && project && bridge"
