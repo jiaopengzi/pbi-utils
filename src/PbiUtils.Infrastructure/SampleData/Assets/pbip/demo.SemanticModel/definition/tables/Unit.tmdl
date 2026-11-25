@@ -21,7 +21,7 @@ table Unit
 				RETURN
 				    Result
 
-			formatStringDefinition = ```
+			formatStringDefinition =
 					VAR MeasureName =
 					    SELECTEDMEASURENAME ()
 					VAR HasUnit =
@@ -39,7 +39,6 @@ table Unit
 					    )
 					RETURN
 					    Result
-					```
 
 		calculationItem 万亿 =
 				VAR MeasureName =
@@ -58,7 +57,7 @@ table Unit
 				RETURN
 				    Result
 
-			formatStringDefinition = ```
+			formatStringDefinition =
 					VAR MeasureName =
 					    SELECTEDMEASURENAME ()
 					VAR HasUnit =
@@ -77,11 +76,10 @@ table Unit
 					    )
 					RETURN
 					    Result
-					```
 
 		calculationItem KMB = SELECTEDMEASURE ()
 
-			formatStringDefinition = ```
+			formatStringDefinition =
 					VAR MeasureName =
 					    SELECTEDMEASURENAME ()
 					VAR HasUnit =
@@ -100,7 +98,6 @@ table Unit
 					    )
 					RETURN
 					    Result
-					```
 
 	column Unit
 		dataType: string

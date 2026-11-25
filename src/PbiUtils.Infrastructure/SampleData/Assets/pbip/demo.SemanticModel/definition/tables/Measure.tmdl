@@ -29,7 +29,7 @@ table Measure
 
 	measure '销售目标.单位' =
 			
-			SUM ( 'T06_销售目标表'[F_04_销售目标] )
+			SUM ( 'T06_销售目标表'[F_04_每日目标] )
 		formatString: #,0
 		displayFolder: 基础
 		lineageTag: 997425b1-2c47-4fdf-944a-3607b956c56c

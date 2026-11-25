@@ -26,35 +26,52 @@ table T06_销售目标表
 
 		annotation SummarizationSetBy = Automatic
 
-	column F_03_月份
+	column F_03_目标日期
 		dataType: dateTime
 		formatString: Long Date
-		lineageTag: fb3e2b58-512f-4c52-b9ed-aa5321ed1ca5
+		lineageTag: 168202d9-d683-4047-b0d0-8d6542bf0603
 		summarizeBy: none
-		sourceColumn: F_03_月份
+		sourceColumn: F_03_目标日期
 
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
 
-	column F_04_销售目标
-		dataType: int64
-		formatString: 0
-		lineageTag: f8658ac3-24db-4b55-86fc-773b874233ba
+	column F_04_每日目标
+		dataType: double
+		lineageTag: 71329fa5-4707-461c-a066-81fbcb578f44
 		summarizeBy: sum
-		sourceColumn: F_04_销售目标
+		sourceColumn: F_04_每日目标
 
 		annotation SummarizationSetBy = Automatic
 
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
 	partition T06_销售目标表-9c0c1277-9f12-4b9e-a820-ba7d12ddbe47 = m
 		mode: import
-		source =
+		source = ```
 				let
 				  源 = Csv.Document(File.Contents(Path&"\T06_销售目标表.csv"), [Delimiter = ",", Columns = 5, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
 				    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true]),
-				    更改的类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_01_门店编号", type text}, {"F_02_门店名称", type text}, {"F_03_月份", type date}, {"F_04_销售目标", Int64.Type}})
+				    统一日期类型 = Table.TransformColumnTypes(提升的标题,{{"F_00_自动编号", Int64.Type}, {"F_01_门店编号", type text}, {"F_02_门店名称", type text}, {"F_03_月份", type date}, {"F_04_销售目标", Int64.Type}}),
+				    月扩展list = Table.AddColumn(统一日期类型, "list", each let 
+				                                                    listnumber0={Number.RoundUp( (Number.From([F_03_月份])))..Number.RoundUp( (Number.From(Date.EndOfMonth([F_03_月份]))))} 
+				                                                in 
+				                                                List.Transform(
+				                                                                listnumber0,
+				                                                                            (ln)=> 
+				                                                                            [
+				                                                                                F_03_目标日期=Date.From(ln),
+				                                                                                F_04_每日目标= Number.Round( [F_04_销售目标]/List.Count(listnumber0),2)
+				                                                                            ]
+				                                                                )),
+				    展开list = Table.ExpandListColumn(月扩展list, "list"),
+				    展开的record = Table.ExpandRecordColumn(展开list, "list",  {"F_03_目标日期", "F_04_每日目标"}),
+				    更改的类型 = Table.TransformColumnTypes(展开的record,{{"F_03_目标日期", type date}, {"F_04_每日目标", type number}}),
+				    删除的列 = Table.RemoveColumns(更改的类型,{"F_03_月份", "F_04_销售目标"})
 				in
-				    更改的类型
+				    删除的列
+				```
 
 	annotation PBI_ResultType = Table
 

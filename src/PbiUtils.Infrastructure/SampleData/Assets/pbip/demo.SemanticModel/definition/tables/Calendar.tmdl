@@ -11,6 +11,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: dates
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
@@ -23,6 +25,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: Year
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column Month
@@ -32,6 +36,8 @@ table Calendar
 		lineageTag: 3c7261d3-d487-4c84-8cfc-5ac6eaa2619a
 		summarizeBy: sum
 		sourceColumn: Month
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -43,6 +49,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: Day
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column Quarter
@@ -52,6 +60,8 @@ table Calendar
 		lineageTag: 63b39211-6b6a-4dd8-871f-55643f34c617
 		summarizeBy: sum
 		sourceColumn: Quarter
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -63,6 +73,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: WeekNumber
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column WeekDay
@@ -73,6 +85,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: WeekDay
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column FY
@@ -81,6 +95,8 @@ table Calendar
 		lineageTag: 6804aaee-e521-449f-a76d-36b906753b93
 		summarizeBy: none
 		sourceColumn: FY
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -94,6 +110,8 @@ table Calendar
 		sourceColumn: WeekCNS3
 		sortByColumn: WeekDay
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearWeek
@@ -102,6 +120,8 @@ table Calendar
 		lineageTag: 011127d0-1dc5-dec7-78a9-4353505d5d9e
 		summarizeBy: none
 		sourceColumn: YearWeek
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -113,6 +133,8 @@ table Calendar
 		sourceColumn: MonthM
 		sortByColumn: Month
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column MonthCN
@@ -122,6 +144,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: MonthCN
 		sortByColumn: Month
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -133,6 +157,8 @@ table Calendar
 		sourceColumn: YearMonthM
 		sortByColumn: YearMonth
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearMonth
@@ -141,6 +167,8 @@ table Calendar
 		lineageTag: 3e1c9194-8043-94f2-7240-38545a2e7e29
 		summarizeBy: sum
 		sourceColumn: YearMonth
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -152,6 +180,8 @@ table Calendar
 		sourceColumn: QuarterQ
 		sortByColumn: Quarter
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearQuarterQ
@@ -162,6 +192,8 @@ table Calendar
 		sourceColumn: YearQuarterQ
 		sortByColumn: YearQuarter
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearQuarter
@@ -170,6 +202,8 @@ table Calendar
 		lineageTag: 0aee7d56-9a0d-600c-0610-2e3dfbffc67a
 		summarizeBy: sum
 		sourceColumn: YearQuarter
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -180,6 +214,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: HalfOfYearCN
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column Status
@@ -188,6 +224,8 @@ table Calendar
 		lineageTag: a297a587-6e9f-d844-9cae-d7e56ed51e03
 		summarizeBy: none
 		sourceColumn: Status
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -199,6 +237,8 @@ table Calendar
 		sourceColumn: WeekCNS1
 		sortByColumn: WeekDay
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column WeekENS1
@@ -207,6 +247,8 @@ table Calendar
 		lineageTag: cd4228fb-1e5c-4368-baf4-9cc63f90940c
 		summarizeBy: none
 		sourceColumn: WeekENS1
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -218,6 +260,8 @@ table Calendar
 		sourceColumn: WeekENS3
 		sortByColumn: WeekDay
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column WeekEN
@@ -228,6 +272,8 @@ table Calendar
 		sourceColumn: WeekEN
 		sortByColumn: WeekDay
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column WeekIndex
@@ -236,6 +282,8 @@ table Calendar
 		lineageTag: 2bec7be2-8bf5-b3cd-10b3-dc27c33064bf
 		summarizeBy: sum
 		sourceColumn: WeekIndex
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -247,6 +295,8 @@ table Calendar
 		sourceColumn: Week
 		sortByColumn: WeekNumber
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearWeekShort
@@ -255,6 +305,8 @@ table Calendar
 		lineageTag: 16969c8e-2c3e-be49-65c0-9cd35dd4e7d3
 		summarizeBy: none
 		sourceColumn: YearWeekShort
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -266,6 +318,8 @@ table Calendar
 		sourceColumn: MonthENS3
 		sortByColumn: Month
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column MonthEN
@@ -275,6 +329,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: MonthEN
 		sortByColumn: Month
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -286,6 +342,8 @@ table Calendar
 		sourceColumn: YearMonthMShort
 		sortByColumn: YearMonthShort
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearMonthUS
@@ -295,6 +353,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: YearMonthUS
 		sortByColumn: YearMonth
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -306,6 +366,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: YearMonthShort
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearQuarterQShort
@@ -315,6 +377,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: YearQuarterQShort
 		sortByColumn: YearQuarterShort
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -326,6 +390,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: YearQuarterShort
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column HalfOfYearEN
@@ -334,6 +400,8 @@ table Calendar
 		lineageTag: b65c67d9-60c2-3454-0842-39e549b069c1
 		summarizeBy: none
 		sourceColumn: HalfOfYearEN
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -344,6 +412,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: YearHalf
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column YearHalfShort
@@ -352,6 +422,8 @@ table Calendar
 		lineageTag: 4f2b4cbe-f804-765f-0f89-4d5eed553cf9
 		summarizeBy: none
 		sourceColumn: YearHalfShort
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -363,6 +435,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: YearShort
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column FY00
@@ -372,6 +446,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: FY00
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column StartOfWeek
@@ -380,6 +456,8 @@ table Calendar
 		lineageTag: f3240303-e95d-ba6a-c292-d6654e40559c
 		summarizeBy: none
 		sourceColumn: StartOfWeek
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -392,6 +470,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: StartOfMonth
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
@@ -402,6 +482,8 @@ table Calendar
 		lineageTag: 6a64d727-6bcb-634d-b694-6cb3ca214ae0
 		summarizeBy: none
 		sourceColumn: StartOfQuarter
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -414,6 +496,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: StartOfHalfYear
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
@@ -424,6 +508,8 @@ table Calendar
 		lineageTag: b9c4af5c-63f5-5584-f9c7-d74f6b18fe73
 		summarizeBy: none
 		sourceColumn: StartOfYear
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -436,6 +522,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: EndOfWeek
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
@@ -446,6 +534,8 @@ table Calendar
 		lineageTag: 142d5e98-0ef8-c5eb-70e4-c1d76992f3c6
 		summarizeBy: none
 		sourceColumn: EndOfMonth
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -458,6 +548,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: EndOfQuarter
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
@@ -468,6 +560,8 @@ table Calendar
 		lineageTag: cb6835b8-a3bd-48e9-4eb3-61723c11cba3
 		summarizeBy: none
 		sourceColumn: EndOfHalfYear
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -480,6 +574,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: EndOfYear
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date
@@ -491,6 +587,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: DayOfWeek
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column DayOfMonth
@@ -499,6 +597,8 @@ table Calendar
 		lineageTag: a03f32a8-d2d3-c93e-a794-4d78d28fa57a
 		summarizeBy: sum
 		sourceColumn: DayOfMonth
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -509,6 +609,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: DayOfQuarter
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column DayOfHalfYear
@@ -517,6 +619,8 @@ table Calendar
 		lineageTag: f075153d-e633-f492-0e04-0629eae73828
 		summarizeBy: sum
 		sourceColumn: DayOfHalfYear
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -527,6 +631,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: DayOfYear
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column DaysOfWeek
@@ -535,6 +641,8 @@ table Calendar
 		lineageTag: a42a46fa-aafa-cb28-71b2-81b5c4b48f54
 		summarizeBy: sum
 		sourceColumn: DaysOfWeek
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -545,6 +653,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: DaysOfMonth
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column DaysOfQuarter
@@ -553,6 +663,8 @@ table Calendar
 		lineageTag: f3f577ad-2a56-bed9-1607-125faa9f6b3b
 		summarizeBy: sum
 		sourceColumn: DaysOfQuarter
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -563,6 +675,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: DaysOfHalfYear
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column DaysOfYear
@@ -571,6 +685,8 @@ table Calendar
 		lineageTag: 5b71bbaf-3b82-f7f3-3f7d-b61380beb804
 		summarizeBy: sum
 		sourceColumn: DaysOfYear
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -581,6 +697,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: ProgressOfWeek
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column ProgressOfMonth
@@ -589,6 +707,8 @@ table Calendar
 		lineageTag: 8b459842-485b-2898-cf45-8f0f5d3868d9
 		summarizeBy: sum
 		sourceColumn: ProgressOfMonth
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -599,6 +719,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: ProgressOfQuarter
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column ProgressOfHalfYear
@@ -607,6 +729,8 @@ table Calendar
 		lineageTag: 8faef3ad-8bad-544b-21f0-a1f9f4dfc05a
 		summarizeBy: sum
 		sourceColumn: ProgressOfHalfYear
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -617,6 +741,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: ProgressOfYear
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column Description
@@ -626,6 +752,8 @@ table Calendar
 		summarizeBy: none
 		sourceColumn: Description
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column Animal
@@ -634,6 +762,8 @@ table Calendar
 		lineageTag: 381deaa8-2cc1-000c-eb4c-d4e9392fe5b7
 		summarizeBy: none
 		sourceColumn: Animal
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -645,6 +775,8 @@ table Calendar
 		sourceColumn: LunarDateCN
 		sortByColumn: LunarDate
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column LunarMonthCN
@@ -653,6 +785,8 @@ table Calendar
 		lineageTag: 8195f75b-02e4-612d-be3d-1dac41e9d481
 		summarizeBy: none
 		sourceColumn: LunarMonthCN
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -663,6 +797,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: LunarDate
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column LunarMonth
@@ -672,6 +808,8 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: LunarMonth
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column LunarYear
@@ -680,6 +818,8 @@ table Calendar
 		lineageTag: fdf5a547-efef-2f58-1ccd-401a1f6dc747
 		summarizeBy: sum
 		sourceColumn: LunarYear
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -691,12 +831,16 @@ table Calendar
 		summarizeBy: sum
 		sourceColumn: LunarYearShort
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	partition Calendar-49f3e331-89a0-4804-b0b1-3dd45f58cbdb = m
 		mode: import
 		queryGroup: 基础必备
 		source = PbiUtilsCalendar(2022, 2026, {0, 1, 2, 3, 4}, {})
+
+	changedProperty = IsHidden
 
 	annotation PBI_ResultType = Table
 

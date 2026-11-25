@@ -3776,59 +3776,6 @@ cultureInfo zh-CN
 			        }
 			      ]
 			    },
-			    "T06_销售目标表.F_03_月份": {
-			      "Definition": {
-			        "Binding": {
-			          "ConceptualEntity": "T06_销售目标表",
-			          "ConceptualProperty": "F_03_月份"
-			        }
-			      },
-			      "State": "Generated",
-			      "Terms": [
-			        {
-			          "F 03 月份": {
-			            "State": "Generated"
-			          }
-			        },
-			        {
-			          "F_03_月份": {
-			            "Type": "Noun",
-			            "State": "Generated",
-			            "Weight": 0.99
-			          }
-			        },
-			        {
-			          "date": {
-			            "State": "Generated",
-			            "Weight": 0.7
-			          }
-			        }
-			      ],
-			      "SemanticType": "Time"
-			    },
-			    "T06_销售目标表.F_04_销售目标": {
-			      "Definition": {
-			        "Binding": {
-			          "ConceptualEntity": "T06_销售目标表",
-			          "ConceptualProperty": "F_04_销售目标"
-			        }
-			      },
-			      "State": "Generated",
-			      "Terms": [
-			        {
-			          "F 04 销售目标": {
-			            "State": "Generated"
-			          }
-			        },
-			        {
-			          "F_04_销售目标": {
-			            "Type": "Noun",
-			            "State": "Generated",
-			            "Weight": 0.99
-			          }
-			        }
-			      ]
-			    },
 			    "entity_02_unit": {
 			      "Definition": {
 			        "Binding": {
