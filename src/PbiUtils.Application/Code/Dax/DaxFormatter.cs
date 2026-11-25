@@ -6,6 +6,7 @@
 
 using System.Buffers;
 using System.Text;
+using System.Text.RegularExpressions;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 
@@ -14,10 +15,11 @@ namespace PbiUtils.Application.Code.Dax;
 /// <summary>单个或批量表达式使用同一格式化函数; 结果不是语义或计算验证.</summary>
 public static partial class DaxFormatter
 {
-    private static readonly SearchValues<char> DefinitionDelimiters = SearchValues.Create("\r\n\"[]{}<>");
+    private static readonly SearchValues<char> DefinitionDelimiters = SearchValues.Create("\r\n[]{}<>");
     private static readonly SearchValues<char> NumericExpressionCharacters = SearchValues.Create("0123456789eE. \t()+-*/^");
 
     private enum Kind { Word, Number, Literal, Reference, Parameter, DefinitionName, Symbol, Comment, LineComment }
+    private enum InputContext { Code, Expression, MeasureBody }
     private sealed record Token(Kind Kind, string Text, bool StartsLine = false);
 
     /// <summary>整个批次成功后才返回结果, 取消、超限和词法错误不会返回部分内容.</summary>
@@ -28,7 +30,7 @@ public static partial class DaxFormatter
     /// <exception cref="AppException">输入、样式或词法无效, 或输出/JSON 预算超限.</exception>
     /// <exception cref="OperationCanceledException">取消不返回部分批次.</exception>
     public static IReadOnlyList<string> FormatMany(IReadOnlyList<string> expressions, DaxFormattingStyle style = DaxFormattingStyle.Long, CancellationToken cancellationToken = default)
-        => FormatBatchCore(expressions, false, style, cancellationToken);
+        => FormatBatchCore(expressions, InputContext.Code, style, cancellationToken);
 
     /// <summary>批量格式化模型度量值正文, 为 Desktop 定义头保留首个换行, 全部成功后才返回.</summary>
     /// <param name="expressions">1–128 个度量值正文, 不包含度量值名称和定义等号, 合计最多30000字符.</param>
@@ -38,10 +40,10 @@ public static partial class DaxFormatter
     /// <exception cref="AppException">输入无效、词法结构失败或格式化输出超过安全预算.</exception>
     /// <exception cref="OperationCanceledException">调用方取消当前批次.</exception>
     public static IReadOnlyList<string> FormatMeasures(IReadOnlyList<string> expressions, DaxFormattingStyle style = DaxFormattingStyle.Long, CancellationToken cancellationToken = default)
-        => FormatBatchCore(expressions, true, style, cancellationToken);
+        => FormatBatchCore(expressions, InputContext.MeasureBody, style, cancellationToken);
 
     /// <summary>按明确的表达式上下文格式化批次, 统一验证字符预算、JSON 转义预算与取消, 不返回部分内容.</summary>
-    private static string[] FormatBatchCore(IReadOnlyList<string> expressions, bool measureExpression, DaxFormattingStyle style, CancellationToken cancellationToken)
+    private static string[] FormatBatchCore(IReadOnlyList<string> expressions, InputContext context, DaxFormattingStyle style, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (expressions is not { Count: > 0 and <= 128 } || expressions.Any(string.IsNullOrWhiteSpace)
@@ -51,7 +53,7 @@ public static partial class DaxFormatter
         var jsonLength = 2L;
         for (var index = 0; index < expressions.Count; index++)
         {
-            formatted[index] = FormatCore(expressions[index], measureExpression, style, true, cancellationToken);
+            formatted[index] = FormatCore(expressions[index], context, style, true, cancellationToken);
             totalLength += formatted[index].Length;
             jsonLength += JsonStringLength(formatted[index], cancellationToken) + (index > 0 ? 1 : 0);
             cancellationToken.ThrowIfCancellationRequested();
@@ -69,7 +71,7 @@ public static partial class DaxFormatter
     /// <exception cref="AppException">输入无效、结构不完整、超出布局边界或词元无法安全保持.</exception>
     /// <exception cref="OperationCanceledException">调用方取消, 不返回部分内容.</exception>
     public static string Format(string expression, DaxFormattingStyle style = DaxFormattingStyle.Long, CancellationToken cancellationToken = default)
-        => FormatCore(expression, false, style, true, cancellationToken);
+        => FormatCore(expression, InputContext.Code, style, true, cancellationToken);
 
     /// <summary>格式化模型度量值正文, 以单个 LF 让 Desktop 的 "名称 =" 后另起一行, 顶级行不添加缩进.</summary>
     /// <param name="expression">不含定义头的度量值正文, 已有首部空白会规范化, 不修改字面量内部内容.</param>
@@ -79,7 +81,11 @@ public static partial class DaxFormatter
     /// <exception cref="AppException">输入无效、结构不完整、词元无法保持或输出超限.</exception>
     /// <exception cref="OperationCanceledException">调用方取消当前格式化.</exception>
     public static string FormatMeasure(string expression, DaxFormattingStyle style = DaxFormattingStyle.Long, CancellationToken cancellationToken = default)
-        => FormatCore(expression, true, style, true, cancellationToken);
+        => FormatCore(expression, InputContext.MeasureBody, style, true, cancellationToken);
+
+    /// <summary>格式化已由 TMDL 声明确定的 DAX 表达式槽, 返回顶格正文, 不推断定义头或添加前导 LF. 词法、预算和取消错误传播.</summary>
+    internal static string FormatExpression(string expression, CancellationToken cancellationToken)
+        => FormatCore(expression, InputContext.Expression, DaxFormattingStyle.Long, true, cancellationToken);
 
     /// <summary>仅供后台固定查询生成器复用 Long 排版, 不将合法大模型投影套入编辑器的字符预算.</summary>
     /// <param name="expression">由可信模板及已核验、已转义的模型标识构造的查询; 不接受网页自由表达式.</param>
@@ -88,18 +94,18 @@ public static partial class DaxFormatter
     /// <exception cref="AppException">输入为空、词法结构无效、嵌套过深或词元无法安全保持.</exception>
     /// <exception cref="OperationCanceledException">调用方取消, 不返回部分查询.</exception>
     public static string FormatGeneratedQuery(string expression, CancellationToken cancellationToken = default)
-        => FormatCore(expression, false, DaxFormattingStyle.Long, false, cancellationToken);
+        => FormatCore(expression, InputContext.Expression, DaxFormattingStyle.Long, false, cancellationToken);
 
     /// <summary>复用同一词元保真写入器; interactiveLimits 仅对编辑器入口施加字符预算, 后台固定查询仍核验结构、取消和词元.</summary>
-    private static string FormatCore(string expression, bool measureExpression, DaxFormattingStyle style, bool interactiveLimits, CancellationToken cancellationToken)
+    private static string FormatCore(string expression, InputContext context, DaxFormattingStyle style, bool interactiveLimits, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (style is not (DaxFormattingStyle.Short or DaxFormattingStyle.Long)) throw new AppException("VALIDATION_ERROR", "DAX 格式必须为 short 或 long");
         if (string.IsNullOrWhiteSpace(expression) || interactiveLimits && expression.Length > 30000) throw new AppException("VALIDATION_ERROR", "DAX 需为 1–30000 字符");
-        var readDefinitionName = !measureExpression && interactiveLimits;
+        var readDefinitionName = context == InputContext.Code;
         var tokens = Lex(expression, cancellationToken, readDefinitionName);
-        var layout = CreateLayout(tokens, measureExpression, style, cancellationToken);
-        var output = new StringBuilder(measureExpression ? "\n" : "");
+        var layout = CreateLayout(tokens, readDefinitionName, style, cancellationToken);
+        var output = new StringBuilder(context == InputContext.MeasureBody ? "\n" : "");
         for (var i = 0; i < tokens.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -175,8 +181,64 @@ public static partial class DaxFormatter
     private static bool IsControlWord(Token token) => token.Kind == Kind.Word && token.Text.ToUpperInvariant()
         is "VAR" or "RETURN" or "IN" or "NOT" or "DEFINE" or "EVALUATE" or "ORDER" or "BY" or "START" or "AT" or "ASC" or "DESC";
 
-    /// <summary>从完整输入的首个非注释位置读取裸度量名, 返回等号前应保留的原文长度; 查询和表达式返回 0.</summary>
-    private static int BareDefinitionNameLength(ReadOnlySpan<char> source)
+    /// <summary>匹配可能是 VAR 声明的完整名称, 多于一个裸变量名时不可能是该声明.</summary>
+    [GeneratedRegex(@"^VAR\s+[\p{L}_][\p{L}\p{Nd}\p{Mn}_]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VariableDefinitionPrefix();
+
+    /// <summary>扫描赋值右侧的外层 RETURN 或 EVALUATE, 跳过字符串、注释和内层作用域. 词法错误和取消传播.</summary>
+    private static bool HasOuterClause(ReadOnlySpan<char> body, string keyword, CancellationToken cancellationToken)
+    {
+        if (!body.Contains(keyword, StringComparison.OrdinalIgnoreCase)) return false;
+        var tokens = Lex(body.ToString(), cancellationToken);
+        var groups = 0;
+        var variableBlocks = 0;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            if (token.Text is "(" or "{") groups++;
+            else if (token.Text is ")" or "}") groups--;
+            else if (groups == 0)
+            {
+                // 仅操作数位置的 VAR 开启嵌套块. 同一块可连续声明多个变量, 共用最后的 RETURN.
+                if (IsKeyword(token, keyword) && (index == 0 || tokens[index - 1].Text != ".")
+                    && (keyword == "EVALUATE" || variableBlocks-- == 0)) return true;
+                if (keyword == "RETURN" && IsKeyword(token, "VAR") && IsUnary(tokens, index)) variableBlocks++;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>核对等号左侧的查询子句与右侧结束关键字, 返回是否应按查询布局. 名称允许特殊字符, 正文词法错误和取消传播.</summary>
+    private static bool IsQueryAssignment(ReadOnlySpan<char> name, ReadOnlySpan<char> body, CancellationToken cancellationToken)
+    {
+        if (name.StartsWith("DEFINE", StringComparison.OrdinalIgnoreCase) && name.Length > 6 && char.IsWhiteSpace(name[6]))
+            return HasOuterClause(body, "EVALUATE", cancellationToken);
+        if (!name.StartsWith("EVALUATE", StringComparison.OrdinalIgnoreCase)
+            || !(name.Contains("VAR", StringComparison.OrdinalIgnoreCase) || name.Contains("ORDER", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("START", StringComparison.OrdinalIgnoreCase))) return false;
+
+        List<Token> tokens;
+        try { tokens = Lex(name.ToString(), cancellationToken); }
+        catch (AppException ex) when (ex.Code == "DAX_FORMAT_INVALID")
+        {
+            // 裸度量名可以包含查询不接受的字符, 如 %. 仅试读左侧名称, 右侧仍经完整词法和布局校验.
+            return false;
+        }
+        if (!IsKeyword(tokens[0], "EVALUATE")) return false;
+        for (var index = 1; index + 1 < tokens.Count; index++)
+        {
+            if (IsKeyword(tokens[index], "ORDER") && IsKeyword(tokens[index + 1], "BY")
+                || IsKeyword(tokens[index], "START") && IsKeyword(tokens[index + 1], "AT")) return true;
+            if (IsKeyword(tokens[index - 1], "EVALUATE") && IsKeyword(tokens[index], "VAR")
+                && index + 2 == tokens.Count && tokens[index + 1].Kind == Kind.Word)
+                return HasOuterClause(body, "RETURN", cancellationToken);
+        }
+        return false;
+    }
+
+    /// <summary>从完整输入的首个非注释位置读取裸度量名, 返回等号前应保留的原文长度; 查询和表达式返回 0, 取消传播.</summary>
+    private static int BareDefinitionNameLength(ReadOnlySpan<char> source, CancellationToken cancellationToken)
     {
         var equals = source.IndexOf('=');
         if (equals < 1 || equals + 1 < source.Length && source[equals + 1] is '=' or '>') return 0;
@@ -184,10 +246,17 @@ public static partial class DaxFormatter
         if (name.IsEmpty || name[0] is '(' or '\'' or '@' || name.ContainsAny(DefinitionDelimiters)
             || name.Contains("--", StringComparison.Ordinal) || name.Contains("//", StringComparison.Ordinal)
             || name.Contains("/*", StringComparison.Ordinal) || name.EndsWith(':')) return 0;
-        var wordEnd = 0;
-        while (wordEnd < name.Length && (char.IsLetterOrDigit(name[wordEnd]) || name[wordEnd] == '_')) wordEnd++;
-        // RETURN 只能结束已有 VAR 块, 出现在完整输入开头时可以是业务名称的一部分.
-        if (name[..wordEnd].ToString().ToUpperInvariant() is "DEFINE" or "EVALUATE" or "VAR") return 0;
+        var quote = name.IndexOf('"');
+        if (quote >= 0)
+        {
+            // 操作数位置的双引号开始字符串. 业务名称中夹在普通文字后的双引号及两侧空白按原文保留.
+            var prefix = name[..quote].TrimEnd();
+            if (prefix.EndsWith("dt", StringComparison.OrdinalIgnoreCase)) prefix = prefix[..^2].TrimEnd();
+            if (prefix.IsEmpty || "(,{;+-*/^&|".Contains(prefix[^1], StringComparison.Ordinal)) return 0;
+        }
+        var body = source[(equals + 1)..];
+        if (IsQueryAssignment(name, body, cancellationToken)
+            || VariableDefinitionPrefix().IsMatch(name) && HasOuterClause(body, "RETURN", cancellationToken)) return 0;
         if (!name.ContainsAnyExcept(NumericExpressionCharacters))
         {
             // 完整输入中的紧凑 YYYY-YYYY 与减法有歧义, 优先保留名称. 正文和查询仍按算术排版.
@@ -244,7 +313,7 @@ public static partial class DaxFormatter
                 if (end < 0) throw Invalid();
                 i = end + 2;
             }
-            else if (readDefinitionName && BareDefinitionNameLength(input.AsSpan(i)) is var nameLength && nameLength > 0)
+            else if (readDefinitionName && BareDefinitionNameLength(input.AsSpan(i), token) is var nameLength && nameLength > 0)
             {
                 kind = Kind.DefinitionName;
                 i += nameLength;

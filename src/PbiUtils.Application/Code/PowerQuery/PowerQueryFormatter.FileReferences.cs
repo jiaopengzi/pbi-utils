@@ -36,9 +36,10 @@ public static partial class PowerQueryFormatter
     /// <summary>只接受直接以指定参数拼接字面后缀的 File.Contents 调用, 忽略注释和常量中的伪引用.</summary>
     /// <param name="expression">分区或查询的完整 M 源码.</param>
     /// <param name="parameter">承载根目录的参数名, 精确区分大小写.</param>
+    /// <param name="partitionQueryNames">核验待写分区时传入模型中的查询名, 用于排除内置函数被遮蔽; 为 null 时仅枚举直接文件引用.</param>
     /// <param name="token">扫描时响应取消.</param>
-    /// <returns>直接文件后缀. 遇到动态文件访问、参数遮蔽或无法核实的表达式时返回 null.</returns>
-    public static IReadOnlyList<string>? ReadDirectFileReferences(string expression, string parameter, CancellationToken token)
+    /// <returns>直接文件后缀. 遇到动态访问、参数遮蔽或不能追溯到 CSV 的待写分区时返回 null.</returns>
+    public static IReadOnlyList<string>? ReadDirectFileReferences(string expression, string parameter, IReadOnlySet<string>? partitionQueryNames, CancellationToken token)
     {
         try
         {
@@ -58,11 +59,52 @@ public static partial class PowerQueryFormatter
                 paths.Add(DecodeQuoted(literal.AsSpan(1, literal.Length - 2), token));
                 i += 5;
             }
+            if (partitionQueryNames is not null && paths.Count == 1
+                && !ReturnsImportedCsv(new Parser(expression, tokens, token).Parse(), tokens, partitionQueryNames, token)) return null;
             return paths;
         }
         catch (AppException) { return null; }
         catch (ArgumentException) { return null; }
         catch (OverflowException) { return null; }
+    }
+
+    /// <summary>沿实际返回表的输入追溯到 Csv.Document 和 File.Contents. 自定义函数、跨查询、循环及未知输入形态均不能证明分区读取目标文件.</summary>
+    /// <param name="node">分区的完整 M 语法树.</param>
+    /// <param name="tokens">用于解码已解析标识符的词元.</param>
+    /// <param name="queryNames">模型中可能遮蔽内置函数的查询名.</param>
+    /// <param name="token">逐步追溯时响应取消.</param>
+    /// <returns>返回表经已知单表变换读取唯一直接 CSV 时为 true; 不执行 M.</returns>
+    private static bool ReturnsImportedCsv(Node node, Token[] tokens, IReadOnlySet<string> queryNames, CancellationToken token)
+    {
+        var bindings = new Dictionary<string, Node>(StringComparer.Ordinal);
+        if (node.Kind == "let")
+        {
+            foreach (var binding in node.Children.SkipLast(1))
+                if (!bindings.TryAdd(QueryIdentifier(tokens[binding.Start], token), binding.Children[0])) return false;
+            node = node.Children[^1];
+        }
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var binary = false;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (node.Kind == "parentheses") { node = node.Children[0]; continue; }
+            var name = QueryIdentifier(tokens[node.Start], token);
+            if (node.Kind == "atom" && node.End == node.Start + 1 && bindings.TryGetValue(name, out var value))
+            {
+                if (!visited.Add(name)) return false;
+                node = value;
+                continue;
+            }
+            if (node.Kind != "postfix" || node.Children is not [var function, { Kind: "arguments" } arguments]
+                || function.Kind != "atom" || function.End != function.Start + 1 || arguments.Children.Count == 0
+                || bindings.ContainsKey(name) || queryNames.Contains(name)) return false;
+            if (binary) return name == "File.Contents";
+            if (name == "Csv.Document") binary = true;
+            else if (name is not ("Table.PromoteHeaders" or "Table.TransformColumnTypes" or "Table.AddColumn" or "Table.SelectColumns"
+                or "Table.ExpandRecordColumn" or "Table.ExpandListColumn")) return false;
+            node = arguments.Children[0];
+        }
     }
 
     /// <summary>过滤注释并限制绑定分析的输入预算, 过长或空白文本交由调用方判定为未知绑定.</summary>

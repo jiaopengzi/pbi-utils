@@ -47,6 +47,12 @@ public sealed class DaxFormatterTests
     [InlineData("%  Margin")]
     [InlineData("Return  Rate")]
     [InlineData("RETURN  Plan")]
+    [InlineData("VAR  Growth")]
+    [InlineData("DEFINE  Plan")]
+    [InlineData("DEFINE  VAR  Plan")]
+    [InlineData("EVALUATE  Orders")]
+    [InlineData("EVALUATE  \"ORDER BY\"  Plan")]
+    [InlineData("Net  \"after\"  cost")]
     [InlineData("2024-2025")]
     [InlineData("Rate (Q1)  %")]
     [InlineData("SUM (USD)  Forecast")]
@@ -68,6 +74,18 @@ public sealed class DaxFormatterTests
     [InlineData("RATE(1,2,3)+1=2", "RATE ( 1, 2, 3 ) + 1 = 2")]
     [InlineData("ABS(1=2)", "ABS ( 1 = 2 )")]
     [InlineData("VAR Rate=1 RETURN Rate=1", "VAR Rate = 1 RETURN Rate = 1")]
+    [InlineData("VAR  Growth=1 VAR NextValue=Growth+1 RETURN NextValue", "VAR Growth = 1 VAR NextValue = Growth + 1 RETURN NextValue")]
+    [InlineData("VAR  Growth=\"RETURN\"", "VAR  Growth =\n\"RETURN\"")]
+    [InlineData("DEFINE  VAR  Plan=\"EVALUATE\"", "DEFINE  VAR  Plan =\n\"EVALUATE\"")]
+    [InlineData("VAR  Growth=VAR InnerValue=1 RETURN InnerValue", "VAR  Growth =\nVAR InnerValue = 1 RETURN InnerValue")]
+    [InlineData("VAR  Growth=VAR InnerValue=1 RETURN InnerValue RETURN Growth", "VAR Growth = VAR InnerValue = 1 RETURN InnerValue RETURN Growth")]
+    [InlineData("EVALUATE  Orders", "EVALUATE\nOrders")]
+    [InlineData("EVALUATE VAR Result={1} RETURN Result", "EVALUATE\nVAR Result = { 1 } RETURN Result")]
+    [InlineData("EVALUATE Orders ORDER BY COUNTROWS(Orders)=1", "EVALUATE\nOrders\nORDER BY COUNTROWS ( Orders ) = 1")]
+    [InlineData("DEFINE  VAR Result=1 EVALUATE {Result}", "DEFINE\n    VAR Result = 1\n\nEVALUATE\n{ Result }")]
+    [InlineData("DEFINE TABLE'Orders'={1} EVALUATE 'Orders'", "DEFINE\n    TABLE 'Orders' = { 1 }\n\nEVALUATE\n'Orders'")]
+    [InlineData("\"a=b\"=\"a=b\"", "\"a=b\" = \"a=b\"")]
+    [InlineData("Value & \"after\"=\"value after\"", "Value & \"after\" = \"value after\"")]
     [InlineData("EVALUATE {2024-2025=1}", "EVALUATE\n{ 2024 - 2025 = 1 }")]
     [InlineData("@Amount=42", "@Amount = 42")]
     [InlineData("IF(1=2,3,4)", "IF ( 1 = 2, 3, 4 )")]
@@ -88,6 +106,7 @@ public sealed class DaxFormatterTests
         Assert.Equal(expected, DaxFormatter.FormatMeasure(expected));
         Assert.Equal("\nT[C] = 1", DaxFormatter.FormatMeasure("T[C]=1"));
         Assert.Equal("\n2024 - 2025 = 1", DaxFormatter.FormatMeasure("2024-2025 = 1"));
+        Assert.Equal("DAX_FORMAT_INVALID", Assert.Throws<AppException>(() => DaxFormatter.FormatMeasure("VAR x=1")).Code);
         Assert.Equal("1 + 2", DaxFormatter.Format("1+2"));
         Assert.Equal("\n1 + 2", Assert.Single(DaxFormatter.FormatMeasures(["1+2"])));
     }
@@ -313,7 +332,6 @@ public sealed class DaxFormatterTests
     [InlineData("1 /* secret")]
     [InlineData("1e-")]
     [InlineData("1 ? 2")]
-    [InlineData("VAR x=1")]
     [InlineData("VAR x=1 RETURN")]
     public void RejectsBrokenInput(string source) => Assert.Equal("DAX_FORMAT_INVALID", Assert.Throws<AppException>(() => DaxFormatter.Format(source)).Code);
 

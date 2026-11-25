@@ -30,13 +30,13 @@ public static partial class DaxFormatter
 
     /// <summary>按所选 SQLBI 规则规划函数、定义头与变量块的空白, 不改写词元或推断模型名称.</summary>
     /// <param name="tokens">原文词法扫描得到的有序词元, 字符串与注释内容不参与结构推测.</param>
-    /// <param name="measureExpression">度量值正文顶级行顶格, 并禁止将比较等号猜成完整定义头.</param>
+    /// <param name="readDefinitionName">仅通用代码入口识别完整度量定义头, 已知表达式槽中的等号按正文布局.</param>
     /// <param name="cancellationToken">结构扫描和布局期间传播的取消信号.</param>
     /// <param name="style">Short 或 Long, 由公共入口验证; 仅影响词元间空白.</param>
     /// <returns>与输入词元逐项对应的四空格缩进、换行及空行计划.</returns>
     /// <exception cref="AppException">括号或声明结构不完整, 或嵌套超过安全上限.</exception>
     /// <exception cref="OperationCanceledException">调用方取消当前批次.</exception>
-    private static Layout[] CreateLayout(IReadOnlyList<Token> tokens, bool measureExpression, DaxFormattingStyle style, CancellationToken cancellationToken)
+    private static Layout[] CreateLayout(IReadOnlyList<Token> tokens, bool readDefinitionName, DaxFormattingStyle style, CancellationToken cancellationToken)
     {
         const int initialLevel = 0;
         var expressionBaseLevel = initialLevel;
@@ -50,7 +50,7 @@ public static partial class DaxFormatter
             flatLengths[index + 1] = flatLengths[index] + tokens[index].Text.Length + (NeedsSpace(tokens, index) ? 1 : 0);
         }
         var nodes = ReadGroups(null, 0);
-        var headerEnd = measureExpression ? -1 : ReadMeasureHeader(nodes);
+        var headerEnd = readDefinitionName ? ReadMeasureHeader(nodes) : -1;
         if (headerEnd >= 0)
         {
             var body = nodes.Skip(headerEnd + 1).ToArray();

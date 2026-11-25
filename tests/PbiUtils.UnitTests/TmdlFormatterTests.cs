@@ -199,6 +199,8 @@ public sealed class TmdlFormatterTests
     {
         Assert.Equal("TMDL_FORMAT_INVALID", Assert.Throws<AppException>(() => TmdlFormatter.Format("table 'broken")).Code);
         Assert.Equal("TMDL_FORMAT_INVALID", Assert.Throws<AppException>(() => TmdlFormatter.Format("measure M = ```\n\t1")).Code);
+        Assert.Equal("DAX_FORMAT_INVALID", Assert.Throws<AppException>(() => TmdlFormatter.Format("measure M = VAR x=1")).Code);
+        Assert.Equal("measure M = [A] = 1", TmdlFormatter.Format("measure M = [A]=1"));
         Assert.ThrowsAny<OperationCanceledException>(() => TmdlFormatter.Format("", new CancellationToken(true)));
     }
 

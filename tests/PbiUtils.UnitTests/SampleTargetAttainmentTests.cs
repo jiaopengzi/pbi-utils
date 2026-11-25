@@ -61,8 +61,15 @@ public sealed class SampleTargetAttainmentTests
         var items = storage.Tables[SampleTables.FileOrderItem];
         var item = items[0];
         var order = orders.Single(row => row[1] == item[1]);
-        // 保留每笔订单的明细归属, 只将其余销售金额清零以隔离一分实绩.
-        foreach (var row in items) row[6] = "0";
+        // 保留明细归属, 将其余行的折扣设为零; 唯一成交按一件单价 0.05 的商品打一折, 半分进一分.
+        foreach (var row in items)
+        {
+            row[4] = "0";
+            row[6] = "0";
+        }
+        item[3] = "0.05";
+        item[4] = "0.10";
+        item[5] = "1";
         item[6] = "0.01";
         // 在最早开店日前追加空窗口, 触发生产增量逻辑从当前 T04/T05 重算历史目标.
         new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
@@ -78,7 +85,10 @@ public sealed class SampleTargetAttainmentTests
     private static void AssertAttainment(SampleTestStorage storage, DateOnly cutoff)
     {
         var orders = storage.Read(SampleTables.FileOrder).ToDictionary(row => row[1]);
-        var sales = storage.Read(SampleTables.FileOrderItem)
+        var items = storage.Read(SampleTables.FileOrderItem).ToArray();
+        Assert.All(items, row => Assert.Equal(Amount(row[6]),
+            decimal.Round(Amount(row[3]) * Amount(row[4]) * Amount(row[5]), 2, MidpointRounding.AwayFromZero)));
+        var sales = items
             .GroupBy(row => (orders[row[1]][2], orders[row[1]][3][..7]))
             .ToDictionary(group => group.Key, group => group.Sum(row => Amount(row[6])));
         var targets = storage.Read(SampleTables.FileSaleTarget).ToDictionary(row => (row[1], Date(row[3])));

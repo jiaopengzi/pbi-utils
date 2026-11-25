@@ -91,6 +91,73 @@ public sealed class SampleReportAppendTests : IDisposable
         Assert.Empty(Directory.GetDirectories(workspace, ".pbi-utils-sample-*"));
     }
 
+    /// <summary>四张待写表即使改绑同目录内真实存在的快照, 也须在追加前指出其分区及两个文件名, 保留全部文件.</summary>
+    [Theory]
+    [InlineData(SampleTables.FileInventory, "zh-cn")]
+    [InlineData(SampleTables.FileOrder, "en-us")]
+    [InlineData(SampleTables.FileOrderItem, "zh-cn")]
+    [InlineData(SampleTables.FileSaleTarget, "en-us")]
+    public async Task ReboundFactPartitionPreservesWholeProject(string file, string locale)
+    {
+        var root = Path.Combine(workspace, "分区快照");
+        await service.GenerateAsync(root, Initial);
+        const string snapshot = "Snapshot.csv";
+        File.Copy(Path.Combine(root, "data", file), Path.Combine(root, "data", snapshot));
+        var definition = Path.Combine(root, "pbip", "demo.SemanticModel", "definition");
+        var table = Path.GetFileNameWithoutExtension(file);
+        using var db = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
+        var partition = Assert.Single(db.Model.Tables[table].Partitions);
+        var tmdl = Path.Combine(definition, "tables", table + ".tmdl");
+        await File.WriteAllTextAsync(tmdl, (await File.ReadAllTextAsync(tmdl)).Replace(file, snapshot, StringComparison.Ordinal));
+
+        var before = SampleDataPublication.Fingerprint(root, default);
+        var error = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root, Append with { Locale = locale }));
+        Assert.Equal("SAMPLE_PROJECT_BINDING", error.Code);
+        Assert.Contains(partition.Name, error.Message);
+        Assert.Contains(snapshot, error.Message);
+        Assert.Contains(file, error.Message);
+        Assert.Equal(before, SampleDataPublication.Fingerprint(root, default));
+        Assert.Empty(Directory.GetDirectories(workspace, ".pbi-utils-sample-*"));
+    }
+
+    /// <summary>未返回的正确读取步骤不能掩盖另一查询的绑定; 恢复原输入链后注释、括号及空白不影响追加.</summary>
+    [Fact]
+    public async Task ReturnedPartitionTableMustDependOnTheExpectedFile()
+    {
+        var root = Path.Combine(workspace, "未使用的源");
+        await service.GenerateAsync(root, Initial);
+        const string detail = SampleTables.FileOrderItem;
+        File.Copy(Path.Combine(root, "data", detail), Path.Combine(root, "data", "Snapshot.csv"));
+        var definition = Path.Combine(root, "pbip", "demo.SemanticModel", "definition");
+        var expressions = Path.Combine(definition, "expressions.tmdl");
+        await File.AppendAllTextAsync(expressions, """
+
+            expression SnapshotQuery = Csv.Document(File.Contents(Path & "\Snapshot.csv"))
+
+            """);
+        using var db = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
+        var table = Path.GetFileNameWithoutExtension(detail);
+        var partition = Assert.Single(db.Model.Tables[table].Partitions);
+        var file = Path.Combine(definition, "tables", table + ".tmdl");
+        var text = await File.ReadAllTextAsync(file);
+        // 将返回值替换为另一命名查询, 保留完整的标准 CSV 读取与转换步骤.
+        const string result = "  更改的类型";
+        var resultIndex = text.LastIndexOf(result, StringComparison.Ordinal);
+        Assert.True(resultIndex >= 0);
+        await File.WriteAllTextAsync(file, text.Remove(resultIndex, result.Length).Insert(resultIndex, "  SnapshotQuery"));
+
+        var before = SampleDataPublication.Fingerprint(root, default);
+        var error = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root, Append));
+        Assert.Equal("SAMPLE_PROJECT_BINDING", error.Code);
+        Assert.Contains(partition.Name, error.Message);
+        Assert.Contains(detail, error.Message);
+        Assert.Contains("无法核实", error.Message);
+        Assert.Equal(before, SampleDataPublication.Fingerprint(root, default));
+
+        await File.WriteAllTextAsync(file, text.Remove(resultIndex, result.Length).Insert(resultIndex, "  ( /* 返回导入结果 */ 更改的类型 )"));
+        Assert.True((await service.IncrementAsync(root, Append)).Result.Orders > 0);
+    }
+
     /// <summary>缺失的区县 CSV 默认没有报表引用, 在实际查询新增该文件引用后同一追加应拒绝.</summary>
     [Fact]
     public async Task NamedQueryCanReferenceAnOtherwiseOptionalCsv()

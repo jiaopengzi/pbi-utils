@@ -25,7 +25,7 @@ using Xunit;
 namespace PbiUtils.UnitTests;
 
 /// <summary>从共享服务实际写入临时文件, 不将浏览器模拟视为数据生成验证.</summary>
-public sealed class SampleDataTests : IDisposable
+public sealed partial class SampleDataTests : IDisposable
 {
     private readonly string workspace = Path.Combine(Path.GetTempPath(), "pbi-utils-sample-tests-" + Guid.NewGuid().ToString("N"));
     private readonly SampleDataService service = new(new SampleDataAdapter());
@@ -521,16 +521,23 @@ public sealed class SampleDataTests : IDisposable
     private async Task<AppException> AssertRejectedSampleUnchanged(string root, SampleDataOptions options)
     {
         var files = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order().ToArray();
-        var original = files.Select(File.ReadAllBytes).ToArray();
+        var original = files.Select(FileDigest).ToArray();
         var committed = false;
         var error = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root,
             options with { StartDate = "2024-02-16", EndDate = "2024-10-31" }, beginCommit: () => committed = true));
         Assert.Equal("SAMPLE_DATA_INVALID", error.Code);
         Assert.False(committed);
         Assert.Equal(files, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order());
-        for (var i = 0; i < files.Length; i++) Assert.Equal(original[i], await File.ReadAllBytesAsync(files[i]));
+        Assert.Equal(original, files.Select(FileDigest));
         AssertNoStage();
         return error;
+    }
+
+    /// <summary>读取一个测试产物并计算 SHA-256, 供失败前后核对内容.</summary>
+    private static string FileDigest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 
     /// <summary>CSV 专业解析支持引号, 逗号与跨行值, 追加不重复写 BOM/表头.</summary>

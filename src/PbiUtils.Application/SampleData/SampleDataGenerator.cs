@@ -42,7 +42,7 @@ public sealed partial class SampleDataGenerator
     private bool _used;
     private CancellationToken _cancellationToken;
 
-    private sealed record Product(int Id, string Code, string Category, string Name, double SalePrice, double CostPrice);
+    private sealed record Product(int Id, string Code, string Category, string Name, decimal SalePrice, double CostPrice);
     private sealed record Customer(int Id, string Code, string Name, DateOnly Birth, string Gender, DateOnly Registration, string Industry, string Profession);
     private sealed class Store
     {
@@ -173,7 +173,7 @@ public sealed partial class SampleDataGenerator
             var cost = sale * (ratio >= 0.28 ? ratio : 0.18);
             string name;
             do { name = "产品" + RandomProductCode(); } while (!seen.Add(name));
-            _products.Add(new(i, "SKU_" + Pad(i, 6), category, name, Round(sale, 2), Round(cost, 2)));
+            _products.Add(new(i, "SKU_" + Pad(i, 6), category, name, (decimal)Round(sale, 2), Round(cost, 2)));
         }
     }
 
@@ -269,6 +269,8 @@ public sealed partial class SampleDataGenerator
     private static string I(int value) => value.ToString(CultureInfo.InvariantCulture);
     /// <summary>文化无关最短十进制格式, 禁用科学计数以兼容 CSV 模型分区.</summary>
     private static string F(double value) => value.ToString("0.###############################", CultureInfo.InvariantCulture);
+    /// <summary>将已定价到分的单价、成交额或两位折扣以十进制直接写入 CSV.</summary>
+    private static string F(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
     /// <summary>CSV 统一日期格式.</summary>
     private static string D(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     /// <summary>业务编号零填充, 超过宽度时保留全部数字.</summary>

@@ -4,6 +4,8 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 流式生成订单与折扣, 结算库存并累计门店销售实绩.
 
+using System.Globalization;
+
 namespace PbiUtils.Application.SampleData;
 
 public sealed partial class SampleDataGenerator
@@ -97,16 +99,40 @@ public sealed partial class SampleDataGenerator
             var product = _products[sku];
             var quantity = RoundInt(5 * _random.NextDouble() * UnitCountFactor[StoreFactorIndex(store.Id, UnitCountFactor.Length)] * UnitCountFactor[sku % 5] * ProductPopularity[sku % 29] *
                 CategorySeasonFactor(product.Category, year, month) * IndustrySeasonFactor(customerIndex, year, month)) + 1;
-            var discount = Discount(store.DiscountClass, sku, customerIndex, month) * DiscountSeasonFactor(store, product.Category, year, month);
-            // 金额按未舍入折扣计算, CSV 折扣仅显示 2 位; 保留上游口径而不从显示比例反算.
-            var amount = Round(product.SalePrice * quantity * discount, 2);
+            var seasonalDiscount = Discount(store.DiscountClass, sku, customerIndex, month) * DiscountSeasonFactor(store, product.Category, year, month);
+            var discount = decimal.Round((decimal)seasonalDiscount, 2, MidpointRounding.AwayFromZero);
+            var amount = SaleAmount(product.SalePrice, discount, quantity);
             _idItem = checked(_idItem + 1);
-            writer.Write([I(_idItem), orderCode, product.Code, F(product.SalePrice), F(Round(discount, 2)), I(quantity), F(amount)]);
+            writer.Write([I(_idItem), orderCode, product.Code, F(product.SalePrice), F(discount), I(quantity), F(amount)]);
             _nItems = checked(_nItems + 1);
             if (!quantities.ContainsKey(product.Code)) keys.Add(product.Code);
             quantities[product.Code] = checked(quantities.GetValueOrDefault(product.Code) + quantity);
-            AccumulateStoreSales(store.Code, date, (decimal)amount);
+            AccumulateStoreSales(store.Code, date, amount);
         }
+    }
+
+    /// <summary>按明细单价、成交折扣和件数正向计价, 仅在行总额上四舍五入到分.</summary>
+    private static decimal SaleAmount(decimal unitPrice, decimal discount, long quantity) =>
+        decimal.Round(unitPrice * discount * quantity, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>按历史明细自身的单价、折扣和已核验数量复算成交额, 不一致或超出范围时报告 CSV 行列.</summary>
+    private decimal ValidateHistoricalSale(string[] row, int line, long quantity)
+    {
+        const string file = SampleTables.FileOrderItem;
+        var price = ReadMoney(row, 3, file, line);
+        if (!decimal.TryParse(row[4], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var discount) ||
+            discount != decimal.Round(discount, 2))
+            throw InvalidField(file, line, 4, "折扣比例须为最多两位小数的非负数", "The discount must be nonnegative with at most two decimal places");
+        var amount = ReadMoney(row, 6, file, line);
+        try
+        {
+            if (SaleAmount(price, discount, quantity) == amount) return amount;
+        }
+        catch (OverflowException)
+        {
+            throw InvalidField(file, line, 6, "复算销售金额超出范围", "The calculated sales amount is out of range");
+        }
+        throw InvalidField(file, line, 6, "销售金额与单价 × 折扣比例 × 数量四舍五入到分的结果不一致", "The sales amount differs from unit price × discount × quantity rounded to cents");
     }
 
     /// <summary>折扣优先级为门店类别, 产品索引, 客户行业, 职业, 默认无折扣.</summary>

@@ -180,9 +180,9 @@ public static class TmdlFormatter
         _ => Language.Opaque
     };
 
-    /// <summary>调用现有的保真格式化器, 其中的取消、语法及容量错误向调用方传播.</summary>
+    /// <summary>按 TMDL 已确定的 M 或 DAX 正文槽格式化, 返回无定义头的内容, 取消、语法及容量错误向调用方传播.</summary>
     private static string FormatExpression(string source, Language language, CancellationToken token) => language == Language.M
-        ? PowerQueryFormatter.Format(source, token) : DaxFormatter.Format(source, DaxFormattingStyle.Long, token);
+        ? PowerQueryFormatter.Format(source, token) : DaxFormatter.FormatExpression(source, token);
 
     /// <summary>按表达式布局选择行内、普通块或逐字围栏. TOM 只在围栏内保留物理行末空白.</summary>
     private static void WriteExpression(StringBuilder output, string value, string indent, string firstEnding, string lastEnding)
