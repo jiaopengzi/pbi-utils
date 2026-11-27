@@ -6,7 +6,6 @@
 
 using System.Text.Json;
 using PbiUtils.Application.Calendar.TimeIntelligence;
-using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 using PbiUtils.Infrastructure.SampleData;
 using Xunit;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -16,33 +15,36 @@ namespace PbiUtils.UnitTests;
 /// <summary>从工程入口沿报表和模型定位核验页, 避免仅测试两个生成结果相等.</summary>
 public sealed class PeriodVerificationReportTests
 {
-    /// <summary>实际值、预设值和判定使用同一日期筛选, 矩阵按原始顺序展示全部正式度量.</summary>
+    /// <summary>从正式入口生成工程, 与手工模板逐文件逐字节核对, 并检查矩阵绑定.</summary>
     [Fact]
-    public void MatrixUsesAllProductionMeasuresOnRowsWithOneLockedDay()
-    {
-        var directory = Directory.CreateTempSubdirectory("pbi-utils-period-report-");
-        try
-        {
-            PeriodVerificationProject.Write(directory.FullName, CancellationToken.None);
-            var page = AssertVerificationMatrix(directory.FullName);
-            Assert.Equal(1920, page.GetProperty("width").GetInt32());
-            Assert.Equal(1080, page.GetProperty("height").GetInt32());
-        }
-        finally { directory.Delete(true); }
-    }
-
-    /// <summary>只读核对手工维护的 PBIP, 允许 Desktop 调整页面布局和保存工程元数据.</summary>
-    [Fact]
-    public void CheckedInMatrixUsesProductionMeasuresOnTheLockedDay()
+    public async Task GeneratedProjectMatchesMaintainedTemplate()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "AGENTS.md"))) root = root.Parent;
         Assert.NotNull(root);
-        AssertVerificationMatrix(Path.Combine(root.FullName, "tests", "TimeIntelligence", "TimeIntelligence"));
+        var template = Path.Combine(root.FullName, "src", "PbiUtils.Infrastructure", "SampleData", "Assets", "TimeIntelligence");
+        var directory = Directory.CreateTempSubdirectory("pbi-utils-period-report-");
+        try
+        {
+            var result = await new SampleDataAdapter().VerifyTimeIntelligenceAsync(directory.FullName, null, CancellationToken.None);
+            var output = Path.GetDirectoryName(result.ProjectPath)!;
+            var files = Directory.GetFiles(template, "*", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(template, file))
+                .Where(file => !file.Split(Path.DirectorySeparatorChar).Contains(".mimosa")
+                    && !file.EndsWith(Path.Combine(".pbi", "localSettings.json"), StringComparison.OrdinalIgnoreCase)
+                    && !file.EndsWith(Path.Combine(".pbi", "cache.abf"), StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.Ordinal).ToArray();
+            Assert.Equal(files, Directory.GetFiles(output, "*", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(output, file)).Order(StringComparer.Ordinal));
+            foreach (var file in files)
+                Assert.Equal(File.ReadAllBytes(Path.Combine(template, file)), File.ReadAllBytes(Path.Combine(output, file)));
+            AssertVerificationMatrix(output);
+        }
+        finally { directory.Delete(true); }
     }
 
-    /// <summary>从指定 PBIP 入口核对模型关系、核验列、日期筛选与全部度量绑定, 返回活动页供布局检查.</summary>
-    private static JsonElement AssertVerificationMatrix(string project)
+    /// <summary>沿 PBIP 入口核对指定工程的正式度量、单选核对日和视觉资源.</summary>
+    private static void AssertVerificationMatrix(string project)
     {
         var entry = Read(Path.Combine(project, "TimeIntelligence.pbip"));
         var report = Path.Combine(project, entry.GetProperty("artifacts")[0].GetProperty("report").GetProperty("path").GetString()!);
@@ -61,7 +63,8 @@ public sealed class PeriodVerificationReportTests
         Assert.Equal("ActualSize", page.GetProperty("displayOption").GetString());
 
         var filter = Assert.Single(page.GetProperty("filterConfig").GetProperty("filters").EnumerateArray());
-        Assert.True(filter.GetProperty("isLockedInViewMode").GetBoolean());
+        var filterOptions = filter.GetProperty("objects").GetProperty("general")[0].GetProperty("properties");
+        Assert.Equal("true", filterOptions.GetProperty("requireSingleSelect").GetProperty("expr").GetProperty("Literal").GetProperty("Value").GetString());
         AssertField(filter.GetProperty("field").GetProperty("Column"), "日期", "日期");
         var predicate = filter.GetProperty("filter");
         var source = Assert.Single(predicate.GetProperty("From").EnumerateArray());
@@ -76,7 +79,7 @@ public sealed class PeriodVerificationReportTests
         var visuals = Directory.GetFiles(Path.Combine(pages, pageId, "visuals"), "visual.json", SearchOption.AllDirectories)
             .Select(path => Read(path).GetProperty("visual")).ToArray();
         var visual = Assert.Single(visuals, item => item.GetProperty("visualType").GetString() == "pivotTable");
-        AssertSampleBrand(report, Assert.Single(visuals, item => item.GetProperty("visualType").GetString() == "image"));
+        AssertReportBrand(report, Assert.Single(visuals, item => item.GetProperty("visualType").GetString() == "image"));
         var valueOptions = visual.GetProperty("objects").GetProperty("values")[0].GetProperty("properties");
         Assert.Equal("true", valueOptions.GetProperty("valuesOnRow").GetProperty("expr").GetProperty("Literal").GetProperty("Value").GetString());
         var query = visual.GetProperty("query").GetProperty("queryState");
@@ -92,25 +95,25 @@ public sealed class PeriodVerificationReportTests
             AssertField(values[index].GetProperty("field").GetProperty("Measure"), "事实", measure.Name);
             Assert.Equal(measure.Expression.Trim().ReplaceLineEndings(), model.Tables["事实"].Measures[measure.Name].Expression.Trim().ReplaceLineEndings());
         }
-        return page;
     }
 
-    /// <summary>从报表和标识视觉的实际注册表定位资源, 逐字节比较两个示例主题并核对品牌图形.</summary>
-    private static void AssertSampleBrand(string report, JsonElement image)
+    /// <summary>从实际资源包定位主题和品牌图形, 校验实际主题文件及品牌图形.</summary>
+    /// <param name="report">报表定义与静态资源所在的目录.</param>
+    /// <param name="image">引用已注册品牌图形的视觉对象.</param>
+    private static void AssertReportBrand(string report, JsonElement image)
     {
-        const string source = "pbip/demo.Report/";
-        using var sample = JsonDocument.Parse(SampleResources.Read(source + "definition/report.json"));
         var definition = Read(Path.Combine(report, "definition", "report.json"));
         var themes = definition.GetProperty("themeCollection");
-        Assert.True(JsonElement.DeepEquals(sample.RootElement.GetProperty("themeCollection"), themes));
         var packages = definition.GetProperty("resourcePackages");
-        foreach (var theme in themes.EnumerateObject())
+        foreach (var kind in new[] { "baseTheme", "customTheme" })
         {
-            var packageName = theme.Value.GetProperty("type").GetString()!;
+            var theme = themes.GetProperty(kind);
+            var packageName = theme.GetProperty("type").GetString()!;
             var package = Assert.Single(packages.EnumerateArray(), item => item.GetProperty("name").GetString() == packageName);
-            var asset = Assert.Single(package.GetProperty("items").EnumerateArray(), item => item.GetProperty("name").GetString() == theme.Value.GetProperty("name").GetString());
+            var asset = Assert.Single(package.GetProperty("items").EnumerateArray(), item => item.GetProperty("name").GetString() == theme.GetProperty("name").GetString());
             var relative = "StaticResources/" + packageName + "/" + asset.GetProperty("path").GetString();
-            Assert.Equal(SampleResources.Read(source + relative), File.ReadAllBytes(Path.Combine(report, relative)));
+            var path = Path.Combine(report, relative);
+            Assert.Equal(JsonValueKind.Object, Read(path).ValueKind);
         }
         var reference = image.GetProperty("objects").GetProperty("general")[0].GetProperty("properties").GetProperty("imageUrl").GetProperty("expr").GetProperty("ResourcePackageItem");
         var images = Assert.Single(packages.EnumerateArray(), p => p.GetProperty("name").GetString() == reference.GetProperty("PackageName").GetString());

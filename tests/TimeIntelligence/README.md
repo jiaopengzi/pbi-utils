@@ -1,10 +1,10 @@
 # 逐项核对时间智能
 
-用 Power BI Desktop 打开 [TimeIntelligence.pbip](TimeIntelligence/TimeIntelligence.pbip)。仓库中的报表使用 **1280 × 720** 画布，按“实际大小”显示。核对日固定为 **2026-11-27**。矩阵每行对应一个期间度量，可以并排查看“实际值”“预设值”和“判定”，共 51 项。如果 Desktop 提示加载数据，请先刷新模型。
+用 Power BI Desktop 打开 [TimeIntelligence.pbip](../../src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/TimeIntelligence.pbip)。仓库中的报表使用 **1280 × 720** 画布，按“实际大小”显示。核对日固定为 **2026-11-27**。矩阵每行对应一个期间度量，可以并排查看“实际值”“预设值”和“判定”，共 51 项。如果 Desktop 提示加载数据，请先刷新模型。
 
 ## 人工复核预设值
 
-日期表和事实表都覆盖 2025-01-01 至 2026-12-31。每天一笔，首日金额为 1，此后每天增加 1。连续期间的累计金额可按 `(首日金额 + 末日金额) × 天数 ÷ 2` 复算，天数含首尾两日。矩阵中的“通过”表示实际值与该日预设相符。复核业务口径时，可逐项查看 `basis` 记录的日期或算式，以及 `numerator`、`denominator` 记录的分子和分母。百分比按底层比率核对。[完整预设清单](../../src/PbiUtils.Infrastructure/Calendar/TimeIntelligence/expected.json)
+日期表和事实表都覆盖 2025-01-01 至 2026-12-31。每天一笔，首日金额为 1，此后每天增加 1。连续期间的累计金额可按 `(首日金额 + 末日金额) × 天数 ÷ 2` 复算，天数含首尾两日。矩阵中的“通过”表示实际值与该日预设相符。复核业务口径时，可逐项查看 `basis` 记录的日期或算式，以及 `numerator`、`denominator` 记录的分子和分母。百分比按底层比率核对。[完整预设清单](expected.json)
 
 | 期间 | 手算依据 | 预设值 |
 | --- | --- | ---: |
@@ -17,7 +17,7 @@
 
 ## 自动复测
 
-修改期间公式后，可用 [Test-PeriodMatrix.ps1](Test-PeriodMatrix.ps1) 批量复测。在 Desktop 中打开要验证的 PBIP，等待模型加载完成，再从仓库根目录运行以下命令。脚本按工程路径只读连接对应的 Desktop 实例，默认检查本目录附带的工程。
+修改期间公式后，可用 [Test-PeriodMatrix.ps1](Test-PeriodMatrix.ps1) 批量复测。在 Desktop 中打开要验证的 PBIP，等待模型加载完成，再从仓库根目录运行以下命令。脚本按工程路径只读连接对应的 Desktop 实例，默认检查产品模板目录中的工程。
 
 ```powershell
 pwsh -NoProfile -File ./tests/TimeIntelligence/Test-PeriodMatrix.ps1

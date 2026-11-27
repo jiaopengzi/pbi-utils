@@ -8,7 +8,7 @@
 .SYNOPSIS
 核对已在 Power BI Desktop 打开的时间智能验证工程. 不一致或无法核验时以异常结束.
 .PARAMETER Project
-已打开的 TimeIntelligence.pbip 绝对或相对路径. 默认取 tests 附带的工程.
+已打开的 TimeIntelligence.pbip 绝对或相对路径. 默认取产品资源目录中的手工模板.
 .PARAMETER ClientDirectory
 包含 Microsoft.AnalysisServices.AdomdClient.dll 的 pbi-utils 发布目录.
 .OUTPUTS
@@ -16,7 +16,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Project = (Join-Path $PSScriptRoot 'TimeIntelligence/TimeIntelligence.pbip'),
+    [string]$Project = (Join-Path $PSScriptRoot '../../src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/TimeIntelligence.pbip'),
     [string]$ClientDirectory = (Join-Path $PSScriptRoot '../../artifacts/build/release/win-x64/without-dotnet')
 )
 $ErrorActionPreference = 'Stop'
@@ -81,7 +81,7 @@ EVALUATE ROW (
         throw "两年事实、日期或活动关系不符合夹具: $($facts -join ', ')"
     }
 
-    $oracle = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../src/PbiUtils.Infrastructure/Calendar/TimeIntelligence/expected.json') | ConvertFrom-Json
+    $oracle = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'expected.json') | ConvertFrom-Json
     if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '独立预设必须覆盖 51 个不同的期间.' }
     if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '预设清单应包含 51 个不同的期间.' }
     $fields = for ($i = 0; $i -lt $oracle.Count; $i++) {

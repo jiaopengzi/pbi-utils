@@ -12,8 +12,8 @@
 # 内嵌 PBIP 来源快照的大小、哈希和基线绑定原始 CRLF 字节.
 /src/PbiUtils.Infrastructure/Scaffolding/Assets/pbip/** text=auto eol=crlf
 /src/PbiUtils.Infrastructure/SampleData/Assets/** text=auto eol=crlf
-# 验证报表随工程分发的主题与以上示例原件保持相同字节.
-/tests/TimeIntelligence/TimeIntelligence/TimeIntelligence.Report/StaticResources/**/*.json text=auto eol=crlf
+# 手动维护的时间智能工程按 Desktop 保存的原始字节打包.
+/src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/** -text whitespace=cr-at-eol
 # 来源 CSV 使用混合行尾, 按原始字节保存, 不参与文本换行转换.
 /src/PbiUtils.Infrastructure/SampleData/Assets/*.csv -text whitespace=cr-at-eol
 

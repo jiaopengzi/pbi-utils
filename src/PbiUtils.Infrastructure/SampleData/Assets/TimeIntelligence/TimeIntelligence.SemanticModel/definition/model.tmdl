@@ -1,0 +1,12 @@
+model Model
+	culture: zh-CN
+	discourageImplicitMeasures
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table 日期
+ref table 事实
+ref table 核验
+

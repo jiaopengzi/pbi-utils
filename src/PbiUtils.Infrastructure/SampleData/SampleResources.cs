@@ -50,16 +50,11 @@ internal static partial class SampleResources
             if (calendarContent is not null) File.WriteAllBytes(Path.Combine(directory, CalendarPath), calendarContent);
             return;
         }
-        using var manifest = JsonDocument.Parse(Read("manifest.json"));
-        var resources = manifest.RootElement.GetProperty("files").EnumerateArray().Select(entry => entry.GetProperty("path").GetString()!)
-            .Where(name => name.StartsWith("pbip/", StringComparison.Ordinal)).ToArray();
-        if (resources.Length == 0 || !resources.ToHashSet(StringComparer.Ordinal).SetEquals(ResourceNames.Keys.Where(name => name.StartsWith("pbip/", StringComparison.Ordinal))))
-            throw TemplateError();
-        foreach (var resource in resources)
+        WriteTemplateFiles(directory, "pbip/", PrepareContent, cancellationToken);
+
+        // 仅为零售示例绑定输出路径及按需调整日期表.
+        byte[] PrepareContent(string relative, byte[] content)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var relative = resource["pbip/".Length..];
-            var content = Read(resource);
             if (relative == ExpressionPath)
             {
                 var text = Encoding.UTF8.GetString(content);
@@ -71,6 +66,28 @@ internal static partial class SampleResources
                 content = Encoding.UTF8.GetBytes(text);
             }
             else if (relative == CalendarPath && calendarContent is not null) content = calendarContent;
+            return content;
+        }
+    }
+
+    /// <summary>按资源清单逐文件释放指定模板到私有暂存目录. 可选择转换文件内容, 清单不完整时拒绝发布.</summary>
+    /// <param name="directory">调用者控制的私有暂存目录.</param>
+    /// <param name="prefix">内嵌模板目录及末尾斜杠.</param>
+    /// <param name="prepareContent">可选的内容转换, 接收模板内相对路径及原始字节.</param>
+    /// <param name="cancellationToken">每次写入资源前检查取消.</param>
+    internal static void WriteTemplateFiles(string directory, string prefix, Func<string, byte[], byte[]>? prepareContent, CancellationToken cancellationToken)
+    {
+        using var manifest = JsonDocument.Parse(Read("manifest.json"));
+        var resources = manifest.RootElement.GetProperty("files").EnumerateArray().Select(entry => entry.GetProperty("path").GetString()!)
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        if (resources.Length == 0 || !resources.ToHashSet(StringComparer.Ordinal).SetEquals(ResourceNames.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal))))
+            throw TemplateError();
+        foreach (var resource in resources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var relative = resource[prefix.Length..];
+            var content = Read(resource);
+            if (prepareContent is not null) content = prepareContent(relative, content);
             var target = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllBytes(target, content);

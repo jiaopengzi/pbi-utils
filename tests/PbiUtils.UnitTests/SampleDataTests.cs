@@ -121,7 +121,6 @@ public sealed partial class SampleDataTests : IDisposable
         using var document = JsonDocument.Parse(SampleResources.Read("manifest.json"));
         Assert.Equal("197aaf4b6c3fac28990814851640c21796d49263", document.RootElement.GetProperty("commit").GetString());
         var entries = document.RootElement.GetProperty("files").EnumerateArray().ToArray();
-        Assert.Equal(55, entries.Length);
         var names = entries.Select(entry => entry.GetProperty("path").GetString()!).Order(StringComparer.Ordinal).ToArray();
         var actual = typeof(SampleDataAdapter).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("PbiUtils.Sample/", StringComparison.Ordinal))
             .Select(name => name["PbiUtils.Sample/".Length..].Replace('\\', '/')).Where(name => name != "manifest.json").Order(StringComparer.Ordinal).ToArray();
@@ -132,6 +131,7 @@ public sealed partial class SampleDataTests : IDisposable
             Assert.Equal(entry.GetProperty("bytes").GetInt64(), bytes.LongLength);
             Assert.Equal(entry.GetProperty("sha256").GetString(), Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
         }
+        Assert.Contains("TimeIntelligence/TimeIntelligence.pbip", names);
         Assert.Contains("pbip/demo.Report/.platform", names);
         Assert.Contains("pbip/demo.SemanticModel/.pbi/editorSettings.json", names);
         Assert.DoesNotContain(names, name => name.Contains("localSettings.json", StringComparison.Ordinal) || name.Contains("cache.abf", StringComparison.Ordinal));

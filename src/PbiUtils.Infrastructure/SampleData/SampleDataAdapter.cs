@@ -13,7 +13,6 @@ using PbiUtils.Application;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Calendar;
-using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 
 using static PbiUtils.Infrastructure.SampleData.SampleOutputDirectory;
 using static PbiUtils.Infrastructure.SampleData.SampleDataPublication;
@@ -47,15 +46,16 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
     public Task<TimeIntelligenceSampleResult> VerifyTimeIntelligenceAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken) =>
         ExecuteAsync(outputPath, root =>
         {
-            const string entry = PeriodVerificationProject.Project + ".pbip";
-            var destination = Path.Combine(root, PeriodVerificationProject.Project);
+            const string project = "TimeIntelligence";
+            const string entry = project + ".pbip";
+            var destination = Path.Combine(root, project);
             RequireNewDirectory(destination);
             // 已选父目录可能有写权限而其上一级没有. 若父目录尚未创建, 在同盘上级暂存并于提交时创建.
             var stage = CreateStage(Directory.Exists(root) ? destination : root);
             var published = false;
             try
             {
-                PeriodVerificationProject.Write(stage, cancellationToken);
+                SampleResources.WriteTemplateFiles(stage, project + "/", null, cancellationToken);
                 if (!File.Exists(Path.Combine(stage, entry))) throw new AppException("SAMPLE_IO_FAILED", "验证工程缺少 PBIP 入口.", 4);
                 ValidateRoot(root);
                 RequireNewDirectory(destination);

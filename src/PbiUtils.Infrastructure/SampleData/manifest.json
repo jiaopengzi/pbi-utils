@@ -274,6 +274,126 @@
       "sha256": "5c1c82c5f6ec59fa179cdd2f527ae2c12b77dbd512d24e3fea351990a333a4a9",
       "bytes": 1886,
       "path": "province.csv"
+    },
+    {
+      "sha256": "12a24de62907fd6c81fff066d7db4d98180f6c35056461f110a03d0023d396b8",
+      "bytes": 45,
+      "path": "TimeIntelligence/.gitignore"
+    },
+    {
+      "sha256": "69fc9eb4ab2adb3d3955475908abe9ea248d92c474396ee6a77c646cc83ab616",
+      "bytes": 259,
+      "path": "TimeIntelligence/TimeIntelligence.pbip"
+    },
+    {
+      "sha256": "9df0b1317c2afacf7f2a949ba6e5a07ebfaa1ed45a6e301142e2d2bc7409c6da",
+      "bytes": 310,
+      "path": "TimeIntelligence/TimeIntelligence.Report/.platform"
+    },
+    {
+      "sha256": "9417850400f260d5169e5b472c8beffd66dcc9c8ed208b8effaf34002ce80823",
+      "bytes": 2611,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/page.json"
+    },
+    {
+      "sha256": "718aac3cf4d3ad4e080795992b333ce4a46bbfb3820c53ca8c9bbe474d4d0c13",
+      "bytes": 3369,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/3acf27a419ec4b47aba1/visual.json"
+    },
+    {
+      "sha256": "1e19c494314e7c63a6c9ffde4cf09623056427f91161021b2fb42d45487ba253",
+      "bytes": 2548,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/6b08320d81454166aa42/visual.json"
+    },
+    {
+      "sha256": "6b4c24e1bb48a30b68206e42ababa72ae2dea1d6586a5bdabe3c293f1e297047",
+      "bytes": 48209,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/d3a9b712655c44ba83d8/visual.json"
+    },
+    {
+      "sha256": "3c6ea33e58340ec71ffaf6412250df3ac4caf0592556cb5d8f0dda50c34020d7",
+      "bytes": 224,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/pages.json"
+    },
+    {
+      "sha256": "c3e2a42bba1f4fd84c91b8d9a0bbdcf51f70d162b853745599de68af7c278934",
+      "bytes": 1671,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/report.json"
+    },
+    {
+      "sha256": "c8bdd966a85f1eaab4312d2096b6d7b508243e4d7bc5a4d25af3cfcb1056a4e7",
+      "bytes": 152,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition/version.json"
+    },
+    {
+      "sha256": "27265f3e26f57961c828eb18495596e6e42e5328edc63ea0d7220522e66f411c",
+      "bytes": 250,
+      "path": "TimeIntelligence/TimeIntelligence.Report/definition.pbir"
+    },
+    {
+      "sha256": "a7e9c8c7af6663c1571d751b6070a092a76df83c4321055a608ceccf202b57f5",
+      "bytes": 779,
+      "path": "TimeIntelligence/TimeIntelligence.Report/StaticResources/RegisteredResources/jiaopengzi-logo.svg"
+    },
+    {
+      "sha256": "520ee82c5213fdfa9b76437cd70f05c5941389cee80b9ce2439911b75f711bab",
+      "bytes": 12187,
+      "path": "TimeIntelligence/TimeIntelligence.Report/StaticResources/RegisteredResources/jiaopengzi8042138371406811.json"
+    },
+    {
+      "sha256": "3122312ec76734dcc02688f2899433dd41f95e01608654f20022c376caf1b241",
+      "bytes": 99979,
+      "path": "TimeIntelligence/TimeIntelligence.Report/StaticResources/SharedResources/BaseThemes/Fluent2-CY26SU11.json"
+    },
+    {
+      "sha256": "993662478760e2bcbc0184d6260711ae0b7cdb3867354581e7fd56609ca6ec97",
+      "bytes": 317,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/.pbi/editorSettings.json"
+    },
+    {
+      "sha256": "e188eb56dac2ca37a11ffa0db3abe9ef1787418e8c59f8948e3e238987c928e9",
+      "bytes": 317,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/.platform"
+    },
+    {
+      "sha256": "822c914b643bca32bb20abd8a762df8204a1b9ef02acc2bc7348727f6699cb96",
+      "bytes": 39,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/database.tmdl"
+    },
+    {
+      "sha256": "96b40611cca4804213cf9dedbfe1da40e877a92480a027348a3466aba68d72cc",
+      "bytes": 208,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/model.tmdl"
+    },
+    {
+      "sha256": "0e7ac7b83ea87e6f5a41a6ce1e087c457b8c6612f0d4b85f47ffdf17419f4e5f",
+      "bytes": 107,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/relationships.tmdl"
+    },
+    {
+      "sha256": "dc4185abb49aeb48fdbce75c8e6a93f1072ec510c91dddc36d07818146cb0f1d",
+      "bytes": 50003,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/事实.tmdl"
+    },
+    {
+      "sha256": "cb4d922b364163a2e5962fb5f4aa3c0ed6d651f97995d34e0a7dabc9a544f2d7",
+      "bytes": 446,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/日期.tmdl"
+    },
+    {
+      "sha256": "4e8320e7c26c1a5599387ddc50462b8fdb0e2fce4c85b74cc857499b8f038ca3",
+      "bytes": 7676,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/核验.tmdl"
+    },
+    {
+      "sha256": "73a1ae4c89d7488f553788adc772a04c805d1c9e0d7333e2b2b5476aad8e5a5f",
+      "bytes": 170,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition.pbism"
+    },
+    {
+      "sha256": "d8d0f6b467ed38fab263f4e4ab6507e64a398c740366320d8dd6706e1d539aa2",
+      "bytes": 1203,
+      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/diagramLayout.json"
     }
   ],
   "upstream": "https://github.com/jiaopengzi/Power-BI-custom-sample-data",

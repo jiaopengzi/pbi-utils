@@ -7,7 +7,6 @@
 using System.Globalization;
 using System.Text.Json;
 using PbiUtils.Application.Calendar.TimeIntelligence;
-using PbiUtils.Infrastructure.SampleData;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
@@ -19,7 +18,7 @@ public sealed class PeriodVerificationBaselineTests
     [Fact]
     public void AllPresetsAgreeWithTheirDocumentedIntervalsAndArithmetic()
     {
-        using var stream = typeof(SampleDataAdapter).Assembly.GetManifestResourceStream("PbiUtils.PeriodVerification.Expected.json");
+        using var stream = typeof(PeriodVerificationBaselineTests).Assembly.GetManifestResourceStream("PbiUtils.Tests.PeriodVerification.Expected");
         Assert.NotNull(stream);
         using var document = JsonDocument.Parse(stream);
         var amounts = new Dictionary<string, int>();

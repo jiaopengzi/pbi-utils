@@ -14,6 +14,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../src/PbiUtils.Host/PbiUtils.Host.csproj" />
     <Compile Include="../Support/UdfPackageFixture.cs" Link="Support/UdfPackageFixture.cs" />
+    <EmbeddedResource Include="../TimeIntelligence/expected.json" LogicalName="PbiUtils.Tests.PeriodVerification.Expected" />
     <Content Include="../contracts/bridge.json" Link="bridge-contracts.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Fixtures/Scaffolding/lunar-2000-2099-v1.bin" LogicalName="PbiUtils.Tests.Scaffolding.Lunar.v1" />
     <EmbeddedResource Include="Fixtures/DaxFormatting/oracle.json" LogicalName="PbiUtils.Tests.DaxFormatting.Oracle" />
