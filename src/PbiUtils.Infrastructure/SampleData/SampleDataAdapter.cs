@@ -55,7 +55,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
             var published = false;
             try
             {
-                SampleResources.WriteTemplateFiles(stage, project + "/", null, cancellationToken);
+                SampleResources.WriteTemplateFiles(stage, "pbip/" + project + "/", null, cancellationToken);
                 if (!File.Exists(Path.Combine(stage, entry))) throw new AppException("SAMPLE_IO_FAILED", "验证工程缺少 PBIP 入口.", 4);
                 ValidateRoot(root);
                 RequireNewDirectory(destination);

@@ -13,7 +13,7 @@
 /src/PbiUtils.Infrastructure/Scaffolding/Assets/pbip/** text=auto eol=crlf
 /src/PbiUtils.Infrastructure/SampleData/Assets/** text=auto eol=crlf
 # 手动维护的时间智能工程按 Desktop 保存的原始字节打包.
-/src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/** -text whitespace=cr-at-eol
+/src/PbiUtils.Infrastructure/SampleData/Assets/pbip/TimeIntelligence/** -text whitespace=cr-at-eol
 # 来源 CSV 使用混合行尾, 按原始字节保存, 不参与文本换行转换.
 /src/PbiUtils.Infrastructure/SampleData/Assets/*.csv -text whitespace=cr-at-eol
 

@@ -116,7 +116,7 @@ pbi-utils 读取 Desktop 中的在线语义模型，不直接解包或改写 PBI
 
 更新已有日期表时，如果界面提示将移除旧 `Holiday` 列，请先检查报表视觉对象是否仍引用它。模型内仍有依赖时，应用会阻止此次更新。每个时间智能指标直接使用所选基础度量值和日期列，单独勾选差值或增长率也只生成该项。去年同周沿用日期整表筛选，按周一开始的公历周号取去年整周。
 
-展开“生成时间智能”后，在页底的“时间智能验证示例”中点击“指定存放目录”，再点击“生成验证示例”。完成后点击“打开存放目录”，进入 `TimeIntelligence` 子目录打开 `TimeIntelligence.pbip`。矩阵以 **2026-11-27** 为核对日，每个期间一行，并排显示实际值、预设值和判定。数据覆盖 2025 和 2026 两个完整公历年，每天一条，金额从 1 递增到 730。当天金额为 696，从当周周一到周五的累计金额为 3,470。可直接打开[随应用分发的手工模板](src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/TimeIntelligence.pbip)，或使用命令行生成。
+展开“生成时间智能”后，在页底的“时间智能验证示例”中点击“指定存放目录”，再点击“生成验证示例”。完成后点击“打开存放目录”，进入 `TimeIntelligence` 子目录打开 `TimeIntelligence.pbip`。矩阵以 **2026-11-27** 为核对日，每个期间一行，并排显示实际值、预设值和判定。数据覆盖 2025 和 2026 两个完整公历年，每天一条，金额从 1 递增到 730。当天金额为 696，从当周周一到周五的累计金额为 3,470。可直接打开[随应用分发的手工模板](src/PbiUtils.Infrastructure/SampleData/Assets/pbip/TimeIntelligence/TimeIntelligence.pbip)，或使用命令行生成。
 
 ```powershell
 pbi-utils sample generate --verify-time-intelligence --output "D:\PowerBI验证"

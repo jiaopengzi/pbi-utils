@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url"
 import { snapshotFrontendInputs } from "../../scripts/frontend-inputs"
 
 const fixtures: string[] = []
-const unitTemplate = "src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo.SemanticModel/definition/tables/Unit.tmdl"
+const unitTemplate = "src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo/demo.SemanticModel/definition/tables/Unit.tmdl"
 const scriptPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../scripts/frontend-inputs.ts")
 
 /** 创建独立仓库文件树并返回根目录; 文件创建失败直接抛出, 测试结束后统一删除. */

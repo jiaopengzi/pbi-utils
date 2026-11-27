@@ -22,7 +22,7 @@ public sealed class PeriodVerificationReportTests
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "AGENTS.md"))) root = root.Parent;
         Assert.NotNull(root);
-        var template = Path.Combine(root.FullName, "src", "PbiUtils.Infrastructure", "SampleData", "Assets", "TimeIntelligence");
+        var template = Path.Combine(root.FullName, "src", "PbiUtils.Infrastructure", "SampleData", "Assets", "pbip", "TimeIntelligence");
         var directory = Directory.CreateTempSubdirectory("pbi-utils-period-report-");
         try
         {

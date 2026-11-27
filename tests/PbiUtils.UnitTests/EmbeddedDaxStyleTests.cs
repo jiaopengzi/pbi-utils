@@ -19,7 +19,7 @@ public sealed partial class EmbeddedDaxStyleTests
 {
     /// <summary>固定已核验的所有活动 DAX 字符串的多重集合, 保护作者署名、多行 SVG、业务键值与格式串的逐字符语义.</summary>
     [Theory]
-    [InlineData("SampleData/Assets/pbip/demo.SemanticModel", "c638dab38e37d12d18679f8cc1fe145c9dd6011e05feab8419d40f2a8a25707e")]
+    [InlineData("SampleData/Assets/pbip/demo/demo.SemanticModel", "c638dab38e37d12d18679f8cc1fe145c9dd6011e05feab8419d40f2a8a25707e")]
     public void FormattingPreservesEveryBusinessLiteral(string model, string expected)
     {
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));
@@ -47,7 +47,7 @@ public sealed partial class EmbeddedDaxStyleTests
 
     /// <summary>真实度量正文持久化首个换行与顶格正文, 保证 Desktop 的定义头后不把 VAR 挤在同一行.</summary>
     [Theory]
-    [InlineData("SampleData/Assets/pbip/demo.SemanticModel")]
+    [InlineData("SampleData/Assets/pbip/demo/demo.SemanticModel")]
     public void MeasureBodiesPersistDefinitionHeaderLineBreak(string model)
     {
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));
@@ -64,7 +64,7 @@ public sealed partial class EmbeddedDaxStyleTests
 
     /// <summary>内置表达式与共享格式化器幂等一致, 活动变量使用 PascalCase, 最终均返回 Result.</summary>
     [Theory]
-    [InlineData("SampleData/Assets/pbip/demo.SemanticModel")]
+    [InlineData("SampleData/Assets/pbip/demo/demo.SemanticModel")]
     public void EmbeddedExpressionsFollowSharedStyle(string model)
     {
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));

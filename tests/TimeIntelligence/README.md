@@ -1,6 +1,6 @@
 # 逐项核对时间智能
 
-用 Power BI Desktop 打开 [TimeIntelligence.pbip](../../src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/TimeIntelligence.pbip)。仓库中的报表使用 **1280 × 720** 画布，按“实际大小”显示。核对日固定为 **2026-11-27**。矩阵每行对应一个期间度量，可以并排查看“实际值”“预设值”和“判定”，共 51 项。如果 Desktop 提示加载数据，请先刷新模型。
+用 Power BI Desktop 打开 [TimeIntelligence.pbip](../../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/TimeIntelligence/TimeIntelligence.pbip)。仓库中的报表使用 **1280 × 720** 画布，按“实际大小”显示。核对日固定为 **2026-11-27**。矩阵每行对应一个期间度量，可以并排查看“实际值”“预设值”和“判定”，共 51 项。如果 Desktop 提示加载数据，请先刷新模型。
 
 ## 人工复核预设值
 

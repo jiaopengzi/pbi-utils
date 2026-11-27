@@ -16,7 +16,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Project = (Join-Path $PSScriptRoot '../../src/PbiUtils.Infrastructure/SampleData/Assets/TimeIntelligence/TimeIntelligence.pbip'),
+    [string]$Project = (Join-Path $PSScriptRoot '../../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/TimeIntelligence/TimeIntelligence.pbip'),
     [string]$ClientDirectory = (Join-Path $PSScriptRoot '../../artifacts/build/release/win-x64/without-dotnet')
 )
 $ErrorActionPreference = 'Stop'

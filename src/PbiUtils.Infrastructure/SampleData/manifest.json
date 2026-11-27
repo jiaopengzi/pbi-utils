@@ -23,252 +23,252 @@
     {
       "sha256": "dd575e65a84f57dc7552b819f0cc529ee5f374f88151db26504b7aa8d9933696",
       "bytes": 298,
-      "path": "pbip/demo.Report/.platform"
+      "path": "pbip/demo/demo.Report/.platform"
     },
     {
       "sha256": "8e1a2c56289cad9daccab0534ee27a45cb6943727a3442bd79d240b97f400e25",
       "bytes": 11955,
-      "path": "pbip/demo.Report/StaticResources/RegisteredResources/jiaopengzi8100348133741206.json"
+      "path": "pbip/demo/demo.Report/StaticResources/RegisteredResources/jiaopengzi8100348133741206.json"
     },
     {
       "sha256": "ef2a5fdd68874fc40ceb6ece4847233539b27335c519ac63b6948aa243efb225",
       "bytes": 11736,
-      "path": "pbip/demo.Report/StaticResources/SharedResources/BaseThemes/CY21SU07.json"
+      "path": "pbip/demo/demo.Report/StaticResources/SharedResources/BaseThemes/CY21SU07.json"
     },
     {
       "sha256": "ea6c27ea07dc4b64bbb60c65d01d1b2cea15dc065075a75474f8c6fb0a183435",
       "bytes": 238,
-      "path": "pbip/demo.Report/definition.pbir"
+      "path": "pbip/demo/demo.Report/definition.pbir"
     },
     {
       "sha256": "5e266a28056a806dc4e427dc9ef205bac091eb406c61ae3490f5defea7c2aca2",
       "bytes": 750,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/page.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/page.json"
     },
     {
       "sha256": "39845b45f504e4a7dd69d86f3620c88b671466544e6a50c660421a1a64e58b4c",
       "bytes": 2495,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/27db28911d3a7a267080/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/27db28911d3a7a267080/visual.json"
     },
     {
       "sha256": "b414e49170c9a7c0e407b34b2fc8e3f6d097c305b353aacb46f473fada421644",
       "bytes": 5367,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/3a955f2d1a519d3e2e22/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/3a955f2d1a519d3e2e22/visual.json"
     },
     {
       "sha256": "30a1653b8c8a5778ef3985b289bba91cec5897703b1cdac4336ad49a5f91e7d9",
       "bytes": 2498,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/3f4c7fa4b304a601d743/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/3f4c7fa4b304a601d743/visual.json"
     },
     {
       "sha256": "84d386d1814a7ce627c0a16811b2f0d2b12e89295e246885e3439ab7d65c1c12",
       "bytes": 11063,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/489cc4d29b2f2e6b31d6/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/489cc4d29b2f2e6b31d6/visual.json"
     },
     {
       "sha256": "f7192ceddc9c216fea02b6d358111ec67aeb88b0627c87cd35c4052e958de3bd",
       "bytes": 2498,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/52b52e000be6d9194501/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/52b52e000be6d9194501/visual.json"
     },
     {
       "sha256": "883c50eb35021d2a224ac6d48323ebb3dac27967caf26b459adb43a0b79e4c70",
       "bytes": 11990,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/54d2a5ffc43f7c6cf201/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/54d2a5ffc43f7c6cf201/visual.json"
     },
     {
       "sha256": "0c65c29035b9ac3f120c6cdea2fd992b480e5c1517cf2a32da0b554ceeb0e94b",
       "bytes": 11473,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/558f930c54ac661522c9/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/558f930c54ac661522c9/visual.json"
     },
     {
       "sha256": "829f255622306ba596b39adc9550f0023946a6fcb34f295988cece0099f7a634",
       "bytes": 2497,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/73f12e93892e61e761db/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/73f12e93892e61e761db/visual.json"
     },
     {
       "sha256": "1dd0b8a6c027d279943abbcb717c25ad68d098cc7133c9a01d873209e6b9cf2c",
       "bytes": 2216,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/81f336d43a0a7400115b/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/81f336d43a0a7400115b/visual.json"
     },
     {
       "sha256": "df97cf4be6d2ccdb2e2835d40f48a98c2b9159b72fff3b55588fa1a0c533b3ee",
       "bytes": 2952,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/86eb301ce59baac560de/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/86eb301ce59baac560de/visual.json"
     },
     {
       "sha256": "ea625206e59c7e331cf5446915d8ec5d9ed76433630ba6f9cf4938c2b9ecd4b9",
       "bytes": 7070,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/89bc14267d9d7e763c57/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/89bc14267d9d7e763c57/visual.json"
     },
     {
       "sha256": "ef858c15aa606744bd35221a4b8bd7f47cae1ed99bf1e5ffb8176b1af4053a63",
       "bytes": 1920,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/9403af7079b680aa1724/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/9403af7079b680aa1724/visual.json"
     },
     {
       "sha256": "2f46b98290e43fe0e33fa84d128c0758fc6489ace8248b662fa7c0add39d7792",
       "bytes": 2474,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/9c1ee723e00a392c888e/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/9c1ee723e00a392c888e/visual.json"
     },
     {
       "sha256": "6dea8a56f66b1eb0d4ce258e46e21aaf64f789559f2c138b986b59be84b0c811",
       "bytes": 11065,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/a11bf139af50a08050d9/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/a11bf139af50a08050d9/visual.json"
     },
     {
       "sha256": "5c753d2e390df220ca401f8138611ee33fa6a8fa1500868b64179f30a57fddaa",
       "bytes": 2823,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/b41e049d760021032464/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/b41e049d760021032464/visual.json"
     },
     {
       "sha256": "4fc52146e797c364a7d1a01bcac1eb22421d0413ced3e7b3011554d8c630b2e7",
       "bytes": 23208,
-      "path": "pbip/demo.Report/definition/pages/ReportSection/visuals/f3df3ce031b7a34101b8/visual.json"
+      "path": "pbip/demo/demo.Report/definition/pages/ReportSection/visuals/f3df3ce031b7a34101b8/visual.json"
     },
     {
       "sha256": "1aaaeea512f8be9f6253e3f9c90962c8a67c2c16241f1db176040c259320af6b",
       "bytes": 210,
-      "path": "pbip/demo.Report/definition/pages/pages.json"
+      "path": "pbip/demo/demo.Report/definition/pages/pages.json"
     },
     {
       "sha256": "a8d38451991bc73b40988dff76aa92f7cf7a11cc32ef79127b317e61fd5bb8f3",
       "bytes": 2485,
-      "path": "pbip/demo.Report/definition/report.json"
+      "path": "pbip/demo/demo.Report/definition/report.json"
     },
     {
       "sha256": "c8bdd966a85f1eaab4312d2096b6d7b508243e4d7bc5a4d25af3cfcb1056a4e7",
       "bytes": 152,
-      "path": "pbip/demo.Report/definition/version.json"
+      "path": "pbip/demo/demo.Report/definition/version.json"
     },
     {
       "sha256": "13a7b55918c0b24bb8342cd82657499367437888606952712faa9e7b88dfae69",
       "bytes": 210,
-      "path": "pbip/demo.SemanticModel/.pbi/editorSettings.json"
+      "path": "pbip/demo/demo.SemanticModel/.pbi/editorSettings.json"
     },
     {
       "sha256": "644d978cde449375d3fc7e9b851903b513581e1fc64212ff38909b9499199d8b",
       "bytes": 305,
-      "path": "pbip/demo.SemanticModel/.platform"
+      "path": "pbip/demo/demo.SemanticModel/.platform"
     },
     {
       "sha256": "73a1ae4c89d7488f553788adc772a04c805d1c9e0d7333e2b2b5476aad8e5a5f",
       "bytes": 170,
-      "path": "pbip/demo.SemanticModel/definition.pbism"
+      "path": "pbip/demo/demo.SemanticModel/definition.pbism"
     },
     {
       "sha256": "e501870aeb4544d6cfcf06feb08104f4529119e9d97dc5e4e76af9820027a47b",
       "bytes": 217927,
-      "path": "pbip/demo.SemanticModel/definition/cultures/zh-CN.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/cultures/zh-CN.tmdl"
     },
     {
       "sha256": "822c914b643bca32bb20abd8a762df8204a1b9ef02acc2bc7348727f6699cb96",
       "bytes": 39,
-      "path": "pbip/demo.SemanticModel/definition/database.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/database.tmdl"
     },
     {
       "sha256": "83d6e2cf9c9a3d4de3874f1cc4102d19fce382024a704edd0cf3a11b72a5f5cb",
       "bytes": 27203,
-      "path": "pbip/demo.SemanticModel/definition/expressions.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/expressions.tmdl"
     },
     {
       "sha256": "e38cab687fb90ee05d6f49986e8a77e8aa63f36fe9f1a3bc9d7f899c8fb7cdc4",
       "bytes": 1311,
-      "path": "pbip/demo.SemanticModel/definition/model.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/model.tmdl"
     },
     {
       "sha256": "3e57e680d24c20210f1d7afb18ead84552f9376a5edfb3636112bd63925fd779",
       "bytes": 2895,
-      "path": "pbip/demo.SemanticModel/definition/relationships.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/relationships.tmdl"
     },
     {
       "sha256": "447434aae9d8d2f255fe16b7d4cb049a037ac4f10ba4422a388ed410032c43a6",
       "bytes": 9007,
-      "path": "pbip/demo.SemanticModel/definition/tables/Measure.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/Measure.tmdl"
     },
     {
       "sha256": "e1e7678d5c691caa2cb490fe866ea30699ac3310040cc6aa8bebf8128a488be4",
       "bytes": 25696,
-      "path": "pbip/demo.SemanticModel/definition/tables/Calendar.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/Calendar.tmdl"
     },
     {
       "sha256": "7b5b4a5a235be20d3f03016528cd1cbb8f427cf3934c3ae9440944887f893a78",
       "bytes": 3183,
-      "path": "pbip/demo.SemanticModel/definition/tables/Unit.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/Unit.tmdl"
     },
     {
       "sha256": "eb5f56550d67ede813f59d26ac8b6af974ffb7a25d2d5545f4db4a01a6a1ab79",
       "bytes": 1454,
-      "path": "pbip/demo.SemanticModel/definition/tables/Hour24.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/Hour24.tmdl"
     },
     {
       "sha256": "b1edfa01761a38c44835800eaa9359c188e294a85004768c06cb5f7c6df01016",
       "bytes": 1260,
-      "path": "pbip/demo.SemanticModel/definition/tables/MQHY.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/MQHY.tmdl"
     },
     {
       "sha256": "caf55a203d38f250901ba063e9c75a8fccb8f016c4e07b2f5052031f292d97b5",
       "bytes": 856,
-      "path": "pbip/demo.SemanticModel/definition/tables/RefreshTime.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/RefreshTime.tmdl"
     },
     {
       "sha256": "e3729674cd6abdcd225a6941b848d0cbfb9026f91700e6210a05f5cfc203eed8",
       "bytes": 2946,
-      "path": "pbip/demo.SemanticModel/definition/tables/D00_大区表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/D00_大区表.tmdl"
     },
     {
       "sha256": "4bbdb68e9adeedd2b751c134a96d0a06869e78a349e5284df63f4ea25bddbd6e",
       "bytes": 2792,
-      "path": "pbip/demo.SemanticModel/definition/tables/D01_省份表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/D01_省份表.tmdl"
     },
     {
       "sha256": "453e6781791d2930a6778def57d7fd91f2711d4b628dfc6f2992da460d5c1fb8",
       "bytes": 2358,
-      "path": "pbip/demo.SemanticModel/definition/tables/D02_城市表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/D02_城市表.tmdl"
     },
     {
       "sha256": "c7aaffc20d873c87f2603e562faefaa7054b1294cebe0304260e1fc409f3112a",
       "bytes": 2348,
-      "path": "pbip/demo.SemanticModel/definition/tables/T00_产品表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T00_产品表.tmdl"
     },
     {
       "sha256": "72bf95b4e607d48c2c94d27d96d02e375a0cc97596d0f38f34569274315470d4",
       "bytes": 3489,
-      "path": "pbip/demo.SemanticModel/definition/tables/T01_门店表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T01_门店表.tmdl"
     },
     {
       "sha256": "d77ee54b3ca42686e1a395920ee701a45b0f307bf3ae377b9c569fe10de361d5",
       "bytes": 2571,
-      "path": "pbip/demo.SemanticModel/definition/tables/T02_客户表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T02_客户表.tmdl"
     },
     {
       "sha256": "c02f45c67615bdc065bcc8a81ab22b0ee5c6c78095efd45b4727ca34b26b71fd",
       "bytes": 2063,
-      "path": "pbip/demo.SemanticModel/definition/tables/T03_入库信息表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T03_入库信息表.tmdl"
     },
     {
       "sha256": "e4404aaa63c2a74de905860f1c2b5718936bc5d894af3195e992d96dc371ae14",
       "bytes": 2579,
-      "path": "pbip/demo.SemanticModel/definition/tables/T04_订单主表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T04_订单主表.tmdl"
     },
     {
       "sha256": "df282f9236270492e4bd72deed05d17717b82d0e87727afbb7da09d23a97345f",
       "bytes": 2710,
-      "path": "pbip/demo.SemanticModel/definition/tables/T05_订单子表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T05_订单子表.tmdl"
     },
     {
       "sha256": "da716eee77d2aeab2acc8142d76bfb5bbb46fe44a4184d119c70e82f70b01916",
       "bytes": 3216,
-      "path": "pbip/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
+      "path": "pbip/demo/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
     },
     {
       "sha256": "2ab949dfe822bcd8b4550ffe59517bcbbfddf080c4a52f427fd3938a6076afae",
       "bytes": 14168,
-      "path": "pbip/demo.SemanticModel/diagramLayout.json"
+      "path": "pbip/demo/demo.SemanticModel/diagramLayout.json"
     },
     {
       "sha256": "3a858d189267ea950bd461720a561253a0f7e2abf8c0b593d6745f674a32f6df",
       "bytes": 283,
-      "path": "pbip/demo.pbip"
+      "path": "pbip/demo/demo.pbip"
     },
     {
       "sha256": "5c1c82c5f6ec59fa179cdd2f527ae2c12b77dbd512d24e3fea351990a333a4a9",
@@ -278,122 +278,122 @@
     {
       "sha256": "12a24de62907fd6c81fff066d7db4d98180f6c35056461f110a03d0023d396b8",
       "bytes": 45,
-      "path": "TimeIntelligence/.gitignore"
+      "path": "pbip/TimeIntelligence/.gitignore"
     },
     {
       "sha256": "69fc9eb4ab2adb3d3955475908abe9ea248d92c474396ee6a77c646cc83ab616",
       "bytes": 259,
-      "path": "TimeIntelligence/TimeIntelligence.pbip"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.pbip"
     },
     {
       "sha256": "9df0b1317c2afacf7f2a949ba6e5a07ebfaa1ed45a6e301142e2d2bc7409c6da",
       "bytes": 310,
-      "path": "TimeIntelligence/TimeIntelligence.Report/.platform"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/.platform"
     },
     {
       "sha256": "9417850400f260d5169e5b472c8beffd66dcc9c8ed208b8effaf34002ce80823",
       "bytes": 2611,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/page.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/page.json"
     },
     {
       "sha256": "718aac3cf4d3ad4e080795992b333ce4a46bbfb3820c53ca8c9bbe474d4d0c13",
       "bytes": 3369,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/3acf27a419ec4b47aba1/visual.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/3acf27a419ec4b47aba1/visual.json"
     },
     {
       "sha256": "1e19c494314e7c63a6c9ffde4cf09623056427f91161021b2fb42d45487ba253",
       "bytes": 2548,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/6b08320d81454166aa42/visual.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/6b08320d81454166aa42/visual.json"
     },
     {
       "sha256": "6b4c24e1bb48a30b68206e42ababa72ae2dea1d6586a5bdabe3c293f1e297047",
       "bytes": 48209,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/d3a9b712655c44ba83d8/visual.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/d3a9b712655c44ba83d8/visual.json"
     },
     {
       "sha256": "3c6ea33e58340ec71ffaf6412250df3ac4caf0592556cb5d8f0dda50c34020d7",
       "bytes": 224,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/pages/pages.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/pages.json"
     },
     {
       "sha256": "c3e2a42bba1f4fd84c91b8d9a0bbdcf51f70d162b853745599de68af7c278934",
       "bytes": 1671,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/report.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/report.json"
     },
     {
       "sha256": "c8bdd966a85f1eaab4312d2096b6d7b508243e4d7bc5a4d25af3cfcb1056a4e7",
       "bytes": 152,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition/version.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/version.json"
     },
     {
       "sha256": "27265f3e26f57961c828eb18495596e6e42e5328edc63ea0d7220522e66f411c",
       "bytes": 250,
-      "path": "TimeIntelligence/TimeIntelligence.Report/definition.pbir"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition.pbir"
     },
     {
       "sha256": "a7e9c8c7af6663c1571d751b6070a092a76df83c4321055a608ceccf202b57f5",
       "bytes": 779,
-      "path": "TimeIntelligence/TimeIntelligence.Report/StaticResources/RegisteredResources/jiaopengzi-logo.svg"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/StaticResources/RegisteredResources/jiaopengzi-logo.svg"
     },
     {
       "sha256": "520ee82c5213fdfa9b76437cd70f05c5941389cee80b9ce2439911b75f711bab",
       "bytes": 12187,
-      "path": "TimeIntelligence/TimeIntelligence.Report/StaticResources/RegisteredResources/jiaopengzi8042138371406811.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/StaticResources/RegisteredResources/jiaopengzi8042138371406811.json"
     },
     {
       "sha256": "3122312ec76734dcc02688f2899433dd41f95e01608654f20022c376caf1b241",
       "bytes": 99979,
-      "path": "TimeIntelligence/TimeIntelligence.Report/StaticResources/SharedResources/BaseThemes/Fluent2-CY26SU11.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/StaticResources/SharedResources/BaseThemes/Fluent2-CY26SU11.json"
     },
     {
       "sha256": "993662478760e2bcbc0184d6260711ae0b7cdb3867354581e7fd56609ca6ec97",
       "bytes": 317,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/.pbi/editorSettings.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/.pbi/editorSettings.json"
     },
     {
       "sha256": "e188eb56dac2ca37a11ffa0db3abe9ef1787418e8c59f8948e3e238987c928e9",
       "bytes": 317,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/.platform"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/.platform"
     },
     {
       "sha256": "822c914b643bca32bb20abd8a762df8204a1b9ef02acc2bc7348727f6699cb96",
       "bytes": 39,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/database.tmdl"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/database.tmdl"
     },
     {
       "sha256": "96b40611cca4804213cf9dedbfe1da40e877a92480a027348a3466aba68d72cc",
       "bytes": 208,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/model.tmdl"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/model.tmdl"
     },
     {
       "sha256": "0e7ac7b83ea87e6f5a41a6ce1e087c457b8c6612f0d4b85f47ffdf17419f4e5f",
       "bytes": 107,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/relationships.tmdl"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/relationships.tmdl"
     },
     {
       "sha256": "dc4185abb49aeb48fdbce75c8e6a93f1072ec510c91dddc36d07818146cb0f1d",
       "bytes": 50003,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/事实.tmdl"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/事实.tmdl"
     },
     {
       "sha256": "cb4d922b364163a2e5962fb5f4aa3c0ed6d651f97995d34e0a7dabc9a544f2d7",
       "bytes": 446,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/日期.tmdl"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/日期.tmdl"
     },
     {
       "sha256": "4e8320e7c26c1a5599387ddc50462b8fdb0e2fce4c85b74cc857499b8f038ca3",
       "bytes": 7676,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/核验.tmdl"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/核验.tmdl"
     },
     {
       "sha256": "73a1ae4c89d7488f553788adc772a04c805d1c9e0d7333e2b2b5476aad8e5a5f",
       "bytes": 170,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/definition.pbism"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition.pbism"
     },
     {
       "sha256": "d8d0f6b467ed38fab263f4e4ab6507e64a398c740366320d8dd6706e1d539aa2",
       "bytes": 1203,
-      "path": "TimeIntelligence/TimeIntelligence.SemanticModel/diagramLayout.json"
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/diagramLayout.json"
     }
   ],
   "upstream": "https://github.com/jiaopengzi/Power-BI-custom-sample-data",

@@ -12,9 +12,9 @@ pbi-utils 在最初迁入的示例基础上持续开发，当前示例数据、P
 
 [资源清单](manifest.json) 的 `files` 记录本项目资源文件的相对路径、字节数和 SHA-256，其中 5 个为地理和姓名数据，其余为零售示例和时间智能验证工程文件。`upstream` 和 `commit` 记录零售示例最初迁入时的来源。
 
-时间智能验证示例统一维护在 [TimeIntelligence.pbip](Assets/TimeIntelligence/TimeIntelligence.pbip)。用 Desktop 编辑并保存模板后，同步资源清单中的路径、字节数和 SHA-256，再重新构建。桌面、CLI 和 MCP 都将该模板原样复制到所选目录下的 `TimeIntelligence` 子目录。
+时间智能验证示例统一维护在 [TimeIntelligence.pbip](Assets/pbip/TimeIntelligence/TimeIntelligence.pbip)。用 Desktop 编辑并保存模板后，同步资源清单中的路径、字节数和 SHA-256，再重新构建。桌面、CLI 和 MCP 都将该模板原样复制到所选目录下的 `TimeIntelligence` 子目录。
 
-当前模板包含 `Measure`、`Calendar`、`Hour24`、`MQHY`、`RefreshTime` 等表，以及计算组 `Unit`。调整模型对象名称时，同步核对文件名、分区、关系、度量值、Q&A、报表视觉对象和模型关系视图中的引用。销售目标按门店编号关联门店、城市及省份维度，分区与语言元数据采用相同字段。
+[零售示例模板](Assets/pbip/demo/demo.pbip)包含 `Measure`、`Calendar`、`Hour24`、`MQHY`、`RefreshTime` 等表，以及计算组 `Unit`。调整模型对象名称时，同步核对文件名、分区、关系、度量值、Q&A、报表视觉对象和模型关系视图中的引用。销售目标按门店编号关联门店、城市及省份维度，分区与语言元数据采用相同字段。
 
 模板保留 `.platform` 与 `.pbi/editorSettings.json` 等必要隐藏资源。`cache.abf`、`localSettings.json`、`.mimosa` 不在清单, 也被资源声明明确排除。JSON 和来源模板不添加源文件注释, 避免破坏格式。测试对照当前清单与实际程序集资源验证每个文件的哈希、大小和必要隐藏条目。
 

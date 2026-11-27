@@ -97,7 +97,7 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         var delivery = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
             relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_04_送货日期");
         Assert.Same(model.Tables["订单日历"].Columns["C01_Dates"], delivery.ToColumn);
-        using var expected = JsonDocument.Parse(SampleResources.Read("pbip/demo.SemanticModel/diagramLayout.json"));
+        using var expected = JsonDocument.Parse(SampleResources.Read("pbip/demo/demo.SemanticModel/diagramLayout.json"));
         using var actual = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
         Assert.Equal(expected.RootElement.GetProperty("defaultDiagram").GetString(), actual.RootElement.GetProperty("defaultDiagram").GetString());
         Assert.Equal(expected.RootElement.GetProperty("selectedDiagram").GetString(), actual.RootElement.GetProperty("selectedDiagram").GetString());

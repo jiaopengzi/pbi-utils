@@ -131,9 +131,9 @@ public sealed partial class SampleDataTests : IDisposable
             Assert.Equal(entry.GetProperty("bytes").GetInt64(), bytes.LongLength);
             Assert.Equal(entry.GetProperty("sha256").GetString(), Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
         }
-        Assert.Contains("TimeIntelligence/TimeIntelligence.pbip", names);
-        Assert.Contains("pbip/demo.Report/.platform", names);
-        Assert.Contains("pbip/demo.SemanticModel/.pbi/editorSettings.json", names);
+        Assert.Contains("pbip/TimeIntelligence/TimeIntelligence.pbip", names);
+        Assert.Contains("pbip/demo/demo.Report/.platform", names);
+        Assert.Contains("pbip/demo/demo.SemanticModel/.pbi/editorSettings.json", names);
         Assert.DoesNotContain(names, name => name.Contains("localSettings.json", StringComparison.Ordinal) || name.Contains("cache.abf", StringComparison.Ordinal));
         var dataset = SampleResources.Load();
         Assert.Equal(6, dataset.Regions.Count);

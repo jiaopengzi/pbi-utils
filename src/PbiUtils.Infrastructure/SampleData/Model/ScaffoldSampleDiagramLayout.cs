@@ -23,7 +23,7 @@ internal static class ScaffoldSampleDiagramLayout
     /// <exception cref="JsonException">内嵌布局不是有效 JSON.</exception>
     internal static void Write(string modelDirectory, TOM.Model model, TOM.Table? calendar, ScaffoldWriteBudget budget, CancellationToken token)
     {
-        var layout = JsonNode.Parse(SampleResources.Read("pbip/demo.SemanticModel/diagramLayout.json"))!;
+        var layout = JsonNode.Parse(SampleResources.Read("pbip/demo/demo.SemanticModel/diagramLayout.json"))!;
         foreach (var diagram in layout["diagrams"]!.AsArray())
         {
             var nodes = diagram!["nodes"]!.AsArray();

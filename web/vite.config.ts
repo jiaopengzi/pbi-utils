@@ -138,7 +138,7 @@ export default defineConfig(({ command, mode }) => {
             "import.meta.env.MOCK_UNIT_TMDL": JSON.stringify(
                 command === "serve" && (mode === "mock" || mode === "test")
                     ? readFileSync(
-                          new URL("../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo.SemanticModel/definition/tables/Unit.tmdl", import.meta.url),
+                          new URL("../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo/demo.SemanticModel/definition/tables/Unit.tmdl", import.meta.url),
                           "utf8",
                       )
                     : "",

@@ -22,8 +22,9 @@ namespace PbiUtils.Infrastructure.SampleData;
 internal static partial class SampleResources
 {
     private const string Prefix = "PbiUtils.Sample/";
+    private const string DemoPrefix = "pbip/demo/";
     private const string DefinitionPath = "demo.SemanticModel/definition";
-    private const string SourceRoot = "pbip/" + DefinitionPath + "/";
+    private const string SourceRoot = DemoPrefix + DefinitionPath + "/";
     internal const string CalendarPath = DefinitionPath + "/tables/Calendar.tmdl";
     private const string ExpressionPath = DefinitionPath + "/expressions.tmdl";
     private static readonly string[] CalendarDocuments = ["database", "model", "expressions", "tables/Calendar"];
@@ -50,7 +51,7 @@ internal static partial class SampleResources
             if (calendarContent is not null) File.WriteAllBytes(Path.Combine(directory, CalendarPath), calendarContent);
             return;
         }
-        WriteTemplateFiles(directory, "pbip/", PrepareContent, cancellationToken);
+        WriteTemplateFiles(directory, DemoPrefix, PrepareContent, cancellationToken);
 
         // 仅为零售示例绑定输出路径及按需调整日期表.
         byte[] PrepareContent(string relative, byte[] content)
