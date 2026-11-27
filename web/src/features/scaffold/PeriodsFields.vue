@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 时间智能实际绑定、全局与分组选择及声明依赖展示.
+ * Description : 时间智能实际绑定、全局与分组选择.
 -->
 <script setup lang="ts">
 import { computed } from "vue"
@@ -68,20 +68,6 @@ const dateColumns = computed(() => {
 const baseMeasures = computed(() => [
     ...new Set([...tables.value.flatMap((table) => table.measures), ...props.measures.filter((item) => item.enabled).map((item) => item.name)]),
 ])
-const dependencies = computed(() => {
-    const explicit = new Set(periods.value.templates),
-        result = new Set<string>()
-    /** 递归显示声明的中间依赖, 遇到已访问节点结束. */
-    function visit(id: string): void {
-        for (const dependency of props.definitions.find((item) => item.id === id)?.dependencies ?? [])
-            if (!result.has(dependency)) {
-                result.add(dependency)
-                visit(dependency)
-            }
-    }
-    for (const id of explicit) visit(id)
-    return [...result].filter((id) => !explicit.has(id))
-})
 /** 按选中标记更新整个期间目录的显式选择, 表单禁用时保留草稿. */
 function selectAll(selected: boolean): void {
     if (props.disabled || !periodsEnabled.value) return
@@ -226,7 +212,6 @@ function groupLabel(group: string): string {
                     </el-tooltip>
                 </el-checkbox-group>
             </section>
-            <p v-if="dependencies.length">{{ t("scaffold.dependencyHint") }}: {{ dependencies.join(", ") }}</p>
         </ScaffoldField>
     </div>
 </template>

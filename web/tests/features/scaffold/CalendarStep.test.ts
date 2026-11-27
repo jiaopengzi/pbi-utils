@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 验证51项平铺分组, 自动中间依赖和真实日期字段选择.
+ * Description : 验证51项平铺分组, 期间独立选择和真实日期字段选择.
  */
 import { expect, it, vi } from "vitest"
 import { flushPromises, mount } from "@vue/test-utils"
@@ -278,7 +278,7 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
     })
     expect(wrapper.findAll(".scaffold-period-group .el-checkbox-button")).toHaveLength(51)
     expect(wrapper.findAll(".scaffold-period-group").map((group) => group.findAll(".el-checkbox-button").length)).toEqual([7, 10, 10, 10, 10, 4])
-    expect(wrapper.text()).toContain("D1")
+    expect(periods.templates).toEqual(["D3"])
     expect(wrapper.findAllComponents(ElOption).map((option) => option.props("value"))).toContain("C01_Dates")
     await wrapper.findAll(".scaffold-period-group")[1]!.findAll("button")[0]!.trigger("click")
     expect(periods.templates).toContain("D3")

@@ -79,16 +79,16 @@ public sealed partial class DaxGenerationStyleTests
     [Fact]
     public void PeriodVariablesAvoidRoleTablesBeforeInterpolatingUserNames()
     {
-        var options = new ScaffoldPeriodOptions("currentdateend", "Date", "RESULT", ["CurrentDateEnd]额"], ["AC"]);
-        var item = Assert.Single(ScaffoldTimeIntelligence.Generate("CurrentDateEnd]额", options,
-            ["CurrentDateEnd1", "Result1"]));
-        Assert.Contains("VAR CurrentDateEnd2 =", item.Expression);
+        var options = new ScaffoldPeriodOptions("selectedenddate", "Date", "RESULT", ["SelectedEndDate]额"], ["AC"]);
+        var item = Assert.Single(ScaffoldTimeIntelligence.Generate("SelectedEndDate]额", options,
+            ["SelectedEndDate1", "Result1"]));
+        Assert.Contains("VAR SelectedEndDate2 =", item.Expression);
         Assert.Contains("VAR Result2 =", item.Expression);
-        Assert.Contains("'currentdateend'[Date]", item.Expression);
-        Assert.Contains("[CurrentDateEnd]]额]", item.Expression);
+        Assert.Contains("'selectedenddate'[Date]", item.Expression);
+        Assert.Contains("[SelectedEndDate]]额]", item.Expression);
         Assert.EndsWith("\nRETURN\n    Result2", item.Expression, StringComparison.Ordinal);
-        Assert.Equal(item, Assert.Single(ScaffoldTimeIntelligence.Generate("CurrentDateEnd]额", options,
-            ["Result1", "CurrentDateEnd1"])));
+        Assert.Equal(item, Assert.Single(ScaffoldTimeIntelligence.Generate("SelectedEndDate]额", options,
+            ["Result1", "SelectedEndDate1"])));
     }
 
     /// <summary>完整模型额外表名参与期间生成及配置回读, 不能因后续重建公式使用另一组变量名而丢失方案.</summary>
@@ -102,14 +102,14 @@ public sealed partial class DaxGenerationStyleTests
         measures.Measures.Add(new TOM.Measure { Name = "Sales", Expression = "1" });
         database.Model.Tables.Add(date);
         database.Model.Tables.Add(measures);
-        foreach (var name in new[] { "CurrentDateEnd", "CurrentDateEnd1", "Result", "Result1" })
+        foreach (var name in new[] { "SelectedEndDate", "SelectedEndDate1", "Result", "Result1" })
             database.Model.Tables.Add(new TOM.Table { Name = name });
         var options = new ScaffoldPeriodOptions("Dates", "Date", "Measure", ["Sales"], ["AC"]);
 
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
 
         var expression = measures.Measures["00_AC_Sales"].Expression;
-        Assert.Contains("VAR CurrentDateEnd2 =", expression);
+        Assert.Contains("VAR SelectedEndDate2 =", expression);
         Assert.EndsWith("\nRETURN\n    Result2", expression, StringComparison.Ordinal);
         Assert.NotNull(ScaffoldPeriodConfiguration.Read(database.Model));
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);

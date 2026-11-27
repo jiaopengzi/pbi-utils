@@ -26,18 +26,18 @@ public sealed class ScaffoldPeriodTests
         Assert.All(generated, item => { Assert.DoesNotContain("SELECTEDMEASURE", item.Expression); Assert.DoesNotContain("Calendar", item.Expression); });
     }
 
-    /// <summary>选择差值率自动补入当前及比较期, 输出顺序不存在悬空引用.</summary>
+    /// <summary>重复选择差值率仅生成一项, 基础度量名安全转义且结果保持数值.</summary>
     [Fact]
-    public void ResolvesDependencyClosureAndKeepsPercentNumeric()
+    public void GeneratesSelectedPercentOnceAndKeepsItNumeric()
     {
         var generated = ScaffoldTimeIntelligence.Generate("销售]额", Options(["ΔPMTD%", "ΔPMTD%"]));
-        Assert.Equal(["MTD", "PMTD", "ΔPMTD%"], generated.Select(g => g.TemplateId));
-        var percent = generated[^1];
-        DaxAssert.Contains("DIVIDE ( [20_MTD_销售]]额] - [21_PMTD_销售]]额], [21_PMTD_销售]]额], BLANK () )", percent.Expression);
+        var percent = Assert.Single(generated);
+        Assert.Equal("ΔPMTD%", percent.TemplateId);
+        Assert.Contains("[销售]]额]", percent.Expression);
+        DaxAssert.Contains("DIVIDE ( MonthToDateValue - PreviousMonthToDateValue, PreviousMonthToDateValue, BLANK () )", percent.Expression);
         Assert.Equal("#,0.00%", percent.FormatString);
         Assert.DoesNotContain("FORMAT", percent.Expression);
         Assert.DoesNotContain("* 100", percent.Expression);
-        Assert.Equal(["MTD", "PMTD"], ScaffoldTimeIntelligence.Templates.Single(t => t.Id == "ΔPMTD%").Dependencies);
     }
 
     /// <summary>带引号的表名与方括号列名不改变DAX语法边界.</summary>
@@ -63,11 +63,11 @@ public sealed class ScaffoldPeriodTests
 
     /// <summary>闰日/月末、季度与半年边界保留参考中的截断及整期对齐定义.</summary>
     [Theory]
-    [InlineData("WTD", "WEEKDAY ( CurrentDateEnd, 3 )")]
+    [InlineData("WTD", "WEEKDAY ( SelectedEndDate, 3 )")]
     [InlineData("PMTD", "ENDOFMONTH")]
     [InlineData("PQTD", "ENDOFQUARTER")]
-    [InlineData("PHTD", "MOD ( MONTH ( CurrentDateEnd ), 6 ) = 0")]
-    [InlineData("PYTD", "DATEADD ( CurrentDateEnd, -1, YEAR )")]
+    [InlineData("PHTD", "MOD ( MONTH ( SelectedEndDate ), 6 ) = 0")]
+    [InlineData("PYTD", "DATEADD ( SelectedEndDate, -1, YEAR )")]
     public void PeriodBoundaryDefinitionsRetained(string id, string boundary)
     {
         var measure = ScaffoldTimeIntelligence.Generate("销售", Options([id])).Single();
@@ -88,14 +88,21 @@ public sealed class ScaffoldPeriodTests
 
     /// <summary>单项选择与全量选择产生相同定义, 百分比均保留安全零分母处理.</summary>
     [Fact]
-    public void EverySelectableDefinitionHasDeterministicClosedDependencies()
+    public void EverySelectionGeneratesOneIndependentFormattedMeasure()
     {
         var all = ScaffoldTimeIntelligence.Generate("销售", Options([.. ScaffoldTimeIntelligence.Templates.Select(t => t.Id)])).ToDictionary(m => m.TemplateId);
         foreach (var template in ScaffoldTimeIntelligence.Templates)
         {
             var generated = ScaffoldTimeIntelligence.Generate("销售", Options([template.Id]));
-            Assert.Equal(all[template.Id], generated[^1]);
-            Assert.All(template.Dependencies, id => Assert.Contains(generated.Take(generated.Count - 1), m => m.TemplateId == id));
+            var measure = Assert.Single(generated);
+            Assert.Equal(all[template.Id], measure);
+            Assert.Equal(measure.Expression, PbiUtils.Application.Code.Dax.DaxFormatter.FormatMeasure(measure.Expression));
+            Assert.Contains("[销售]", measure.Expression);
+            Assert.Contains("'日期'[日期]", measure.Expression);
+            var remaining = measure.Expression.Replace("'日期'[日期]", "", StringComparison.Ordinal)
+                .Replace("[销售]", "", StringComparison.Ordinal);
+            Assert.DoesNotContain("[", remaining);
+            Assert.Equal(template.Id is "PYWTD" or "ΔPYWTD" or "ΔPYWTD%", remaining.Contains("'日期'", StringComparison.Ordinal));
             if (template.Id.EndsWith('%'))
             {
                 Assert.Contains("DIVIDE (", generated[^1].Expression);
@@ -104,15 +111,11 @@ public sealed class ScaffoldPeriodTests
         }
     }
 
-    /// <summary>未选择期间不生成对象, 并且外部修改展示列表无法污染内部依赖.</summary>
+    /// <summary>未选择期间时返回空集合.</summary>
     [Fact]
-    public void EmptySelectionAndDefensiveMetadata()
+    public void EmptySelectionProducesNoMeasures()
     {
         Assert.Empty(ScaffoldTimeIntelligence.Generate("销售", Options([])));
-        var copy = ScaffoldTimeIntelligence.Templates.Single(t => t.Id == "ΔPD");
-        copy.Dependencies[0] = "unknown";
-        Assert.Equal("AC", ScaffoldTimeIntelligence.Templates.Single(t => t.Id == "ΔPD").Dependencies[0]);
-        Assert.Equal(3, ScaffoldTimeIntelligence.Generate("销售", Options(["ΔPD"])).Count);
     }
 
     /// <summary>名称中的占位文本是用户数据, 不允许再次插值成表引用.</summary>

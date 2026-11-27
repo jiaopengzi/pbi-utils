@@ -66,7 +66,6 @@ export class ScaffoldMock {
                         group: ["日/当前值", "周", "月", "季度", "半年", "年度"][group],
                         label: `${["日", "周", "月", "季度", "半年", "年度"][group]} ${index + 1}`,
                         description: "",
-                        dependencies: index > 1 ? [`${["D", "W", "M", "Q", "H", "Y"][group]}1`] : [],
                     })),
                 ),
             }

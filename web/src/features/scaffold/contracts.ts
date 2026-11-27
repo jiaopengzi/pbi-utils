@@ -31,7 +31,6 @@ export interface ScaffoldPeriodTemplate {
     group: string
     label: string
     description: string
-    dependencies: string[]
 }
 /** 固定业务状态值, 仅展示标签随界面语言变化. */
 export const calendarStatuses = ["工作日", "周末", "补班", "调休", "假期"] as const

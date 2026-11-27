@@ -41,7 +41,7 @@ it("显式新日期列使用实际编号开关, 去年同周算法不额外强�
     const state = input()
     state.calendar = { ...calendar(), fields: ["Dates"], numberedColumns: false }
     state.periods = { ...periods(), dateTable: state.calendar.tableName, dateColumn: "Dates", templates: ["PYWTD"] }
-    state.periodDefinitions = [{ id: "PYWTD", group: "Week", label: "PYWTD", description: "", dependencies: [] }]
+    state.periodDefinitions = [{ id: "PYWTD", group: "Week", label: "PYWTD", description: "" }]
     expect(validateScaffold(state)).toBeUndefined()
     state.calendar.fields = ["Dates", "WeekNumber", "Year"]
     expect(validateScaffold(state)).toBeUndefined()
@@ -75,7 +75,7 @@ function input(): ScaffoldValidationInput {
             defaultDateColumn: "Date",
             defaultMeasureTable: "Measures",
         },
-        periodDefinitions: [{ id: "AC", group: "Day", label: "AC", description: "", dependencies: [] }],
+        periodDefinitions: [{ id: "AC", group: "Day", label: "AC", description: "" }],
     }
 }
 /** 构造完整六字段度量值, 用于逐字段定位而不借用生产默认值. */

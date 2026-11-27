@@ -30,7 +30,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
     private static readonly string[] BaseOnly = ["销售额"];
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-period-sync-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>模型重读须返回用户明确选择的期间配置, 不能把依赖闭包误当成额外勾选.</summary>
+    /// <summary>模型重读须返回用户明确选择的期间配置, 仅回填实际生成的期间.</summary>
     [Fact]
     public void AppliedPeriodConfigurationIsReadBackWithExactSelections()
     {
@@ -75,9 +75,9 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(System.Text.Json.JsonValueKind.Null, periods.ValueKind);
     }
 
-    /// <summary>全量保存后缩减, 实际文件回读只保留明确选择和其依赖; 增加、空集与禁用共享同一保存链路.</summary>
+    /// <summary>全量保存后缩减, 实际文件回读只保留明确选择的期间; 增加、空集与禁用共享同一保存链路.</summary>
     [Fact]
-    public async Task SavedPeriodSelectionReplacesOldOutputsAndKeepsDependencyClosure()
+    public async Task SavedPeriodSelectionReplacesOldOutputsWithOnlyExplicitSelections()
     {
         var entry = PbipFixture.Create(Path.Combine(root, "project"));
         var reader = new ProjectReader();
@@ -92,14 +92,14 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(52, snapshot.Model.Measures.Count);
         options = options with { Templates = ["ΔPD"] };
         snapshot = await Apply(new(Periods: options));
-        Assert.Equal(BaseOnly.Concat(ScaffoldTimeIntelligence.Generate("销售额", options).Select(value => value.Name)).Order(), snapshot.Model.Measures.Select(value => value.Name).Order());
+        Assert.Equal(BaseOnly.Append("02_ΔPD_销售额").Order(), snapshot.Model.Measures.Select(value => value.Name).Order());
         Assert.Equal(snapshot.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
         var baseline = snapshot.BaselineId;
         snapshot = await Apply(new(Periods: options));
         Assert.Equal(baseline, snapshot.BaselineId);
         options = options with { Templates = ["ΔPD", "MTD"] };
         snapshot = await Apply(new(Periods: options));
-        Assert.Equal(5, snapshot.Model.Measures.Count);
+        Assert.Equal(3, snapshot.Model.Measures.Count);
         snapshot = await Apply(new(Periods: options with { Templates = [] }));
         Assert.Equal("销售额", Assert.Single(snapshot.Model.Measures).Name);
         snapshot = await Apply(new(Periods: options));
