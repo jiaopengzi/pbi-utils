@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 时间智能实际绑定、平铺分组选择及声明依赖展示.
+ * Description : 时间智能实际绑定、全局与分组选择及声明依赖展示.
 -->
 <script setup lang="ts">
 import { computed } from "vue"
@@ -82,6 +82,11 @@ const dependencies = computed(() => {
     for (const id of explicit) visit(id)
     return [...result].filter((id) => !explicit.has(id))
 })
+/** 按选中标记更新整个期间目录的显式选择, 表单禁用时保留草稿. */
+function selectAll(selected: boolean): void {
+    if (props.disabled || !periodsEnabled.value) return
+    periods.value.templates = selected ? [...new Set(props.definitions.map(({ id }) => id))] : []
+}
 /** 组选或清空只影响显式选择, 保留其他组. */
 function selectGroup(group: string, selected: boolean): void {
     const ids = props.definitions.filter((item) => item.group === group).map((item) => item.id)
@@ -175,6 +180,17 @@ function groupLabel(group: string): string {
         </div>
         <ScaffoldField field="periodTemplates" tag="div" error-first>
             <p class="muted">{{ t("scaffold.periodExplanationHint") }}</p>
+            <div class="scaffold-toolbar">
+                <el-button
+                    :class="{ 'operation-lock': disabled && periodsEnabled }"
+                    :disabled="disabled || !periodsEnabled || !definitions.length"
+                    @click="selectAll(true)"
+                    >{{ t("scaffold.periodSelectAll") }}</el-button
+                >
+                <el-button :class="{ 'operation-lock': disabled && periodsEnabled }" :disabled="disabled || !periodsEnabled" @click="selectAll(false)">{{
+                    t("scaffold.periodClearAll")
+                }}</el-button>
+            </div>
             <section v-for="group in groups" :key="group" class="scaffold-period-group">
                 <div class="scaffold-toolbar">
                     <h3>{{ groupLabel(group) }}</h3>

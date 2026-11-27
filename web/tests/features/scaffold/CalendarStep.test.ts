@@ -7,7 +7,7 @@
  */
 import { expect, it, vi } from "vitest"
 import { flushPromises, mount } from "@vue/test-utils"
-import { nextTick } from "vue"
+import { nextTick, reactive, shallowRef } from "vue"
 import { ElOption } from "element-plus"
 import CalendarStep from "@/features/scaffold/CalendarStep.vue"
 import CalendarTableFields from "@/features/scaffold/CalendarTableFields.vue"
@@ -18,7 +18,6 @@ import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import { setLocale } from "@/i18n"
 import UiTabs from "@/ui/UiTabs.vue"
 import { createConfigurationDraft } from "@/features/configuration/draft"
-import { shallowRef } from "vue"
 import { scaffoldValidationKey } from "@/features/scaffold/validationContext"
 import type { ScaffoldValidationIssue } from "@/features/scaffold/validation"
 it.each(["calendar", "periods"])("%s 独立表单默认保留新建开关, 模型显式隐藏仍保留字段", async (section) => {
@@ -255,7 +254,7 @@ it("合法上次方案跨入口用于新草稿, 已有目标回读不写入偏�
     expect(request).toHaveBeenCalledTimes(1)
     two.unmount()
 })
-it("六组平铺51项, 组选不删除其他组, 依赖可见且跳过保留工作日覆盖", async () => {
+it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作日覆盖", async () => {
     const definitions = new ScaffoldMock().handle("scaffold.templates", {}) as ScaffoldMethods["scaffold.templates"]["result"]
     const calendar: ScaffoldCalendarOptions = {
         kind: "simple",
@@ -264,7 +263,7 @@ it("六组平铺51项, 组选不删除其他组, 依赖可见且跳过保留工�
         tableName: "MyCalendar",
         overrides: [{ date: "2024-02-10", status: "假期" as const, description: "override" }],
     }
-    const periods: ScaffoldPeriodOptions = {
+    const periods = reactive<ScaffoldPeriodOptions>({
         dateTable: "MyCalendar",
         dateColumn: "",
         measureTable: "Measures",
@@ -273,7 +272,7 @@ it("六组平铺51项, 组选不删除其他组, 依赖可见且跳过保留工�
         folder: "Periods",
         numberDigits: 2,
         percentDigits: 2,
-    }
+    })
     const wrapper = mount(CalendarStep, {
         props: { calendar, periods, calendarEnabled: true, periodsEnabled: true, disabled: false, definitions: definitions.periods, measures: [] },
     })
@@ -284,11 +283,33 @@ it("六组平铺51项, 组选不删除其他组, 依赖可见且跳过保留工�
     await wrapper.findAll(".scaffold-period-group")[1]!.findAll("button")[0]!.trigger("click")
     expect(periods.templates).toContain("D3")
     expect(periods.templates.filter((id) => id.startsWith("W"))).toHaveLength(10)
+    const periodFields = wrapper.getComponent(PeriodsFields)
+    const selectAll = () => periodFields.findAll("button").find((button) => button.text() === "全选")!
+    const clearAll = () => periodFields.findAll("button").find((button) => button.text() === "清空")!
+    const checkedPeriods = () => periodFields.findAll('.scaffold-period-group input[type="checkbox"]:checked')
+    expect(selectAll()).toBeDefined()
+    await selectAll().trigger("click")
+    expect(periods.templates).toEqual(definitions.periods.map(({ id }) => id))
+    expect(checkedPeriods()).toHaveLength(51)
+    await periodFields.findAll(".scaffold-period-group")[1]!.findAll("button")[1]!.trigger("click")
+    expect(checkedPeriods()).toHaveLength(41)
+    await clearAll().trigger("click")
+    expect(periods.templates).toEqual([])
+    expect(checkedPeriods()).toHaveLength(0)
+    expect(periods.baseMeasures).toEqual(["Revenue"])
+    await wrapper.setProps({ disabled: true })
+    expect(selectAll().attributes("disabled")).toBeDefined()
+    expect(clearAll().attributes("disabled")).toBeDefined()
+    await selectAll().trigger("click")
+    expect(periods.templates).toEqual([])
+    await wrapper.setProps({ disabled: false })
     calendar.kind = "full"
     await nextTick()
     await wrapper.setProps({ calendar: { ...calendar } })
     expect(wrapper.findAllComponents(ElOption).map((option) => option.props("value"))).toContain("C01_Dates")
     await wrapper.setProps({ calendarEnabled: false, periodsEnabled: false })
+    expect(selectAll().attributes("disabled")).toBeDefined()
+    expect(clearAll().attributes("disabled")).toBeDefined()
     expect(calendar.overrides).toHaveLength(1)
     expect(wrapper.findAll(".el-checkbox-button").every((button) => button.classes().includes("is-disabled"))).toBe(true)
     wrapper.unmount()
@@ -322,6 +343,7 @@ it("时间智能释义仅在悬停或聚焦时显示, 切语言不改选择", as
         setLocale("en-us")
         await nextTick()
         expect(wrapper.text()).toContain("Focus or hover to see the meaning.")
+        expect(wrapper.findAll("button").map((control) => control.text())).toEqual(expect.arrayContaining(["Select all", "Clear all"]))
         expect(tooltip()?.textContent).toContain("previous day")
         expect(draft.periods.templates).toEqual(before)
     } finally {
