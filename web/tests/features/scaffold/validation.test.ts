@@ -96,6 +96,8 @@ function periods(): ScaffoldPeriodOptions {
         templates: ["AC"],
         folder: "Periods",
         numberDigits: 2,
+        enableUnitMarker: false,
+        unitMarker: ".单位",
         percentDigits: 2,
     }
 }
@@ -270,6 +272,15 @@ it.each([
     expect(validateScaffold(state)).toMatchObject({ step: "calendar", field: expected })
     state.periods = null
     expect(validateScaffold(state)).toBeUndefined()
+})
+it("仅启用后校验单位标记及包含后缀的名称长度", () => {
+    const state = input()
+    state.periods = { ...periods(), unitMarker: " " }
+    expect(validateScaffold(state)).toBeUndefined()
+    state.periods.enableUnitMarker = true
+    expect(validateScaffold(state)).toMatchObject({ field: "periodUnitMarker" })
+    state.periods.unitMarker = "U".repeat(200)
+    expect(validateScaffold(state)).toMatchObject({ field: "periodBaseMeasures" })
 })
 it("时间智能显式空模板保留有效绑定以清空输出, 关闭段仍跳过旧草稿", () => {
     const state = input()

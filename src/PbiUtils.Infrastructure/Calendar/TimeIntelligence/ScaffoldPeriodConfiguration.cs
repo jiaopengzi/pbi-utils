@@ -44,7 +44,8 @@ internal static class ScaffoldPeriodConfiguration
             if (owned.Length == 0) return null;
             var bases = owned.Select(value => value.BaseMeasure).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var templates = owned.Select(value => value.TemplateId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            var (Measure, BaseMeasure, TemplateId) = owned[0];
+            var (Measure, BaseMeasure, _, marker) = owned[0];
+            if (owned.Any(value => value.UnitMarker != marker)) return null;
             var suffix = "\\" + BaseMeasure;
             if (Measure.DisplayFolder?.EndsWith(suffix, StringComparison.Ordinal) != true) return null;
             var folder = Measure.DisplayFolder[..^suffix.Length];
@@ -54,7 +55,8 @@ internal static class ScaffoldPeriodConfiguration
             ScaffoldPeriodOptions? result = null;
             foreach (var date in model.Tables.SelectMany(table => table.Columns).Where(column => column.DataType == TOM.DataType.DateTime))
             {
-                var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, Measure.Table.Name, bases, templates, folder, numbers, percents);
+                var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, Measure.Table.Name, bases, templates, folder, numbers, percents, marker is not null);
+                if (marker is not null) options = options with { UnitMarker = marker };
                 if (!Matches(model, options, owned)) continue;
                 if (result is not null) return null;
                 result = options;
@@ -80,7 +82,7 @@ internal static class ScaffoldPeriodConfiguration
     }
 
     /// <summary>核对日期角色、基础度量、全部生成角色以及精确公式/格式/目录, 选项本身不是生成归属.</summary>
-    private static bool Matches(TOM.Model model, ScaffoldPeriodOptions options, (TOM.Measure Measure, string BaseMeasure, string TemplateId)[] owned)
+    private static bool Matches(TOM.Model model, ScaffoldPeriodOptions options, (TOM.Measure Measure, string BaseMeasure, string TemplateId, string? UnitMarker)[] owned)
     {
         if (options.BaseMeasures is null || options.Templates is null || options.BaseMeasures.Length > 200 || options.Templates.Length > 51
             || options.NumberDigits is < 0 or > 8 || options.PercentDigits is < 0 or > 8 || options.Templates.Any(id => !TemplateIds.Contains(id))
@@ -92,7 +94,7 @@ internal static class ScaffoldPeriodConfiguration
         var expected = options.BaseMeasures.SelectMany(basis => ScaffoldTimeIntelligence.Generate(basis, options, model.Tables.Select(table => table.Name))
             .Select(value => (Value: value, Base: basis))).ToArray();
         return expected.Length == owned.Length && expected.All(value => owned.Any(actual => actual.BaseMeasure == value.Base
-            && actual.TemplateId == value.Value.TemplateId && actual.Measure.Name == value.Value.Name && actual.Measure.Table.Name == options.MeasureTable
+            && actual.UnitMarker == (options.EnableUnitMarker ? options.UnitMarker : null) && actual.TemplateId == value.Value.TemplateId && actual.Measure.Name == value.Value.Name && actual.Measure.Table.Name == options.MeasureTable
             && Normalize(actual.Measure.Expression) == Normalize(value.Value.Expression) && actual.Measure.FormatString == value.Value.FormatString
             && actual.Measure.DisplayFolder == value.Value.Folder));
     }

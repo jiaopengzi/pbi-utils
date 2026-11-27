@@ -35,7 +35,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
     public void AppliedPeriodConfigurationIsReadBackWithExactSelections()
     {
         using var database = Database();
-        var options = Options(["ΔPD", "MTD"]) with { NumberDigits = 3, PercentDigits = 1, Folder = "Configured" };
+        var options = Options(["ΔPD", "MTD"]) with { NumberDigits = 3, PercentDigits = 1, Folder = "Configured", EnableUnitMarker = true, UnitMarker = ".金额" };
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
         using var copy = TOM.JsonSerializer.DeserializeDatabase(TOM.JsonSerializer.SerializeDatabase(database));
         var json = System.Text.Json.JsonSerializer.SerializeToElement(ModelSnapshotMapper.Map(copy), System.Text.Json.JsonSerializerOptions.Web);
@@ -44,6 +44,12 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(options.Templates, periods.GetProperty("templates").EnumerateArray().Select(value => value.GetString()).ToArray());
         Assert.Equal(3, periods.GetProperty("numberDigits").GetInt32());
         Assert.Equal(1, periods.GetProperty("percentDigits").GetInt32());
+        Assert.True(periods.GetProperty("enableUnitMarker").GetBoolean());
+        Assert.Equal(".金额", periods.GetProperty("unitMarker").GetString());
+        Assert.Contains("02_ΔPD_销售额.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+        ScaffoldPeriodMeasures.Apply(copy.Model, options with { EnableUnitMarker = false }, configuration: true);
+        Assert.Contains("02_ΔPD_销售额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+        Assert.DoesNotContain("02_ΔPD_销售额.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
     }
 
     /// <summary>清空基础指标是已提交的空方案, 重新进入页面仍能准确回填空选择.</summary>

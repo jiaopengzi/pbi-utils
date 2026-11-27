@@ -22,10 +22,7 @@ namespace PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 internal static class ScaffoldPeriodMeasures
 {
     private const string OriginAnnotation = "PbiUtils.TimeIntelligence.v1";
-    private sealed record Origin(int SchemaVersion, string BaseMeasure, string TemplateId);
-    private static readonly (string Prefix, string TemplateId)[] TemplatePrefixes = [.. ScaffoldTimeIntelligence.Generate("Base",
-        new("Dates", "Date", "Output", ["Base"], [.. ScaffoldTimeIntelligence.Templates.Select(value => value.Id)]))
-        .Select(value => (value.Name[..^4], value.TemplateId))];
+    private sealed record Origin(int SchemaVersion, string BaseMeasure, string TemplateId, string? UnitMarker);
 
     /// <summary>校验本轮日期/基础绑定后同步生成集合, 返回变更父表名供调用者延续原有效父表归属.</summary>
     /// <param name="model">调用者独占的原连接模型或生成事务模型, 本方法不提交引擎.</param>
@@ -46,7 +43,7 @@ internal static class ScaffoldPeriodMeasures
         {
             if (!existing.ContainsKey(name)) throw new AppException("SCAFFOLD_PERIOD_BINDING", "基础度量值不存在", 2);
             return ScaffoldTimeIntelligence.Generate(name, options, model.Tables.Select(table => table.Name))
-                .Select(value => (Value: value, Origin: new Origin(1, name, value.TemplateId)));
+                .Select(value => (Value: value, Origin: new Origin(1, name, value.TemplateId, options.EnableUnitMarker ? options.UnitMarker : null)));
         }).ToArray();
         var names = generated.Select(value => value.Value.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (names.Count != generated.Length) throw new AppException("SCAFFOLD_OBJECT_CONFLICT", "时间智能度量值名称与已有对象冲突", 2);
@@ -131,9 +128,9 @@ internal static class ScaffoldPeriodMeasures
     }
 
     /// <summary>读取完整归属有效的期间角色, 失效生成对象明确抛错供上层拒绝旧配置背书.</summary>
-    internal static (TOM.Measure Measure, string BaseMeasure, string TemplateId)[] ReadOwned(TOM.Model model) => [.. model.Tables.SelectMany(table => table.Measures)
+    internal static (TOM.Measure Measure, string BaseMeasure, string TemplateId, string? UnitMarker)[] ReadOwned(TOM.Model model) => [.. model.Tables.SelectMany(table => table.Measures)
         .Select(measure => (Measure: measure, Origin: ReadOrigin(measure))).Where(value => value.Origin is not null)
-        .Select(value => (value.Measure, value.Origin!.BaseMeasure, value.Origin.TemplateId))];
+        .Select(value => (value.Measure, value.Origin!.BaseMeasure, value.Origin.TemplateId, value.Origin.UnitMarker))];
 
     /// <summary>角色注解必须包含在完整归属指纹内; 无角色注解的对象不推定为工具生成.</summary>
     private static Origin? ReadOrigin(TOM.Measure measure)
@@ -145,7 +142,7 @@ internal static class ScaffoldPeriodMeasures
         {
             var origin = JsonSerializer.Deserialize<Origin>(annotation.Value);
             if (origin is null || origin.SchemaVersion != 1 || string.IsNullOrWhiteSpace(origin.BaseMeasure)
-                || !TemplatePrefixes.Any(value => value.TemplateId == origin.TemplateId && value.Prefix + origin.BaseMeasure == measure.Name)) throw new JsonException();
+                || string.IsNullOrEmpty(origin.TemplateId) || !ScaffoldTimeIntelligence.MatchesGeneratedName(measure.Name, origin.TemplateId, origin.BaseMeasure, origin.UnitMarker)) throw new JsonException();
             return origin;
         }
         catch (JsonException) { throw new AppException("CONFIGURATION_OWNERSHIP_INVALID", "时间智能生成归属无效或版本未知, 未修改模型", 3); }

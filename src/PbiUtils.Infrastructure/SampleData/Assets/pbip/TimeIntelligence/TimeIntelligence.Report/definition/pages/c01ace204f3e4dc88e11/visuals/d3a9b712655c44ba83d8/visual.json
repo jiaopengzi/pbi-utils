@@ -42,11 +42,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "00_AC_销售额"
+                  "Property": "00_AC_销售额.单位"
                 }
               },
-              "queryRef": "事实.00_AC_销售额",
-              "nativeQueryRef": "00_AC_销售额"
+              "queryRef": "事实.00_AC_销售额.单位",
+              "nativeQueryRef": "00_AC_销售额.单位"
             },
             {
               "field": {
@@ -56,11 +56,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "01_PD_销售额"
+                  "Property": "01_PD_销售额.单位"
                 }
               },
-              "queryRef": "事实.01_PD_销售额",
-              "nativeQueryRef": "01_PD_销售额"
+              "queryRef": "事实.01_PD_销售额.单位",
+              "nativeQueryRef": "01_PD_销售额.单位"
             },
             {
               "field": {
@@ -70,11 +70,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "02_ΔPD_销售额"
+                  "Property": "02_ΔPD_销售额.单位"
                 }
               },
-              "queryRef": "事实.02_ΔPD_销售额",
-              "nativeQueryRef": "02_ΔPD_销售额"
+              "queryRef": "事实.02_ΔPD_销售额.单位",
+              "nativeQueryRef": "02_ΔPD_销售额.单位"
             },
             {
               "field": {
@@ -84,11 +84,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "03_DOD%_销售额"
+                  "Property": "03_DOD.%_销售额"
                 }
               },
-              "queryRef": "事实.03_DOD%_销售额",
-              "nativeQueryRef": "03_DOD%_销售额"
+              "queryRef": "事实.03_DOD.%_销售额",
+              "nativeQueryRef": "03_DOD.%_销售额"
             },
             {
               "field": {
@@ -98,11 +98,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "04_PY_销售额"
+                  "Property": "04_PY_销售额.单位"
                 }
               },
-              "queryRef": "事实.04_PY_销售额",
-              "nativeQueryRef": "04_PY_销售额"
+              "queryRef": "事实.04_PY_销售额.单位",
+              "nativeQueryRef": "04_PY_销售额.单位"
             },
             {
               "field": {
@@ -112,11 +112,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "05_ΔPY_销售额"
+                  "Property": "05_ΔPY_销售额.单位"
                 }
               },
-              "queryRef": "事实.05_ΔPY_销售额",
-              "nativeQueryRef": "05_ΔPY_销售额"
+              "queryRef": "事实.05_ΔPY_销售额.单位",
+              "nativeQueryRef": "05_ΔPY_销售额.单位"
             },
             {
               "field": {
@@ -126,11 +126,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "06_YOY%_销售额"
+                  "Property": "06_YOY.%_销售额"
                 }
               },
-              "queryRef": "事实.06_YOY%_销售额",
-              "nativeQueryRef": "06_YOY%_销售额"
+              "queryRef": "事实.06_YOY.%_销售额",
+              "nativeQueryRef": "06_YOY.%_销售额"
             },
             {
               "field": {
@@ -140,11 +140,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "07_PW_销售额"
+                  "Property": "07_PW_销售额.单位"
                 }
               },
-              "queryRef": "事实.07_PW_销售额",
-              "nativeQueryRef": "07_PW_销售额"
+              "queryRef": "事实.07_PW_销售额.单位",
+              "nativeQueryRef": "07_PW_销售额.单位"
             },
             {
               "field": {
@@ -154,11 +154,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "08_ΔPW_销售额"
+                  "Property": "08_ΔPW_销售额.单位"
                 }
               },
-              "queryRef": "事实.08_ΔPW_销售额",
-              "nativeQueryRef": "08_ΔPW_销售额"
+              "queryRef": "事实.08_ΔPW_销售额.单位",
+              "nativeQueryRef": "08_ΔPW_销售额.单位"
             },
             {
               "field": {
@@ -168,11 +168,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "09_WOW%_销售额"
+                  "Property": "09_WOW.%_销售额"
                 }
               },
-              "queryRef": "事实.09_WOW%_销售额",
-              "nativeQueryRef": "09_WOW%_销售额"
+              "queryRef": "事实.09_WOW.%_销售额",
+              "nativeQueryRef": "09_WOW.%_销售额"
             },
             {
               "field": {
@@ -182,11 +182,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "10_WTD_销售额"
+                  "Property": "10_WTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.10_WTD_销售额",
-              "nativeQueryRef": "10_WTD_销售额"
+              "queryRef": "事实.10_WTD_销售额.单位",
+              "nativeQueryRef": "10_WTD_销售额.单位"
             },
             {
               "field": {
@@ -196,11 +196,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "11_PWTD_销售额"
+                  "Property": "11_PWTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.11_PWTD_销售额",
-              "nativeQueryRef": "11_PWTD_销售额"
+              "queryRef": "事实.11_PWTD_销售额.单位",
+              "nativeQueryRef": "11_PWTD_销售额.单位"
             },
             {
               "field": {
@@ -210,11 +210,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "12_ΔPWTD_销售额"
+                  "Property": "12_ΔPWTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.12_ΔPWTD_销售额",
-              "nativeQueryRef": "12_ΔPWTD_销售额"
+              "queryRef": "事实.12_ΔPWTD_销售额.单位",
+              "nativeQueryRef": "12_ΔPWTD_销售额.单位"
             },
             {
               "field": {
@@ -224,11 +224,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "13_ΔPWTD%_销售额"
+                  "Property": "13_ΔPWTD.%_销售额"
                 }
               },
-              "queryRef": "事实.13_ΔPWTD%_销售额",
-              "nativeQueryRef": "13_ΔPWTD%_销售额"
+              "queryRef": "事实.13_ΔPWTD.%_销售额",
+              "nativeQueryRef": "13_ΔPWTD.%_销售额"
             },
             {
               "field": {
@@ -238,11 +238,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "14_PYWTD_销售额"
+                  "Property": "14_PYWTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.14_PYWTD_销售额",
-              "nativeQueryRef": "14_PYWTD_销售额"
+              "queryRef": "事实.14_PYWTD_销售额.单位",
+              "nativeQueryRef": "14_PYWTD_销售额.单位"
             },
             {
               "field": {
@@ -252,11 +252,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "15_ΔPYWTD_销售额"
+                  "Property": "15_ΔPYWTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.15_ΔPYWTD_销售额",
-              "nativeQueryRef": "15_ΔPYWTD_销售额"
+              "queryRef": "事实.15_ΔPYWTD_销售额.单位",
+              "nativeQueryRef": "15_ΔPYWTD_销售额.单位"
             },
             {
               "field": {
@@ -266,11 +266,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "16_ΔPYWTD%_销售额"
+                  "Property": "16_ΔPYWTD.%_销售额"
                 }
               },
-              "queryRef": "事实.16_ΔPYWTD%_销售额",
-              "nativeQueryRef": "16_ΔPYWTD%_销售额"
+              "queryRef": "事实.16_ΔPYWTD.%_销售额",
+              "nativeQueryRef": "16_ΔPYWTD.%_销售额"
             },
             {
               "field": {
@@ -280,11 +280,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "17_PM_销售额"
+                  "Property": "17_PM_销售额.单位"
                 }
               },
-              "queryRef": "事实.17_PM_销售额",
-              "nativeQueryRef": "17_PM_销售额"
+              "queryRef": "事实.17_PM_销售额.单位",
+              "nativeQueryRef": "17_PM_销售额.单位"
             },
             {
               "field": {
@@ -294,11 +294,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "18_ΔPM_销售额"
+                  "Property": "18_ΔPM_销售额.单位"
                 }
               },
-              "queryRef": "事实.18_ΔPM_销售额",
-              "nativeQueryRef": "18_ΔPM_销售额"
+              "queryRef": "事实.18_ΔPM_销售额.单位",
+              "nativeQueryRef": "18_ΔPM_销售额.单位"
             },
             {
               "field": {
@@ -308,11 +308,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "19_MOM%_销售额"
+                  "Property": "19_MOM.%_销售额"
                 }
               },
-              "queryRef": "事实.19_MOM%_销售额",
-              "nativeQueryRef": "19_MOM%_销售额"
+              "queryRef": "事实.19_MOM.%_销售额",
+              "nativeQueryRef": "19_MOM.%_销售额"
             },
             {
               "field": {
@@ -322,11 +322,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "20_MTD_销售额"
+                  "Property": "20_MTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.20_MTD_销售额",
-              "nativeQueryRef": "20_MTD_销售额"
+              "queryRef": "事实.20_MTD_销售额.单位",
+              "nativeQueryRef": "20_MTD_销售额.单位"
             },
             {
               "field": {
@@ -336,11 +336,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "21_PMTD_销售额"
+                  "Property": "21_PMTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.21_PMTD_销售额",
-              "nativeQueryRef": "21_PMTD_销售额"
+              "queryRef": "事实.21_PMTD_销售额.单位",
+              "nativeQueryRef": "21_PMTD_销售额.单位"
             },
             {
               "field": {
@@ -350,11 +350,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "22_ΔPMTD_销售额"
+                  "Property": "22_ΔPMTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.22_ΔPMTD_销售额",
-              "nativeQueryRef": "22_ΔPMTD_销售额"
+              "queryRef": "事实.22_ΔPMTD_销售额.单位",
+              "nativeQueryRef": "22_ΔPMTD_销售额.单位"
             },
             {
               "field": {
@@ -364,11 +364,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "23_ΔPMTD%_销售额"
+                  "Property": "23_ΔPMTD.%_销售额"
                 }
               },
-              "queryRef": "事实.23_ΔPMTD%_销售额",
-              "nativeQueryRef": "23_ΔPMTD%_销售额"
+              "queryRef": "事实.23_ΔPMTD.%_销售额",
+              "nativeQueryRef": "23_ΔPMTD.%_销售额"
             },
             {
               "field": {
@@ -378,11 +378,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "24_PYMTD_销售额"
+                  "Property": "24_PYMTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.24_PYMTD_销售额",
-              "nativeQueryRef": "24_PYMTD_销售额"
+              "queryRef": "事实.24_PYMTD_销售额.单位",
+              "nativeQueryRef": "24_PYMTD_销售额.单位"
             },
             {
               "field": {
@@ -392,11 +392,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "25_ΔPYMTD_销售额"
+                  "Property": "25_ΔPYMTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.25_ΔPYMTD_销售额",
-              "nativeQueryRef": "25_ΔPYMTD_销售额"
+              "queryRef": "事实.25_ΔPYMTD_销售额.单位",
+              "nativeQueryRef": "25_ΔPYMTD_销售额.单位"
             },
             {
               "field": {
@@ -406,11 +406,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "26_ΔPYMTD%_销售额"
+                  "Property": "26_ΔPYMTD.%_销售额"
                 }
               },
-              "queryRef": "事实.26_ΔPYMTD%_销售额",
-              "nativeQueryRef": "26_ΔPYMTD%_销售额"
+              "queryRef": "事实.26_ΔPYMTD.%_销售额",
+              "nativeQueryRef": "26_ΔPYMTD.%_销售额"
             },
             {
               "field": {
@@ -420,11 +420,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "27_PQ_销售额"
+                  "Property": "27_PQ_销售额.单位"
                 }
               },
-              "queryRef": "事实.27_PQ_销售额",
-              "nativeQueryRef": "27_PQ_销售额"
+              "queryRef": "事实.27_PQ_销售额.单位",
+              "nativeQueryRef": "27_PQ_销售额.单位"
             },
             {
               "field": {
@@ -434,11 +434,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "28_ΔPQ_销售额"
+                  "Property": "28_ΔPQ_销售额.单位"
                 }
               },
-              "queryRef": "事实.28_ΔPQ_销售额",
-              "nativeQueryRef": "28_ΔPQ_销售额"
+              "queryRef": "事实.28_ΔPQ_销售额.单位",
+              "nativeQueryRef": "28_ΔPQ_销售额.单位"
             },
             {
               "field": {
@@ -448,11 +448,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "29_QOQ%_销售额"
+                  "Property": "29_QOQ.%_销售额"
                 }
               },
-              "queryRef": "事实.29_QOQ%_销售额",
-              "nativeQueryRef": "29_QOQ%_销售额"
+              "queryRef": "事实.29_QOQ.%_销售额",
+              "nativeQueryRef": "29_QOQ.%_销售额"
             },
             {
               "field": {
@@ -462,11 +462,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "30_QTD_销售额"
+                  "Property": "30_QTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.30_QTD_销售额",
-              "nativeQueryRef": "30_QTD_销售额"
+              "queryRef": "事实.30_QTD_销售额.单位",
+              "nativeQueryRef": "30_QTD_销售额.单位"
             },
             {
               "field": {
@@ -476,11 +476,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "31_PQTD_销售额"
+                  "Property": "31_PQTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.31_PQTD_销售额",
-              "nativeQueryRef": "31_PQTD_销售额"
+              "queryRef": "事实.31_PQTD_销售额.单位",
+              "nativeQueryRef": "31_PQTD_销售额.单位"
             },
             {
               "field": {
@@ -490,11 +490,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "32_ΔPQTD_销售额"
+                  "Property": "32_ΔPQTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.32_ΔPQTD_销售额",
-              "nativeQueryRef": "32_ΔPQTD_销售额"
+              "queryRef": "事实.32_ΔPQTD_销售额.单位",
+              "nativeQueryRef": "32_ΔPQTD_销售额.单位"
             },
             {
               "field": {
@@ -504,11 +504,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "33_ΔPQTD%_销售额"
+                  "Property": "33_ΔPQTD.%_销售额"
                 }
               },
-              "queryRef": "事实.33_ΔPQTD%_销售额",
-              "nativeQueryRef": "33_ΔPQTD%_销售额"
+              "queryRef": "事实.33_ΔPQTD.%_销售额",
+              "nativeQueryRef": "33_ΔPQTD.%_销售额"
             },
             {
               "field": {
@@ -518,11 +518,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "34_PYQTD_销售额"
+                  "Property": "34_PYQTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.34_PYQTD_销售额",
-              "nativeQueryRef": "34_PYQTD_销售额"
+              "queryRef": "事实.34_PYQTD_销售额.单位",
+              "nativeQueryRef": "34_PYQTD_销售额.单位"
             },
             {
               "field": {
@@ -532,11 +532,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "35_ΔPYQTD_销售额"
+                  "Property": "35_ΔPYQTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.35_ΔPYQTD_销售额",
-              "nativeQueryRef": "35_ΔPYQTD_销售额"
+              "queryRef": "事实.35_ΔPYQTD_销售额.单位",
+              "nativeQueryRef": "35_ΔPYQTD_销售额.单位"
             },
             {
               "field": {
@@ -546,11 +546,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "36_ΔPYQTD%_销售额"
+                  "Property": "36_ΔPYQTD.%_销售额"
                 }
               },
-              "queryRef": "事实.36_ΔPYQTD%_销售额",
-              "nativeQueryRef": "36_ΔPYQTD%_销售额"
+              "queryRef": "事实.36_ΔPYQTD.%_销售额",
+              "nativeQueryRef": "36_ΔPYQTD.%_销售额"
             },
             {
               "field": {
@@ -560,11 +560,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "37_PH_销售额"
+                  "Property": "37_PH_销售额.单位"
                 }
               },
-              "queryRef": "事实.37_PH_销售额",
-              "nativeQueryRef": "37_PH_销售额"
+              "queryRef": "事实.37_PH_销售额.单位",
+              "nativeQueryRef": "37_PH_销售额.单位"
             },
             {
               "field": {
@@ -574,11 +574,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "38_ΔPH_销售额"
+                  "Property": "38_ΔPH_销售额.单位"
                 }
               },
-              "queryRef": "事实.38_ΔPH_销售额",
-              "nativeQueryRef": "38_ΔPH_销售额"
+              "queryRef": "事实.38_ΔPH_销售额.单位",
+              "nativeQueryRef": "38_ΔPH_销售额.单位"
             },
             {
               "field": {
@@ -588,11 +588,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "39_HOH%_销售额"
+                  "Property": "39_HOH.%_销售额"
                 }
               },
-              "queryRef": "事实.39_HOH%_销售额",
-              "nativeQueryRef": "39_HOH%_销售额"
+              "queryRef": "事实.39_HOH.%_销售额",
+              "nativeQueryRef": "39_HOH.%_销售额"
             },
             {
               "field": {
@@ -602,11 +602,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "40_HTD_销售额"
+                  "Property": "40_HTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.40_HTD_销售额",
-              "nativeQueryRef": "40_HTD_销售额"
+              "queryRef": "事实.40_HTD_销售额.单位",
+              "nativeQueryRef": "40_HTD_销售额.单位"
             },
             {
               "field": {
@@ -616,11 +616,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "41_PHTD_销售额"
+                  "Property": "41_PHTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.41_PHTD_销售额",
-              "nativeQueryRef": "41_PHTD_销售额"
+              "queryRef": "事实.41_PHTD_销售额.单位",
+              "nativeQueryRef": "41_PHTD_销售额.单位"
             },
             {
               "field": {
@@ -630,11 +630,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "42_ΔPHTD_销售额"
+                  "Property": "42_ΔPHTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.42_ΔPHTD_销售额",
-              "nativeQueryRef": "42_ΔPHTD_销售额"
+              "queryRef": "事实.42_ΔPHTD_销售额.单位",
+              "nativeQueryRef": "42_ΔPHTD_销售额.单位"
             },
             {
               "field": {
@@ -644,11 +644,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "43_ΔPHTD%_销售额"
+                  "Property": "43_ΔPHTD.%_销售额"
                 }
               },
-              "queryRef": "事实.43_ΔPHTD%_销售额",
-              "nativeQueryRef": "43_ΔPHTD%_销售额"
+              "queryRef": "事实.43_ΔPHTD.%_销售额",
+              "nativeQueryRef": "43_ΔPHTD.%_销售额"
             },
             {
               "field": {
@@ -658,11 +658,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "44_PYHTD_销售额"
+                  "Property": "44_PYHTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.44_PYHTD_销售额",
-              "nativeQueryRef": "44_PYHTD_销售额"
+              "queryRef": "事实.44_PYHTD_销售额.单位",
+              "nativeQueryRef": "44_PYHTD_销售额.单位"
             },
             {
               "field": {
@@ -672,11 +672,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "45_ΔPYHTD_销售额"
+                  "Property": "45_ΔPYHTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.45_ΔPYHTD_销售额",
-              "nativeQueryRef": "45_ΔPYHTD_销售额"
+              "queryRef": "事实.45_ΔPYHTD_销售额.单位",
+              "nativeQueryRef": "45_ΔPYHTD_销售额.单位"
             },
             {
               "field": {
@@ -686,11 +686,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "46_ΔPYHTD%_销售额"
+                  "Property": "46_ΔPYHTD.%_销售额"
                 }
               },
-              "queryRef": "事实.46_ΔPYHTD%_销售额",
-              "nativeQueryRef": "46_ΔPYHTD%_销售额"
+              "queryRef": "事实.46_ΔPYHTD.%_销售额",
+              "nativeQueryRef": "46_ΔPYHTD.%_销售额"
             },
             {
               "field": {
@@ -700,11 +700,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "47_YTD_销售额"
+                  "Property": "47_YTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.47_YTD_销售额",
-              "nativeQueryRef": "47_YTD_销售额"
+              "queryRef": "事实.47_YTD_销售额.单位",
+              "nativeQueryRef": "47_YTD_销售额.单位"
             },
             {
               "field": {
@@ -714,11 +714,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "48_PYTD_销售额"
+                  "Property": "48_PYTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.48_PYTD_销售额",
-              "nativeQueryRef": "48_PYTD_销售额"
+              "queryRef": "事实.48_PYTD_销售额.单位",
+              "nativeQueryRef": "48_PYTD_销售额.单位"
             },
             {
               "field": {
@@ -728,11 +728,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "49_ΔPYTD_销售额"
+                  "Property": "49_ΔPYTD_销售额.单位"
                 }
               },
-              "queryRef": "事实.49_ΔPYTD_销售额",
-              "nativeQueryRef": "49_ΔPYTD_销售额"
+              "queryRef": "事实.49_ΔPYTD_销售额.单位",
+              "nativeQueryRef": "49_ΔPYTD_销售额.单位"
             },
             {
               "field": {
@@ -742,11 +742,11 @@
                       "Entity": "事实"
                     }
                   },
-                  "Property": "50_ΔPYTD%_销售额"
+                  "Property": "50_ΔPYTD.%_销售额"
                 }
               },
-              "queryRef": "事实.50_ΔPYTD%_销售额",
-              "nativeQueryRef": "50_ΔPYTD%_销售额"
+              "queryRef": "事实.50_ΔPYTD.%_销售额",
+              "nativeQueryRef": "50_ΔPYTD.%_销售额"
             }
           ]
         }
@@ -1100,7 +1100,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "00_AC_销售额"
+            "Property": "00_AC_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1114,7 +1114,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "01_PD_销售额"
+            "Property": "01_PD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1128,7 +1128,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "02_ΔPD_销售额"
+            "Property": "02_ΔPD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1142,7 +1142,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "03_DOD%_销售额"
+            "Property": "03_DOD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1156,7 +1156,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "04_PY_销售额"
+            "Property": "04_PY_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1170,7 +1170,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "05_ΔPY_销售额"
+            "Property": "05_ΔPY_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1184,7 +1184,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "06_YOY%_销售额"
+            "Property": "06_YOY.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1198,7 +1198,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "07_PW_销售额"
+            "Property": "07_PW_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1212,7 +1212,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "08_ΔPW_销售额"
+            "Property": "08_ΔPW_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1226,7 +1226,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "09_WOW%_销售额"
+            "Property": "09_WOW.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1240,7 +1240,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "10_WTD_销售额"
+            "Property": "10_WTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1254,7 +1254,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "11_PWTD_销售额"
+            "Property": "11_PWTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1268,7 +1268,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "12_ΔPWTD_销售额"
+            "Property": "12_ΔPWTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1282,7 +1282,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "13_ΔPWTD%_销售额"
+            "Property": "13_ΔPWTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1296,7 +1296,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "14_PYWTD_销售额"
+            "Property": "14_PYWTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1310,7 +1310,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "15_ΔPYWTD_销售额"
+            "Property": "15_ΔPYWTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1324,7 +1324,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "16_ΔPYWTD%_销售额"
+            "Property": "16_ΔPYWTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1338,7 +1338,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "17_PM_销售额"
+            "Property": "17_PM_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1352,7 +1352,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "18_ΔPM_销售额"
+            "Property": "18_ΔPM_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1366,7 +1366,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "19_MOM%_销售额"
+            "Property": "19_MOM.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1380,7 +1380,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "20_MTD_销售额"
+            "Property": "20_MTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1394,7 +1394,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "21_PMTD_销售额"
+            "Property": "21_PMTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1408,7 +1408,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "22_ΔPMTD_销售额"
+            "Property": "22_ΔPMTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1422,7 +1422,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "23_ΔPMTD%_销售额"
+            "Property": "23_ΔPMTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1436,7 +1436,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "24_PYMTD_销售额"
+            "Property": "24_PYMTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1450,7 +1450,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "25_ΔPYMTD_销售额"
+            "Property": "25_ΔPYMTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1464,7 +1464,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "26_ΔPYMTD%_销售额"
+            "Property": "26_ΔPYMTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1478,7 +1478,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "27_PQ_销售额"
+            "Property": "27_PQ_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1492,7 +1492,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "28_ΔPQ_销售额"
+            "Property": "28_ΔPQ_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1506,7 +1506,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "29_QOQ%_销售额"
+            "Property": "29_QOQ.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1520,7 +1520,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "30_QTD_销售额"
+            "Property": "30_QTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1534,7 +1534,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "31_PQTD_销售额"
+            "Property": "31_PQTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1548,7 +1548,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "32_ΔPQTD_销售额"
+            "Property": "32_ΔPQTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1562,7 +1562,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "33_ΔPQTD%_销售额"
+            "Property": "33_ΔPQTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1576,7 +1576,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "34_PYQTD_销售额"
+            "Property": "34_PYQTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1590,7 +1590,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "35_ΔPYQTD_销售额"
+            "Property": "35_ΔPYQTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1604,7 +1604,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "36_ΔPYQTD%_销售额"
+            "Property": "36_ΔPYQTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1618,7 +1618,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "37_PH_销售额"
+            "Property": "37_PH_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1632,7 +1632,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "38_ΔPH_销售额"
+            "Property": "38_ΔPH_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1646,7 +1646,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "39_HOH%_销售额"
+            "Property": "39_HOH.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1660,7 +1660,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "40_HTD_销售额"
+            "Property": "40_HTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1674,7 +1674,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "41_PHTD_销售额"
+            "Property": "41_PHTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1688,7 +1688,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "42_ΔPHTD_销售额"
+            "Property": "42_ΔPHTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1702,7 +1702,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "43_ΔPHTD%_销售额"
+            "Property": "43_ΔPHTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1716,7 +1716,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "44_PYHTD_销售额"
+            "Property": "44_PYHTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1730,7 +1730,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "45_ΔPYHTD_销售额"
+            "Property": "45_ΔPYHTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1744,7 +1744,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "46_ΔPYHTD%_销售额"
+            "Property": "46_ΔPYHTD.%_销售额"
           }
         },
         "type": "Advanced"
@@ -1758,7 +1758,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "47_YTD_销售额"
+            "Property": "47_YTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1772,7 +1772,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "48_PYTD_销售额"
+            "Property": "48_PYTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1786,7 +1786,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "49_ΔPYTD_销售额"
+            "Property": "49_ΔPYTD_销售额.单位"
           }
         },
         "type": "Advanced"
@@ -1800,7 +1800,7 @@
                 "Entity": "事实"
               }
             },
-            "Property": "50_ΔPYTD%_销售额"
+            "Property": "50_ΔPYTD.%_销售额"
           }
         },
         "type": "Advanced"

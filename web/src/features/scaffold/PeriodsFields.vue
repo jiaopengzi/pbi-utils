@@ -6,7 +6,7 @@
  * Description : 时间智能实际绑定、全局与分组选择.
 -->
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, useId } from "vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
 import ScaffoldField from "./ScaffoldField.vue"
 import { calendarColumnOutputName, calendarDateColumn, selectedCalendarFields } from "./calendarFields"
@@ -31,6 +31,7 @@ const props = withDefaults(
     { showEnableSwitch: true },
 )
 const { t, locale } = useI18n()
+const enableUnitMarkerId = useId()
 /** 返回指定期间的本地化提示, 未知宿主定义使用原说明或标识. */
 function periodMeaning(item: ScaffoldPeriodTemplate): string {
     const key = `scaffold.periodMeaning${item.id}`
@@ -163,6 +164,24 @@ function groupLabel(group: string): string {
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
             /></ScaffoldField>
+            <div class="scaffold-checkbox-field">
+                <label :for="enableUnitMarkerId">{{ t("scaffold.periodEnableUnitMarker") }}</label>
+                <el-checkbox
+                    :id="enableUnitMarkerId"
+                    :model-value="periods.enableUnitMarker"
+                    @update:model-value="periods.enableUnitMarker = $event === true"
+                    :class="{ 'operation-lock': disabled && periodsEnabled }"
+                    :disabled="disabled || !periodsEnabled"
+                />
+                <ScaffoldField v-if="periods.enableUnitMarker" field="periodUnitMarker" tag="div">
+                    <el-input
+                        v-model="periods.unitMarker"
+                        :aria-label="t('scaffold.periodUnitMarker')"
+                        :disabled="disabled || !periodsEnabled"
+                        :class="{ 'operation-lock': disabled && periodsEnabled }"
+                    />
+                </ScaffoldField>
+            </div>
         </div>
         <ScaffoldField field="periodTemplates" tag="div" error-first>
             <p class="muted">{{ t("scaffold.periodExplanationHint") }}</p>

@@ -24,6 +24,8 @@ function context(): ConfigurationContext {
         templates: ["D3"],
         folder: "Periods",
         numberDigits: 2,
+        enableUnitMarker: false,
+        unitMarker: ".单位",
         percentDigits: 2,
     }
     return {

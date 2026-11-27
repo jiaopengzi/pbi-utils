@@ -306,8 +306,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/6b08320d81454166aa42/visual.json"
     },
     {
-      "sha256": "6b4c24e1bb48a30b68206e42ababa72ae2dea1d6586a5bdabe3c293f1e297047",
-      "bytes": 48209,
+      "sha256": "ef4038f2ac3397f89aeffefea70ad2dd062fc84588e3e6b4078a6a3195e509f9",
+      "bytes": 49277,
       "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/d3a9b712655c44ba83d8/visual.json"
     },
     {
@@ -371,8 +371,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/relationships.tmdl"
     },
     {
-      "sha256": "dc4185abb49aeb48fdbce75c8e6a93f1072ec510c91dddc36d07818146cb0f1d",
-      "bytes": 50003,
+      "sha256": "2ccb42d98dfd9814d49df187a033df8fe4bd24e6275c975554fffe64641c31ab",
+      "bytes": 50372,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/事实.tmdl"
     },
     {
@@ -381,8 +381,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/日期.tmdl"
     },
     {
-      "sha256": "4e8320e7c26c1a5599387ddc50462b8fdb0e2fce4c85b74cc857499b8f038ca3",
-      "bytes": 7676,
+      "sha256": "3b8ac50b8895d5ce1d2bec1e7166a21e43703d9a62349ed471a40364301e21ba",
+      "bytes": 8210,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/核验.tmdl"
     },
     {

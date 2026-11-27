@@ -9,6 +9,7 @@ using PbiUtils.Application.Calendar;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using PbiUtils.Core;
+using PbiUtils.Application.Scaffolding;
 using PbiUtils.Application.Models;
 
 namespace PbiUtils.Application.Calendar.TimeIntelligence;
@@ -25,7 +26,7 @@ public static partial class ScaffoldTimeIntelligence
     /// <param name="baseMeasure">经过验证的基础度量名称.</param>
     /// <param name="options">实际日期角色、输出表及期间选择.</param>
     /// <param name="reservedTableNames">宿主已知的完整表名集合, 包括同批即将创建的表; 另始终预留日期及输出表.</param>
-    /// <returns>安全避让表名并经本地格式化的所选期间度量值, 公开度量名称保持既有约定.</returns>
+    /// <returns>安全避让表名并经本地格式化的所选期间度量值, 名称按期间类型和已启用的单位标记生成.</returns>
     /// <exception cref="AppException">参数、模板或名称无效, 或生成结果无法安全格式化.</exception>
     public static IReadOnlyList<GeneratedMeasure> Generate(string baseMeasure, ScaffoldPeriodOptions options, IEnumerable<string>? reservedTableNames = null)
     {
@@ -37,7 +38,8 @@ public static partial class ScaffoldTimeIntelligence
         ModelNames.Validate(options.Folder);
         if (options.Templates is null || options.Templates.Length > 51 || options.BaseMeasures is null
             || options.BaseMeasures.Length is < 1 or > 200 || options.BaseMeasures.Distinct(StringComparer.OrdinalIgnoreCase).Count() != options.BaseMeasures.Length
-            || !options.BaseMeasures.Contains(baseMeasure, StringComparer.Ordinal) || options.NumberDigits is < 0 or > 8 || options.PercentDigits is < 0 or > 8)
+            || !options.BaseMeasures.Contains(baseMeasure, StringComparer.Ordinal) || options.EnableUnitMarker && !ScaffoldTemplateQueries.IsValidUnitMarker(options.UnitMarker)
+            || options.NumberDigits is < 0 or > 8 || options.PercentDigits is < 0 or > 8)
             throw new AppException("INVALID_PERIOD_OPTIONS", "期间选择、基础指标或精度无效");
         foreach (var name in options.BaseMeasures) ModelNames.Validate(name);
         var dateTable = CalendarTemplates.TableReference(options.DateTable);
@@ -59,18 +61,36 @@ public static partial class ScaffoldTimeIntelligence
                 "{{MEASURE}}" => measure,
                 _ => throw new InvalidOperationException()
             });
-            var digits = template.Id.EndsWith('%') ? options.PercentDigits : options.NumberDigits;
-            var format = "#,0" + (digits == 0 ? "" : "." + new string('0', digits)) + (template.Id.EndsWith('%') ? "%" : "");
-            result.Add(new(GeneratedName(definition, baseMeasure), DaxFormatter.FormatMeasure(expression), format, options.Folder + "\\" + baseMeasure, template.Id));
+            var isPercent = template.Id.EndsWith(".%", StringComparison.Ordinal);
+            var digits = isPercent ? options.PercentDigits : options.NumberDigits;
+            var format = "#,0" + (digits == 0 ? "" : "." + new string('0', digits)) + (isPercent ? "%" : "");
+            result.Add(new(GeneratedName(definition, baseMeasure, options.EnableUnitMarker ? options.UnitMarker : null), DaxFormatter.FormatMeasure(expression), format, options.Folder + "\\" + baseMeasure, template.Id));
         }
         if (result.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Count)
             throw new AppException("PERIOD_NAME_CONFLICT", "生成的期间名称存在冲突");
         return result;
     }
 
-    /// <summary>原始序号和标签保持稳定, 不依靠基础指标中的特殊标记.</summary>
-    private static string GeneratedName(ScaffoldPeriodDefinitions.Definition definition, string baseMeasure) =>
-        ModelNames.Validate(definition.Ordinal.ToString("00", CultureInfo.InvariantCulture) + "_" + definition.Template.Id + "_" + baseMeasure);
+    /// <summary>从目录、原始基础度量及生效的标记核对归属名称. 未知模板或无效标记不能匹配.</summary>
+    public static bool MatchesGeneratedName(string name, string templateId, string baseMeasure, string? unitMarker) =>
+        Definitions.TryGetValue(templateId, out var definition) && (unitMarker is null || ScaffoldTemplateQueries.IsValidUnitMarker(unitMarker))
+        && GeneratedName(definition, baseMeasure, unitMarker) == name;
+
+    /// <summary>生成公开名称, 仅对显示名称处理单位后缀. 百分比模板和已标百分比的基础度量不追加单位.</summary>
+    private static string GeneratedName(ScaffoldPeriodDefinitions.Definition definition, string baseMeasure, string? unitMarker)
+    {
+        var id = definition.Template.Id;
+        if (unitMarker is not null)
+        {
+            var hasSuffix = baseMeasure.EndsWith(unitMarker, StringComparison.OrdinalIgnoreCase);
+            var isPercent = id.EndsWith(".%", StringComparison.Ordinal);
+            if (isPercent && hasSuffix)
+                baseMeasure = baseMeasure[..^unitMarker.Length];
+            else if (!isPercent && !baseMeasure.Contains(".%", StringComparison.Ordinal) && !hasSuffix)
+                baseMeasure += unitMarker;
+        }
+        return ModelNames.Validate($"{definition.Ordinal.ToString("00", CultureInfo.InvariantCulture)}_{id}_{baseMeasure}");
+    }
 
     [GeneratedRegex("\\{\\{(?:DATE|TABLE|MEASURE)\\}\\}", RegexOptions.CultureInvariant)]
     private static partial Regex Placeholder();

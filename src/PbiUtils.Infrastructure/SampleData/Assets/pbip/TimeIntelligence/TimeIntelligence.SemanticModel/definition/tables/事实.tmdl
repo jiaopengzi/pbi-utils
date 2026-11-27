@@ -8,7 +8,7 @@ table 事实
 		lineageTag: 3c61df15-244a-4c92-8df4-42573339eebf
 
 	/// 2026-11-27
-	measure 00_AC_销售额 =
+	measure '00_AC_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -21,7 +21,7 @@ table 事实
 		lineageTag: 9f87a74e-e2f0-4955-a824-ccf60074ce26
 
 	/// 2026-11-26
-	measure 01_PD_销售额 =
+	measure '01_PD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -36,7 +36,7 @@ table 事实
 		lineageTag: a2408819-e17a-4b5a-8c6d-6e5638475097
 
 	/// AC - PD
-	measure 02_ΔPD_销售额 =
+	measure '02_ΔPD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -54,7 +54,7 @@ table 事实
 		lineageTag: fdc2cf95-35e0-4061-8ad0-b08142cf1573
 
 	/// (AC - PD) / PD
-	measure 03_DOD%_销售额 =
+	measure '03_DOD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -73,7 +73,7 @@ table 事实
 		lineageTag: 1b1aa604-88ba-40c7-96eb-61c86e145e4c
 
 	/// 2025-11-27
-	measure 04_PY_销售额 =
+	measure '04_PY_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -88,7 +88,7 @@ table 事实
 		lineageTag: 64d59b50-b46d-4568-b3f7-d47e477af8e4
 
 	/// AC - PY
-	measure 05_ΔPY_销售额 =
+	measure '05_ΔPY_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -106,7 +106,7 @@ table 事实
 		lineageTag: 585636bd-3db4-4e06-b2d5-904f6fa980e0
 
 	/// (AC - PY) / PY
-	measure 06_YOY%_销售额 =
+	measure '06_YOY.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -125,7 +125,7 @@ table 事实
 		lineageTag: 7c3da7a6-7dd1-4cff-92a9-fb0c1cea59ee
 
 	/// 2026-11-20
-	measure 07_PW_销售额 =
+	measure '07_PW_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -140,7 +140,7 @@ table 事实
 		lineageTag: 6ae3c797-c0d6-4028-b5fd-57c5ce4b8d2a
 
 	/// AC - PW
-	measure 08_ΔPW_销售额 =
+	measure '08_ΔPW_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -158,7 +158,7 @@ table 事实
 		lineageTag: 53ede0a7-ccd0-4ebb-8cf4-32a80725e959
 
 	/// (AC - PW) / PW
-	measure 09_WOW%_销售额 =
+	measure '09_WOW.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -177,7 +177,7 @@ table 事实
 		lineageTag: 29eb8b7f-df08-4555-89f1-dc75fc0931e7
 
 	/// 2026-11-23 至 2026-11-27
-	measure 10_WTD_销售额 =
+	measure '10_WTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -197,7 +197,7 @@ table 事实
 		lineageTag: 01e1a403-0fd5-4033-9204-a0e6bd2009bf
 
 	/// 2026-11-16 至 2026-11-20
-	measure 11_PWTD_销售额 =
+	measure '11_PWTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -225,7 +225,7 @@ table 事实
 		lineageTag: 662dab61-3d26-419e-aff1-c0f97488b45e
 
 	/// WTD - PWTD
-	measure 12_ΔPWTD_销售额 =
+	measure '12_ΔPWTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -258,7 +258,7 @@ table 事实
 		lineageTag: c5890baa-8721-4419-bcd8-b7ce278ad51c
 
 	/// (WTD - PWTD) / PWTD
-	measure 13_ΔPWTD%_销售额 =
+	measure '13_ΔPWTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -296,7 +296,7 @@ table 事实
 		lineageTag: 96e12050-4c54-43f1-91a6-15e535882a97
 
 	/// 2025-11-24 至 2025-11-30
-	measure 14_PYWTD_销售额 =
+	measure '14_PYWTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -336,7 +336,7 @@ table 事实
 		lineageTag: 29ab8131-c9cf-4372-bfec-07c8865228ae
 
 	/// WTD - PYWTD
-	measure 15_ΔPYWTD_销售额 =
+	measure '15_ΔPYWTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -381,7 +381,7 @@ table 事实
 		lineageTag: 905632ec-1262-4980-af57-3b162532b16e
 
 	/// (WTD - PYWTD) / PYWTD
-	measure 16_ΔPYWTD%_销售额 =
+	measure '16_ΔPYWTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -431,7 +431,7 @@ table 事实
 		lineageTag: 37ce0d37-d06c-4119-adac-09748865ea87
 
 	/// 2026-10-27
-	measure 17_PM_销售额 =
+	measure '17_PM_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -446,7 +446,7 @@ table 事实
 		lineageTag: 4a3d5fab-8716-4b24-a8a7-afac6075208b
 
 	/// AC - PM
-	measure 18_ΔPM_销售额 =
+	measure '18_ΔPM_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -464,7 +464,7 @@ table 事实
 		lineageTag: de82c944-fb6e-4890-ba68-1ffda07c17ad
 
 	/// (AC - PM) / PM
-	measure 19_MOM%_销售额 =
+	measure '19_MOM.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -483,7 +483,7 @@ table 事实
 		lineageTag: 27a2a0f3-add1-4033-af9b-440249471b29
 
 	/// 2026-11-01 至 2026-11-27
-	measure 20_MTD_销售额 =
+	measure '20_MTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -500,7 +500,7 @@ table 事实
 		lineageTag: 0f634602-d882-49d1-891d-9398dfc4ae4e
 
 	/// 2026-10-01 至 2026-10-27
-	measure 21_PMTD_销售额 =
+	measure '21_PMTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -530,7 +530,7 @@ table 事实
 		lineageTag: db9ee36d-9aa1-48b7-95cd-c23232d38a36
 
 	/// MTD - PMTD
-	measure 22_ΔPMTD_销售额 =
+	measure '22_ΔPMTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -565,7 +565,7 @@ table 事实
 		lineageTag: 2ec07705-77b5-4230-a796-dfa19744793d
 
 	/// (MTD - PMTD) / PMTD
-	measure 23_ΔPMTD%_销售额 =
+	measure '23_ΔPMTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -605,7 +605,7 @@ table 事实
 		lineageTag: ea5210ac-b010-472f-b4fc-84961ace9291
 
 	/// 2025-11-01 至 2025-11-27
-	measure 24_PYMTD_销售额 =
+	measure '24_PYMTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -635,7 +635,7 @@ table 事实
 		lineageTag: 07ccab2c-2444-4509-9cdc-b6c530a4dfa5
 
 	/// MTD - PYMTD
-	measure 25_ΔPYMTD_销售额 =
+	measure '25_ΔPYMTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -670,7 +670,7 @@ table 事实
 		lineageTag: cebe29b5-26ec-4504-b401-1589e922b852
 
 	/// (MTD - PYMTD) / PYMTD
-	measure 26_ΔPYMTD%_销售额 =
+	measure '26_ΔPYMTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -710,7 +710,7 @@ table 事实
 		lineageTag: dd7051ee-5290-48ee-bfcc-27b0e12e62b4
 
 	/// 2026-08-27
-	measure 27_PQ_销售额 =
+	measure '27_PQ_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -729,7 +729,7 @@ table 事实
 		lineageTag: 0098c24e-9a68-443b-ad63-6d51c6b18cf2
 
 	/// AC - PQ
-	measure 28_ΔPQ_销售额 =
+	measure '28_ΔPQ_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -747,7 +747,7 @@ table 事实
 		lineageTag: a5218d4d-1aae-4566-90d5-0cf1c5e40029
 
 	/// (AC - PQ) / PQ
-	measure 29_QOQ%_销售额 =
+	measure '29_QOQ.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -770,7 +770,7 @@ table 事实
 		lineageTag: 0d81a8d9-bcaa-4028-9ba0-e185edbf42fa
 
 	/// 2026-10-01 至 2026-11-27
-	measure 30_QTD_销售额 =
+	measure '30_QTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -787,7 +787,7 @@ table 事实
 		lineageTag: cdf58bf3-78dc-446b-bd99-addb0f442793
 
 	/// 2026-07-01 至 2026-08-27
-	measure 31_PQTD_销售额 =
+	measure '31_PQTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -819,7 +819,7 @@ table 事实
 		lineageTag: 80bc26cb-dd0a-4659-ae05-9c36144bbb2f
 
 	/// QTD - PQTD
-	measure 32_ΔPQTD_销售额 =
+	measure '32_ΔPQTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -856,7 +856,7 @@ table 事实
 		lineageTag: d59044c3-7821-4741-8146-d4e591ecd5b1
 
 	/// (QTD - PQTD) / PQTD
-	measure 33_ΔPQTD%_销售额 =
+	measure '33_ΔPQTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -898,7 +898,7 @@ table 事实
 		lineageTag: a98e39e8-f8a9-4114-a86d-256f1f41125e
 
 	/// 2025-10-01 至 2025-11-27
-	measure 34_PYQTD_销售额 =
+	measure '34_PYQTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -930,7 +930,7 @@ table 事实
 		lineageTag: 0dda123f-a132-45ea-b56a-6b67d773b4cb
 
 	/// QTD - PYQTD
-	measure 35_ΔPYQTD_销售额 =
+	measure '35_ΔPYQTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -967,7 +967,7 @@ table 事实
 		lineageTag: 0a5625d6-82a9-417f-9c6c-8568cba1762b
 
 	/// (QTD - PYQTD) / PYQTD
-	measure 36_ΔPYQTD%_销售额 =
+	measure '36_ΔPYQTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1009,7 +1009,7 @@ table 事实
 		lineageTag: a81b3806-7f55-49cb-8999-e90b68ee02e6
 
 	/// 2026-05-27
-	measure 37_PH_销售额 =
+	measure '37_PH_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1024,7 +1024,7 @@ table 事实
 		lineageTag: a9fbcf7c-de04-4daf-9039-45131a22a826
 
 	/// AC - PH
-	measure 38_ΔPH_销售额 =
+	measure '38_ΔPH_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1042,7 +1042,7 @@ table 事实
 		lineageTag: e2c110dc-f779-4b90-bbf9-33e1129903fa
 
 	/// (AC - PH) / PH
-	measure 39_HOH%_销售额 =
+	measure '39_HOH.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1065,7 +1065,7 @@ table 事实
 		lineageTag: 2e52d6bb-b034-4d66-96c5-55b4db14864c
 
 	/// 2026-07-01 至 2026-11-27
-	measure 40_HTD_销售额 =
+	measure '40_HTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1088,7 +1088,7 @@ table 事实
 		lineageTag: 854d01ab-282f-4df3-917a-2520706f24e7
 
 	/// 2026-01-01 至 2026-05-27
-	measure 41_PHTD_销售额 =
+	measure '41_PHTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1129,7 +1129,7 @@ table 事实
 		lineageTag: f6d6dcfa-4af5-496e-a754-27545d0b4a3d
 
 	/// HTD - PHTD
-	measure 42_ΔPHTD_销售额 =
+	measure '42_ΔPHTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1175,7 +1175,7 @@ table 事实
 		lineageTag: 963e6781-4783-42fe-ac6a-515532eb5472
 
 	/// (HTD - PHTD) / PHTD
-	measure 43_ΔPHTD%_销售额 =
+	measure '43_ΔPHTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1226,7 +1226,7 @@ table 事实
 		lineageTag: c99d90e4-a925-4519-8427-dead030d02e8
 
 	/// 2025-07-01 至 2025-11-27
-	measure 44_PYHTD_销售额 =
+	measure '44_PYHTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1261,7 +1261,7 @@ table 事实
 		lineageTag: cca3ebe1-02a2-423a-9b2b-c32ca946f06d
 
 	/// HTD - PYHTD
-	measure 45_ΔPYHTD_销售额 =
+	measure '45_ΔPYHTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1301,7 +1301,7 @@ table 事实
 		lineageTag: ac6394f7-4536-4dfe-9289-82bf11abc4a2
 
 	/// (HTD - PYHTD) / PYHTD
-	measure 46_ΔPYHTD%_销售额 =
+	measure '46_ΔPYHTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1346,7 +1346,7 @@ table 事实
 		lineageTag: d38745ce-182d-4dd3-8f95-886198eaad2c
 
 	/// 2026-01-01 至 2026-11-27
-	measure 47_YTD_销售额 =
+	measure '47_YTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1363,7 +1363,7 @@ table 事实
 		lineageTag: c882f845-aec1-4d26-ab43-1c60701396c3
 
 	/// 2025-01-01 至 2025-11-27
-	measure 48_PYTD_销售额 =
+	measure '48_PYTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1388,7 +1388,7 @@ table 事实
 		lineageTag: bf3c019a-cbe4-4ec4-8f28-a711027cf73d
 
 	/// YTD - PYTD
-	measure 49_ΔPYTD_销售额 =
+	measure '49_ΔPYTD_销售额.单位' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )
@@ -1418,7 +1418,7 @@ table 事实
 		lineageTag: db9a0d25-6c15-4cbc-8d50-934dc8b2945d
 
 	/// (YTD - PYTD) / PYTD
-	measure 50_ΔPYTD%_销售额 =
+	measure '50_ΔPYTD.%_销售额' =
 			
 			VAR SelectedEndDate =
 			    LASTDATE ( '日期'[日期] )

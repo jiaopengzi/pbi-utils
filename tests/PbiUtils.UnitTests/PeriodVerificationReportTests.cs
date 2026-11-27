@@ -86,7 +86,7 @@ public sealed class PeriodVerificationReportTests
         var column = Assert.Single(query.GetProperty("Columns").GetProperty("projections").EnumerateArray());
         AssertField(column.GetProperty("field").GetProperty("Column"), "核验", "核验列");
         string[] ids = [.. ScaffoldTimeIntelligence.Templates.Select(template => template.Id)];
-        var expected = ScaffoldTimeIntelligence.Generate("销售额", new("日期", "日期", "事实", ["销售额"], ids));
+        var expected = ScaffoldTimeIntelligence.Generate("销售额", new("日期", "日期", "事实", ["销售额"], ids, EnableUnitMarker: true));
         var values = query.GetProperty("Values").GetProperty("projections");
         Assert.Equal(51, values.GetArrayLength());
         for (var index = 0; index < expected.Count; index++)

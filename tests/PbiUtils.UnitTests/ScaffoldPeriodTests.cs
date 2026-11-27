@@ -30,14 +30,29 @@ public sealed class ScaffoldPeriodTests
     [Fact]
     public void GeneratesSelectedPercentOnceAndKeepsItNumeric()
     {
-        var generated = ScaffoldTimeIntelligence.Generate("销售]额", Options(["ΔPMTD%", "ΔPMTD%"]));
+        var generated = ScaffoldTimeIntelligence.Generate("销售]额", Options(["ΔPMTD.%", "ΔPMTD.%"]));
         var percent = Assert.Single(generated);
-        Assert.Equal("ΔPMTD%", percent.TemplateId);
+        Assert.Equal("ΔPMTD.%", percent.TemplateId);
         Assert.Contains("[销售]]额]", percent.Expression);
         DaxAssert.Contains("DIVIDE ( MonthToDateValue - PreviousMonthToDateValue, PreviousMonthToDateValue, BLANK () )", percent.Expression);
         Assert.Equal("#,0.00%", percent.FormatString);
         Assert.DoesNotContain("FORMAT", percent.Expression);
         Assert.DoesNotContain("* 100", percent.Expression);
+    }
+
+    /// <summary>开关只控制单位后缀, 百分比始终可识别; 原始基础度量仍用于 DAX 引用.</summary>
+    [Theory]
+    [InlineData(false, "Sales", "00_AC_Sales", "03_DOD.%_Sales")]
+    [InlineData(true, "Sales", "00_AC_Sales.Amount", "03_DOD.%_Sales")]
+    [InlineData(true, "Sales.Amount", "00_AC_Sales.Amount", "03_DOD.%_Sales")]
+    [InlineData(true, "Margin.%", "00_AC_Margin.%", "03_DOD.%_Margin.%")]
+    public void MarksOnlyOrdinaryOutputs(bool enabled, string basis, string ordinary, string percent)
+    {
+        var options = Options(["AC", "DOD.%"]) with { BaseMeasures = [basis], EnableUnitMarker = enabled, UnitMarker = ".Amount" };
+        var result = ScaffoldTimeIntelligence.Generate(basis, options);
+        Assert.Equal([ordinary, percent], result.Select(item => item.Name));
+        Assert.All(result, item => Assert.Contains($"[{basis}]", item.Expression));
+        Assert.Equal("#,0.00%", result[1].FormatString);
     }
 
     /// <summary>带引号的表名与方括号列名不改变DAX语法边界.</summary>
@@ -80,6 +95,8 @@ public sealed class ScaffoldPeriodTests
     public void RejectsInvalidOptions()
     {
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["unknown"])));
+        Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = " " }));
+        Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = new string('x', 200) }));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("", Options(["AC"])));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { NumberDigits = 9 }));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { PercentDigits = -1 }));
@@ -102,7 +119,7 @@ public sealed class ScaffoldPeriodTests
             var remaining = measure.Expression.Replace("'日期'[日期]", "", StringComparison.Ordinal)
                 .Replace("[销售]", "", StringComparison.Ordinal);
             Assert.DoesNotContain("[", remaining);
-            Assert.Equal(template.Id is "PYWTD" or "ΔPYWTD" or "ΔPYWTD%", remaining.Contains("'日期'", StringComparison.Ordinal));
+            Assert.Equal(template.Id is "PYWTD" or "ΔPYWTD" or "ΔPYWTD.%", remaining.Contains("'日期'", StringComparison.Ordinal));
             if (template.Id.EndsWith('%'))
             {
                 Assert.Contains("DIVIDE (", generated[^1].Expression);

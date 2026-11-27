@@ -9,7 +9,7 @@ import type { ScaffoldCalendarOptions } from "./contracts"
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "./validationTypes"
 import { calendarColumnOutputName, calendarDateColumn, calendarFields, calendarNeedsLunar, selectedCalendarFields } from "./calendarFields"
 import { isCalendarStatus, workdayBudget } from "./workdayImport"
-import { absent, blank, controls, date, integer, issue, nameKey, objectName, text } from "./validationRules"
+import { absent, blank, controls, date, integer, issue, nameKey, objectName, text, validUnitMarker } from "./validationRules"
 /** 日期配置与覆盖按当前启用类型检查, 所有列表错误使用一开始的行号定位. */
 export function calendarIssue(calendar: ScaffoldCalendarOptions | null): ScaffoldValidationIssue | undefined {
     if (absent(calendar)) return undefined
@@ -100,7 +100,18 @@ export function periodsIssue(
     if (!text(periods.folder, 200)) return issue("calendar", "periodFolder", "Text", undefined, { max: 200 })
     if (!integer(periods.numberDigits, 0, 8)) return issue("calendar", "periodNumberDigits", "Range", undefined, { min: 0, max: 8 })
     if (!integer(periods.percentDigits, 0, 8)) return issue("calendar", "periodPercentDigits", "Range", undefined, { min: 0, max: 8 })
-    if (periods.baseMeasures.some((name) => periods.templates.some((id) => 4 + id.length + name.length > 200)))
+    const marker = periods.enableUnitMarker ? periods.unitMarker : ""
+    if (periods.enableUnitMarker && !validUnitMarker(marker)) return issue("calendar", "periodUnitMarker", "UnitMarker")
+    if (
+        periods.baseMeasures.some((name) =>
+            periods.templates.some((id) => {
+                const hasSuffix = marker && nameKey(name).endsWith(nameKey(marker))
+                const percent = id.endsWith(".%")
+                const suffixLength = percent && hasSuffix ? -marker.length : percent || name.includes(".%") || hasSuffix ? 0 : marker.length
+                return 4 + id.length + name.length + suffixLength > 200
+            }),
+        )
+    )
         return issue("calendar", "periodBaseMeasures", "PeriodName")
     if (details) {
         const table = details.tables.find((item) => nameKey(item.name) === nameKey(periods.dateTable))

@@ -48,7 +48,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(3, new("DOD%", "Day", "DOD%", "DOD% = ( AC - PD ) / PD * 100%，即日环比。"),
+        new(3, new("DOD.%", "Day", "DOD.%", "DOD.% = ( AC - PD ) / PD * 100%，即日环比。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -88,7 +88,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(6, new("YOY%", "Day", "YOY%", "YOY% = ( AC - PY ) / PY * 100%，即同比去年。"),
+        new(6, new("YOY.%", "Day", "YOY.%", "YOY.% = ( AC - PY ) / PY * 100%，即同比去年。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -128,7 +128,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(9, new("WOW%", "Week", "WOW%", "WOW% = ( AC - PW ) / PW * 100%，即周环比。"),
+        new(9, new("WOW.%", "Week", "WOW.%", "WOW.% = ( AC - PW ) / PW * 100%，即周环比。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -212,7 +212,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(13, new("ΔPWTD%", "Week", "ΔPWTD%", "ΔPWTD% = ( WTD - PWTD ) / PWTD * 100%，即周累计环比。"),
+        new(13, new("ΔPWTD.%", "Week", "ΔPWTD.%", "ΔPWTD.% = ( WTD - PWTD ) / PWTD * 100%，即周累计环比。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -323,7 +323,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(16, new("ΔPYWTD%", "Week", "ΔPYWTD%", "ΔPYWTD% = ( WTD - PYWTD ) / PYWTD * 100%。"),
+        new(16, new("ΔPYWTD.%", "Week", "ΔPYWTD.%", "ΔPYWTD.% = ( WTD - PYWTD ) / PYWTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -394,7 +394,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(19, new("MOM%", "Month", "MOM%", "MOM% = ( AC - PM ) / PM * 100%，即环比上月。"),
+        new(19, new("MOM.%", "Month", "MOM.%", "MOM.% = ( AC - PM ) / PM * 100%，即环比上月。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -479,7 +479,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(23, new("ΔPMTD%", "Month", "ΔPMTD%", "ΔPMTD% = ( MTD - PMTD ) / PMTD * 100%。"),
+        new(23, new("ΔPMTD.%", "Month", "ΔPMTD.%", "ΔPMTD.% = ( MTD - PMTD ) / PMTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -572,7 +572,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(26, new("ΔPYMTD%", "Month", "ΔPYMTD%", "ΔPYMTD% = ( MTD - PYMTD ) / PYMTD * 100%。"),
+        new(26, new("ΔPYMTD.%", "Month", "ΔPYMTD.%", "ΔPYMTD.% = ( MTD - PYMTD ) / PYMTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -637,7 +637,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(29, new("QOQ%", "Quarter", "QOQ%", "QOQ% = ( AC - PQ ) / PQ * 100%，即环比上季度。"),
+        new(29, new("QOQ.%", "Quarter", "QOQ.%", "QOQ.% = ( AC - PQ ) / PQ * 100%，即环比上季度。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -730,7 +730,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(33, new("ΔPQTD%", "Quarter", "ΔPQTD%", "ΔPQTD% = ( QTD - PQTD ) / PQTD * 100%。"),
+        new(33, new("ΔPQTD.%", "Quarter", "ΔPQTD.%", "ΔPQTD.% = ( QTD - PQTD ) / PQTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -829,7 +829,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(36, new("ΔPYQTD%", "Quarter", "ΔPYQTD%", "ΔPYQTD% = ( QTD - PYQTD ) / PYQTD * 100%。"),
+        new(36, new("ΔPYQTD.%", "Quarter", "ΔPYQTD.%", "ΔPYQTD.% = ( QTD - PYQTD ) / PYQTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -892,7 +892,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(39, new("HOH%", "HalfYear", "HOH%", "HOH% = ( AC - PH ) / PH * 100%，即环比前一个半年度。"),
+        new(39, new("HOH.%", "HalfYear", "HOH.%", "HOH.% = ( AC - PH ) / PH * 100%，即环比前一个半年度。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -1009,7 +1009,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(43, new("ΔPHTD%", "HalfYear", "ΔPHTD%", "ΔPHTD% = ( HTD - PHTD ) / PHTD * 100%。"),
+        new(43, new("ΔPHTD.%", "HalfYear", "ΔPHTD.%", "ΔPHTD.% = ( HTD - PHTD ) / PHTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -1123,7 +1123,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(46, new("ΔPYHTD%", "HalfYear", "ΔPYHTD%", "ΔPYHTD% = ( HTD - PYHTD ) / PYHTD * 100%。"),
+        new(46, new("ΔPYHTD.%", "HalfYear", "ΔPYHTD.%", "ΔPYHTD.% = ( HTD - PYHTD ) / PYHTD * 100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )
@@ -1224,7 +1224,7 @@ internal static class ScaffoldPeriodDefinitions
             RETURN
                 Result
             """),
-        new(50, new("ΔPYTD%", "Year", "ΔPYTD%", "ΔPYTD%=(YTD-PYTD)/PYTD*100%。"),
+        new(50, new("ΔPYTD.%", "Year", "ΔPYTD.%", "ΔPYTD.%=(YTD-PYTD)/PYTD*100%。"),
             """
             VAR SelectedEndDate =
                 LASTDATE ( {{DATE}} )

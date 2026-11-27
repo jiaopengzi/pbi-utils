@@ -118,6 +118,8 @@ export interface ScaffoldPeriodOptions {
     templates: string[]
     folder: string
     numberDigits: number
+    enableUnitMarker: boolean
+    unitMarker: string
     percentDigits: number
 }
 export interface UdfSelection {

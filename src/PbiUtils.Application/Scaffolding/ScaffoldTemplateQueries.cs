@@ -22,11 +22,15 @@ public static class ScaffoldTemplateQueries
     /// <summary>固定自包含辅助项. 模板资源缺失或损坏时明确失败.</summary>
     public static IReadOnlyList<ScaffoldTemplateQuery> All { get; } = Load();
 
+    /// <summary>判断 Unit 搜索和时间智能后缀共用的字面标记是否非空白且可放入单行名称.</summary>
+    public static bool IsValidUnitMarker(string? marker) => !string.IsNullOrWhiteSpace(marker)
+        && !marker.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
+
     /// <summary>校验目录 ID、M 项分组和 Unit 原文标记. 新建的分段草稿允许先提供基础参数再选择计算组.</summary>
     /// <exception cref="AppException">选择重复、未知、组名无效或 Unit 标记为空白、含控制符或换行符.</exception>
     public static void ValidateSelection(string[]? selected, IReadOnlyDictionary<string, string>? groups, string? unitMarker)
     {
-        if (unitMarker is not null && (string.IsNullOrWhiteSpace(unitMarker) || unitMarker.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029')))
+        if (unitMarker is not null && !IsValidUnitMarker(unitMarker))
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "Unit 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符");
         if (selected is not null && (selected.Length > All.Count || selected.Distinct(StringComparer.Ordinal).Count() != selected.Length
             || selected.Any(id => !All.Any(query => query.Id == id)))

@@ -269,6 +269,28 @@
     }
   },
   {
+    "id": "scaffold-period-unit-marker-contract",
+    "method": "scaffold.updateDraft",
+    "params": {
+      "draftId": "contract-draft",
+      "revision": 3,
+      "section": "periods",
+      "value": {
+        "dateTable": "Dates",
+        "dateColumn": "Date",
+        "measureTable": "Sales",
+        "baseMeasures": ["Amount"],
+        "templates": ["AC", "DOD.%"],
+        "enableUnitMarker": true,
+        "unitMarker": ".amount"
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "scaffold-measures-mode-contract",
     "method": "scaffold.updateDraft",
     "params": {

@@ -271,6 +271,8 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
         templates: ["D3"],
         folder: "Periods",
         numberDigits: 2,
+        enableUnitMarker: false,
+        unitMarker: ".单位",
         percentDigits: 2,
     })
     const wrapper = mount(CalendarStep, {
@@ -284,6 +286,18 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
     expect(periods.templates).toContain("D3")
     expect(periods.templates.filter((id) => id.startsWith("W"))).toHaveLength(10)
     const periodFields = wrapper.getComponent(PeriodsFields)
+    const markerField = periodFields.get(".scaffold-checkbox-field")
+    const marker = () => markerField.find<HTMLInputElement>('input[aria-label="单位标记"]')
+    const enableMarker = markerField.get<HTMLInputElement>('input[type="checkbox"]')
+    expect(markerField.get("label[for]").attributes("for")).toBe(enableMarker.element.id)
+    expect(enableMarker.element.checked).toBe(false)
+    expect(marker().exists()).toBe(false)
+    await enableMarker.setValue(true)
+    await marker().setValue(".金额")
+    await enableMarker.setValue(false)
+    expect(marker().exists()).toBe(false)
+    await enableMarker.setValue(true)
+    expect(marker().element.value).toBe(".金额")
     const selectAll = () => periodFields.findAll("button").find((button) => button.text() === "全选")!
     const clearAll = () => periodFields.findAll("button").find((button) => button.text() === "清空")!
     const checkedPeriods = () => periodFields.findAll('.scaffold-period-group input[type="checkbox"]:checked')
