@@ -90,6 +90,7 @@ function save(): void {
                         <MeasureFormField field="name" :row="index + 1" :data-label="t('scaffold.name')">
                             <el-input
                                 v-model="item.name"
+                                :placeholder="t('model.measureNamePlaceholder')"
                                 :class="{ 'operation-lock': operationLocked }"
                                 :disabled="disabled"
                                 :aria-label="`${t('scaffold.name')} ${index + 1}`"
@@ -123,6 +124,7 @@ function save(): void {
                         >
                             <el-select
                                 v-model="item.dataCategory"
+                                :placeholder="t('scaffold.dataCategoryPlaceholder')"
                                 :class="{ 'operation-lock': operationLocked }"
                                 :disabled="disabled"
                                 :aria-label="`${t('scaffold.dataCategory')} ${index + 1}`"

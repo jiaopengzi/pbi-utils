@@ -109,13 +109,18 @@ function changeFields(fields: string[], preference: string[], numbered: boolean)
         <div class="scaffold-grid">
             <ScaffoldField field="tableName"
                 >{{ t("scaffold.tableName")
-                }}<el-input v-model="calendar.tableName" :class="{ 'operation-lock': disabled && calendarEnabled }" :disabled="disabled || !calendarEnabled"
+                }}<el-input
+                    v-model="calendar.tableName"
+                    :placeholder="t('scaffold.calendarNamePlaceholder')"
+                    :class="{ 'operation-lock': disabled && calendarEnabled }"
+                    :disabled="disabled || !calendarEnabled"
             /></ScaffoldField>
             <ScaffoldField field="startYear"
                 >{{ t("scaffold.startYear")
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="calendar.startYear"
+                    :placeholder="t('scaffold.startYear')"
                     @update:model-value="calendar.startYear = $event ?? 0"
                     :min="lunar ? 2000 : 1900"
                     :max="lunar ? 2099 : 2100"
@@ -127,6 +132,7 @@ function changeFields(fields: string[], preference: string[], numbered: boolean)
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="calendar.endYear"
+                    :placeholder="t('scaffold.endYear')"
                     @update:model-value="calendar.endYear = $event ?? 0"
                     :min="lunar ? 2000 : 1900"
                     :max="lunar ? 2099 : 2100"

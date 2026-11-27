@@ -48,6 +48,7 @@ useMessageNotices("remote-connection-panel", () => [
                 <div class="remote-connection__recent">
                     <el-select
                         :model-value="form.recentId"
+                        :placeholder="t('hostDialog.recentPlaceholder')"
                         :disabled="blocked"
                         :class="{ 'operation-lock': preserveAppearance }"
                         :aria-label="t('hostDialog.recent')"
@@ -79,6 +80,7 @@ useMessageNotices("remote-connection-panel", () => [
                 <el-form-item :label="t('hostDialog.server')"
                     ><el-input
                         v-model="form.server"
+                        :placeholder="t('hostDialog.serverPlaceholder')"
                         :maxlength="1024"
                         :disabled="blocked"
                         :class="{ 'operation-lock': preserveAppearance }"
@@ -87,6 +89,7 @@ useMessageNotices("remote-connection-panel", () => [
                 <el-form-item :label="t('hostDialog.database')"
                     ><el-input
                         v-model="form.database"
+                        :placeholder="t('hostDialog.databasePlaceholder')"
                         :maxlength="200"
                         :disabled="blocked"
                         :class="{ 'operation-lock': preserveAppearance }"
@@ -96,6 +99,7 @@ useMessageNotices("remote-connection-panel", () => [
             <el-form-item :label="t('hostDialog.authenticationMode')">
                 <el-select
                     v-model="form.authenticationMode"
+                    :placeholder="t('hostDialog.authenticationPlaceholder')"
                     :disabled="xmla || blocked"
                     :class="{ 'operation-lock': preserveAppearance && !xmla }"
                     :aria-label="t('hostDialog.authenticationMode')"

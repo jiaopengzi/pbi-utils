@@ -73,12 +73,25 @@ function changeVersion(group: LocalUdfPackage, id: string): void {
     ></UiDialog>
     <UiDialog v-model="editor" :title="target ? t('scaffold.edit') : t('scaffold.newFunction')" :busy="busy"
         ><form class="scaffold-form" @submit.prevent.stop>
-            <label>{{ t("scaffold.name") }}<el-input v-model="definition.name" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
-            ><label>{{ t("scaffold.version") }}<el-input v-model="definition.version" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
+            <label
+                >{{ t("scaffold.name")
+                }}<el-input
+                    v-model="definition.name"
+                    :placeholder="t('model.functionNamePlaceholder')"
+                    :class="{ 'operation-lock': busy }"
+                    :disabled="busy" /></label
+            ><label
+                >{{ t("scaffold.version")
+                }}<el-input
+                    v-model="definition.version"
+                    :placeholder="t('scaffold.enterVersionPlaceholder')"
+                    :class="{ 'operation-lock': busy }"
+                    :disabled="busy" /></label
             ><label
                 >{{ t("scaffold.description") }}
                 <CodeEditor
                     v-model="definition.description"
+                    :placeholder="t('scaffold.markdownDescriptionPlaceholder')"
                     language="markdown"
                     :label="t('scaffold.description')"
                     :disabled="busy"
@@ -86,7 +99,13 @@ function changeVersion(group: LocalUdfPackage, id: string): void {
                     :maxlength="8192" /></label
             ><label
                 >{{ t("scaffold.expression") }}
-                <CodeEditor v-model="definition.expression" :label="t('scaffold.expression')" :disabled="busy" :maxlength="32768" />
+                <CodeEditor
+                    v-model="definition.expression"
+                    :placeholder="t('format.placeholder', { language: 'DAX' })"
+                    :label="t('scaffold.expression')"
+                    :disabled="busy"
+                    :maxlength="32768"
+                />
             </label>
             <h3>{{ t("scaffold.declaredDependencies") }}</h3>
             <p>{{ t("scaffold.dependenciesHelp") }}</p>
@@ -95,14 +114,27 @@ function changeVersion(group: LocalUdfPackage, id: string): void {
                     >{{ t("scaffold.source")
                     }}<el-select
                         v-model="item.source"
+                        :placeholder="t('scaffold.chooseSource')"
                         @change="item.sourceBaseline = sources.find((entry) => entry.id === item.source)?.baseline"
                         :class="{ 'operation-lock': busy }"
                         :disabled="busy"
                         ><el-option v-for="entry in sources" :key="entry.id" :value="entry.id" :label="sourceLabel(entry.id)" /></el-select></label
-                ><label>{{ t("scaffold.packageId") }}<el-input v-model="item.packageId" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
-                ><label>{{ t("scaffold.version") }}<el-input v-model="item.version" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
-                ><label>{{ t("scaffold.function") }}<el-input v-model="item.function" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
-                ><label>{{ t("scaffold.baseline") }}<el-input v-model="item.baseline" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
+                ><label
+                    >{{ t("scaffold.packageId")
+                    }}<el-input v-model="item.packageId" :placeholder="t('scaffold.packageId')" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
+                ><label
+                    >{{ t("scaffold.version")
+                    }}<el-input
+                        v-model="item.version"
+                        :placeholder="t('scaffold.exactVersionPlaceholder')"
+                        :class="{ 'operation-lock': busy }"
+                        :disabled="busy" /></label
+                ><label
+                    >{{ t("scaffold.function")
+                    }}<el-input v-model="item.function" :placeholder="t('scaffold.function')" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
+                ><label
+                    >{{ t("scaffold.baseline")
+                    }}<el-input v-model="item.baseline" :placeholder="t('scaffold.baseline')" :class="{ 'operation-lock': busy }" :disabled="busy" /></label
                 ><el-button :class="{ 'operation-lock': busy }" :disabled="busy" @click="definition.dependencies.splice(index, 1)">{{
                     t("scaffold.remove")
                 }}</el-button>

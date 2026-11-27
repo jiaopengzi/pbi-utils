@@ -94,12 +94,13 @@ useMessageNotices(
                     :label="t('model.newDateName')"
                     prop="objectName"
                     :rules="{ required: true, whitespace: true, message: t('model.dateNameRequired'), trigger: 'blur' }"
-                    ><el-input v-model="objectName" maxlength="200"
+                    ><el-input v-model="objectName" :placeholder="t('model.newDateNamePlaceholder')" maxlength="200"
                 /></el-form-item>
                 <div class="form-row">
                     <el-form-item :label="t('model.startYear')" prop="startYear" :rules="years"
                         ><el-input-number
                             :model-value="startYear"
+                            :placeholder="t('model.startYear')"
                             :value-on-clear="startYear"
                             @update:model-value="$event !== undefined && (startYear = $event)"
                             :min="1900"
@@ -109,6 +110,7 @@ useMessageNotices(
                     ><el-form-item :label="t('model.endYear')" prop="endYear" :rules="years"
                         ><el-input-number
                             :model-value="endYear"
+                            :placeholder="t('model.endYear')"
                             :value-on-clear="endYear"
                             @update:model-value="$event !== undefined && (endYear = $event)"
                             :min="1900"
@@ -132,13 +134,13 @@ useMessageNotices(
                         :label="t('model.dateTable')"
                         prop="dateTable"
                         :rules="{ required: true, message: t('model.dateTableRequired'), trigger: 'change' }"
-                        ><el-select v-model="dateTable" :aria-label="t('model.dateTable')"
+                        ><el-select v-model="dateTable" :placeholder="t('model.dateTableRequired')" :aria-label="t('model.dateTable')"
                             ><el-option v-for="t in project.model.tables" :key="t.name" :value="t.name" :label="t.name" /></el-select></el-form-item
                     ><el-form-item
                         :label="t('model.dateColumn')"
                         prop="dateColumn"
                         :rules="{ required: true, message: t('model.dateColumnRequired'), trigger: 'change' }"
-                        ><el-select v-model="dateColumn" :aria-label="t('model.dateColumn')" :disabled="!dateTable"
+                        ><el-select v-model="dateColumn" :placeholder="t('model.dateColumnRequired')" :aria-label="t('model.dateColumn')" :disabled="!dateTable"
                             ><el-option
                                 v-for="c in project.model.tables.find((t) => t.name === dateTable)?.columns.filter((c) => c.dataType === 'DateTime')"
                                 :key="c.name"
@@ -150,7 +152,7 @@ useMessageNotices(
                     :label="t('model.measureTable')"
                     prop="measureTable"
                     :rules="{ required: true, message: t('model.outputRequired'), trigger: 'change' }"
-                    ><el-select v-model="measureTable" :aria-label="t('model.measureTable')"
+                    ><el-select v-model="measureTable" :placeholder="t('model.outputRequired')" :aria-label="t('model.measureTable')"
                         ><el-option v-for="t in project.model.tables" :key="t.name" :value="t.name" :label="t.name" /></el-select
                 ></el-form-item>
                 <el-form-item
@@ -165,6 +167,7 @@ useMessageNotices(
                     <el-form-item :label="t('model.numericDecimals')"
                         ><el-input-number
                             :model-value="digitsN"
+                            :placeholder="t('model.numericDecimals')"
                             :value-on-clear="digitsN"
                             @update:model-value="$event !== undefined && (digitsN = $event)"
                             :min="0"
@@ -174,6 +177,7 @@ useMessageNotices(
                     ><el-form-item :label="t('model.percentDecimals')"
                         ><el-input-number
                             :model-value="digitsP"
+                            :placeholder="t('model.percentDecimals')"
                             :value-on-clear="digitsP"
                             @update:model-value="$event !== undefined && (digitsP = $event)"
                             :min="0"
@@ -182,11 +186,13 @@ useMessageNotices(
                             controls-position="right"
                     /></el-form-item>
                 </div>
-                <el-form-item :label="t('model.displayFolder')"><el-input v-model="folder" maxlength="200" /></el-form-item>
+                <el-form-item :label="t('model.displayFolder')"
+                    ><el-input v-model="folder" :placeholder="t('model.folderPlaceholder')" maxlength="200"
+                /></el-form-item>
             </template>
             <template v-else>
                 <el-form-item v-if="!initialOperation" :label="t('model.objectType')"
-                    ><el-select v-model="operation" :aria-label="t('model.objectType')"
+                    ><el-select v-model="operation" :placeholder="t('model.objectTypePlaceholder')" :aria-label="t('model.objectType')"
                         ><el-option value="measure.set" :label="t('model.measures')" /><el-option
                             value="table.set"
                             :label="t('model.tableDescription')" /><el-option value="udf.set" :label="t('model.udfEdit')" /></el-select
@@ -196,7 +202,7 @@ useMessageNotices(
                     :label="t('model.table')"
                     prop="table"
                     :rules="{ required: true, message: t('model.tableRequired'), trigger: 'change' }"
-                    ><el-select v-model="table" :aria-label="t('model.table')"
+                    ><el-select v-model="table" :placeholder="t('model.tableRequired')" :aria-label="t('model.table')"
                         ><el-option v-for="t in project.model.tables" :key="t.name" :value="t.name" :label="t.name" /></el-select
                 ></el-form-item>
                 <el-form-item
@@ -206,15 +212,23 @@ useMessageNotices(
                     ><el-input
                         v-if="operation === 'udf.set'"
                         v-model="objectName"
+                        :placeholder="t('model.functionNamePlaceholder')"
                         :validate-event="active"
                         :aria-label="t('model.functionName')"
-                        maxlength="200" /><el-select v-else v-model="objectName" filterable :validate-event="active" :aria-label="t('model.targetObject')">
+                        maxlength="200" /><el-select
+                        v-else
+                        v-model="objectName"
+                        :placeholder="t('model.targetPlaceholder')"
+                        filterable
+                        :validate-event="active"
+                        :aria-label="t('model.targetObject')"
+                    >
                         <el-option v-for="name in names" :key="name" :value="name" :label="name">
                             <UiSelectOptionLabel :text="name" />
                         </el-option> </el-select
                 ></el-form-item>
                 <el-form-item :label="t('model.property')"
-                    ><el-select v-model="property" :aria-label="t('model.property')"
+                    ><el-select v-model="property" :placeholder="t('model.propertyPlaceholder')" :aria-label="t('model.property')"
                         ><el-option v-for="p in properties" :key="p" :value="p" :label="labels[p]" /></el-select
                 ></el-form-item>
                 <el-form-item :label="t('model.newValue')"
@@ -222,6 +236,7 @@ useMessageNotices(
                         v-if="property === 'expression'"
                         :key="'code:' + fieldIdentity"
                         v-model="value"
+                        :placeholder="t('format.placeholder', { language: 'DAX' })"
                         language="dax"
                         :label="t('model.daxExpression')"
                         :rows="4"
@@ -231,6 +246,7 @@ useMessageNotices(
                         :key="'text:' + fieldIdentity"
                         ref="valueInput"
                         v-model="value"
+                        :placeholder="t(property === 'description' ? 'model.descriptionPlaceholder' : 'model.valuePlaceholder')"
                         :aria-label="t('model.newValue')"
                         type="textarea"
                         :rows="4"

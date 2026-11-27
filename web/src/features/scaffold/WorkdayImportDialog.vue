@@ -141,7 +141,8 @@ function apply(): void {
         /></label>
         <label class="workday-import__field"
             >{{ t("scaffold.importDelimiter")
-            }}<el-select v-model="delimiter" :disabled="busy"><el-option value="csv" label="CSV" /><el-option value="tsv" label="TSV" /></el-select
+            }}<el-select v-model="delimiter" :placeholder="t('scaffold.importDelimiterPlaceholder')" :disabled="busy"
+                ><el-option value="csv" label="CSV" /><el-option value="tsv" label="TSV" /></el-select
         ></label>
         <div class="workday-import__field">
             <div class="workday-import__paste-heading">

@@ -106,6 +106,7 @@ onUnmounted(() => cancelCheck(true))
                 <el-select
                     id="updates-source"
                     :model-value="state?.settings.source ?? 'github'"
+                    :placeholder="t('updates.sourcePlaceholder')"
                     :aria-label="t('updates.source')"
                     :disabled="settingsDisabled"
                     @change="selectSource"

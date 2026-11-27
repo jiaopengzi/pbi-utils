@@ -74,6 +74,7 @@ const labels = computed(() => ({
             <CodeEditor
                 v-else-if="key === 'expression'"
                 v-model="fields.expression"
+                :placeholder="t('format.placeholder', { language: 'DAX' })"
                 class="measure-expression-editor"
                 language="dax"
                 :label="label"
@@ -105,6 +106,7 @@ const labels = computed(() => ({
             <el-input
                 v-else
                 v-model="fields[key]"
+                :placeholder="t('model.descriptionPlaceholder')"
                 :aria-label="label"
                 :type="key === 'description' ? 'textarea' : 'text'"
                 :rows="2"

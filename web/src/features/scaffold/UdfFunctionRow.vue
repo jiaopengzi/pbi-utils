@@ -48,6 +48,7 @@ function changeVersion(value: unknown): void {
         <el-select
             class="udf-local-tag-picker"
             :model-value="entry.id"
+            :placeholder="t('scaffold.versionPlaceholder')"
             :disabled="disabled"
             :aria-label="t('scaffold.packageTag', { name: group.name })"
             :class="{ 'operation-lock': operationLocked }"

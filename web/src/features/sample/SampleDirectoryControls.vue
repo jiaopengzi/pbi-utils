@@ -16,7 +16,7 @@ const { t } = useI18n()
 </script>
 <template>
     <div class="sample-directory-row">
-        <el-input :model-value="outputPath ?? ''" :aria-label="t('sample.output')" readonly />
+        <el-input :model-value="outputPath ?? ''" :placeholder="t('sample.choose')" :aria-label="t('sample.output')" readonly />
         <el-button :loading="choosing" :disabled="disabled" @click="emit('choose')"> <UiIcon name="folder" monochrome />{{ t("sample.choose") }} </el-button>
         <el-button :disabled="disabled || !outputPath" @click="emit('open')"> <UiIcon name="folder-open" monochrome />{{ t("sample.open") }} </el-button>
     </div>

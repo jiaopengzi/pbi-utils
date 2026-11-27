@@ -145,11 +145,15 @@ useMessageNotices("measures-panel", () => [
                         <el-form label-position="top" :disabled="blocked" @submit.prevent
                             ><div class="form-row">
                                 <el-form-item :label="t('model.table')"
-                                    ><el-select v-model="draft.table" :aria-label="t('model.table')"
+                                    ><el-select v-model="draft.table" :placeholder="t('model.tableRequired')" :aria-label="t('model.table')"
                                         ><el-option v-for="t in project.model.tables" :key="t.name" :value="t.name" :label="t.name" /></el-select
                                 ></el-form-item>
                                 <el-form-item :label="t('model.name')"
-                                    ><el-input v-model="draft.name" :aria-label="t('model.measureName')" maxlength="200"
+                                    ><el-input
+                                        v-model="draft.name"
+                                        :placeholder="t('model.measureNamePlaceholder')"
+                                        :aria-label="t('model.measureName')"
+                                        maxlength="200"
                                 /></el-form-item></div
                         ></el-form>
                         <MeasureFields v-model="draft.fields" :display-folders="displayFolders" :disabled="blocked" />

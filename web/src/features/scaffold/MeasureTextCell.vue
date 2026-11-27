@@ -16,6 +16,11 @@ const props = defineProps<{ field: MeasureTextField; row: number; isExpression?:
 const emit = defineEmits<{ expand: [] }>()
 const { t } = useI18n()
 const label = computed(() => t(`scaffold.${props.field === "displayFolder" ? "folder" : props.field}`))
+/** 根据当前语言和字段类型提供简短提示, 区分 DAX 公式与文本值. */
+const placeholder = computed(() => {
+    if (props.field === "value") return t(props.isExpression ? "scaffold.daxFormula" : "scaffold.textValuePlaceholder")
+    return t(props.field === "displayFolder" ? "model.folderPlaceholder" : "model.descriptionPlaceholder")
+})
 const problem = computed(() => measureTextIssue(props.field, model.value, props.row, props.isExpression))
 const preview = computed(() => model.value.replace(/\r\n|[\r\n\u2028\u2029]/gu, " "))
 
@@ -31,6 +36,7 @@ function expand(event: KeyboardEvent): void {
         <div class="measure-text-cell" :title="problem ? undefined : model" @keydown.f2="expand">
             <el-input
                 v-model="model"
+                :placeholder="placeholder"
                 type="textarea"
                 :rows="1"
                 resize="none"

@@ -49,6 +49,7 @@ useMessageNotices("sample-panel", () => [
                     <el-form-item :label="text.startDate"
                         ><el-date-picker
                             v-model="options.startDate"
+                            :placeholder="text.startDatePlaceholder"
                             :aria-label="text.startDate"
                             type="date"
                             value-format="YYYY-MM-DD"
@@ -60,6 +61,7 @@ useMessageNotices("sample-panel", () => [
                     <el-form-item :label="text.endDate"
                         ><el-date-picker
                             v-model="options.endDate"
+                            :placeholder="text.endDatePlaceholder"
                             :aria-label="text.endDate"
                             type="date"
                             value-format="YYYY-MM-DD"
@@ -73,6 +75,7 @@ useMessageNotices("sample-panel", () => [
                     <el-form-item :label="text.products"
                         ><el-input-number
                             :model-value="options.productCount"
+                            :placeholder="text.products"
                             :value-on-clear="options.productCount"
                             @update:model-value="$event !== undefined && (options.productCount = $event)"
                             :aria-label="text.products"
@@ -84,6 +87,7 @@ useMessageNotices("sample-panel", () => [
                     <el-form-item :label="text.stores"
                         ><el-input-number
                             :model-value="options.storeCount"
+                            :placeholder="text.stores"
                             :value-on-clear="options.storeCount"
                             @update:model-value="$event !== undefined && (options.storeCount = $event)"
                             :aria-label="text.stores"
@@ -95,6 +99,7 @@ useMessageNotices("sample-panel", () => [
                     <el-form-item :label="text.inventory"
                         ><el-input-number
                             :model-value="options.inventoryCycle"
+                            :placeholder="text.inventoryDaysPlaceholder"
                             :value-on-clear="options.inventoryCycle"
                             @update:model-value="$event !== undefined && (options.inventoryCycle = $event)"
                             :aria-label="text.inventory"

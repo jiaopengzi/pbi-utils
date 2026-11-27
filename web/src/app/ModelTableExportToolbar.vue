@@ -39,6 +39,7 @@ const { t, locale } = useI18n()
                 <el-form-item class="export-format" :label="t('model.exportFormat')">
                     <el-select
                         :model-value="format"
+                        :placeholder="t('model.exportFormatPlaceholder')"
                         :aria-label="t('model.exportFormat')"
                         :disabled="locked"
                         :class="{ 'operation-lock': locked }"
@@ -63,6 +64,7 @@ const { t, locale } = useI18n()
                     <el-input-number
                         v-number-accessibility
                         :model-value="rowLimit"
+                        :placeholder="t('model.exportRowLimitPlaceholder')"
                         :aria-label="t('model.exportRowLimit')"
                         :min="1"
                         :max="2147483647"

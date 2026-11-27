@@ -86,6 +86,7 @@ function addOverride(): void {
                         <ScaffoldField tag="td" field="overrideDate" :row="index + 1" :data-label="t('scaffold.date')">
                             <el-date-picker
                                 v-model="item.date"
+                                :placeholder="t('scaffold.overrideDatePlaceholder')"
                                 type="date"
                                 value-format="YYYY-MM-DD"
                                 :class="{ 'operation-lock': disabled && calendarEnabled }"
@@ -96,6 +97,7 @@ function addOverride(): void {
                         <ScaffoldField tag="td" field="overrideStatus" :row="index + 1" :data-label="t('scaffold.overrideStatus')">
                             <el-select
                                 v-model="item.status"
+                                :placeholder="t('scaffold.overrideStatusPlaceholder')"
                                 :class="{ 'operation-lock': disabled && calendarEnabled }"
                                 :disabled="disabled || !calendarEnabled"
                                 :aria-label="t('scaffold.overrideStatus')"
@@ -106,6 +108,7 @@ function addOverride(): void {
                         <ScaffoldField tag="td" field="overrideDescription" :row="index + 1" :data-label="t('scaffold.description')">
                             <el-input
                                 v-model="item.description"
+                                :placeholder="t('model.descriptionPlaceholder')"
                                 :class="{ 'operation-lock': disabled && calendarEnabled }"
                                 :disabled="disabled || !calendarEnabled"
                                 :aria-label="t('scaffold.description')"

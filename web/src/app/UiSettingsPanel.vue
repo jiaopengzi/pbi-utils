@@ -92,6 +92,7 @@ useMessageNotices(
                 <el-select
                     id="ui-language"
                     v-model="selected"
+                    :placeholder="t('uiSettings.languagePlaceholder')"
                     :aria-label="t('uiSettings.language')"
                     :disabled="busy || !settings"
                     :loading="busy"

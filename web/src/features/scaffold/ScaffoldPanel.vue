@@ -201,6 +201,7 @@ onBeforeUnmount(() => {
                             >{{ t("scaffold.projectName")
                             }}<el-input
                                 v-model="projectName"
+                                :placeholder="t('scaffold.projectNamePlaceholder')"
                                 :class="{ 'operation-lock': locked }"
                                 :disabled="locked || !!result?.projectCreated"
                                 maxlength="100" /></ScaffoldField
@@ -208,6 +209,7 @@ onBeforeUnmount(() => {
                             >{{ t("scaffold.chooseTemplate")
                             }}<el-select
                                 v-model="templateId"
+                                :placeholder="t('scaffold.chooseTemplate')"
                                 :class="{ 'operation-lock': locked }"
                                 :disabled="locked || !!result?.projectCreated"
                                 @change="changeTemplate"

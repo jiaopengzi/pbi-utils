@@ -315,8 +315,9 @@
         background-color: var(--el-fill-color-blank);
         box-shadow: 0 0 0 1px var(--el-border-color) inset;
     }
-    // 单行预览仅参与显示. 点击、输入、选区和复制始终属于同一个原文控件.
-    &:not(:focus-within) .el-textarea__inner {
+    // 非空原文由单行预览显示, 空字段直接显示原控件的占位提示.
+    // 点击、输入、选区和复制始终属于同一个原文控件.
+    &:not(:focus-within) .el-textarea__inner:not(:placeholder-shown) {
         color: transparent;
         -webkit-text-fill-color: transparent;
     }

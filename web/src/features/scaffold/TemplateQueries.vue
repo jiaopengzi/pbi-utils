@@ -167,6 +167,7 @@ onBeforeUnmount(() => {
                         :id="`${prefix}-${query.id}-group`"
                         :aria-labelledby="`${prefix}-${query.id}-group-label`"
                         :model-value="groups[query.id] ?? query.queryGroup"
+                        :placeholder="t('scaffold.queryGroupPlaceholder')"
                         :disabled="disabled"
                         :class="{ 'operation-lock': disabled }"
                         maxlength="200"
@@ -178,6 +179,7 @@ onBeforeUnmount(() => {
                     <el-input
                         :id="`${prefix}-unit-marker`"
                         :model-value="unitMarker"
+                        :placeholder="t('scaffold.unitMarkerPlaceholder')"
                         :disabled="disabled"
                         :class="{ 'operation-lock': disabled }"
                         @update:model-value="setUnitMarker"

@@ -64,6 +64,7 @@ const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"
                 >{{ t("scaffold.sourceName")
                 }}<el-input
                     v-model="sourceName"
+                    :placeholder="t('scaffold.sourceNamePlaceholder')"
                     data-test="udf-source-name"
                     :aria-label="t('scaffold.sourceName')"
                     :class="{ 'operation-lock': busy }"
@@ -85,6 +86,7 @@ const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"
                 >{{ t("scaffold.sourceGitRef")
                 }}<el-input
                     v-model="sourceGitRef"
+                    :placeholder="t('scaffold.sourceGitRefPlaceholder')"
                     :class="{ 'operation-lock': busy }"
                     :disabled="busy"
                     :maxlength="256"

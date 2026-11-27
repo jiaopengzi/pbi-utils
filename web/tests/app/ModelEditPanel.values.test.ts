@@ -70,6 +70,26 @@ it("目标对象按输入筛选并高亮, 仅选中结果时加载对应值", as
     }
 })
 
+it("空白模型编辑字段的占位提示随语言即时切换, 并保留输入草稿", async () => {
+    const { wrapper, cleanup } = setup({ operation: "udf.set" })
+    try {
+        const name = wrapper.get<HTMLInputElement>('input[aria-label="函数名"]')
+        expect(name.attributes("placeholder")).toBe("输入函数名")
+        expect(wrapper.get(".cm-placeholder").text()).toBe("在此输入或粘贴 DAX 代码")
+        await name.setValue("New.Function")
+
+        setLocale("en-us")
+        await flushPromises()
+
+        const translated = wrapper.get<HTMLInputElement>('input[aria-label="Function name"]')
+        expect(translated.attributes("placeholder")).toBe("Enter function name")
+        expect(translated.element.value).toBe("New.Function")
+        expect(wrapper.get(".cm-placeholder").text()).toBe("Type or paste DAX code here")
+    } finally {
+        cleanup()
+    }
+})
+
 it("表说明切换带入对应当前值, 无说明时为空, 表说明采用2000上限并使用独立应用文案", async () => {
     const { wrapper, select, cleanup } = setup({ operation: "table.set" })
     try {

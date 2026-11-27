@@ -113,6 +113,7 @@ useMessageNotices(
                 <el-select
                     id="logging-level"
                     v-model="selected"
+                    :placeholder="t('logging.levelPlaceholder')"
                     :aria-label="t('logging.level')"
                     :disabled="busy || !settings"
                     :loading="busy && operation !== 'opening'"

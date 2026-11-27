@@ -75,6 +75,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="draft.sample.productCount"
+                    :placeholder="t('scaffold.productCount')"
                     @update:model-value="draft.sample.productCount = $event ?? 0"
                     :min="1"
                     :max="10000"
@@ -85,6 +86,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="draft.sample.storeCount"
+                    :placeholder="t('scaffold.storeCount')"
                     @update:model-value="draft.sample.storeCount = $event ?? 0"
                     :min="1"
                     :max="10000"
@@ -95,6 +97,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="draft.sample.inventoryCycle"
+                    :placeholder="t('sample.inventoryDaysPlaceholder')"
                     @update:model-value="draft.sample.inventoryCycle = $event ?? 0"
                     :min="5"
                     :max="180"
@@ -104,6 +107,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 >{{ t("scaffold.startDate")
                 }}<el-date-picker
                     v-model="draft.sample.startDate"
+                    :placeholder="t('sample.startDatePlaceholder')"
                     type="date"
                     value-format="YYYY-MM-DD"
                     :class="{ 'operation-lock': locked && draft.sampleEnabled }"
@@ -112,6 +116,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 >{{ t("scaffold.endDate")
                 }}<el-date-picker
                     v-model="draft.sample.endDate"
+                    :placeholder="t('sample.endDatePlaceholder')"
                     type="date"
                     value-format="YYYY-MM-DD"
                     :class="{ 'operation-lock': locked && draft.sampleEnabled }"
@@ -121,6 +126,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="draft.sample.seed"
+                    :placeholder="t('scaffold.seed')"
                     @update:model-value="draft.sample.seed = $event ?? 0"
                     :min="0"
                     :max="2147483647"

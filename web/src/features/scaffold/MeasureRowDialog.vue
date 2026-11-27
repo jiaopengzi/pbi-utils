@@ -79,6 +79,7 @@ function focusField(): void {
                 <CodeEditor
                     ref="code"
                     v-model="draft.value"
+                    :placeholder="draft.isExpression ? t('format.placeholder', { language: 'DAX' }) : t('scaffold.textValuePlaceholder')"
                     :language="draft.isExpression ? 'dax' : 'plaintext'"
                     :label="t(draft.isExpression ? 'scaffold.daxFormula' : 'scaffold.literalValue')"
                     :rows="12"
@@ -88,7 +89,12 @@ function focusField(): void {
             </MeasureFormField>
             <div class="measure-edit-fields">
                 <MeasureFormField field="dataCategory" :label="t('scaffold.dataCategory')" :problem="problems.dataCategory">
-                    <el-select v-model="draft.dataCategory" :aria-label="t('scaffold.dataCategory')" :disabled="disabled">
+                    <el-select
+                        v-model="draft.dataCategory"
+                        :placeholder="t('scaffold.dataCategoryPlaceholder')"
+                        :aria-label="t('scaffold.dataCategory')"
+                        :disabled="disabled"
+                    >
                         <el-option v-for="category in templateMeasureCategories" :key="category" :value="category" :label="t(`scaffold.category${category}`)" />
                     </el-select>
                 </MeasureFormField>
@@ -96,6 +102,7 @@ function focusField(): void {
                     <el-input
                         ref="folder"
                         v-model="draft.displayFolder"
+                        :placeholder="t('model.folderPlaceholder')"
                         type="textarea"
                         :rows="1"
                         resize="none"
@@ -107,6 +114,7 @@ function focusField(): void {
                     <el-input
                         ref="description"
                         v-model="draft.description"
+                        :placeholder="t('model.descriptionPlaceholder')"
                         type="textarea"
                         :rows="3"
                         resize="both"

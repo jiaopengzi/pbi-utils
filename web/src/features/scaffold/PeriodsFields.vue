@@ -104,6 +104,7 @@ function groupLabel(group: string): string {
                 >{{ t("scaffold.dateTable")
                 }}<el-select
                     v-model="periods.dateTable"
+                    :placeholder="t('scaffold.dateRolePlaceholder')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
                     filterable
@@ -114,6 +115,7 @@ function groupLabel(group: string): string {
                 >{{ t("scaffold.dateColumn")
                 }}<el-select
                     v-model="periods.dateColumn"
+                    :placeholder="t('model.dateColumnRequired')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
                     filterable
@@ -123,6 +125,7 @@ function groupLabel(group: string): string {
                 >{{ t("scaffold.measureTable")
                 }}<el-select
                     v-model="periods.measureTable"
+                    :placeholder="t('model.outputRequired')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
                     filterable
@@ -132,6 +135,7 @@ function groupLabel(group: string): string {
                 >{{ t("scaffold.baseMeasures")
                 }}<el-select
                     v-model="periods.baseMeasures"
+                    :placeholder="t('scaffold.baseMeasuresPlaceholder')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
                     multiple
@@ -140,13 +144,18 @@ function groupLabel(group: string): string {
             ></ScaffoldField>
             <ScaffoldField field="periodFolder"
                 >{{ t("scaffold.folder")
-                }}<el-input v-model="periods.folder" :class="{ 'operation-lock': disabled && periodsEnabled }" :disabled="disabled || !periodsEnabled"
+                }}<el-input
+                    v-model="periods.folder"
+                    :placeholder="t('model.folderPlaceholder')"
+                    :class="{ 'operation-lock': disabled && periodsEnabled }"
+                    :disabled="disabled || !periodsEnabled"
             /></ScaffoldField>
             <ScaffoldField field="periodNumberDigits"
                 >{{ t("scaffold.numberDigits")
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="periods.numberDigits"
+                    :placeholder="t('scaffold.numberDigits')"
                     @update:model-value="periods.numberDigits = $event ?? 0"
                     :min="0"
                     :max="8"
@@ -158,6 +167,7 @@ function groupLabel(group: string): string {
                 }}<el-input-number
                     v-number-accessibility
                     :model-value="periods.percentDigits"
+                    :placeholder="t('scaffold.percentDigits')"
                     @update:model-value="periods.percentDigits = $event ?? 0"
                     :min="0"
                     :max="8"
@@ -176,6 +186,7 @@ function groupLabel(group: string): string {
                 <ScaffoldField v-if="periods.enableUnitMarker" field="periodUnitMarker" tag="div">
                     <el-input
                         v-model="periods.unitMarker"
+                        :placeholder="t('scaffold.unitMarkerPlaceholder')"
                         :aria-label="t('scaffold.periodUnitMarker')"
                         :disabled="disabled || !periodsEnabled"
                         :class="{ 'operation-lock': disabled && periodsEnabled }"
