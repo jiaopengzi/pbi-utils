@@ -250,6 +250,21 @@ public sealed class McpToolCoverageTests : IDisposable
         Assert.Equal("unrelated", await File.ReadAllTextAsync(retained));
     }
 
+    /// <summary>以明确的本地目录调用写工具并回读项目. 重复生成失败, 该目录中的编辑保持原样.</summary>
+    [Fact]
+    public async Task VerificationProjectPublishesOnceAndRefusesExistingOutput()
+    {
+        await using var runtime = new McpBusinessRuntime(true, Path.Combine(root, "user"), NullLoggerFactory.Instance);
+        var output = Path.Combine(root, "examples");
+        var result = Success(await CallAsync(runtime, "sample_verify_time_intelligence", new { output }));
+        var project = Path.Combine(output, "TimeIntelligence", "TimeIntelligence.pbip");
+        Assert.Equal(project, result.GetProperty("projectPath").GetString());
+        Assert.True(File.Exists(project));
+        await File.WriteAllTextAsync(project, "edited project");
+        AssertError(await CallAsync(runtime, "sample_verify_time_intelligence", new { output }), "OUTPUT_EXISTS");
+        Assert.Equal("edited project", await File.ReadAllTextAsync(project));
+    }
+
     /// <summary>将固定 PBIP JSON 夹具写入测试独占目录, 返回目录; I/O 失败直接使测试失败.</summary>
     private async Task<string> CreateFixtureAsync()
     {

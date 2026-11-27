@@ -173,6 +173,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
             :preview-context="previewContext"
             :preview-invalidation-key="previewInvalidationKey"
             @dialog="emit('dialog', $event)"
+            @busy="emit('busy', $event)"
             :definitions="definitions"
             :details="details"
             :measures="draft.measuresEnabled ? draft.measures : []"

@@ -64,6 +64,39 @@ public sealed class SampleBridgeTests
         Assert.Equal("UNKNOWN_METHOD", output.Last().GetProperty("error").GetProperty("code").GetString());
     }
 
+    /// <summary>验证页只接受原生选择器的目录, 取消和伪造的网页路径均不能绑定目标.</summary>
+    [Fact]
+    public async Task VerificationDirectoryRequiresNativeSelectionAndIgnoresRetailAssets()
+    {
+        var temporary = Directory.CreateTempSubdirectory("pbi-verification-choice-");
+        try
+        {
+            var retail = Path.Combine(temporary.FullName, "retail");
+            var output = new ConcurrentQueue<JsonElement>();
+            var choices = new Queue<string?>([null, temporary.FullName]);
+            var opened = new List<string>();
+            using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()),
+                text => output.Enqueue(JsonSerializer.Deserialize<JsonElement>(text)), "test", samples: new(new SampleDataAdapter()),
+                sampleDirectory: retail, chooseSampleDirectory: _ => Task.FromResult(choices.Dequeue()),
+                openSampleDirectory: (path, _) => { opened.Add(path); return Task.CompletedTask; });
+            var purpose = new { purpose = "timeIntelligence" };
+            await File.WriteAllTextAsync(Path.Combine(temporary.FullName, "data"), "keep");
+            await Call(session, "injected", "sample.chooseDirectory", new { purpose.purpose, path = temporary.FullName });
+            Assert.Equal("VALIDATION_ERROR", output.Last().GetProperty("error").GetProperty("code").GetString());
+            await Call(session, "cancel", "sample.chooseDirectory", purpose);
+            Assert.Equal("CANCELLED", output.Last().GetProperty("error").GetProperty("code").GetString());
+            await Call(session, "unbound", "sample.openDirectory", purpose);
+            Assert.Equal("SAMPLE_DIRECTORY_REQUIRED", output.Last().GetProperty("error").GetProperty("code").GetString());
+            await Call(session, "choose", "sample.chooseDirectory", purpose);
+            Assert.Equal(temporary.FullName, output.Last().GetProperty("result").GetProperty("outputPath").GetString());
+            await Call(session, "open", "sample.openDirectory", purpose);
+            Assert.Equal(temporary.FullName, Assert.Single(opened));
+            await Call(session, "status", "sample.status", new { });
+            Assert.Equal(retail, output.Last().GetProperty("result").GetProperty("outputPath").GetString());
+        }
+        finally { temporary.Delete(true); }
+    }
+
     /// <summary>真实 GUI 写入遇到 PBIP 占用并回滚后, 释放占用即可重新生成和清空.</summary>
     [Theory]
     [InlineData("sample.generate")]
@@ -159,5 +192,12 @@ public sealed class SampleBridgeTests
         }
         /// <summary>清空必须先通过宿主确认; 此测试失败路径不应到达这里.</summary>
         public Task<SampleDataState> ClearAsync(string path, Action? beginCommit, CancellationToken token) { Writes++; return InspectAsync(path, token); }
+        /// <summary>此替身只测试零售生成和清理. 意外调用验证工程即失败.</summary>
+        public Task<TimeIntelligenceSampleResult> VerifyTimeIntelligenceAsync(string path, Action? beginCommit, CancellationToken token) =>
+            throw new InvalidOperationException("Unexpected verification project.");
+
+        /// <inheritdoc/>
+        public Task<string> SelectVerificationDirectoryAsync(string outputPath, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Unexpected verification directory.");
     }
 }

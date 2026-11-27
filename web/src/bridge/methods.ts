@@ -110,10 +110,11 @@ export interface Methods extends ScaffoldMethods {
     "project.openRecent": { params: { id: string }; result: ProjectSnapshot }
     "project.deleteRecent": { params: { id: string }; result: { deleted: boolean } }
     "sample.status": { params: Record<string, never>; result: SampleDataState }
-    "sample.chooseDirectory": Methods["sample.status"]
+    "sample.chooseDirectory": { params: { purpose?: "timeIntelligence" }; result: SampleDataState | Pick<SampleDataState, "outputPath"> }
+    "sample.verifyTimeIntelligence": { params: Record<string, never>; result: { projectPath: string; isSimulation?: boolean } }
     "sample.generate": { params: SampleDataOptions & { mode: "full" | "incremental" }; result: SampleDataResponse }
     "sample.clear": Methods["sample.status"]
-    "sample.openDirectory": { params: Record<string, never>; result: { opened: boolean; isSimulation?: boolean } }
+    "sample.openDirectory": { params: { purpose?: "timeIntelligence" }; result: { opened: boolean; isSimulation?: boolean } }
     /** 仅可信 MCP 通道可调用; 普通网页调用返回 MCP_ONLY. */
     "project.openPath": { params: { path: string }; result: ProjectSnapshot }
     "project.open": { params: Record<string, never>; result: ProjectSnapshot }

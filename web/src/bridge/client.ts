@@ -193,7 +193,7 @@ export class BridgeClient {
             }
             if (
                 entry &&
-                ["sample.generate", "scaffold.preview", "scaffold.create"].includes(entry.method) &&
+                ["sample.generate", "sample.verifyTimeIntelligence", "scaffold.preview", "scaffold.create"].includes(entry.method) &&
                 !entry.generating &&
                 !entry.committing &&
                 phase.phase === "generating"
@@ -214,6 +214,7 @@ export class BridgeClient {
                     "configuration.complete",
                     "configuration.discard",
                     "sample.generate",
+                    "sample.verifyTimeIntelligence",
                     "sample.clear",
                     "scaffold.create",
                     "scaffold.openDirectory",
@@ -349,6 +350,7 @@ export class BridgeClient {
                         "model.exportTables",
                         "model.tableStatistics",
                         "model.openExportDirectory",
+                        "sample.verifyTimeIntelligence",
                         "powerbi.serviceModelSummary",
                     ].includes(method)
                 ) {
@@ -385,6 +387,7 @@ export class BridgeClient {
                                 "configuration.discard",
                                 "sample.chooseDirectory",
                                 "sample.generate",
+                                "sample.verifyTimeIntelligence",
                                 "sample.clear",
                                 "scaffold.chooseOutput",
                                 "scaffold.preview",

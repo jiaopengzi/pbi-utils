@@ -56,6 +56,31 @@ public sealed class SampleCliTests : IDisposable
         Assert.Equal("保留", File.ReadAllText(Path.Combine(output, "keep.txt")));
     }
 
+    /// <summary>命令行独立模式无需零售参数, 拒绝混合选项并返回实际入口路径. 名称已占用时保留原件.</summary>
+    [Fact]
+    public async Task GeneratesIndependentVerificationProjectWithoutRetailOptions()
+    {
+        var output = Path.Combine(root, "时间智能验证");
+        var (invalidCode, _, _) = await Cli("sample", "generate", "--verify-time-intelligence", "--output", output, "--overwrite", "--json");
+        Assert.Equal(2, invalidCode);
+        Assert.False(Directory.Exists(output));
+        var (generatedCode, generatedOutput, _) = await Cli("sample", "generate", "--verify-time-intelligence", "--output", output, "--json");
+        Assert.Equal(0, generatedCode);
+        using var result = JsonDocument.Parse(generatedOutput);
+        var project = Path.Combine(output, "TimeIntelligence", "TimeIntelligence.pbip");
+        Assert.Equal(project, result.RootElement.GetProperty("data").GetProperty("projectPath").GetString());
+        Assert.True(File.Exists(project));
+        Assert.False(Directory.Exists(Path.Combine(output, "data")));
+        var occupied = Path.Combine(root, "occupied");
+        Directory.CreateDirectory(occupied);
+        var target = Path.Combine(occupied, "TimeIntelligence");
+        await File.WriteAllTextAsync(target, "keep");
+        var (refusedCode, refusedOutput, _) = await Cli("sample", "generate", "--output", occupied, "--verify-time-intelligence", "--json");
+        Assert.Equal(3, refusedCode);
+        Assert.Contains("OUTPUT_EXISTS", refusedOutput);
+        Assert.Equal("keep", await File.ReadAllTextAsync(target));
+    }
+
     /// <summary>重复、未知或大小写不匹配的字段返回单个失败文档且不创建输出目录.</summary>
     /// <param name="invalid">故意违反示例数据参数契约的 JSON 对象.</param>
     [Theory]

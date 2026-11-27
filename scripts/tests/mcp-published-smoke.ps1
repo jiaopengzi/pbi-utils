@@ -111,7 +111,7 @@ try {
     foreach ($method in @('resources/list', 'resources/templates/list', 'prompts/list', 'tasks/list', 'roots/list', 'ping')) {
         $null = Invoke-McpSmoke $method @{ _meta = $meta } -ExpectedProtocolError -32601
     }
-    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_configuration_apply')) {
+    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'sample_verify_time_intelligence', 'desktop_sample_verifyTimeIntelligence', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_configuration_apply')) {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
     # 隔离只读发现与设置写授权, 不依赖真实外网或打开浏览器.

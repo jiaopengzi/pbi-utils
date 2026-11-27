@@ -1,0 +1,1776 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
+  "name": "d3a9b712655c44ba83d8",
+  "position": {
+    "x": 3,
+    "y": 164,
+    "z": 1000,
+    "height": 556,
+    "width": 1274,
+    "tabOrder": 2000
+  },
+  "visual": {
+    "visualType": "pivotTable",
+    "query": {
+      "queryState": {
+        "Columns": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "核验"
+                    }
+                  },
+                  "Property": "核验列"
+                }
+              },
+              "queryRef": "核验.核验列",
+              "nativeQueryRef": "核验列",
+              "active": true
+            }
+          ]
+        },
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "00_AC_销售额"
+                }
+              },
+              "queryRef": "事实.00_AC_销售额",
+              "nativeQueryRef": "00_AC_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "01_PD_销售额"
+                }
+              },
+              "queryRef": "事实.01_PD_销售额",
+              "nativeQueryRef": "01_PD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "02_ΔPD_销售额"
+                }
+              },
+              "queryRef": "事实.02_ΔPD_销售额",
+              "nativeQueryRef": "02_ΔPD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "03_DOD%_销售额"
+                }
+              },
+              "queryRef": "事实.03_DOD%_销售额",
+              "nativeQueryRef": "03_DOD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "04_PY_销售额"
+                }
+              },
+              "queryRef": "事实.04_PY_销售额",
+              "nativeQueryRef": "04_PY_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "05_ΔPY_销售额"
+                }
+              },
+              "queryRef": "事实.05_ΔPY_销售额",
+              "nativeQueryRef": "05_ΔPY_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "06_YOY%_销售额"
+                }
+              },
+              "queryRef": "事实.06_YOY%_销售额",
+              "nativeQueryRef": "06_YOY%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "07_PW_销售额"
+                }
+              },
+              "queryRef": "事实.07_PW_销售额",
+              "nativeQueryRef": "07_PW_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "08_ΔPW_销售额"
+                }
+              },
+              "queryRef": "事实.08_ΔPW_销售额",
+              "nativeQueryRef": "08_ΔPW_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "09_WOW%_销售额"
+                }
+              },
+              "queryRef": "事实.09_WOW%_销售额",
+              "nativeQueryRef": "09_WOW%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "10_WTD_销售额"
+                }
+              },
+              "queryRef": "事实.10_WTD_销售额",
+              "nativeQueryRef": "10_WTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "11_PWTD_销售额"
+                }
+              },
+              "queryRef": "事实.11_PWTD_销售额",
+              "nativeQueryRef": "11_PWTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "12_ΔPWTD_销售额"
+                }
+              },
+              "queryRef": "事实.12_ΔPWTD_销售额",
+              "nativeQueryRef": "12_ΔPWTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "13_ΔPWTD%_销售额"
+                }
+              },
+              "queryRef": "事实.13_ΔPWTD%_销售额",
+              "nativeQueryRef": "13_ΔPWTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "14_PYWTD_销售额"
+                }
+              },
+              "queryRef": "事实.14_PYWTD_销售额",
+              "nativeQueryRef": "14_PYWTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "15_ΔPYWTD_销售额"
+                }
+              },
+              "queryRef": "事实.15_ΔPYWTD_销售额",
+              "nativeQueryRef": "15_ΔPYWTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "16_ΔPYWTD%_销售额"
+                }
+              },
+              "queryRef": "事实.16_ΔPYWTD%_销售额",
+              "nativeQueryRef": "16_ΔPYWTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "17_PM_销售额"
+                }
+              },
+              "queryRef": "事实.17_PM_销售额",
+              "nativeQueryRef": "17_PM_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "18_ΔPM_销售额"
+                }
+              },
+              "queryRef": "事实.18_ΔPM_销售额",
+              "nativeQueryRef": "18_ΔPM_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "19_MOM%_销售额"
+                }
+              },
+              "queryRef": "事实.19_MOM%_销售额",
+              "nativeQueryRef": "19_MOM%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "20_MTD_销售额"
+                }
+              },
+              "queryRef": "事实.20_MTD_销售额",
+              "nativeQueryRef": "20_MTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "21_PMTD_销售额"
+                }
+              },
+              "queryRef": "事实.21_PMTD_销售额",
+              "nativeQueryRef": "21_PMTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "22_ΔPMTD_销售额"
+                }
+              },
+              "queryRef": "事实.22_ΔPMTD_销售额",
+              "nativeQueryRef": "22_ΔPMTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "23_ΔPMTD%_销售额"
+                }
+              },
+              "queryRef": "事实.23_ΔPMTD%_销售额",
+              "nativeQueryRef": "23_ΔPMTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "24_PYMTD_销售额"
+                }
+              },
+              "queryRef": "事实.24_PYMTD_销售额",
+              "nativeQueryRef": "24_PYMTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "25_ΔPYMTD_销售额"
+                }
+              },
+              "queryRef": "事实.25_ΔPYMTD_销售额",
+              "nativeQueryRef": "25_ΔPYMTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "26_ΔPYMTD%_销售额"
+                }
+              },
+              "queryRef": "事实.26_ΔPYMTD%_销售额",
+              "nativeQueryRef": "26_ΔPYMTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "27_PQ_销售额"
+                }
+              },
+              "queryRef": "事实.27_PQ_销售额",
+              "nativeQueryRef": "27_PQ_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "28_ΔPQ_销售额"
+                }
+              },
+              "queryRef": "事实.28_ΔPQ_销售额",
+              "nativeQueryRef": "28_ΔPQ_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "29_QOQ%_销售额"
+                }
+              },
+              "queryRef": "事实.29_QOQ%_销售额",
+              "nativeQueryRef": "29_QOQ%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "30_QTD_销售额"
+                }
+              },
+              "queryRef": "事实.30_QTD_销售额",
+              "nativeQueryRef": "30_QTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "31_PQTD_销售额"
+                }
+              },
+              "queryRef": "事实.31_PQTD_销售额",
+              "nativeQueryRef": "31_PQTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "32_ΔPQTD_销售额"
+                }
+              },
+              "queryRef": "事实.32_ΔPQTD_销售额",
+              "nativeQueryRef": "32_ΔPQTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "33_ΔPQTD%_销售额"
+                }
+              },
+              "queryRef": "事实.33_ΔPQTD%_销售额",
+              "nativeQueryRef": "33_ΔPQTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "34_PYQTD_销售额"
+                }
+              },
+              "queryRef": "事实.34_PYQTD_销售额",
+              "nativeQueryRef": "34_PYQTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "35_ΔPYQTD_销售额"
+                }
+              },
+              "queryRef": "事实.35_ΔPYQTD_销售额",
+              "nativeQueryRef": "35_ΔPYQTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "36_ΔPYQTD%_销售额"
+                }
+              },
+              "queryRef": "事实.36_ΔPYQTD%_销售额",
+              "nativeQueryRef": "36_ΔPYQTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "37_PH_销售额"
+                }
+              },
+              "queryRef": "事实.37_PH_销售额",
+              "nativeQueryRef": "37_PH_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "38_ΔPH_销售额"
+                }
+              },
+              "queryRef": "事实.38_ΔPH_销售额",
+              "nativeQueryRef": "38_ΔPH_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "39_HOH%_销售额"
+                }
+              },
+              "queryRef": "事实.39_HOH%_销售额",
+              "nativeQueryRef": "39_HOH%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "40_HTD_销售额"
+                }
+              },
+              "queryRef": "事实.40_HTD_销售额",
+              "nativeQueryRef": "40_HTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "41_PHTD_销售额"
+                }
+              },
+              "queryRef": "事实.41_PHTD_销售额",
+              "nativeQueryRef": "41_PHTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "42_ΔPHTD_销售额"
+                }
+              },
+              "queryRef": "事实.42_ΔPHTD_销售额",
+              "nativeQueryRef": "42_ΔPHTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "43_ΔPHTD%_销售额"
+                }
+              },
+              "queryRef": "事实.43_ΔPHTD%_销售额",
+              "nativeQueryRef": "43_ΔPHTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "44_PYHTD_销售额"
+                }
+              },
+              "queryRef": "事实.44_PYHTD_销售额",
+              "nativeQueryRef": "44_PYHTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "45_ΔPYHTD_销售额"
+                }
+              },
+              "queryRef": "事实.45_ΔPYHTD_销售额",
+              "nativeQueryRef": "45_ΔPYHTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "46_ΔPYHTD%_销售额"
+                }
+              },
+              "queryRef": "事实.46_ΔPYHTD%_销售额",
+              "nativeQueryRef": "46_ΔPYHTD%_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "47_YTD_销售额"
+                }
+              },
+              "queryRef": "事实.47_YTD_销售额",
+              "nativeQueryRef": "47_YTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "48_PYTD_销售额"
+                }
+              },
+              "queryRef": "事实.48_PYTD_销售额",
+              "nativeQueryRef": "48_PYTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "49_ΔPYTD_销售额"
+                }
+              },
+              "queryRef": "事实.49_ΔPYTD_销售额",
+              "nativeQueryRef": "49_ΔPYTD_销售额"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "事实"
+                    }
+                  },
+                  "Property": "50_ΔPYTD%_销售额"
+                }
+              },
+              "queryRef": "事实.50_ΔPYTD%_销售额",
+              "nativeQueryRef": "50_ΔPYTD%_销售额"
+            }
+          ]
+        }
+      }
+    },
+    "objects": {
+      "grid": [
+        {
+          "properties": {
+            "gridHorizontal": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "gridVertical": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "outlineStyle": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "columnHeaders": [
+        {
+          "properties": {
+            "columnAdjustment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'growToFit'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "14D"
+                }
+              }
+            },
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "bold": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "titleAlignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "outlineStyle": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "rowHeaders": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "15D"
+                }
+              }
+            },
+            "showExpandCollapseButtons": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "steppedLayoutIndentation": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            },
+            "repeatRowHeaders": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "values": [
+        {
+          "properties": {
+            "valuesOnRow": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "14D"
+                }
+              }
+            },
+            "bandedRowHeaders": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "subTotals": [
+        {
+          "properties": {
+            "rowSubtotals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "columnSubtotals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "layout": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Tabular'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "''"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1E2F56'"
+                    }
+                  }
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "21D"
+                }
+              }
+            },
+            "bold": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "stylePreset": [
+        {
+          "properties": {
+            "name": {
+              "expr": {
+                "Literal": {
+                  "Value": "'None'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "visualHeader": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "b3971e3bfd745e52e51e",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "核验"
+              }
+            },
+            "Property": "核验列"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "89590b1213f771519242",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "00_AC_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "eeebab68acae07465934",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "01_PD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "9ae50891d8a36ad2d3f0",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "02_ΔPD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "35923b099293cc0affcb",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "03_DOD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "c9dea20058acf9a02b25",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "04_PY_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "8bc9197837629cddfcc8",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "05_ΔPY_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "c3450b7066885181be2b",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "06_YOY%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "1fe187f076b3dced3834",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "07_PW_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "3535c1c779cde68e54ef",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "08_ΔPW_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "9a62c4a0e1ff37b8d814",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "09_WOW%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "7cbf59c0c7c896ef6dc8",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "10_WTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "b5ee2e18b3d5efb78980",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "11_PWTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "5d85dd55858e9a1fd43d",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "12_ΔPWTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "0f42e0f8c1d94f0736f3",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "13_ΔPWTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "5ebcaf828795537a1f7d",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "14_PYWTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "657aa337f6afd1ca4aff",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "15_ΔPYWTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "8770aca198f05425097b",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "16_ΔPYWTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "8deb0f17921a40eab005",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "17_PM_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "2f023baa102490830810",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "18_ΔPM_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "4717005fe39e00264f4a",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "19_MOM%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "feac0f1fe9f4f7ec5af1",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "20_MTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "d6c9d763816c13ec38d6",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "21_PMTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "f9e87cfaa1fc4a00fbb3",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "22_ΔPMTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "15d780b476838b62b123",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "23_ΔPMTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "e9ee5edfee1c8b156b04",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "24_PYMTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "1aad90417eb2693d98f1",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "25_ΔPYMTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "4e6e97c7ac28bde2aade",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "26_ΔPYMTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "37b5d5930c15c720522d",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "27_PQ_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "e58193d582be70f14c4c",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "28_ΔPQ_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "f9ef84a8b47644ce8f8e",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "29_QOQ%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "a525f37288647ecc79d5",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "30_QTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "7a98840b65440e32cd6f",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "31_PQTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "b1ba7bddb1134c6c4f79",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "32_ΔPQTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "ac1bc4a2e33b04388de3",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "33_ΔPQTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "0a00647e83a31bf3b8f3",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "34_PYQTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "ed7772a21f99b5b3d366",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "35_ΔPYQTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "af406cbab5e802ae1e9e",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "36_ΔPYQTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "c336735a3553f559d47a",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "37_PH_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "d9a1dd117b7790281bd2",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "38_ΔPH_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "2d7213fcbdb9f696a116",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "39_HOH%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "5137eca30b4660dca427",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "40_HTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "aab74b7f1fbb741c2451",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "41_PHTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "fdd78c9d2d0f47ecebc5",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "42_ΔPHTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "9cb0a4783c1f79cd9bcf",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "43_ΔPHTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "2e14990e8ab83c66a609",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "44_PYHTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "eb1839cad95b2a334755",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "45_ΔPYHTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "4057cf2e9af2653f17e7",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "46_ΔPYHTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "750f382ed8733b7f3e54",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "47_YTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "74adf35b4acf7dd4f948",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "48_PYTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "e5a6ad3105f247b0c8f6",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "49_ΔPYTD_销售额"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "9541bf220eb20972540c",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "事实"
+              }
+            },
+            "Property": "50_ΔPYTD%_销售额"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
+  }
+}

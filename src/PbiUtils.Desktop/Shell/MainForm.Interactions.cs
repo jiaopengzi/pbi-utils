@@ -30,7 +30,7 @@ public sealed partial class MainForm
     private Task<string?> ChooseSampleDirectoryAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var dialog = new FolderBrowserDialog { Description = "选择示例数据目录（包含 data 和 pbip 子目录）", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = "选择示例存放目录", UseDescriptionForTitle = true };
         using var cancellation = new OwnedDialogCancellation(Handle, dialog.Description, token);
         var selected = dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
         token.ThrowIfCancellationRequested();

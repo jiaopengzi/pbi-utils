@@ -1,5 +1,14 @@
 [
   {
+    "id": "sample-time-intelligence-unavailable-contract",
+    "method": "sample.verifyTimeIntelligence",
+    "params": {},
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供示例数据"
+    }
+  },
+  {
     "id": "format-m-text-contract",
     "method": "format_m",
     "params": {

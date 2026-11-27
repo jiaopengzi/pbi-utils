@@ -111,7 +111,7 @@ public sealed class McpProtocolTests
         Assert.Equal(0, listed.GetProperty("result").GetProperty("ttlMs").GetInt64());
         Assert.Equal("private", listed.GetProperty("result").GetProperty("cacheScope").GetString());
         var names = listed.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToArray();
-        foreach (var name in new[] { "project_inspect", "format_m", "format_dax", "format_tmdl", "scaffold_templates", "scaffold_plan", "scaffold_create", "calendar_preview", "configuration_plan", "configuration_apply", "sample_generate", "udf_catalog_search" }) Assert.Contains(name, names);
+        foreach (var name in new[] { "project_inspect", "format_m", "format_dax", "format_tmdl", "scaffold_templates", "scaffold_plan", "scaffold_create", "calendar_preview", "configuration_plan", "configuration_apply", "sample_generate", "sample_verify_time_intelligence", "desktop_sample_verifyTimeIntelligence", "udf_catalog_search" }) Assert.Contains(name, names);
         Assert.DoesNotContain("executions", names);
         Assert.DoesNotContain("resolve", names);
         var formatted = await client.RequestAsync("tools/call", new { name = "format_dax", arguments = new { text = "SUM(Sales[Amount])" } });

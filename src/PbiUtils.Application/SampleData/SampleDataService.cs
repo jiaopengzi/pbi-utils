@@ -30,6 +30,9 @@ public sealed record SampleDataFileStamp(string Name, bool Exists, long Size, lo
 /// <summary>提交后的权威文件状态及本次生成行数, 不包含模拟标识.</summary>
 public sealed record SampleDataResponse(SampleDataState State, SampleGenerationResult Result);
 
+/// <summary>独立时间智能验证工程发布后的 PBIP 入口绝对路径.</summary>
+public sealed record TimeIntelligenceSampleResult(string ProjectPath);
+
 /// <summary>已保存的目录结果及固定产物元数据是否仍与当前文件一致.</summary>
 public sealed record SampleDataCacheEntry(SampleDataState State, bool IsCurrent);
 
@@ -50,12 +53,16 @@ public interface ISampleDataAdapter
 {
     /// <summary>只复核安全路径和固定表是否存在, 用于损坏 CSV 仍可选中后全量修复.</summary>
     Task<SampleDataState> SelectAsync(string outputPath, CancellationToken cancellationToken);
+    /// <summary>核验时间智能工程的父目录及祖先, 返回规范路径. 不读取同目录的其他示例.</summary>
+    Task<string> SelectVerificationDirectoryAsync(string outputPath, CancellationToken cancellationToken);
     /// <summary>验证目录并读取实际统计; 文件错误不能伪装成空目录成功.</summary>
     Task<SampleDataState> InspectAsync(string outputPath, CancellationToken cancellationToken);
     /// <summary>在隔离目录生成并复核基线后发布; 提交开始后排空且不再响应取消.</summary>
     /// <param name="beforeCommit">可选提交前可靠回执钩子; 失败或取消不发布文件.</param>
     Task<SampleDataResponse> GenerateAsync(string outputPath, SampleDataOptions options, bool incremental, bool overwrite,
         IProgress<SampleDataProgress>? progress, Action? beginCommit, CancellationToken cancellationToken, Func<CancellationToken, Task>? beforeCommit = null);
+    /// <summary>在指定目录的新 TimeIntelligence 子目录发布独立验证工程. 目录已存在时拒绝, 提交前可取消.</summary>
+    Task<TimeIntelligenceSampleResult> VerifyTimeIntelligenceAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken);
     /// <summary>删除固定 CSV 与整个 pbip; 保留输出根和其他数据文件, 提交前可取消.</summary>
     Task<SampleDataState> ClearAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken);
 }
@@ -68,6 +75,10 @@ public sealed class SampleDataService(ISampleDataAdapter adapter, ILogger<Sample
     /// <summary>绑定原生选择并读取轻量存在状态, 不将损坏 CSV 误报为空; 表统计另行严格读取.</summary>
     public Task<SampleDataState> GetSelectionAsync(string outputPath, CancellationToken cancellationToken = default) =>
         BusinessLog.RunAsync(logger, "SampleData.Select", () => adapter.SelectAsync(outputPath, cancellationToken));
+
+    /// <summary>验证宿主选择的时间智能目录, 返回实际绑定路径. 非法目录或取消时直接传播错误.</summary>
+    public Task<string> SelectVerificationDirectoryAsync(string outputPath, CancellationToken cancellationToken) =>
+        BusinessLog.RunAsync(logger, "SampleData.SelectVerificationDirectory", () => adapter.SelectVerificationDirectoryAsync(outputPath, cancellationToken));
 
     /// <summary>恢复上次由宿主保存的目录; 实际操作仍由适配器重新校验, 缓存故障不阻止启动.</summary>
     /// <returns>上次结果目录, 未缓存或缓存无法识别时返回 null.</returns>
@@ -112,6 +123,13 @@ public sealed class SampleDataService(ISampleDataAdapter adapter, ILogger<Sample
     public Task<SampleDataResponse> IncrementAsync(string outputPath, SampleDataOptions options,
         IProgress<SampleDataProgress>? progress = null, Action? beginCommit = null, CancellationToken cancellationToken = default) =>
         GenerateCoreAsync(outputPath, options, true, false, progress, beginCommit, cancellationToken);
+
+    /// <summary>在当前输出目录生成独立时间智能验证工程, 返回实际 PBIP 路径. 目标已存在时拒绝生成.</summary>
+    /// <param name="outputPath">宿主绑定或 CLI/MCP 明确选择的父目录.</param>
+    /// <param name="beginCommit">发布前的可靠回执及提交状态通知.</param>
+    /// <param name="cancellationToken">提交前有效, 提交开始后排空文件事务.</param>
+    public Task<TimeIntelligenceSampleResult> VerifyTimeIntelligenceAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken) =>
+        BusinessLog.RunAsync(logger, "SampleData.VerifyTimeIntelligence", () => adapter.VerifyTimeIntelligenceAsync(outputPath, beginCommit, cancellationToken));
 
     /// <summary>清空固定十一表与整个 PBIP 子目录, 调用前必须在宿主明确确认删除范围.</summary>
     public Task<SampleDataState> ClearAsync(string outputPath, Action? beginCommit = null, CancellationToken cancellationToken = default) =>

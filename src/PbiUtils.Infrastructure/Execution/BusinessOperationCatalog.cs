@@ -74,6 +74,7 @@ public static class BusinessOperationCatalog
         new("sample.status", false, false),
         new("sample.chooseDirectory", true, true),
         new("sample.generate", true, true),
+        new("sample.verifyTimeIntelligence", true, true),
         new("sample.clear", true, true),
         new("sample.openDirectory", true, true),
         new("scaffold.templates", false, false),
@@ -122,7 +123,7 @@ public static class BusinessOperationCatalog
     };
     private static readonly HashSet<string> FileExecutionMethods = new(StringComparer.Ordinal)
     {
-        "configuration_apply", "scaffold_create", "sample_generate", "sample_append", "sample_clear",
+        "configuration_apply", "scaffold_create", "sample_generate", "sample_verify_time_intelligence", "sample_append", "sample_clear",
         "udf_catalog_refresh", "udf_source_save", "udf_source_delete", "udf_local_create", "udf_local_update", "udf_local_delete"
     };
 

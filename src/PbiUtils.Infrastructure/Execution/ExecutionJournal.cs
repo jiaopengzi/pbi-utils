@@ -232,9 +232,10 @@ public sealed class ExecutionJournal
         public void Finish(bool succeeded, string? errorCode = null)
         {
             if (finished) return;
-            // 只接受示例发布事务明确完成回滚的终态; 普通 I/O 失败及中断提交仍按原提交边界处理.
-            if (!succeeded && errorCode == SampleDataPublication.RolledBack &&
-                record.Method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear")
+            // 示例事务已回滚, 或验证工程的原子移动明确因目标已存在被拒绝. 其他提交后故障仍待核验.
+            if (!succeeded && (errorCode == SampleDataPublication.RolledBack &&
+                record.Method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear"
+                || record.CommitStarted && errorCode == "OUTPUT_EXISTS" && record.Method is "sample.verifyTimeIntelligence" or "sample_verify_time_intelligence"))
             {
                 FinishKnownFailure(errorCode);
                 return;

@@ -404,6 +404,20 @@
       "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
     },
     {
+      "name": "desktop_sample_verifyTimeIntelligence",
+      "readOnly": false,
+      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
+      "testMethod": "PbiUtils.UnitTests.McpWriteScaffoldTests.VerificationProjectUsesBoundDirectoryAndPreservesRetailFiles",
+      "expectedCases": [
+        ""
+      ],
+      "assertions": [
+        "在该客户端已绑定目录发布独立 TimeIntelligence PBIP, 回读入口中的报表引用",
+        "保留相邻零售工程内容, 确认提交回执已持久化"
+      ],
+      "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
+    },
+    {
       "name": "desktop_sample_openDirectory",
       "readOnly": false,
       "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
@@ -679,6 +693,20 @@
       "assertions": [
         "真实隔离样例生成和追加, inspect 返回有数据",
         "清理需要确认, 实际生成文件被清理且无关文件保持"
+      ],
+      "validationLevel": "isolated-runtime-and-filesystem"
+    },
+    {
+      "name": "sample_verify_time_intelligence",
+      "readOnly": false,
+      "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",
+      "testMethod": "PbiUtils.Cli.Tests.McpToolCoverageTests.VerificationProjectPublishesOnceAndRefusesExistingOutput",
+      "expectedCases": [
+        ""
+      ],
+      "assertions": [
+        "按工具指定目录发布独立 TimeIntelligence PBIP, 回读返回的实际入口",
+        "手工修改后重复生成返回 OUTPUT_EXISTS, 已有文件保持原样"
       ],
       "validationLevel": "isolated-runtime-and-filesystem"
     },

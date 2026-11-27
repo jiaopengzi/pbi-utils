@@ -96,6 +96,7 @@ export function useSampleOperations(props: SampleOperationsProps, emit: SampleOp
             const request = props.bridge.request(choose ? "sample.chooseDirectory" : "sample.status", {})
             requestId.value = request.id
             const result = await request.promise
+            if (!("tables" in result)) throw new Error(text.value.operationError)
             if (!disposed) state.value = result
             if (choose && !disposed) {
                 // 先保留原生选择的目录, 再读取统计; 损坏 CSV 不应阻止清空或重新生成.

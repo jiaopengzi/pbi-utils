@@ -14,9 +14,7 @@ internal static class SampleOutputDirectory
     /// <summary>拒绝根目录, 相对路径, 设备路径和重解析节点, 子树扫描不跟随链接.</summary>
     internal static string ValidateOutput(string outputPath)
     {
-        var root = NormalizeOutput(outputPath);
-        if (File.Exists(root)) throw InvalidOutput();
-        for (var directory = root; !string.IsNullOrEmpty(directory); directory = Path.GetDirectoryName(directory)) RejectLink(directory);
+        var root = ValidateRoot(outputPath);
         foreach (var name in new[] { "data", "pbip" })
         {
             var child = Path.Combine(root, name);
@@ -25,6 +23,21 @@ internal static class SampleOutputDirectory
             if (Directory.Exists(child)) foreach (var entry in Walk(child)) RejectLink(entry);
         }
         return root;
+    }
+
+    /// <summary>只核验输出根与祖先路径, 独立工程不遍历同目录的零售示例资产.</summary>
+    internal static string ValidateRoot(string outputPath)
+    {
+        var root = NormalizeOutput(outputPath);
+        if (File.Exists(root)) throw InvalidOutput();
+        RejectLinkedAncestors(root);
+        return root;
+    }
+
+    /// <summary>核验当前节点和全部祖先, 供输出定位及失败后删除私有暂存目录使用.</summary>
+    internal static void RejectLinkedAncestors(string path)
+    {
+        for (var directory = path; !string.IsNullOrEmpty(directory); directory = Path.GetDirectoryName(directory)) RejectLink(directory);
     }
 
     /// <summary>仅按文本规范化有界绝对目录并拒绝非法段, 不访问磁盘或网络位置.</summary>

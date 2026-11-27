@@ -34,7 +34,7 @@ internal static class SampleCommands
             var option = args[i];
             if (!seen.Add(option)) throw new AppException("INVALID_ARGUMENT", "选项不能重复");
             if (option == "--json") continue;
-            if (option == "--overwrite" && action == "generate" || option == "--confirm" && action == "clear") continue;
+            if (action == "generate" && option is "--overwrite" or "--verify-time-intelligence" || option == "--confirm" && action == "clear") continue;
             if (option != "--output" && !(option == "--request" && action is "generate" or "append"))
                 throw new AppException("INVALID_ARGUMENT", "未知或不适用的选项");
             if (++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal)) throw new AppException("INVALID_ARGUMENT", "选项缺少值");
@@ -43,6 +43,12 @@ internal static class SampleCommands
         if (!values.TryGetValue("--output", out var output) || string.IsNullOrWhiteSpace(output) || output.Length > 2048)
             throw new AppException("INVALID_ARGUMENT", "需要 --output <示例目录>");
         var service = new SampleDataService(new SampleDataAdapter(logs.CreateLogger<SampleDataAdapter>()), logs.CreateLogger<SampleDataService>());
+        if (seen.Contains("--verify-time-intelligence"))
+        {
+            if (seen.Contains("--request") || seen.Contains("--overwrite"))
+                throw new AppException("INVALID_ARGUMENT", "时间智能验证工程只接受 --output 和可选 --json");
+            return await service.VerifyTimeIntelligenceAsync(output, committing, token);
+        }
         if (action == "inspect") return await service.GetAsync(output, token);
         if (action == "clear")
         {

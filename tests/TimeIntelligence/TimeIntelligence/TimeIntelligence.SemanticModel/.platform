@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "TimeIntelligence"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "01badb79-e9c8-4f69-b72b-fb4efca34fe6"
+  }
+}

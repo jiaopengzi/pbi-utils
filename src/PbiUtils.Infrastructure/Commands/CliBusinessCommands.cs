@@ -23,6 +23,7 @@ public static class CliBusinessCommands
     public static string? Method(string[] args) => (args.ElementAtOrDefault(0), args.ElementAtOrDefault(1), args.ElementAtOrDefault(2)) switch
     {
         ("new", "create", _) => "scaffold_create",
+        ("sample", "generate", _) when args.Contains("--verify-time-intelligence", StringComparer.Ordinal) => "sample_verify_time_intelligence",
         ("sample", "generate", _) => "sample_generate",
         ("sample", "append", _) => "sample_append",
         ("sample", "clear", _) => "sample_clear",

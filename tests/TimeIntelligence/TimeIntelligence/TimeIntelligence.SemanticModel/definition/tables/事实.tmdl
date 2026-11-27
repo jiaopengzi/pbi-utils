@@ -1,0 +1,1475 @@
+table 事实
+	lineageTag: c5bf523f-b4e2-48f7-bee7-53fde0006d95
+
+	measure 销售额 =
+			
+			SUM ( '事实'[金额] )
+		formatString: #,0
+		lineageTag: 8c1c8930-002a-429a-bde4-82b115a9f4fe
+
+	/// 2026-11-27
+	measure 00_AC_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR Result =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 62450398-746e-4df4-a66c-621f706d614b
+
+	/// 2026-11-26
+	measure 01_PD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, DAY )
+			VAR Result =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 2a15d29b-665c-47cf-87fb-7ccb857e0d71
+
+	/// AC - PD
+	measure 02_ΔPD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, DAY )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PreviousDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result = SelectedDayValue - PreviousDayValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 934754ba-d68a-4500-b84b-ea0d176c4cf6
+
+	/// (AC - PD) / PD
+	measure 03_DOD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, DAY )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PreviousDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result =
+			    DIVIDE ( SelectedDayValue - PreviousDayValue, PreviousDayValue, BLANK () )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: bc274480-307c-48b4-b7ab-3a146da628e2
+
+	/// 2025-11-27
+	measure 04_PY_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR Result =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 2e229c44-377c-4b0e-9654-c13370eb67d4
+
+	/// AC - PY
+	measure 05_ΔPY_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorYearDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result = SelectedDayValue - PriorYearDayValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: fa24a25b-b0c0-453b-a93b-0489469e4b02
+
+	/// (AC - PY) / PY
+	measure 06_YOY%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorYearDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result =
+			    DIVIDE ( SelectedDayValue - PriorYearDayValue, PriorYearDayValue, BLANK () )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: f3de6077-8317-4a92-b192-04ca95ed4df5
+
+	/// 2026-11-20
+	measure 07_PW_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -7, DAY )
+			VAR Result =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 866f5655-daed-4e9c-b2db-669bc53a5274
+
+	/// AC - PW
+	measure 08_ΔPW_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -7, DAY )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorWeekDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result = SelectedDayValue - PriorWeekDayValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: a27024e0-c0d6-4a56-b200-3d06d455a63c
+
+	/// (AC - PW) / PW
+	measure 09_WOW%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -7, DAY )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorWeekDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result =
+			    DIVIDE ( SelectedDayValue - PriorWeekDayValue, PriorWeekDayValue, BLANK () )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: c89cd729-b25c-410c-89e0-ab28fe754285
+
+	/// 2026-11-23 至 2026-11-27
+	measure 10_WTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR Result =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: fd617a33-3e1a-4a21-a091-29cd3329bd9c
+
+	/// 2026-11-16 至 2026-11-20
+	measure 11_PWTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -7, DAY )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -7, DAY )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 9574b7ac-20e4-4657-8869-b60bfe27239a
+
+	/// WTD - PWTD
+	measure 12_ΔPWTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -7, DAY )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -7, DAY )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR WeekToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousWeekToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = WeekToDateValue - PreviousWeekToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: eb119132-6f1e-432d-876f-53300f2788ff
+
+	/// (WTD - PWTD) / PWTD
+	measure 13_ΔPWTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -7, DAY )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -7, DAY )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR WeekToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousWeekToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        WeekToDateValue - PreviousWeekToDateValue,
+			        PreviousWeekToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: b3499846-07a1-45c7-8d89-9e54f6a1fc9e
+
+	/// 2025-11-24 至 2025-11-30
+	measure 14_PYWTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR SelectedWeekNumber =
+			    WEEKNUM ( SelectedEndDate, 2 )
+			VAR SelectedYear =
+			    YEAR ( SelectedEndDate )
+			// 按周一起算的公历周号匹配去年整周, 保留日期整表筛选.
+			VAR ComparisonDates =
+			    CALCULATETABLE (
+			        '日期',
+			        FILTER (
+			            ALL ( '日期' ),
+			            WEEKNUM ( '日期'[日期], 2 ) = SelectedWeekNumber
+			                && YEAR ( '日期'[日期] ) = SelectedYear - 1
+			        )
+			    )
+			VAR ComparisonStartDate =
+			    CALCULATE ( FIRSTDATE ( '日期'[日期] ), ComparisonDates )
+			VAR ComparisonEndDate =
+			    CALCULATE ( LASTDATE ( '日期'[日期] ), ComparisonDates )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 9bbd4d15-c760-49ac-9987-d1a0446b504c
+
+	/// WTD - PYWTD
+	measure 15_ΔPYWTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR SelectedWeekNumber =
+			    WEEKNUM ( SelectedEndDate, 2 )
+			VAR SelectedYear =
+			    YEAR ( SelectedEndDate )
+			// 按周一起算的公历周号匹配去年整周, 保留日期整表筛选.
+			VAR ComparisonDates =
+			    CALCULATETABLE (
+			        '日期',
+			        FILTER (
+			            ALL ( '日期' ),
+			            WEEKNUM ( '日期'[日期], 2 ) = SelectedWeekNumber
+			                && YEAR ( '日期'[日期] ) = SelectedYear - 1
+			        )
+			    )
+			VAR ComparisonStartDate =
+			    CALCULATE ( FIRSTDATE ( '日期'[日期] ), ComparisonDates )
+			VAR ComparisonEndDate =
+			    CALCULATE ( LASTDATE ( '日期'[日期] ), ComparisonDates )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR WeekToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PriorYearFullWeekValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = WeekToDateValue - PriorYearFullWeekValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 8c037eec-a2d7-4515-bfc4-2370227c79f8
+
+	/// (WTD - PYWTD) / PYWTD
+	measure 16_ΔPYWTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR DaysSinceMonday =
+			    WEEKDAY ( SelectedEndDate, 3 )
+			// 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+			VAR CurrentPeriodStartDate =
+			    DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+			VAR SelectedWeekNumber =
+			    WEEKNUM ( SelectedEndDate, 2 )
+			VAR SelectedYear =
+			    YEAR ( SelectedEndDate )
+			// 按周一起算的公历周号匹配去年整周, 保留日期整表筛选.
+			VAR ComparisonDates =
+			    CALCULATETABLE (
+			        '日期',
+			        FILTER (
+			            ALL ( '日期' ),
+			            WEEKNUM ( '日期'[日期], 2 ) = SelectedWeekNumber
+			                && YEAR ( '日期'[日期] ) = SelectedYear - 1
+			        )
+			    )
+			VAR ComparisonStartDate =
+			    CALCULATE ( FIRSTDATE ( '日期'[日期] ), ComparisonDates )
+			VAR ComparisonEndDate =
+			    CALCULATE ( LASTDATE ( '日期'[日期] ), ComparisonDates )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR WeekToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PriorYearFullWeekValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        WeekToDateValue - PriorYearFullWeekValue,
+			        PriorYearFullWeekValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: 2ac04b22-99b8-4bcd-babe-d6852182ca51
+
+	/// 2026-10-27
+	measure 17_PM_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, MONTH )
+			VAR Result =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 28a285de-4f78-4f75-b43c-94327c8b1bc2
+
+	/// AC - PM
+	measure 18_ΔPM_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, MONTH )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorMonthDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result = SelectedDayValue - PriorMonthDayValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 158f1157-54e5-4bb2-8dd7-d94123c0b23b
+
+	/// (AC - PM) / PM
+	measure 19_MOM%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, MONTH )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorMonthDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result =
+			    DIVIDE ( SelectedDayValue - PriorMonthDayValue, PriorMonthDayValue, BLANK () )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: c59afe70-e13e-4e4a-a520-06d16213807f
+
+	/// 2026-11-01 至 2026-11-27
+	measure 20_MTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR Result =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 7b166078-1923-4a1a-905a-e00f98ab25ed
+
+	/// 2026-10-01 至 2026-10-27
+	measure 21_PMTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, MONTH )
+			// 当前日期落在月末时, 比较期也取月末.
+			VAR ComparisonEndDate =
+			    IF (
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+			        ENDOFMONTH ( ComparisonStartDate ),
+			        DATEADD ( SelectedEndDate, -1, MONTH )
+			    )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 90ec2347-b695-4e36-b400-fa4997cdcda5
+
+	/// MTD - PMTD
+	measure 22_ΔPMTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, MONTH )
+			// 当前日期落在月末时, 比较期也取月末.
+			VAR ComparisonEndDate =
+			    IF (
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+			        ENDOFMONTH ( ComparisonStartDate ),
+			        DATEADD ( SelectedEndDate, -1, MONTH )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR MonthToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousMonthToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = MonthToDateValue - PreviousMonthToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 9b4c71fb-b2da-4393-8ecd-f8811d90c9c2
+
+	/// (MTD - PMTD) / PMTD
+	measure 23_ΔPMTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, MONTH )
+			// 当前日期落在月末时, 比较期也取月末.
+			VAR ComparisonEndDate =
+			    IF (
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+			        ENDOFMONTH ( ComparisonStartDate ),
+			        DATEADD ( SelectedEndDate, -1, MONTH )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR MonthToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousMonthToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        MonthToDateValue - PreviousMonthToDateValue,
+			        PreviousMonthToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: d29edaf8-d36f-458a-8493-ddf6fbb41fa1
+
+	/// 2025-11-01 至 2025-11-27
+	measure 24_PYMTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			// 当前日期落在月末时, 比较期也取月末.
+			VAR ComparisonEndDate =
+			    IF (
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+			        ENDOFMONTH ( ComparisonStartDate ),
+			        DATEADD ( SelectedEndDate, -1, YEAR )
+			    )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: a5f5d706-c1ba-455b-9cf0-418fa4892570
+
+	/// MTD - PYMTD
+	measure 25_ΔPYMTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			// 当前日期落在月末时, 比较期也取月末.
+			VAR ComparisonEndDate =
+			    IF (
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+			        ENDOFMONTH ( ComparisonStartDate ),
+			        DATEADD ( SelectedEndDate, -1, YEAR )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR MonthToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearMonthToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = MonthToDateValue - PreviousYearMonthToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 8552a22d-8872-4e62-870d-5469a77f4084
+
+	/// (MTD - PYMTD) / PYMTD
+	measure 26_ΔPYMTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFMONTH ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			// 当前日期落在月末时, 比较期也取月末.
+			VAR ComparisonEndDate =
+			    IF (
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+			        ENDOFMONTH ( ComparisonStartDate ),
+			        DATEADD ( SelectedEndDate, -1, YEAR )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR MonthToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearMonthToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        MonthToDateValue - PreviousYearMonthToDateValue,
+			        PreviousYearMonthToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: e4ef1d98-507d-47c4-bad7-d2b9f2fc3aab
+
+	/// 2026-08-27
+	measure 27_PQ_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, QUARTER )
+			VAR Result =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 263fb105-01a8-4c98-b904-6e4511c64d7b
+
+	/// AC - PQ
+	measure 28_ΔPQ_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, QUARTER )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorQuarterDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result = SelectedDayValue - PriorQuarterDayValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: ab715ce6-2f0e-4b14-a701-19a8654621f0
+
+	/// (AC - PQ) / PQ
+	measure 29_QOQ%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, QUARTER )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorQuarterDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result =
+			    DIVIDE (
+			        SelectedDayValue - PriorQuarterDayValue,
+			        PriorQuarterDayValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: 2bc20197-9d1b-450d-96f3-1f75d180bf14
+
+	/// 2026-10-01 至 2026-11-27
+	measure 30_QTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR Result =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: ab0d9113-bce3-47eb-ba30-06ce0fc819ab
+
+	/// 2026-07-01 至 2026-08-27
+	measure 31_PQTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+			// 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+			            && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, QUARTER ) ),
+			        DATEADD ( SelectedEndDate, -1, QUARTER )
+			    )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 0a7a33d3-2bb4-47e6-9167-b5e50c7f6883
+
+	/// QTD - PQTD
+	measure 32_ΔPQTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+			// 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+			            && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, QUARTER ) ),
+			        DATEADD ( SelectedEndDate, -1, QUARTER )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR QuarterToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousQuarterToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = QuarterToDateValue - PreviousQuarterToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: a8ab9320-6e8a-4da3-8808-016e6a500256
+
+	/// (QTD - PQTD) / PQTD
+	measure 33_ΔPQTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+			// 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+			            && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, QUARTER ) ),
+			        DATEADD ( SelectedEndDate, -1, QUARTER )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR QuarterToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousQuarterToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        QuarterToDateValue - PreviousQuarterToDateValue,
+			        PreviousQuarterToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: d8ca2002-a4a9-490c-bc98-8a16f98a2317
+
+	/// 2025-10-01 至 2025-11-27
+	measure 34_PYQTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			// 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+			            && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, YEAR ) ),
+			        DATEADD ( SelectedEndDate, -1, YEAR )
+			    )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 637cc9e1-e3b9-42d1-b71e-f7cb7f818b4b
+
+	/// QTD - PYQTD
+	measure 35_ΔPYQTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			// 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+			            && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, YEAR ) ),
+			        DATEADD ( SelectedEndDate, -1, YEAR )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR QuarterToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearQuarterToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = QuarterToDateValue - PreviousYearQuarterToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 93cd7ede-459a-4153-8624-7b2dd0d1b1c1
+
+	/// (QTD - PYQTD) / PYQTD
+	measure 36_ΔPYQTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFQUARTER ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			// 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+			        SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+			            && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, YEAR ) ),
+			        DATEADD ( SelectedEndDate, -1, YEAR )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR QuarterToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearQuarterToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        QuarterToDateValue - PreviousYearQuarterToDateValue,
+			        PreviousYearQuarterToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: 806aecdc-5687-4b8d-8293-b0245570a8de
+
+	/// 2026-05-27
+	measure 37_PH_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -6, MONTH )
+			VAR Result =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: a17c4c2f-66ec-442d-b497-7cdc194a678a
+
+	/// AC - PH
+	measure 38_ΔPH_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -6, MONTH )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorHalfYearDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result = SelectedDayValue - PriorHalfYearDayValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: e98718e4-336a-4497-91dd-ba452fd573e8
+
+	/// (AC - PH) / PH
+	measure 39_HOH%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -6, MONTH )
+			VAR SelectedDayValue =
+			    CALCULATE ( [销售额], SelectedEndDate )
+			VAR PriorHalfYearDayValue =
+			    CALCULATE ( [销售额], ComparisonEndDate )
+			VAR Result =
+			    DIVIDE (
+			        SelectedDayValue - PriorHalfYearDayValue,
+			        PriorHalfYearDayValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: 8187f247-6c90-4ffd-9265-9887bdb581f8
+
+	/// 2026-07-01 至 2026-11-27
+	measure 40_HTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR Result =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: cded2cd8-4ee2-411a-bed3-cf1b129cce9a
+
+	/// 2026-01-01 至 2026-05-27
+	measure 41_PHTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR ComparisonStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        DATEADD ( CurrentYearStartDate, -6, MONTH ),
+			        CurrentYearStartDate
+			    )
+			// 6 月末和 12 月末对齐到上一半年的末日, 其余日期向前移动六个月.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        MOD ( MONTH ( SelectedEndDate ), 6 ) = 0
+			            && SelectedEndDate = ENDOFMONTH ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -6, MONTH ) ),
+			        DATEADD ( SelectedEndDate, -6, MONTH )
+			    )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 29bcc2bb-e222-4115-aa27-5acd50572531
+
+	/// HTD - PHTD
+	measure 42_ΔPHTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR ComparisonStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        DATEADD ( CurrentYearStartDate, -6, MONTH ),
+			        CurrentYearStartDate
+			    )
+			// 6 月末和 12 月末对齐到上一半年的末日, 其余日期向前移动六个月.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        MOD ( MONTH ( SelectedEndDate ), 6 ) = 0
+			            && SelectedEndDate = ENDOFMONTH ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -6, MONTH ) ),
+			        DATEADD ( SelectedEndDate, -6, MONTH )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR HalfYearToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousHalfYearToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = HalfYearToDateValue - PreviousHalfYearToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: d05045f3-2c5c-4bea-976b-efbb293625f4
+
+	/// (HTD - PHTD) / PHTD
+	measure 43_ΔPHTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR ComparisonStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        DATEADD ( CurrentYearStartDate, -6, MONTH ),
+			        CurrentYearStartDate
+			    )
+			// 6 月末和 12 月末对齐到上一半年的末日, 其余日期向前移动六个月.
+			VAR ComparisonEndDate =
+			    SWITCH (
+			        TRUE (),
+			        MOD ( MONTH ( SelectedEndDate ), 6 ) = 0
+			            && SelectedEndDate = ENDOFMONTH ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -6, MONTH ) ),
+			        DATEADD ( SelectedEndDate, -6, MONTH )
+			    )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR HalfYearToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousHalfYearToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        HalfYearToDateValue - PreviousHalfYearToDateValue,
+			        PreviousHalfYearToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: 275fc5d4-7579-40db-a0e1-b8b336e521cf
+
+	/// 2025-07-01 至 2025-11-27
+	measure 44_PYHTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR ComparisonStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        DATEADD ( CurrentYearStartDate, -1, YEAR ),
+			        DATEADD ( CurrentYearStartDate, -6, MONTH )
+			    )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 44fd0928-796d-4013-9d6c-69f22df1c417
+
+	/// HTD - PYHTD
+	measure 45_ΔPYHTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR ComparisonStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        DATEADD ( CurrentYearStartDate, -1, YEAR ),
+			        DATEADD ( CurrentYearStartDate, -6, MONTH )
+			    )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR HalfYearToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearHalfYearToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = HalfYearToDateValue - PreviousYearHalfYearToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 813fab3d-9810-4a78-bf06-89f2cfa80abc
+
+	/// (HTD - PYHTD) / PYHTD
+	measure 46_ΔPYHTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentYearStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        CurrentYearStartDate,
+			        DATEADD ( CurrentYearStartDate, 6, MONTH )
+			    )
+			VAR ComparisonStartDate =
+			    IF (
+			        MONTH ( SelectedEndDate ) < 7,
+			        DATEADD ( CurrentYearStartDate, -1, YEAR ),
+			        DATEADD ( CurrentYearStartDate, -6, MONTH )
+			    )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR HalfYearToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearHalfYearToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        HalfYearToDateValue - PreviousYearHalfYearToDateValue,
+			        PreviousYearHalfYearToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: ec5a1565-386e-4f25-a5c4-914f5be58bc2
+
+	/// 2026-01-01 至 2026-11-27
+	measure 47_YTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR Result =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 68d4942f-95b0-4c9c-b35f-e1993142823e
+
+	/// 2025-01-01 至 2025-11-27
+	measure 48_PYTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR Result =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 51c4088a-140a-4e5c-9e6d-a549e83be8f3
+
+	/// YTD - PYTD
+	measure 49_ΔPYTD_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR YearToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result = YearToDateValue - PreviousYearToDateValue
+			RETURN
+			    Result
+		formatString: #,0.00
+		displayFolder: 时间智能\销售额
+		lineageTag: 8b1eed18-5866-4845-9735-aec6f2668d5e
+
+	/// (YTD - PYTD) / PYTD
+	measure 50_ΔPYTD%_销售额 =
+			
+			VAR SelectedEndDate =
+			    LASTDATE ( '日期'[日期] )
+			VAR CurrentPeriodStartDate =
+			    STARTOFYEAR ( SelectedEndDate )
+			VAR ComparisonStartDate =
+			    DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+			VAR ComparisonEndDate =
+			    DATEADD ( SelectedEndDate, -1, YEAR )
+			VAR CurrentPeriodDates =
+			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+			VAR ComparisonDates =
+			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+			VAR YearToDateValue =
+			    CALCULATE ( [销售额], CurrentPeriodDates )
+			VAR PreviousYearToDateValue =
+			    IF (
+			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+			        BLANK (),
+			        CALCULATE ( [销售额], ComparisonDates )
+			    )
+			VAR Result =
+			    DIVIDE (
+			        YearToDateValue - PreviousYearToDateValue,
+			        PreviousYearToDateValue,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		formatString: #,0.00%
+		displayFolder: 时间智能\销售额
+		lineageTag: aa3457e1-1b94-4625-965a-2a8a0ea0402c
+
+	column 日期
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: 40d26a51-c290-408d-97e3-ae4fa0786c10
+		summarizeBy: none
+		sourceColumn: [日期]
+
+	column 金额
+		dataType: int64
+		lineageTag: 906f62dd-e63e-4781-b67d-2469ee6f3003
+		sourceColumn: [金额]
+
+	partition 事实 = calculated
+		mode: import
+		source =
+				SELECTCOLUMNS (
+				    CALENDAR ( DATE ( 2025, 1, 1 ), DATE ( 2026, 12, 31 ) ),
+				    "日期", [Date],
+				    "金额", INT ( [Date] - DATE ( 2025, 1, 1 ) ) + 1
+				)
+

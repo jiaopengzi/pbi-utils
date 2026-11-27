@@ -10,6 +10,7 @@ import { computed, inject, ref, shallowRef, useId, watch } from "vue"
 import UiTabs from "@/ui/UiTabs.vue"
 import CalendarTableFields from "./CalendarTableFields.vue"
 import PeriodsFields from "./PeriodsFields.vue"
+import PeriodVerificationExample from "../sample/PeriodVerificationExample.vue"
 import { scaffoldValidationKey } from "./validationContext"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { BridgeClient } from "@/bridge/client"
@@ -43,7 +44,7 @@ const props = withDefaults(
     }>(),
     { showEnableSwitch: true },
 )
-const emit = defineEmits<{ dialog: [value: boolean] }>()
+const emit = defineEmits<{ dialog: [value: boolean]; busy: [value: boolean] }>()
 const { t } = useI18n()
 const tab = ref("calendar")
 const tabPrefix = `calendar-${useId()}`
@@ -96,6 +97,8 @@ watch(
             :measures="independent ? [] : measures"
             :independent="independent"
             :show-enable-switch="showEnableSwitch"
-        />
+        >
+            <PeriodVerificationExample v-if="bridge" :bridge="bridge" :disabled="disabled" @busy="emit('busy', $event)" />
+        </PeriodsFields>
     </section>
 </template>

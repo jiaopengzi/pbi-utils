@@ -70,6 +70,7 @@
         "sample.status",
         "sample.chooseDirectory",
         "sample.generate",
+        "sample.verifyTimeIntelligence",
         "sample.clear",
         "sample.openDirectory",
         "scaffold.templates",
@@ -1425,6 +1426,30 @@
           "params": {
             "type": "object",
             "additionalProperties": false,
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": ["timeIntelligence"]
+              }
+            },
+            "required": []
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
+            "const": "sample.verifyTimeIntelligence"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
             "properties": {},
             "required": []
           }
@@ -1536,7 +1561,12 @@
           "params": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {},
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": ["timeIntelligence"]
+              }
+            },
             "required": []
           }
         }

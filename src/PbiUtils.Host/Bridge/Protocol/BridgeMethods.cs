@@ -77,6 +77,7 @@ public static class BridgeMethods
         { "sample.status", BridgeDomain.Sample },
         { "sample.chooseDirectory", BridgeDomain.Sample },
         { "sample.generate", BridgeDomain.Sample },
+        { "sample.verifyTimeIntelligence", BridgeDomain.Sample },
         { "sample.clear", BridgeDomain.Sample },
         { "sample.openDirectory", BridgeDomain.Sample },
         { "scaffold.templates", BridgeDomain.Scaffolding },

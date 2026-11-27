@@ -213,5 +213,6 @@ function groupLabel(group: string): string {
                 </el-checkbox-group>
             </section>
         </ScaffoldField>
+        <slot />
     </div>
 </template>

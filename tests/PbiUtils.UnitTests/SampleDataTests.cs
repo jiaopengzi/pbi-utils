@@ -35,6 +35,28 @@ public sealed partial class SampleDataTests : IDisposable
     private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
     private static readonly string[] expected = ["stagePbip", "stageSummary", "stageDone"];
 
+    /// <summary>竞争者在最后一次目录复核后抢先发布, 原子移动仍保留对方文件并清理本轮暂存.</summary>
+    [Fact]
+    public async Task VerificationProjectPreservesDirectoryCreatedAtCommitBoundary()
+    {
+        var root = Root("发布竞争");
+        Directory.CreateDirectory(root);
+        var destination = Path.Combine(root, "TimeIntelligence");
+        var sentinel = Path.Combine(destination, "user.txt");
+        var error = await Assert.ThrowsAsync<AppException>(() => service.VerifyTimeIntelligenceAsync(root, () =>
+        {
+            Assert.Single(Directory.EnumerateDirectories(root, ".pbi-utils-sample-*"));
+            AssertNoStage();
+            Directory.CreateDirectory(destination);
+            File.WriteAllText(sentinel, "external");
+        }, CancellationToken.None));
+        Assert.Equal("OUTPUT_EXISTS", error.Code);
+        Assert.Equal("external", await File.ReadAllTextAsync(sentinel));
+        Assert.Equal(sentinel, Assert.Single(Directory.EnumerateFileSystemEntries(destination)));
+        Assert.Empty(Directory.EnumerateDirectories(root, ".pbi-utils-sample-*"));
+        AssertNoStage();
+    }
+
     /// <summary>提交钩子的异步回执完成前不发布 CSV/PBIP, 完成后保留原提交后排空规则.</summary>
     [Fact]
     public async Task AwaitsBeforeCommitHookBeforePublishing()

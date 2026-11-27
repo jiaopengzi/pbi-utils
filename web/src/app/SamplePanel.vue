@@ -9,6 +9,7 @@
 import UiPanel from "@/ui/UiPanel.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import UiIcon from "@/ui/UiIcon.vue"
+import SampleDirectoryControls from "@/features/sample/SampleDirectoryControls.vue"
 import { useSampleOperations, type SampleOperationsProps } from "@/composables/app/useSampleOperations"
 const props = defineProps<SampleOperationsProps>()
 const emit = defineEmits<{ busy: [value: boolean] }>()
@@ -104,16 +105,13 @@ useMessageNotices("sample-panel", () => [
                     /></el-form-item>
                 </div>
                 <el-form-item :label="text.output" class="sample-directory">
-                    <div class="sample-directory-row">
-                        <el-input :model-value="state?.outputPath ?? ''" :aria-label="text.output" readonly /><el-button
-                            :loading="active === 'choose'"
-                            :disabled="busy"
-                            @click="inspect(true)"
-                            ><UiIcon name="folder" monochrome />{{ text.choose }}</el-button
-                        ><el-button :disabled="busy || !state?.outputPath" @click="openDirectory">
-                            <UiIcon name="folder-open" monochrome />{{ text.open }}</el-button
-                        >
-                    </div>
+                    <SampleDirectoryControls
+                        :output-path="state?.outputPath"
+                        :choosing="active === 'choose'"
+                        :disabled="busy"
+                        @choose="inspect(true)"
+                        @open="openDirectory"
+                    />
                 </el-form-item>
                 <div v-if="state?.lastFactDate" class="sample-cutoff">
                     <el-tag type="info">{{ text.cutoff }} {{ state.lastFactDate }}</el-tag><span v-if="nextDate">{{ text.nextDate }} {{ nextDate }}</span
@@ -190,20 +188,6 @@ useMessageNotices("sample-panel", () => [
 }
 .sample-counts :deep(.el-input-number) {
     width: 100%;
-}
-.sample-directory-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    width: 100%;
-    min-width: 0;
-}
-.sample-directory-row :deep(.el-input) {
-    flex: 1 1 220px;
-    min-width: 0;
-}
-.sample-directory-row :deep(.el-button) {
-    margin-left: 0;
 }
 .sample-cutoff {
     display: flex;

@@ -798,6 +798,18 @@
       "nonEmpty": []
     },
     {
+      "name": "desktop_sample_verifyTimeIntelligence",
+      "readOnly": false,
+      "category": "write-denied",
+      "arguments": {},
+      "errorCode": "MCP_WRITE_DISABLED",
+      "fields": [],
+      "note": "默认只读权限拦截; 不代表写入业务成功",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
       "name": "desktop_sample_openDirectory",
       "readOnly": false,
       "category": "write-denied",
@@ -1364,6 +1376,18 @@
     },
     {
       "name": "sample_generate",
+      "readOnly": false,
+      "category": "write-denied",
+      "arguments": {},
+      "errorCode": "MCP_WRITE_DISABLED",
+      "fields": [],
+      "note": "默认只读权限拦截; 不代表写入业务成功",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
+      "name": "sample_verify_time_intelligence",
       "readOnly": false,
       "category": "write-denied",
       "arguments": {},

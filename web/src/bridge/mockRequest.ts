@@ -31,6 +31,7 @@ export interface MockRequest {
         property?: string
         table?: string
         mode?: "full" | "incremental"
+        purpose?: "timeIntelligence"
         locale?: "zh-cn" | "en-us"
         showRecentFiles?: boolean
         daxFormatStyle?: "short" | "long"

@@ -108,10 +108,14 @@ public static class McpDesktopCatalog
             required = DirectoryFields,
             properties = new { path = new { type = "string", minLength = 3, maxLength = 2048 } }
         });
-        Add("sample.chooseDirectory", "Bind an explicit local sample output directory to this client.", directorySchema);
+        var sampleDirectorySchema = System.Text.Json.Nodes.JsonNode.Parse(schemas["sample.chooseDirectory"].GetRawText())!;
+        sampleDirectorySchema["required"]!.AsArray().Add("path");
+        sampleDirectorySchema["properties"]!["path"] = System.Text.Json.Nodes.JsonNode.Parse(directorySchema.GetProperty("properties").GetProperty("path").GetRawText());
+        Add("sample.chooseDirectory", "Bind an explicit local output path to this client. Omit purpose for retail samples or set purpose=timeIntelligence for the independent verification project.", JsonSerializer.SerializeToElement(sampleDirectorySchema));
         Add("sample.generate", "Generate or append the existing sample dataset; the explicit mode selects overwrite and atomic publication is preserved.");
+        Add("sample.verifyTimeIntelligence", "First bind a path with sample.chooseDirectory using purpose=timeIntelligence in this client. Create the independent verification PBIP in its TimeIntelligence child. Fails if the child exists. Returns projectPath.");
         Add("sample.clear", "Clear only the application-owned sample outputs using the explicit clear operation and verified output ownership.");
-        Add("sample.openDirectory", "Open the current verified sample directory.");
+        Add("sample.openDirectory", "Open this client's retail directory by default. Set purpose=timeIntelligence to open its separately selected verification output directory.");
         Add("scaffold.templates", "List built-in and user PBIP templates.");
         Add("scaffold.templateDetails", "Read selected template fields, measures and available configuration.");
         Add("scaffold.chooseOutput", "Bind an existing local parent directory for new PBIP projects to this client.", directorySchema);

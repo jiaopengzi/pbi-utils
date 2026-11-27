@@ -13,6 +13,7 @@ using PbiUtils.Application;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Calendar;
+using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 
 using static PbiUtils.Infrastructure.SampleData.SampleOutputDirectory;
 using static PbiUtils.Infrastructure.SampleData.SampleDataPublication;
@@ -34,9 +35,52 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
             return new SampleDataState(root, SampleTables.AllFiles.Any(storage.Exists) || Directory.Exists(Path.Combine(root, "pbip")), null, []);
         }, cancellationToken);
 
+    /// <inheritdoc/>
+    public Task<string> SelectVerificationDirectoryAsync(string outputPath, CancellationToken cancellationToken) =>
+        ExecuteAsync(outputPath, root => root, cancellationToken, ValidateRoot);
+
     /// <summary>在后台读取实际 CSV 统计, 同一目录的管理操作串行.</summary>
     public Task<SampleDataState> InspectAsync(string outputPath, CancellationToken cancellationToken) =>
         ExecuteAsync(outputPath, root => Inspect(root, root, cancellationToken), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<TimeIntelligenceSampleResult> VerifyTimeIntelligenceAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken) =>
+        ExecuteAsync(outputPath, root =>
+        {
+            const string entry = PeriodVerificationProject.Project + ".pbip";
+            var destination = Path.Combine(root, PeriodVerificationProject.Project);
+            RequireNewDirectory(destination);
+            // 已选父目录可能有写权限而其上一级没有. 若父目录尚未创建, 在同盘上级暂存并于提交时创建.
+            var stage = CreateStage(Directory.Exists(root) ? destination : root);
+            var published = false;
+            try
+            {
+                PeriodVerificationProject.Write(stage, cancellationToken);
+                if (!File.Exists(Path.Combine(stage, entry))) throw new AppException("SAMPLE_IO_FAILED", "验证工程缺少 PBIP 入口.", 4);
+                ValidateRoot(root);
+                RequireNewDirectory(destination);
+                cancellationToken.ThrowIfCancellationRequested();
+                beginCommit?.Invoke();
+                Directory.CreateDirectory(root);
+                try { Directory.Move(stage, destination); }
+                catch (IOException error) when ((error.HResult & 0xffff) is 80 or 183) { throw OutputExists(); }
+                published = true;
+                return new TimeIntelligenceSampleResult(Path.Combine(destination, entry));
+            }
+            finally { if (!published) CleanupStage(stage); }
+        }, cancellationToken, ValidateRoot);
+
+    /// <summary>拒绝已存在的文件、目录和重解析节点, 避免覆盖先前生成或用户维护的工程.</summary>
+    private static void RequireNewDirectory(string destination)
+    {
+        try { _ = File.GetAttributes(destination); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        throw OutputExists();
+    }
+
+    /// <summary>提交前检查及原子目录移动使用相同的目标占用错误.</summary>
+    private static AppException OutputExists() => new("OUTPUT_EXISTS", "输出目录已包含 TimeIntelligence, 请选择其他目录.", 3);
 
     /// <summary>复制受控两子树后流式生成, 完成模板和统计后一次发布; 失败保留原目录.</summary>
     /// <param name="beforeCommit">基线核验后等待的可靠回执钩子; 等待结束后再次核验基线与取消.</param>
@@ -126,15 +170,16 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         }, cancellationToken);
 
     /// <summary>用纯词法目录键取得门闩, 在后台完整验证文件系统后执行业务, 不阻塞宿主 UI 或泄漏异常正文.</summary>
-    private static Task<T> ExecuteAsync<T>(string outputPath, Func<string, T> action, CancellationToken cancellationToken) =>
-        ExecuteAwaitableAsync(outputPath, root => Task.FromResult(action(root)), cancellationToken);
+    private static Task<T> ExecuteAsync<T>(string outputPath, Func<string, T> action, CancellationToken cancellationToken, Func<string, string>? validate = null) =>
+        ExecuteAwaitableAsync(outputPath, root => Task.FromResult(action(root)), cancellationToken, validate);
 
     /// <summary>持有同一目录门闩直到异步回执与发布排空; 同步文件 I/O 和清理仍在线程池执行.</summary>
     /// <param name="outputPath">宿主绑定或 CLI 明确提供的输出目录.</param>
     /// <param name="action">后台生成或读取操作, 必须等待其所有提交前钩子.</param>
     /// <param name="cancellationToken">准备阶段令牌; 提交后由具体事务排空.</param>
+    /// <param name="validate">独立工程只核验输出根; 零售示例默认同时核验其两个资产目录.</param>
     /// <returns>业务实际结果; 文件系统错误转换为稳定错误.</returns>
-    private static async Task<T> ExecuteAwaitableAsync<T>(string outputPath, Func<string, Task<T>> action, CancellationToken cancellationToken)
+    private static async Task<T> ExecuteAwaitableAsync<T>(string outputPath, Func<string, Task<T>> action, CancellationToken cancellationToken, Func<string, string>? validate = null)
     {
         var root = NormalizeOutput(outputPath);
         var gate = Gates.GetOrAdd(root, _ => new SemaphoreSlim(1, 1));
@@ -143,7 +188,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         {
             return await Task.Run(async () =>
             {
-                ValidateOutput(root);
+                (validate ?? ValidateOutput)(root);
                 return await action(root).ConfigureAwait(false);
             }, cancellationToken);
         }
@@ -197,7 +242,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         try
         {
             if (!Path.GetFileName(stage).StartsWith(".pbi-utils-sample-", StringComparison.Ordinal)) throw InvalidOutput();
-            RejectLink(stage);
+            RejectLinkedAncestors(stage);
             foreach (var entry in Walk(stage)) RejectLink(entry);
             // data/pbip 仍位于 staging 时仅含本轮 File.Copy 建立的私有副本. 保留原工程和回滚原件的文件属性.
             foreach (var name in new[] { "data", "pbip" })

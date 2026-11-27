@@ -23,6 +23,9 @@ internal static class DesktopCommands
         pbi-utils desktop session [--allow-write] [--json]
         session 每行读取一个 {"name":"业务名","arguments":{}} 并立即输出该次结果. 首次失败即停止, EOF 退出.
         单次 run 各有独立连接. 连续的连接/读取/应用或预览/提交在同一 session 中执行.
+        时间智能验证工程在 desktop session --allow-write 中依次发送如下请求（将路径改为实际目录）:
+        {"name":"desktop_sample_chooseDirectory","arguments":{"parameters":{"path":"C:\\Samples","purpose":"timeIntelligence"}}}
+        {"name":"desktop_sample_verifyTimeIntelligence","arguments":{"parameters":{}}}
         """;
 
     /// <summary>只解析显式 CLI 参数; 写能力在建立连接时固定, 失败保留实际业务终态.</summary>

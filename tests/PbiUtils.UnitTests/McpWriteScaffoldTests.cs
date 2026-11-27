@@ -164,6 +164,39 @@ public sealed class McpWriteScaffoldTests
         Assert.Empty(fixture.SampleRiskConfirmations);
     }
 
+    /// <summary>宿主仅在本客户端已绑定的目录发布独立工程, 零售数据不参与生成及覆盖判断.</summary>
+    [Fact]
+    public async Task VerificationProjectUsesBoundDirectoryAndPreservesRetailFiles()
+    {
+        await using var fixture = new McpWriteScaffoldFixture();
+        var retail = Path.Combine(fixture.SampleOutput, "pbip", "demo.pbip");
+        Directory.CreateDirectory(Path.GetDirectoryName(retail)!);
+        await File.WriteAllTextAsync(retail, "existing retail project");
+        await fixture.WriteAsync("sample.chooseDirectory", new { path = fixture.SampleOutput }, commitStarted: true);
+        var missing = await Assert.ThrowsAsync<PbiUtils.Core.AppException>(() =>
+            fixture.Session.InvokeMcpAsync("sample.verifyTimeIntelligence", Json(new { }), default));
+        Assert.Equal("SAMPLE_DIRECTORY_REQUIRED", missing.Code);
+        var verification = Path.Combine(fixture.Root, "verification");
+        Directory.CreateDirectory(verification);
+        var unrelated = Path.Combine(verification, "data");
+        await File.WriteAllTextAsync(unrelated, "unrelated file");
+        var purpose = new { purpose = "timeIntelligence" };
+        var selected = await fixture.WriteAsync("sample.chooseDirectory", new { path = verification, purpose.purpose }, commitStarted: true);
+        Assert.Equal(verification, selected.GetProperty("outputPath").GetString());
+        Assert.False(selected.TryGetProperty("hasData", out _));
+        var result = await fixture.WriteAsync("sample.verifyTimeIntelligence", new { }, commitStarted: true);
+        var project = Path.Combine(verification, "TimeIntelligence", "TimeIntelligence.pbip");
+        Assert.Equal(project, result.GetProperty("projectPath").GetString());
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(project));
+        Assert.NotEmpty(document.RootElement.GetProperty("artifacts").EnumerateArray());
+        Assert.Equal("existing retail project", await File.ReadAllTextAsync(retail));
+        Assert.Equal("unrelated file", await File.ReadAllTextAsync(unrelated));
+        await fixture.WriteAsync("sample.openDirectory", purpose, commitStarted: true);
+        await fixture.WriteAsync("sample.openDirectory", new { }, commitStarted: true);
+        Assert.Equal([verification, fixture.SampleOutput], fixture.OpenedSamples);
+        Assert.Empty(fixture.SampleRiskConfirmations);
+    }
+
     /// <summary>日历偏好经 MCP 精确参数写入后持久化, 新实例与只读工具回读同一字段及编号配置.</summary>
     [Fact]
     public async Task CalendarPreferencesPersistThroughMcpAndIndependentReadback()

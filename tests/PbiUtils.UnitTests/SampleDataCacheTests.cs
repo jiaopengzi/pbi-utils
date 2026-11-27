@@ -548,6 +548,14 @@ public sealed class SampleDataCacheTests : IDisposable
             adapter.GenerateAsync(outputPath, options, incremental, overwrite, progress, beginCommit, cancellationToken, beforeCommit);
 
         /// <inheritdoc/>
+        public Task<TimeIntelligenceSampleResult> VerifyTimeIntelligenceAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken) =>
+            adapter.VerifyTimeIntelligenceAsync(outputPath, beginCommit, cancellationToken);
+
+        /// <inheritdoc/>
+        public Task<string> SelectVerificationDirectoryAsync(string outputPath, CancellationToken cancellationToken) =>
+            adapter.SelectVerificationDirectoryAsync(outputPath, cancellationToken);
+
+        /// <inheritdoc/>
         public Task<SampleDataState> ClearAsync(string outputPath, Action? beginCommit, CancellationToken cancellationToken) =>
             adapter.ClearAsync(outputPath, beginCommit, cancellationToken);
     }

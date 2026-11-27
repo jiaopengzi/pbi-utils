@@ -14,6 +14,8 @@ export class MockSettings {
     private uiSettings: UiSettings = { locale: "zh-cn", showRecentFiles: true, daxFormatStyle: "long", warning: null, isSimulation: true }
     private acceptingConnections = true
     private logLevel = "Information"
+    private verificationDirectory?: string
+    private verificationCreated = false
     sampleState: SampleDataState = {
         outputPath: "C:/Users/preview/PowerBISampleData",
         hasData: false,
@@ -91,12 +93,29 @@ export class MockSettings {
             reply(structuredClone(this.uiSettings))
             return true
         }
-        if (method === "sample.status" || method === "sample.chooseDirectory") {
+        if (method === "sample.status") {
             reply(structuredClone(this.sampleState))
             return true
         }
-        if (method === "sample.openDirectory") {
-            reply({ opened: false, isSimulation: true })
+        if (method === "sample.chooseDirectory" || method === "sample.openDirectory") {
+            if (Object.keys(params).some((key) => key !== "purpose") || (Object.hasOwn(params, "purpose") && params.purpose !== "timeIntelligence")) {
+                fail("VALIDATION_ERROR")
+            } else if (method === "sample.chooseDirectory" && params.purpose === "timeIntelligence") {
+                this.verificationDirectory = "C:/Users/preview/VerificationSamples"
+                reply({ outputPath: this.verificationDirectory })
+            } else if (method === "sample.chooseDirectory") reply(structuredClone(this.sampleState))
+            else if (params.purpose === "timeIntelligence" && !this.verificationDirectory) fail("SAMPLE_DIRECTORY_REQUIRED")
+            else reply({ opened: false, isSimulation: true })
+            return true
+        }
+        if (method === "sample.verifyTimeIntelligence") {
+            if (Object.keys(params).length) fail("VALIDATION_ERROR")
+            else if (!this.verificationDirectory) fail("SAMPLE_DIRECTORY_REQUIRED")
+            else if (this.verificationCreated) fail("OUTPUT_EXISTS")
+            else {
+                this.verificationCreated = true
+                reply({ projectPath: `${this.verificationDirectory}/TimeIntelligence/TimeIntelligence.pbip`, isSimulation: true })
+            }
             return true
         }
         if (method === "sample.clear") {
