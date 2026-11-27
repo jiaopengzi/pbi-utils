@@ -5,8 +5,8 @@
     "x": 0,
     "y": 0,
     "z": 0,
-    "height": 141,
-    "width": 1092,
+    "height": 120,
+    "width": 800,
     "tabOrder": 0
   },
   "visual": {
@@ -26,13 +26,6 @@
                       "fontSize": "32pt",
                       "color": "#1e2f56"
                     }
-                  }
-                ]
-              },
-              {
-                "textRuns": [
-                  {
-                    "value": ""
                   }
                 ]
               },
@@ -68,9 +61,8 @@
               "solid": {
                 "color": {
                   "expr": {
-                    "ThemeDataColor": {
-                      "ColorId": 3,
-                      "Percent": 0
+                    "Literal": {
+                      "Value": "'#1E2F56'"
                     }
                   }
                 }

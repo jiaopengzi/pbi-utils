@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "d3a9b712655c44ba83d8",
   "position": {
-    "x": 3,
-    "y": 164,
+    "x": 0,
+    "y": 140,
     "z": 1000,
-    "height": 556,
-    "width": 1274,
+    "height": 580,
+    "width": 1280,
     "tabOrder": 2000
   },
   "visual": {
@@ -756,10 +756,10 @@
       "grid": [
         {
           "properties": {
-            "gridHorizontal": {
+            "rowPadding": {
               "expr": {
                 "Literal": {
-                  "Value": "false"
+                  "Value": "3D"
                 }
               }
             },
@@ -770,10 +770,10 @@
                 }
               }
             },
-            "outlineStyle": {
+            "gridHorizontal": {
               "expr": {
                 "Literal": {
-                  "Value": "0D"
+                  "Value": "false"
                 }
               }
             }
@@ -787,6 +787,28 @@
               "expr": {
                 "Literal": {
                   "Value": "'growToFit'"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "backColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1E2F56'"
+                    }
+                  }
                 }
               }
             },
@@ -817,13 +839,6 @@
                   "Value": "'Center'"
                 }
               }
-            },
-            "outlineStyle": {
-              "expr": {
-                "Literal": {
-                  "Value": "0D"
-                }
-              }
             }
           }
         }
@@ -831,28 +846,25 @@
       "rowHeaders": [
         {
           "properties": {
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1E2F56'"
+                    }
+                  }
+                }
+              }
+            },
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "15D"
+                  "Value": "14D"
                 }
               }
             },
             "showExpandCollapseButtons": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
-                }
-              }
-            },
-            "steppedLayoutIndentation": {
-              "expr": {
-                "Literal": {
-                  "Value": "0D"
-                }
-              }
-            },
-            "repeatRowHeaders": {
               "expr": {
                 "Literal": {
                   "Value": "false"
@@ -879,7 +891,29 @@
                 }
               }
             },
-            "bandedRowHeaders": {
+            "backColorPrimary": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "backColorSecondary": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#F1F4F8'"
+                    }
+                  }
+                }
+              }
+            },
+            "wordWrap": {
               "expr": {
                 "Literal": {
                   "Value": "true"
@@ -903,19 +937,6 @@
               "expr": {
                 "Literal": {
                   "Value": "false"
-                }
-              }
-            }
-          }
-        }
-      ],
-      "general": [
-        {
-          "properties": {
-            "layout": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Tabular'"
                 }
               }
             }
@@ -1013,13 +1034,26 @@
           }
         }
       ],
-      "stylePreset": [
+      "subTitle": [
         {
           "properties": {
-            "name": {
+            "show": {
               "expr": {
                 "Literal": {
-                  "Value": "'None'"
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "actionButtonSection": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }
@@ -1044,7 +1078,7 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "b3971e3bfd745e52e51e",
+        "name": "7640dc017e5a5d0c3b48",
         "field": {
           "Column": {
             "Expression": {
@@ -1058,7 +1092,7 @@
         "type": "Categorical"
       },
       {
-        "name": "89590b1213f771519242",
+        "name": "5f3453f6cef07e84ab56",
         "field": {
           "Measure": {
             "Expression": {
@@ -1072,7 +1106,7 @@
         "type": "Advanced"
       },
       {
-        "name": "eeebab68acae07465934",
+        "name": "e56a6a826561a31ebbee",
         "field": {
           "Measure": {
             "Expression": {
@@ -1086,7 +1120,7 @@
         "type": "Advanced"
       },
       {
-        "name": "9ae50891d8a36ad2d3f0",
+        "name": "e962f6dfe8d06c05a280",
         "field": {
           "Measure": {
             "Expression": {
@@ -1100,7 +1134,7 @@
         "type": "Advanced"
       },
       {
-        "name": "35923b099293cc0affcb",
+        "name": "31eef96611bd1aaca0cd",
         "field": {
           "Measure": {
             "Expression": {
@@ -1114,7 +1148,7 @@
         "type": "Advanced"
       },
       {
-        "name": "c9dea20058acf9a02b25",
+        "name": "465cab8a462c73a20984",
         "field": {
           "Measure": {
             "Expression": {
@@ -1128,7 +1162,7 @@
         "type": "Advanced"
       },
       {
-        "name": "8bc9197837629cddfcc8",
+        "name": "0a2339089a7e389ff26b",
         "field": {
           "Measure": {
             "Expression": {
@@ -1142,7 +1176,7 @@
         "type": "Advanced"
       },
       {
-        "name": "c3450b7066885181be2b",
+        "name": "10054cbd294ba70b62cc",
         "field": {
           "Measure": {
             "Expression": {
@@ -1156,7 +1190,7 @@
         "type": "Advanced"
       },
       {
-        "name": "1fe187f076b3dced3834",
+        "name": "788b6c78207e31e6991e",
         "field": {
           "Measure": {
             "Expression": {
@@ -1170,7 +1204,7 @@
         "type": "Advanced"
       },
       {
-        "name": "3535c1c779cde68e54ef",
+        "name": "f053368ca31b45bbeb24",
         "field": {
           "Measure": {
             "Expression": {
@@ -1184,7 +1218,7 @@
         "type": "Advanced"
       },
       {
-        "name": "9a62c4a0e1ff37b8d814",
+        "name": "20d94c94f0a241318ffc",
         "field": {
           "Measure": {
             "Expression": {
@@ -1198,7 +1232,7 @@
         "type": "Advanced"
       },
       {
-        "name": "7cbf59c0c7c896ef6dc8",
+        "name": "f7e78f84bab990c75a11",
         "field": {
           "Measure": {
             "Expression": {
@@ -1212,7 +1246,7 @@
         "type": "Advanced"
       },
       {
-        "name": "b5ee2e18b3d5efb78980",
+        "name": "3501071953e271d5b61f",
         "field": {
           "Measure": {
             "Expression": {
@@ -1226,7 +1260,7 @@
         "type": "Advanced"
       },
       {
-        "name": "5d85dd55858e9a1fd43d",
+        "name": "b512ba74bc33d72e87b8",
         "field": {
           "Measure": {
             "Expression": {
@@ -1240,7 +1274,7 @@
         "type": "Advanced"
       },
       {
-        "name": "0f42e0f8c1d94f0736f3",
+        "name": "ecd470839ece069ee4ac",
         "field": {
           "Measure": {
             "Expression": {
@@ -1254,7 +1288,7 @@
         "type": "Advanced"
       },
       {
-        "name": "5ebcaf828795537a1f7d",
+        "name": "f18a8872f7a0758b5f26",
         "field": {
           "Measure": {
             "Expression": {
@@ -1268,7 +1302,7 @@
         "type": "Advanced"
       },
       {
-        "name": "657aa337f6afd1ca4aff",
+        "name": "d7eaf6606c00a776be11",
         "field": {
           "Measure": {
             "Expression": {
@@ -1282,7 +1316,7 @@
         "type": "Advanced"
       },
       {
-        "name": "8770aca198f05425097b",
+        "name": "ad2b4478ddb93f37b879",
         "field": {
           "Measure": {
             "Expression": {
@@ -1296,7 +1330,7 @@
         "type": "Advanced"
       },
       {
-        "name": "8deb0f17921a40eab005",
+        "name": "25a112235880c0e63b94",
         "field": {
           "Measure": {
             "Expression": {
@@ -1310,7 +1344,7 @@
         "type": "Advanced"
       },
       {
-        "name": "2f023baa102490830810",
+        "name": "45a66f4683f37570649e",
         "field": {
           "Measure": {
             "Expression": {
@@ -1324,7 +1358,7 @@
         "type": "Advanced"
       },
       {
-        "name": "4717005fe39e00264f4a",
+        "name": "04d980dd4e6b03693ae9",
         "field": {
           "Measure": {
             "Expression": {
@@ -1338,7 +1372,7 @@
         "type": "Advanced"
       },
       {
-        "name": "feac0f1fe9f4f7ec5af1",
+        "name": "7888569366e6a4580114",
         "field": {
           "Measure": {
             "Expression": {
@@ -1352,7 +1386,7 @@
         "type": "Advanced"
       },
       {
-        "name": "d6c9d763816c13ec38d6",
+        "name": "c2a4a2f72f6075f493f6",
         "field": {
           "Measure": {
             "Expression": {
@@ -1366,7 +1400,7 @@
         "type": "Advanced"
       },
       {
-        "name": "f9e87cfaa1fc4a00fbb3",
+        "name": "3df50d499c5e0546d996",
         "field": {
           "Measure": {
             "Expression": {
@@ -1380,7 +1414,7 @@
         "type": "Advanced"
       },
       {
-        "name": "15d780b476838b62b123",
+        "name": "80d16a5ff483b70ae18a",
         "field": {
           "Measure": {
             "Expression": {
@@ -1394,7 +1428,7 @@
         "type": "Advanced"
       },
       {
-        "name": "e9ee5edfee1c8b156b04",
+        "name": "760c12fe537b8fbde364",
         "field": {
           "Measure": {
             "Expression": {
@@ -1408,7 +1442,7 @@
         "type": "Advanced"
       },
       {
-        "name": "1aad90417eb2693d98f1",
+        "name": "d047caca30aa35ba6bd1",
         "field": {
           "Measure": {
             "Expression": {
@@ -1422,7 +1456,7 @@
         "type": "Advanced"
       },
       {
-        "name": "4e6e97c7ac28bde2aade",
+        "name": "1a895a531799ae379949",
         "field": {
           "Measure": {
             "Expression": {
@@ -1436,7 +1470,7 @@
         "type": "Advanced"
       },
       {
-        "name": "37b5d5930c15c720522d",
+        "name": "74ec03d2074b34d640cd",
         "field": {
           "Measure": {
             "Expression": {
@@ -1450,7 +1484,7 @@
         "type": "Advanced"
       },
       {
-        "name": "e58193d582be70f14c4c",
+        "name": "030fa2a0d9ed5ae17d71",
         "field": {
           "Measure": {
             "Expression": {
@@ -1464,7 +1498,7 @@
         "type": "Advanced"
       },
       {
-        "name": "f9ef84a8b47644ce8f8e",
+        "name": "285e086f3660da05b9b9",
         "field": {
           "Measure": {
             "Expression": {
@@ -1478,7 +1512,7 @@
         "type": "Advanced"
       },
       {
-        "name": "a525f37288647ecc79d5",
+        "name": "03eeff398e9252da8fbb",
         "field": {
           "Measure": {
             "Expression": {
@@ -1492,7 +1526,7 @@
         "type": "Advanced"
       },
       {
-        "name": "7a98840b65440e32cd6f",
+        "name": "2d617e8d942d2698f40d",
         "field": {
           "Measure": {
             "Expression": {
@@ -1506,7 +1540,7 @@
         "type": "Advanced"
       },
       {
-        "name": "b1ba7bddb1134c6c4f79",
+        "name": "6bfeb7c7994fbad80bc1",
         "field": {
           "Measure": {
             "Expression": {
@@ -1520,7 +1554,7 @@
         "type": "Advanced"
       },
       {
-        "name": "ac1bc4a2e33b04388de3",
+        "name": "0f261ba3dd6ecd6278d9",
         "field": {
           "Measure": {
             "Expression": {
@@ -1534,7 +1568,7 @@
         "type": "Advanced"
       },
       {
-        "name": "0a00647e83a31bf3b8f3",
+        "name": "72cd6948ceaef9fd35a2",
         "field": {
           "Measure": {
             "Expression": {
@@ -1548,7 +1582,7 @@
         "type": "Advanced"
       },
       {
-        "name": "ed7772a21f99b5b3d366",
+        "name": "36e7de8a3a7d2d7a2f7e",
         "field": {
           "Measure": {
             "Expression": {
@@ -1562,7 +1596,7 @@
         "type": "Advanced"
       },
       {
-        "name": "af406cbab5e802ae1e9e",
+        "name": "42ee2f5205d604b58d31",
         "field": {
           "Measure": {
             "Expression": {
@@ -1576,7 +1610,7 @@
         "type": "Advanced"
       },
       {
-        "name": "c336735a3553f559d47a",
+        "name": "aeb0b5a6765d10535f36",
         "field": {
           "Measure": {
             "Expression": {
@@ -1590,7 +1624,7 @@
         "type": "Advanced"
       },
       {
-        "name": "d9a1dd117b7790281bd2",
+        "name": "c30d9d304120e2d4edef",
         "field": {
           "Measure": {
             "Expression": {
@@ -1604,7 +1638,7 @@
         "type": "Advanced"
       },
       {
-        "name": "2d7213fcbdb9f696a116",
+        "name": "3bb14e8b293ec05171ed",
         "field": {
           "Measure": {
             "Expression": {
@@ -1618,7 +1652,7 @@
         "type": "Advanced"
       },
       {
-        "name": "5137eca30b4660dca427",
+        "name": "d68826395d61bf59fdcb",
         "field": {
           "Measure": {
             "Expression": {
@@ -1632,7 +1666,7 @@
         "type": "Advanced"
       },
       {
-        "name": "aab74b7f1fbb741c2451",
+        "name": "9a4dbf50845a462de7bf",
         "field": {
           "Measure": {
             "Expression": {
@@ -1646,7 +1680,7 @@
         "type": "Advanced"
       },
       {
-        "name": "fdd78c9d2d0f47ecebc5",
+        "name": "f5d999cad4cc1e2bf584",
         "field": {
           "Measure": {
             "Expression": {
@@ -1660,7 +1694,7 @@
         "type": "Advanced"
       },
       {
-        "name": "9cb0a4783c1f79cd9bcf",
+        "name": "518ebba8932c89660517",
         "field": {
           "Measure": {
             "Expression": {
@@ -1674,7 +1708,7 @@
         "type": "Advanced"
       },
       {
-        "name": "2e14990e8ab83c66a609",
+        "name": "2a46d87e2ed8c4dbcc2c",
         "field": {
           "Measure": {
             "Expression": {
@@ -1688,7 +1722,7 @@
         "type": "Advanced"
       },
       {
-        "name": "eb1839cad95b2a334755",
+        "name": "50c0c7f97bf0ab265396",
         "field": {
           "Measure": {
             "Expression": {
@@ -1702,7 +1736,7 @@
         "type": "Advanced"
       },
       {
-        "name": "4057cf2e9af2653f17e7",
+        "name": "d935d274618d2f821484",
         "field": {
           "Measure": {
             "Expression": {
@@ -1716,7 +1750,7 @@
         "type": "Advanced"
       },
       {
-        "name": "750f382ed8733b7f3e54",
+        "name": "4690e900f342c5f3c257",
         "field": {
           "Measure": {
             "Expression": {
@@ -1730,7 +1764,7 @@
         "type": "Advanced"
       },
       {
-        "name": "74adf35b4acf7dd4f948",
+        "name": "ac092fa8f55b95d9d29b",
         "field": {
           "Measure": {
             "Expression": {
@@ -1744,7 +1778,7 @@
         "type": "Advanced"
       },
       {
-        "name": "e5a6ad3105f247b0c8f6",
+        "name": "a7ca1f43f6b29d1b313a",
         "field": {
           "Measure": {
             "Expression": {
@@ -1758,7 +1792,7 @@
         "type": "Advanced"
       },
       {
-        "name": "9541bf220eb20972540c",
+        "name": "01a3427dd211a0f7309b",
         "field": {
           "Measure": {
             "Expression": {

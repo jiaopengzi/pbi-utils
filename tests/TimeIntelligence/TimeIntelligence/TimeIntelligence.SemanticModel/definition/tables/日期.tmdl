@@ -1,12 +1,12 @@
 table 日期
-	lineageTag: c36aab3b-a9a6-4328-9b62-4ed30242f5bc
+	lineageTag: 2aa8022b-fb42-4b18-9a76-911acbfc5165
 	dataCategory: Time
 
 	column 日期
 		dataType: dateTime
 		isKey
 		formatString: yyyy-MM-dd
-		lineageTag: 97c6e0b6-ad11-47d8-ab8e-ade423bbe8a8
+		lineageTag: ced640ba-087b-43d2-bc2e-7aa12f08e25f
 		summarizeBy: none
 		sourceColumn: [日期]
 

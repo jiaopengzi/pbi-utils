@@ -133,6 +133,7 @@
     "ipython",
     "ISBLANK",
     "isnot",
+    "ISSELECTEDMEASURE",
     "jsdom",
     "jsonextendedproperty",
     "keepends",

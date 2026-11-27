@@ -2,7 +2,7 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "6b08320d81454166aa42",
   "position": {
-    "x": 1218,
+    "x": 1208,
     "y": 0,
     "z": 2000,
     "height": 56,
@@ -101,19 +101,6 @@
               "expr": {
                 "Literal": {
                   "Value": "'焦棚子品牌标识'"
-                }
-              }
-            }
-          }
-        }
-      ],
-      "lockAspect": [
-        {
-          "properties": {
-            "show": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
                 }
               }
             }

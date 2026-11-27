@@ -1,5 +1,5 @@
 table 核验
-	lineageTag: 0b0df57f-c63b-4f6f-8c58-b22485d8fe65
+	lineageTag: 25e06427-740e-4c6e-9bdc-3ffd0f88406d
 
 	calculationGroup
 		precedence: 10
@@ -136,12 +136,12 @@ table 核验
 	column Ordinal
 		dataType: int64
 		isHidden
-		lineageTag: 00f7ea29-2de1-4925-af25-d84f47c98d43
+		lineageTag: fc383d68-de64-476d-b369-a419dd2fcb78
 		sourceColumn: Ordinal
 
 	column 核验列
 		dataType: string
-		lineageTag: bb91fbbe-81db-43ad-9108-9d15f2f3c605
+		lineageTag: ca223d4d-0912-4971-9df5-2335bb2f252f
 		sourceColumn: Name
 		sortByColumn: Ordinal
 

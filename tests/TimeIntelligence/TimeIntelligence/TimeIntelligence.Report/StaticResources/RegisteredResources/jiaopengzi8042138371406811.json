@@ -597,7 +597,8 @@
               "solid": {
                 "color": "#C19220"
               }
-            }
+            },
+            "border": false
           }
         ],
         "filterCard": [
@@ -629,7 +630,8 @@
               }
             },
             "textSize": 10,
-            "transparency": 0
+            "transparency": 0,
+            "border": false
           }
         ],
         "visualHeaderTooltip": [
@@ -663,6 +665,13 @@
               }
             },
             "transparency": 80
+          }
+        ],
+        "pageSize": [
+          {
+            "pageSizeTypes": "Custom",
+            "pageSizeWidth": 1280,
+            "pageSizeHeight": 720
           }
         ]
       }

@@ -1,11 +1,11 @@
 table 事实
-	lineageTag: c5bf523f-b4e2-48f7-bee7-53fde0006d95
+	lineageTag: 65e089a4-3c3d-4881-ac45-a21fd966af2e
 
 	measure 销售额 =
 			
 			SUM ( '事实'[金额] )
 		formatString: #,0
-		lineageTag: 8c1c8930-002a-429a-bde4-82b115a9f4fe
+		lineageTag: 3c61df15-244a-4c92-8df4-42573339eebf
 
 	/// 2026-11-27
 	measure 00_AC_销售额 =
@@ -18,7 +18,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 62450398-746e-4df4-a66c-621f706d614b
+		lineageTag: 9f87a74e-e2f0-4955-a824-ccf60074ce26
 
 	/// 2026-11-26
 	measure 01_PD_销售额 =
@@ -33,7 +33,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 2a15d29b-665c-47cf-87fb-7ccb857e0d71
+		lineageTag: a2408819-e17a-4b5a-8c6d-6e5638475097
 
 	/// AC - PD
 	measure 02_ΔPD_销售额 =
@@ -51,7 +51,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 934754ba-d68a-4500-b84b-ea0d176c4cf6
+		lineageTag: fdc2cf95-35e0-4061-8ad0-b08142cf1573
 
 	/// (AC - PD) / PD
 	measure 03_DOD%_销售额 =
@@ -70,7 +70,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: bc274480-307c-48b4-b7ab-3a146da628e2
+		lineageTag: 1b1aa604-88ba-40c7-96eb-61c86e145e4c
 
 	/// 2025-11-27
 	measure 04_PY_销售额 =
@@ -85,7 +85,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 2e229c44-377c-4b0e-9654-c13370eb67d4
+		lineageTag: 64d59b50-b46d-4568-b3f7-d47e477af8e4
 
 	/// AC - PY
 	measure 05_ΔPY_销售额 =
@@ -103,7 +103,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: fa24a25b-b0c0-453b-a93b-0489469e4b02
+		lineageTag: 585636bd-3db4-4e06-b2d5-904f6fa980e0
 
 	/// (AC - PY) / PY
 	measure 06_YOY%_销售额 =
@@ -122,7 +122,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: f3de6077-8317-4a92-b192-04ca95ed4df5
+		lineageTag: 7c3da7a6-7dd1-4cff-92a9-fb0c1cea59ee
 
 	/// 2026-11-20
 	measure 07_PW_销售额 =
@@ -137,7 +137,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 866f5655-daed-4e9c-b2db-669bc53a5274
+		lineageTag: 6ae3c797-c0d6-4028-b5fd-57c5ce4b8d2a
 
 	/// AC - PW
 	measure 08_ΔPW_销售额 =
@@ -155,7 +155,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: a27024e0-c0d6-4a56-b200-3d06d455a63c
+		lineageTag: 53ede0a7-ccd0-4ebb-8cf4-32a80725e959
 
 	/// (AC - PW) / PW
 	measure 09_WOW%_销售额 =
@@ -174,7 +174,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: c89cd729-b25c-410c-89e0-ab28fe754285
+		lineageTag: 29eb8b7f-df08-4555-89f1-dc75fc0931e7
 
 	/// 2026-11-23 至 2026-11-27
 	measure 10_WTD_销售额 =
@@ -194,7 +194,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: fd617a33-3e1a-4a21-a091-29cd3329bd9c
+		lineageTag: 01e1a403-0fd5-4033-9204-a0e6bd2009bf
 
 	/// 2026-11-16 至 2026-11-20
 	measure 11_PWTD_销售额 =
@@ -222,7 +222,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 9574b7ac-20e4-4657-8869-b60bfe27239a
+		lineageTag: 662dab61-3d26-419e-aff1-c0f97488b45e
 
 	/// WTD - PWTD
 	measure 12_ΔPWTD_销售额 =
@@ -255,7 +255,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: eb119132-6f1e-432d-876f-53300f2788ff
+		lineageTag: c5890baa-8721-4419-bcd8-b7ce278ad51c
 
 	/// (WTD - PWTD) / PWTD
 	measure 13_ΔPWTD%_销售额 =
@@ -293,7 +293,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: b3499846-07a1-45c7-8d89-9e54f6a1fc9e
+		lineageTag: 96e12050-4c54-43f1-91a6-15e535882a97
 
 	/// 2025-11-24 至 2025-11-30
 	measure 14_PYWTD_销售额 =
@@ -333,7 +333,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 9bbd4d15-c760-49ac-9987-d1a0446b504c
+		lineageTag: 29ab8131-c9cf-4372-bfec-07c8865228ae
 
 	/// WTD - PYWTD
 	measure 15_ΔPYWTD_销售额 =
@@ -378,7 +378,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 8c037eec-a2d7-4515-bfc4-2370227c79f8
+		lineageTag: 905632ec-1262-4980-af57-3b162532b16e
 
 	/// (WTD - PYWTD) / PYWTD
 	measure 16_ΔPYWTD%_销售额 =
@@ -428,7 +428,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: 2ac04b22-99b8-4bcd-babe-d6852182ca51
+		lineageTag: 37ce0d37-d06c-4119-adac-09748865ea87
 
 	/// 2026-10-27
 	measure 17_PM_销售额 =
@@ -443,7 +443,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 28a285de-4f78-4f75-b43c-94327c8b1bc2
+		lineageTag: 4a3d5fab-8716-4b24-a8a7-afac6075208b
 
 	/// AC - PM
 	measure 18_ΔPM_销售额 =
@@ -461,7 +461,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 158f1157-54e5-4bb2-8dd7-d94123c0b23b
+		lineageTag: de82c944-fb6e-4890-ba68-1ffda07c17ad
 
 	/// (AC - PM) / PM
 	measure 19_MOM%_销售额 =
@@ -480,7 +480,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: c59afe70-e13e-4e4a-a520-06d16213807f
+		lineageTag: 27a2a0f3-add1-4033-af9b-440249471b29
 
 	/// 2026-11-01 至 2026-11-27
 	measure 20_MTD_销售额 =
@@ -497,7 +497,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 7b166078-1923-4a1a-905a-e00f98ab25ed
+		lineageTag: 0f634602-d882-49d1-891d-9398dfc4ae4e
 
 	/// 2026-10-01 至 2026-10-27
 	measure 21_PMTD_销售额 =
@@ -527,7 +527,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 90ec2347-b695-4e36-b400-fa4997cdcda5
+		lineageTag: db9ee36d-9aa1-48b7-95cd-c23232d38a36
 
 	/// MTD - PMTD
 	measure 22_ΔPMTD_销售额 =
@@ -562,7 +562,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 9b4c71fb-b2da-4393-8ecd-f8811d90c9c2
+		lineageTag: 2ec07705-77b5-4230-a796-dfa19744793d
 
 	/// (MTD - PMTD) / PMTD
 	measure 23_ΔPMTD%_销售额 =
@@ -602,7 +602,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: d29edaf8-d36f-458a-8493-ddf6fbb41fa1
+		lineageTag: ea5210ac-b010-472f-b4fc-84961ace9291
 
 	/// 2025-11-01 至 2025-11-27
 	measure 24_PYMTD_销售额 =
@@ -632,7 +632,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: a5f5d706-c1ba-455b-9cf0-418fa4892570
+		lineageTag: 07ccab2c-2444-4509-9cdc-b6c530a4dfa5
 
 	/// MTD - PYMTD
 	measure 25_ΔPYMTD_销售额 =
@@ -667,7 +667,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 8552a22d-8872-4e62-870d-5469a77f4084
+		lineageTag: cebe29b5-26ec-4504-b401-1589e922b852
 
 	/// (MTD - PYMTD) / PYMTD
 	measure 26_ΔPYMTD%_销售额 =
@@ -707,7 +707,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: e4ef1d98-507d-47c4-bad7-d2b9f2fc3aab
+		lineageTag: dd7051ee-5290-48ee-bfcc-27b0e12e62b4
 
 	/// 2026-08-27
 	measure 27_PQ_销售额 =
@@ -726,7 +726,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 263fb105-01a8-4c98-b904-6e4511c64d7b
+		lineageTag: 0098c24e-9a68-443b-ad63-6d51c6b18cf2
 
 	/// AC - PQ
 	measure 28_ΔPQ_销售额 =
@@ -744,7 +744,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: ab715ce6-2f0e-4b14-a701-19a8654621f0
+		lineageTag: a5218d4d-1aae-4566-90d5-0cf1c5e40029
 
 	/// (AC - PQ) / PQ
 	measure 29_QOQ%_销售额 =
@@ -767,7 +767,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: 2bc20197-9d1b-450d-96f3-1f75d180bf14
+		lineageTag: 0d81a8d9-bcaa-4028-9ba0-e185edbf42fa
 
 	/// 2026-10-01 至 2026-11-27
 	measure 30_QTD_销售额 =
@@ -784,7 +784,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: ab0d9113-bce3-47eb-ba30-06ce0fc819ab
+		lineageTag: cdf58bf3-78dc-446b-bd99-addb0f442793
 
 	/// 2026-07-01 至 2026-08-27
 	measure 31_PQTD_销售额 =
@@ -816,7 +816,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 0a7a33d3-2bb4-47e6-9167-b5e50c7f6883
+		lineageTag: 80bc26cb-dd0a-4659-ae05-9c36144bbb2f
 
 	/// QTD - PQTD
 	measure 32_ΔPQTD_销售额 =
@@ -853,7 +853,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: a8ab9320-6e8a-4da3-8808-016e6a500256
+		lineageTag: d59044c3-7821-4741-8146-d4e591ecd5b1
 
 	/// (QTD - PQTD) / PQTD
 	measure 33_ΔPQTD%_销售额 =
@@ -895,7 +895,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: d8ca2002-a4a9-490c-bc98-8a16f98a2317
+		lineageTag: a98e39e8-f8a9-4114-a86d-256f1f41125e
 
 	/// 2025-10-01 至 2025-11-27
 	measure 34_PYQTD_销售额 =
@@ -927,7 +927,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 637cc9e1-e3b9-42d1-b71e-f7cb7f818b4b
+		lineageTag: 0dda123f-a132-45ea-b56a-6b67d773b4cb
 
 	/// QTD - PYQTD
 	measure 35_ΔPYQTD_销售额 =
@@ -964,7 +964,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 93cd7ede-459a-4153-8624-7b2dd0d1b1c1
+		lineageTag: 0a5625d6-82a9-417f-9c6c-8568cba1762b
 
 	/// (QTD - PYQTD) / PYQTD
 	measure 36_ΔPYQTD%_销售额 =
@@ -1006,7 +1006,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: 806aecdc-5687-4b8d-8293-b0245570a8de
+		lineageTag: a81b3806-7f55-49cb-8999-e90b68ee02e6
 
 	/// 2026-05-27
 	measure 37_PH_销售额 =
@@ -1021,7 +1021,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: a17c4c2f-66ec-442d-b497-7cdc194a678a
+		lineageTag: a9fbcf7c-de04-4daf-9039-45131a22a826
 
 	/// AC - PH
 	measure 38_ΔPH_销售额 =
@@ -1039,7 +1039,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: e98718e4-336a-4497-91dd-ba452fd573e8
+		lineageTag: e2c110dc-f779-4b90-bbf9-33e1129903fa
 
 	/// (AC - PH) / PH
 	measure 39_HOH%_销售额 =
@@ -1062,7 +1062,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: 8187f247-6c90-4ffd-9265-9887bdb581f8
+		lineageTag: 2e52d6bb-b034-4d66-96c5-55b4db14864c
 
 	/// 2026-07-01 至 2026-11-27
 	measure 40_HTD_销售额 =
@@ -1085,7 +1085,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: cded2cd8-4ee2-411a-bed3-cf1b129cce9a
+		lineageTag: 854d01ab-282f-4df3-917a-2520706f24e7
 
 	/// 2026-01-01 至 2026-05-27
 	measure 41_PHTD_销售额 =
@@ -1126,7 +1126,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 29bcc2bb-e222-4115-aa27-5acd50572531
+		lineageTag: f6d6dcfa-4af5-496e-a754-27545d0b4a3d
 
 	/// HTD - PHTD
 	measure 42_ΔPHTD_销售额 =
@@ -1172,7 +1172,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: d05045f3-2c5c-4bea-976b-efbb293625f4
+		lineageTag: 963e6781-4783-42fe-ac6a-515532eb5472
 
 	/// (HTD - PHTD) / PHTD
 	measure 43_ΔPHTD%_销售额 =
@@ -1223,7 +1223,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: 275fc5d4-7579-40db-a0e1-b8b336e521cf
+		lineageTag: c99d90e4-a925-4519-8427-dead030d02e8
 
 	/// 2025-07-01 至 2025-11-27
 	measure 44_PYHTD_销售额 =
@@ -1258,7 +1258,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 44fd0928-796d-4013-9d6c-69f22df1c417
+		lineageTag: cca3ebe1-02a2-423a-9b2b-c32ca946f06d
 
 	/// HTD - PYHTD
 	measure 45_ΔPYHTD_销售额 =
@@ -1298,7 +1298,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 813fab3d-9810-4a78-bf06-89f2cfa80abc
+		lineageTag: ac6394f7-4536-4dfe-9289-82bf11abc4a2
 
 	/// (HTD - PYHTD) / PYHTD
 	measure 46_ΔPYHTD%_销售额 =
@@ -1343,7 +1343,7 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: ec5a1565-386e-4f25-a5c4-914f5be58bc2
+		lineageTag: d38745ce-182d-4dd3-8f95-886198eaad2c
 
 	/// 2026-01-01 至 2026-11-27
 	measure 47_YTD_销售额 =
@@ -1360,7 +1360,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 68d4942f-95b0-4c9c-b35f-e1993142823e
+		lineageTag: c882f845-aec1-4d26-ab43-1c60701396c3
 
 	/// 2025-01-01 至 2025-11-27
 	measure 48_PYTD_销售额 =
@@ -1385,7 +1385,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 51c4088a-140a-4e5c-9e6d-a549e83be8f3
+		lineageTag: bf3c019a-cbe4-4ec4-8f28-a711027cf73d
 
 	/// YTD - PYTD
 	measure 49_ΔPYTD_销售额 =
@@ -1415,7 +1415,7 @@ table 事实
 			    Result
 		formatString: #,0.00
 		displayFolder: 时间智能\销售额
-		lineageTag: 8b1eed18-5866-4845-9735-aec6f2668d5e
+		lineageTag: db9a0d25-6c15-4cbc-8d50-934dc8b2945d
 
 	/// (YTD - PYTD) / PYTD
 	measure 50_ΔPYTD%_销售额 =
@@ -1450,18 +1450,18 @@ table 事实
 			    Result
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
-		lineageTag: aa3457e1-1b94-4625-965a-2a8a0ea0402c
+		lineageTag: e98638d5-5d38-47cd-bf1d-e273e1b5e344
 
 	column 日期
 		dataType: dateTime
 		formatString: yyyy-MM-dd
-		lineageTag: 40d26a51-c290-408d-97e3-ae4fa0786c10
+		lineageTag: f98a0b6c-5c2c-4c18-a41f-33d0ca65d3a6
 		summarizeBy: none
 		sourceColumn: [日期]
 
 	column 金额
 		dataType: int64
-		lineageTag: 906f62dd-e63e-4781-b67d-2469ee6f3003
+		lineageTag: 3071a7d2-95ff-4a9b-90ab-fe3732f102aa
 		sourceColumn: [金额]
 
 	partition 事实 = calculated

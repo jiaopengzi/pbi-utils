@@ -8,8 +8,7 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "CheckDate",
-        "ordinal": 0,
+        "name": "e6a1f3707877f46f5c41",
         "field": {
           "Column": {
             "Expression": {
@@ -25,7 +24,7 @@
           "Version": 2,
           "From": [
             {
-              "Name": "d",
+              "Name": "日",
               "Entity": "日期",
               "Type": 0
             }
@@ -39,7 +38,7 @@
                       "Column": {
                         "Expression": {
                           "SourceRef": {
-                            "Source": "d"
+                            "Source": "日"
                           }
                         },
                         "Property": "日期"
@@ -61,7 +60,43 @@
           ]
         },
         "howCreated": "User",
-        "isLockedInViewMode": true
+        "objects": {
+          "general": [
+            {
+              "properties": {
+                "requireSingleSelect": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "true"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "pageBinding": {
+    "name": "a77faaab35455ce2b886",
+    "type": "Default",
+    "parameters": [
+      {
+        "name": "efcaf59c4ed6dbb003ac",
+        "boundFilter": "e6a1f3707877f46f5c41",
+        "asAggregation": false,
+        "qnaSingleSelectRequired": true,
+        "fieldExpr": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "日期"
+              }
+            },
+            "Property": "日期"
+          }
+        }
       }
     ]
   }
