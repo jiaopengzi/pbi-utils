@@ -7,6 +7,8 @@
 using PbiUtils.Infrastructure.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using PbiUtils.Application.Calendar.TimeIntelligence;
+using PbiUtils.Application.TemplateMeasures;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Mcp;
 using Xunit;
@@ -49,6 +51,56 @@ public sealed class McpBusinessTests : IDisposable
         var replaced = await File.ReadAllTextAsync(tableFile);
         Assert.Equal(5, replaced.Split(escaped, StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
+    }
+
+    /// <summary>通过实际 stdio 核对逐基础度量整组替换, 未授权拒绝和已批准后的实际落盘回读.</summary>
+    [Fact]
+    public async Task TimeIntelligencePeriodsRemainIndependentThroughMcp()
+    {
+        await using var client = new McpWireClient("--allow-write");
+        const string sales = "Period Sales";
+        const string costs = "Period Costs";
+        var created = await CreateProjectAsync(client, "PeriodProject", periods: new("Period Dates", "Dates", "Measure", [sales], ["AC"]),
+            measures: [new(sales, "1", "Uncategorized", true, "", "", true), new(costs, "2", "Uncategorized", true, "", "", true)]);
+        var project = created.GetProperty("projectPath").GetString()!;
+        var baseline = await ReadPeriodsAsync("Period Sales:AC");
+        await ApplyPeriodsAsync([costs], ["PD"]);
+        baseline = await ReadPeriodsAsync("Period Costs:PD", "Period Sales:AC");
+        var batch = new
+        {
+            periods = new { dateTable = "Period Dates", dateColumn = "Dates", measureTable = "Measure", baseMeasures = new[] { sales, costs }, templates = new[] { "PD", "WTD", "YTD" } }
+        };
+        Assert.Equal("CONFIGURATION_PERIOD_REMOVAL_REQUIRED", await ToolErrorAsync(client, "configuration_plan", new { project, baseline, request = batch }));
+        Assert.Equal(baseline, await ReadPeriodsAsync("Period Costs:PD", "Period Sales:AC"));
+        await ApplyPeriodsAsync([sales, costs], ["PD", "WTD", "YTD"], allowPeriodRemoval: true);
+        baseline = await ReadPeriodsAsync("Period Costs:PD", "Period Costs:WTD", "Period Costs:YTD", "Period Sales:PD", "Period Sales:WTD", "Period Sales:YTD");
+        var request = new
+        {
+            periods = new { dateTable = "Period Dates", dateColumn = "Dates", measureTable = "Measure", baseMeasures = new[] { sales }, templates = Array.Empty<string>() }
+        };
+        Assert.Equal("CONFIGURATION_PERIOD_REMOVAL_REQUIRED", await ToolErrorAsync(client, "configuration_plan", new { project, baseline, request }));
+        Assert.Equal(baseline, await ReadPeriodsAsync("Period Costs:PD", "Period Costs:WTD", "Period Costs:YTD", "Period Sales:PD", "Period Sales:WTD", "Period Sales:YTD"));
+        await ApplyPeriodsAsync([sales], [], allowPeriodRemoval: true);
+        await ReadPeriodsAsync("Period Costs:PD", "Period Costs:WTD", "Period Costs:YTD");
+        Assert.Equal(0, await client.CloseAsync());
+
+        // 以权威离线文件检查结果并观察下一次应用使用的基线.
+        async Task<string> ReadPeriodsAsync(params string[] expected)
+        {
+            var inspected = await ToolAsync(client, "project_inspect", new { project });
+            var actual = inspected.GetProperty("model").GetProperty("periodMeasures").EnumerateArray()
+                .Select(item => item.GetProperty("baseMeasure").GetString() + ":" + item.GetProperty("templateId").GetString());
+            Assert.Equal(expected, actual.Order(StringComparer.Ordinal));
+            return inspected.GetProperty("baselineId").GetString()!;
+        }
+
+        // 使用同一客户端准备和批准精确配置; 未经同意的请求不得进入提交.
+        async Task ApplyPeriodsAsync(string[] baseMeasures, string[] templates, bool allowPeriodRemoval = false)
+        {
+            var periods = new { dateTable = "Period Dates", dateColumn = "Dates", measureTable = "Measure", baseMeasures, templates };
+            var plan = await ToolAsync(client, "configuration_plan", new { project, baseline, request = new { periods, allowPeriodRemoval } });
+            await ToolAsync(client, "configuration_apply", new { planId = plan.GetProperty("planId").GetString(), approve = plan.GetProperty("digest").GetString() });
+        }
     }
 
     /// <summary>同后台其他客户端即使取得摘要也不能采用或丢弃本客户端预览, 原客户端仍可正常发布.</summary>
@@ -149,8 +201,9 @@ public sealed class McpBusinessTests : IDisposable
         Assert.Equal("PLAN_NOT_FOUND", await ToolErrorAsync(client, "configuration_apply", new { planId, approve }));
     }
 
-    /// <summary>通过同一协议发现模板、预览并创建一个无数据源访问的空白工程, 可显式包含 Unit 和标记.</summary>
-    private async Task<JsonElement> CreateProjectAsync(McpWireClient client, string name, string? unitMarker = null)
+    /// <summary>通过同一协议发现模板、预览并创建无外部数据源访问的工程, 可指定 Unit、度量和期间.</summary>
+    private async Task<JsonElement> CreateProjectAsync(McpWireClient client, string name, string? unitMarker = null,
+        ScaffoldPeriodOptions? periods = null, TemplateMeasureDefinition[]? measures = null)
     {
         var templates = await ToolAsync(client, "scaffold_templates", new { });
         var template = templates.GetProperty("templates").EnumerateArray().Single(value => value.GetProperty("id").GetString() == "builtin:blank");
@@ -161,6 +214,9 @@ public sealed class McpBusinessTests : IDisposable
             templateBaseline = template.GetProperty("baseline").GetString(),
             projectName = name,
             locale = "zh-cn",
+            calendar = periods is null ? null : new { kind = "simple", startYear = 2024, endYear = 2024, tableName = periods.DateTable, numberedColumns = false },
+            periods = JsonSerializer.SerializeToElement(periods, JsonSerializerOptions.Web),
+            measures = JsonSerializer.SerializeToElement(measures, JsonSerializerOptions.Web),
             templateQueries = unitMarker is null ? null : UnitSelection,
             unitMarker
         };

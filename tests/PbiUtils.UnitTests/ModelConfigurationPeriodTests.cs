@@ -130,17 +130,16 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
-    /// <summary>清空基础指标是已提交的空方案, 重新进入页面仍能准确回填空选择.</summary>
+    /// <summary>没有基础指标时拒绝写入, 已生成度量和读回方案均保持.</summary>
     [Fact]
-    public void EmptyBaseSelectionIsReadBackAfterDeletingGeneratedOutputs()
+    public void EmptyBaseSelectionCannotDeleteGeneratedOutputs()
     {
         using var database = Database();
         var options = Options(["AC", "PD"]);
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
-        ScaffoldPeriodMeasures.Apply(database.Model, options with { BaseMeasures = [] }, configuration: true);
-        Assert.Equal("销售额", Assert.Single(database.Model.Tables["销售"].Measures).Name);
-        Assert.NotNull(ModelSnapshotMapper.Map(database).Periods);
-        Assert.Empty(ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
+        Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options with { BaseMeasures = [] }, configuration: true));
+        Assert.Equal(3, database.Model.Tables["销售"].Measures.Count);
+        Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
     }
 
     /// <summary>已删除的输出或人工改过的表达式不能被陈旧选项重新背书, 普通模型读取仍可完成.</summary>
@@ -157,6 +156,10 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         var json = System.Text.Json.JsonSerializer.SerializeToElement(ModelSnapshotMapper.Map(database), System.Text.Json.JsonSerializerOptions.Web);
         Assert.True(json.TryGetProperty("periods", out var periods));
         Assert.Equal(System.Text.Json.JsonValueKind.Null, periods.ValueKind);
+        var inventory = Assert.Single(json.GetProperty("periodMeasures").EnumerateArray());
+        Assert.Equal("销售额", inventory.GetProperty("baseMeasure").GetString());
+        Assert.NotEqual(output.Name, inventory.GetProperty("name").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(inventory.GetProperty("templateId").GetString()));
     }
 
     /// <summary>全量保存后缩减, 实际文件回读只保留明确选择的期间; 增加、空集与禁用共享同一保存链路.</summary>
@@ -175,7 +178,10 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         snapshot = await Apply(new(Calendar: new("simple", 2024, 2024, "Dates", Fields: [.. ScaffoldCalendarFields.Simple], NumberedColumns: false), Periods: options));
         Assert.Equal(52, snapshot.Model.Measures.Count);
         options = options with { Templates = ["ΔPD"] };
-        snapshot = await Apply(new(Periods: options));
+        var error = await Assert.ThrowsAsync<AppException>(() => Apply(new(Periods: options)));
+        Assert.Equal("CONFIGURATION_PERIOD_REMOVAL_REQUIRED", error.Code);
+        Assert.Equal(snapshot.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
+        snapshot = await Apply(new(Periods: options, AllowPeriodRemoval: true));
         Assert.Equal(BaseOnly.Append("销售额.02.ΔPD").Order(), snapshot.Model.Measures.Select(value => value.Name).Order());
         Assert.Equal(snapshot.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
         var baseline = snapshot.BaselineId;
@@ -184,7 +190,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         options = options with { Templates = ["ΔPD", "MTD"] };
         snapshot = await Apply(new(Periods: options));
         Assert.Equal(3, snapshot.Model.Measures.Count);
-        snapshot = await Apply(new(Periods: options with { Templates = [] }));
+        snapshot = await Apply(new(Periods: options with { Templates = [] }, AllowPeriodRemoval: true));
         Assert.Equal("销售额", Assert.Single(snapshot.Model.Measures).Name);
         snapshot = await Apply(new(Periods: options));
         baseline = snapshot.BaselineId;
@@ -218,9 +224,9 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(before, table.Measures.Select(measure => (measure.Name, measure.Expression)));
     }
 
-    /// <summary>减少基础度量或改变输出表时移除旧输出, 保留基础度量与它们的原始定义.</summary>
+    /// <summary>单选缩减及换表仅影响所选基础度量, 未选基础度量的完整定义保持.</summary>
     [Fact]
-    public void ChangedBaseSelectionAndOutputTableReplaceThePriorBatch()
+    public void ChangedBaseSelectionAndOutputTablePreserveUnselectedBase()
     {
         using var database = Database();
         var model = database.Model;
@@ -228,9 +234,103 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         model.Tables.Add(new TOM.Table { Name = "输出" });
         var options = Options(["AC", "PD"]) with { BaseMeasures = ["销售额", "数量"] };
         ScaffoldPeriodMeasures.Apply(model, options, configuration: true);
-        ScaffoldPeriodMeasures.Apply(model, options with { BaseMeasures = ["销售额"], MeasureTable = "输出", Templates = ["AC"] }, configuration: true);
-        Assert.Equal(2, model.Tables["销售"].Measures.Count);
+        ScaffoldPeriodMeasures.Apply(model, options with { BaseMeasures = ["销售额"], MeasureTable = "输出", Templates = ["AC"] }, configuration: true, allowRemoval: true);
+        Assert.Equal(4, model.Tables["销售"].Measures.Count);
         Assert.Single(model.Tables["输出"].Measures);
+    }
+
+    /// <summary>两项从 51 个期间缩减为 3 个需要确认, 第三项的完整定义和同角色对象身份保持.</summary>
+    [Fact]
+    public void MultiBaseApplyReplacesFiftyOnePeriodsWithThreeForEachSelectedBase()
+    {
+        using var database = Database();
+        var model = database.Model;
+        var table = model.Tables["销售"];
+        table.Measures.Add(new TOM.Measure { Name = "数量", Expression = "2" });
+        table.Measures.Add(new TOM.Measure { Name = "库存", Expression = "3" });
+        var previous = Options([.. ScaffoldTimeIntelligence.Templates.Select(item => item.Id)]) with { BaseMeasures = ["销售额", "数量", "库存"] };
+        ScaffoldPeriodMeasures.Apply(model, previous, configuration: true);
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var untouched = ScaffoldTimeIntelligence.Generate("库存", previous).Select(item => table.Measures[item.Name])
+            .ToDictionary(measure => measure, ModelConfigurationOwnership.Fingerprint);
+        Assert.Equal(51, untouched.Count);
+
+        var batch = Options(["AC", "MTD", "YTD"]) with { BaseMeasures = ["销售额", "数量"], NumberDigits = 3 };
+        var retained = ScaffoldTimeIntelligence.Generate("销售额", batch).Select(item => table.Measures[item.Name]).ToArray();
+        var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(model, batch, configuration: true));
+        Assert.Equal("CONFIGURATION_PERIOD_REMOVAL_REQUIRED", error.Code);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+
+        ScaffoldPeriodMeasures.Apply(model, batch, configuration: true, allowRemoval: true);
+        var snapshot = ModelSnapshotMapper.Map(database);
+        Assert.Equal(batch.Templates, snapshot.Periods!.Templates);
+        foreach (var basis in batch.BaseMeasures)
+            Assert.Equal(batch.Templates, snapshot.PeriodMeasures.Where(item => item.BaseMeasure == basis).Select(item => item.TemplateId).Order());
+        Assert.All(retained, measure =>
+        {
+            Assert.Same(measure, table.Measures.Find(measure.Name));
+            Assert.Equal("#,0.000", measure.FormatString);
+        });
+        Assert.All(untouched, entry =>
+        {
+            Assert.Same(entry.Key, table.Measures.Find(entry.Key.Name));
+            Assert.Equal(entry.Value, ModelConfigurationOwnership.Fingerprint(entry.Key));
+        });
+        Assert.Equal(51 + 2 * 3, snapshot.PeriodMeasures.Count);
+        Assert.Equal(3 + snapshot.PeriodMeasures.Count, table.Measures.Count);
+    }
+
+    /// <summary>批量选择默认的空期间不能写入, 即使传入缩减确认也保留原模型.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyMultiBaseSelectionCannotApply(bool allowRemoval)
+    {
+        using var database = Database();
+        var model = database.Model;
+        model.Tables["销售"].Measures.Add(new TOM.Measure { Name = "数量", Expression = "2" });
+        var options = Options(["AC"]) with { BaseMeasures = ["销售额", "数量"] };
+        ScaffoldPeriodMeasures.Apply(model, options, configuration: true);
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(model, options with { Templates = [] }, configuration: true, allowRemoval: allowRemoval));
+        Assert.Equal("INVALID_PERIOD_OPTIONS", error.Code);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>已人工改动的其他基础度量输出仍受保护, 不阻塞更新或回读本轮基础度量.</summary>
+    [Fact]
+    public void UnrelatedChangedPeriodOutputDoesNotBlockApplyOrInventory()
+    {
+        using var database = Database();
+        var model = database.Model;
+        var table = model.Tables["销售"];
+        table.Measures.Add(new TOM.Measure { Name = "数量", Expression = "2" });
+        var batch = Options(["PD"]) with { BaseMeasures = ["销售额", "数量"] };
+        ScaffoldPeriodMeasures.Apply(model, batch, configuration: true);
+        var quantityOutput = table.Measures[ScaffoldTimeIntelligence.Generate("数量", batch).Single().Name];
+        quantityOutput.Expression = "999";
+        ScaffoldPeriodMeasures.Apply(model, Options(["AC"]), configuration: true, allowRemoval: true);
+        var period = Assert.Single(ModelSnapshotMapper.Map(database).PeriodMeasures);
+        Assert.Equal("销售额", period.BaseMeasure);
+        Assert.Equal("AC", period.TemplateId);
+        Assert.Same(quantityOutput, table.Measures.Find(quantityOutput.Name));
+        Assert.Equal("999", quantityOutput.Expression);
+    }
+
+    /// <summary>未选的归属输出仍参与引用核验, 禁止移除其依赖的已选期间.</summary>
+    [Fact]
+    public void RetainedOwnedPeriodProtectsReferenceToRemovedRole()
+    {
+        using var database = Database();
+        var model = database.Model;
+        var first = Options(["PD"]);
+        ScaffoldPeriodMeasures.Apply(model, first, configuration: true);
+        var period = ScaffoldTimeIntelligence.Generate("销售额", first).Single();
+        ScaffoldPeriodMeasures.Apply(model, Options(["AC"]) with { BaseMeasures = [period.Name] }, configuration: true);
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(model, first with { Templates = [] }, configuration: true, allowRemoval: true));
+        Assert.Equal("CONFIGURATION_PERIOD_REFERENCED", error.Code);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
     /// <summary>原对象生成迁移保留说明、隐藏状态、业务注解和血缘, 不复制完整模型.</summary>
@@ -281,7 +381,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
-    /// <summary>待移除对象已被人工修改时整批失败, 不把旧归属重新当成删除授权.</summary>
+    /// <summary>人工修改的旧输出无法回显为可管理期间, 省略时保留, 明确重选也不能覆盖.</summary>
     [Fact]
     public void ModifiedPeriodOutputCannotBeRemoved()
     {
@@ -290,7 +390,11 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
         var removedName = ScaffoldTimeIntelligence.Generate("销售额", options).Single(value => value.TemplateId == "PD").Name;
         database.Model.Tables["销售"].Measures[removedName].Expression = "123";
-        var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options with { Templates = ["AC"] }, configuration: true));
+        ScaffoldPeriodMeasures.Apply(database.Model, options with { Templates = ["AC", "MTD"] }, configuration: true);
+        var inventory = ModelSnapshotMapper.Map(database).PeriodMeasures;
+        Assert.DoesNotContain(inventory, item => item.Name == removedName);
+        Assert.Contains(inventory, item => item.TemplateId == "MTD");
+        var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true));
         Assert.Equal("CONFIGURATION_OBJECT_CONFLICT", error.Code);
         Assert.Equal("123", database.Model.Tables["销售"].Measures[removedName].Expression);
     }
@@ -364,7 +468,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         var reader = new ProjectReader();
         var snapshot = await reader.ReadAsync(entry, default);
         using var compiler = new ModelConfigurationCompiler();
-        var error = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(new(Periods: Options(["AC"])), snapshot, default));
+        var error = await Assert.ThrowsAsync<AppException>(() => compiler.PrepareAsync(new(Periods: Options(["AC"]), AllowPeriodRemoval: true), snapshot, default));
         Assert.Equal("CONFIGURATION_PERIOD_REFERENCED", error.Code);
         Assert.Equal(before, File.ReadAllText(file));
         Assert.Equal(snapshot.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);

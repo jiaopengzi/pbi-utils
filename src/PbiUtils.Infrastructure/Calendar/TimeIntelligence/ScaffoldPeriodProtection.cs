@@ -23,12 +23,13 @@ internal static class ScaffoldPeriodProtection
     /// <param name="removed">即将整体删除的期间集合, 集合内部依赖不阻止整批删除.</param>
     /// <param name="replaced">移动预检时明确将整体重写或删除的旧期间根; 不豁免它们的透视、翻译和 Q&amp;A 绑定.</param>
     /// <param name="finalDefinition">原对象批次的只读最终扫描视图; 不构建或导入另一个 TOM 模型.</param>
+    /// <param name="rewrittenExpressions">已核实将替换正文的输出, 其存活 KPI、明细行和动态格式仍参与引用扫描.</param>
     /// <exception cref="AppException">CONFIGURATION_PERIOD_REFERENCED 表示引用仍存在或无法证明安全, 模型保持原状.</exception>
     internal static void RequireUnreferenced(TOM.Model model, IReadOnlyCollection<TOM.Measure> removed, IReadOnlyCollection<TOM.Measure>? replaced = null,
-        JsonNode? finalDefinition = null)
+        JsonNode? finalDefinition = null, IReadOnlyCollection<TOM.Measure>? rewrittenExpressions = null)
     {
         if (removed.Count == 0) return;
-        if (removed.Concat(replaced ?? []).Any(measure => measure.Model != model)) throw Blocked();
+        if (removed.Concat(replaced ?? []).Concat(rewrittenExpressions ?? []).Any(measure => measure.Model != model)) throw Blocked();
         var names = removed.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var targets = removed.GroupBy(measure => measure.Table.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
@@ -39,16 +40,25 @@ internal static class ScaffoldPeriodProtection
         foreach (var translation in model.Cultures.SelectMany(culture => culture.ObjectTranslations))
             if (translation.Object is TOM.Measure measure && Matches(measure.Table?.Name, measure.Name)) throw Blocked();
 
-        // 仅修改序列化副本, 被删除对象自己的 DAX、KPI 和动态格式不再是存活根.
-        var excluded = removed.Concat(replaced ?? []).GroupBy(measure => measure.Table.Name, StringComparer.OrdinalIgnoreCase)
+        // 仅修改序列化副本. 被删除对象不再是存活根, 保留的元数据只跳过本轮重写的旧正文.
+        var excluded = removed.Concat(replaced ?? []).Where(measure => rewrittenExpressions?.Contains(measure) != true)
+            .GroupBy(measure => measure.Table.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+        var rewritten = (rewrittenExpressions ?? []).GroupBy(measure => measure.Table.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         var definition = finalDefinition ?? ModelConfigurationOwnership.Definition(model);
         var tableDefinitions = (definition["tables"] as JsonArray)?.OfType<JsonObject>().ToHashSet() ?? [];
         var cultureDefinitions = (definition["cultures"] as JsonArray)?.OfType<JsonObject>().ToHashSet() ?? [];
         if (definition["tables"] is JsonArray tables)
             foreach (var table in tables.OfType<JsonObject>())
-                if (Text(table["name"]) is { } tableName && excluded.TryGetValue(tableName, out var tableNames) && table["measures"] is JsonArray measures)
-                    foreach (var measure in measures.Where(measure => Text(measure?["name"]) is { } name && tableNames.Contains(name)).ToArray()) measures.Remove(measure);
+            {
+                if (Text(table["name"]) is not { } tableName || table["measures"] is not JsonArray measures) continue;
+                if (excluded.TryGetValue(tableName, out var excludedNames))
+                    foreach (var measure in measures.Where(measure => Text(measure?["name"]) is { } name && excludedNames.Contains(name)).ToArray()) measures.Remove(measure);
+                if (rewritten.TryGetValue(tableName, out var rewrittenNames))
+                    foreach (var measure in measures.OfType<JsonObject>().Where(measure => Text(measure["name"]) is { } name && rewrittenNames.Contains(name)))
+                        measure.Remove("expression");
+            }
         Scan(definition);
 
         /// <summary>已知其他表的同名列可消歧, 未知限定名仍按可能的未限定引用保守保护.</summary>

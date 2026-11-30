@@ -45,7 +45,9 @@ public static class ModelConfigurationValidation
         TemplateMeasureValidation.Validate(request.Measures);
         request.Sample?.Validate();
         if (request.Calendar is { } calendar) CalendarValidation.Validate(calendar);
-        if (request.Periods is { } periods) PeriodValidation.Validate(periods);
+        if (request.Periods is { } periods) PeriodValidation.ValidateModelSelection(periods);
+        else if (request.AllowPeriodRemoval)
+            throw new AppException("INVALID_PERIOD_OPTIONS", "移除期间度量值须明确提供本次时间智能配置", 2);
         UdfSelectionValidation.Validate(request.Udfs);
     }
 }

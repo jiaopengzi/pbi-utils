@@ -5,6 +5,7 @@
 // Description : 从只读 TOM 数据库映射模型摘要, 不依赖模型修改入口或执行保存.
 
 using PbiUtils.Application.Models;
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Application;
 using PbiUtils.Infrastructure.Calendar;
@@ -25,15 +26,21 @@ public static class ModelSnapshotMapper
     {
         var m = db.Model;
         var templates = TemplateMeasureConfigurationStorage.Display(m);
+        var measures = m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden, v.DataCategory))).ToArray();
+        var ownedPeriods = ScaffoldPeriodMeasures.ReadOwned(m);
+        var measureNames = measures.ToLookup(item => item.Name, item => item.Name, StringComparer.OrdinalIgnoreCase);
         return new ModelInfo(displayName ?? db.Name, db.CompatibilityLevel, m.Culture,
             m.Tables.Select(MapTable).ToArray(),
-            m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden, v.DataCategory))).ToArray(),
+            measures,
             m.Functions.Select(f => new FunctionInfo(f.Name, f.Expression, f.Description)).ToArray(), m.Relationships.Count, m.Roles.Count,
-            ScaffoldPeriodConfiguration.Read(m), templates,
+            ScaffoldPeriodConfiguration.Read(m, ownedPeriods), templates,
             ScaffoldTemplateQueries.All.Where(item => m.Tables.ContainsName(item.Id) || m.Expressions.ContainsName(item.Id))
                 .Select(item => item.Id).ToArray())
         {
-            TemplateConfigTable = templates?.Mode == "config" ? TemplateMeasureConfigurationStorage.ConfigTableName(m) : null
+            TemplateConfigTable = templates?.Mode == "config" ? TemplateMeasureConfigurationStorage.ConfigTableName(m) : null,
+            PeriodMeasures = [.. ownedPeriods.Where(item => measureNames[item.BaseMeasure].Count() == 1)
+                .Select(item => new ScaffoldPeriodMeasureInfo(measureNames[item.BaseMeasure].Single(), item.TemplateId, item.Measure.Name))
+                .OrderBy(item => item.BaseMeasure, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.Ordinal)]
         };
     }
 

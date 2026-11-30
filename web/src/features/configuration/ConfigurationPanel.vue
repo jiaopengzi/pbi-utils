@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
+import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import TemplateQueries from "../scaffold/TemplateQueries.vue"
@@ -39,6 +40,8 @@ const {
     t,
     relationshipWarning,
     finishWarning,
+    periodRemoval,
+    finishPeriodRemoval,
     childBusy,
     udfValid,
     dialog,
@@ -53,6 +56,18 @@ const {
             @close="finishWarning()"
             @resolve="finishWarning"
         />
+        <UiDialog :model-value="!!periodRemoval" :title="t('configuration.periodRemovalTitle')" @update:model-value="$event || finishPeriodRemoval()">
+            <template v-if="periodRemoval">
+                <p>{{ t("configuration.periodRemovalMessage") }}</p>
+                <ul>
+                    <li v-for="name in periodRemoval" :key="name">{{ name }}</li>
+                </ul>
+            </template>
+            <template #footer>
+                <el-button @click="finishPeriodRemoval()">{{ t("scaffold.cancel") }}</el-button>
+                <el-button type="danger" @click="finishPeriodRemoval(true)">{{ t("configuration.periodRemovalConfirm") }}</el-button>
+            </template>
+        </UiDialog>
         <UiPanel
             ><el-button v-if="!context" :disabled="locked" @click="load"><UiIcon name="refresh-cw" monochrome />{{ t("configuration.reloadModel") }}</el-button>
             <ConfigurationRecovery
@@ -99,6 +114,7 @@ const {
                     :operation-locked="locked && canWrite"
                     :definitions="definitions"
                     :details="context?.details"
+                    :period-measures="context?.project.model.periodMeasures ?? project.model.periodMeasures"
                     :preview-context="previewContext"
                     :can-generate-sample="context?.canGenerateSample === true"
                     :can-use-measure-config="context?.canUseMeasureConfig === true"

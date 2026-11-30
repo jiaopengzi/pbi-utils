@@ -3637,7 +3637,7 @@
                           "minLength": 1,
                           "maxLength": 100
                         },
-                        "minItems": 1
+                        "description": "The complete desired set of periods for every selected base measure. Selecting multiple base measures requires at least one period."
                       },
                       "folder": {
                         "maxLength": 200,
@@ -3668,6 +3668,24 @@
                       "measureTable",
                       "baseMeasures",
                       "templates"
+                    ],
+                    "allOf": [
+                      {
+                        "if": {
+                          "properties": {
+                            "baseMeasures": {
+                              "minItems": 2
+                            }
+                          }
+                        },
+                        "then": {
+                          "properties": {
+                            "templates": {
+                              "minItems": 1
+                            }
+                          }
+                        }
+                      }
                     ]
                   },
                   "udfs": {
@@ -3917,6 +3935,10 @@
                     "type": "boolean",
                     "description": "Explicit approval to overwrite the selected existing auxiliary objects for this target and baseline. The desktop UI obtains confirmation independently."
                   },
+                  "allowPeriodRemoval": {
+                    "type": "boolean",
+                    "description": "Explicit approval to remove omitted generated periods for the selected base measures on this target and baseline. The desktop UI lists the measures for confirmation."
+                  },
                   "unitMarker": {
                     "$ref": "#/$defs/unitMarker"
                   }
@@ -3944,6 +3966,28 @@
                       },
                       "required": [
                         "templateQueries"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "allowPeriodRemoval": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "allowPeriodRemoval"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "periods": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "periods"
                       ]
                     }
                   }

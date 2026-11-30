@@ -8,6 +8,7 @@
 import { expect, it } from "vitest"
 import { ConfigurationMock } from "@/bridge/configurationMock"
 import { previewProject } from "@/bridge/preview"
+import type { Methods } from "@/bridge/client"
 
 it("模拟 Config 的空集合可写入并回读文件事实, 后续 TMDL 切换移除本功能文件来源", () => {
     const mock = new ConfigurationMock()
@@ -97,4 +98,43 @@ it("模拟拒绝旧来源修订并保留当前配置与模型基线", () => {
     ).toThrow("STALE_CONFIGURATION_SOURCE")
     expect(project).toEqual(original)
     expect(mock.context("current", project).measureConfigurationRevision).toBe("missing")
+})
+
+it("模拟多选缩减须确认, 回读只保留选中基础度量的勾选期间以及其他基础度量的原期间", () => {
+    const mock = new ConfigurationMock()
+    const project = structuredClone(previewProject)
+    project.model.periodMeasures = [
+        { baseMeasure: "销售额", templateId: "D1", name: "销售额 D1" },
+        { baseMeasure: "利润", templateId: "D2", name: "利润 D2" },
+        { baseMeasure: "数量", templateId: "D2", name: "数量 D2" },
+    ]
+    const current = mock.context("current", project)
+    const params: Methods["configuration.apply"]["params"] = {
+        targetId: current.targetId,
+        baselineId: project.baselineId,
+        section: "calendar",
+        request: {
+            periods: {
+                dateTable: "销售",
+                dateColumn: "日期",
+                measureTable: "销售",
+                baseMeasures: ["销售额", "利润"],
+                templates: ["D1"],
+                folder: "时间智能",
+                numberDigits: 2,
+                percentDigits: 2,
+                enableUnitMarker: false,
+                unitMarker: ".单位",
+            },
+        },
+    }
+    const original = structuredClone(project)
+    expect(() => mock.apply(params, project)).toThrow("CONFIGURATION_PERIOD_REMOVAL_REQUIRED")
+    expect(project).toEqual(original)
+    const result = mock.apply({ ...params, request: { ...params.request, allowPeriodRemoval: true } }, project)
+    expect(result.project.model.periodMeasures).toEqual([
+        { baseMeasure: "销售额", templateId: "D1", name: "销售额 D1" },
+        { baseMeasure: "数量", templateId: "D2", name: "数量 D2" },
+        { baseMeasure: "利润", templateId: "D1", name: "利润 D1" },
+    ])
 })

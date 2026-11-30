@@ -16,3 +16,6 @@ public sealed record ScaffoldPeriodOptions(string DateTable, string DateColumn, 
 }
 /// <summary>单项可独立生成的期间选择描述.</summary>
 public sealed record ScaffoldPeriodTemplate(string Id, string Group, string Label, string Description);
+
+/// <summary>当前模型中已核验归属的实际期间度量值及其基础度量、期间角色.</summary>
+public sealed record ScaffoldPeriodMeasureInfo(string BaseMeasure, string TemplateId, string Name);

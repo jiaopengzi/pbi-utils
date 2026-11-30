@@ -15,7 +15,13 @@ import UdfStep from "../scaffold/UdfStep.vue"
 import ScaffoldField from "../scaffold/ScaffoldField.vue"
 import { vNumberAccessibility } from "@/ui/numberAccessibility"
 import type { BridgeClient } from "@/bridge/client"
-import type { CalendarPreviewContext, ScaffoldPeriodTemplate, ModelConfigurationCatalog, TemplateMeasureMode } from "../scaffold/contracts"
+import type {
+    CalendarPreviewContext,
+    ModelConfigurationCatalog,
+    ScaffoldPeriodMeasureInfo,
+    ScaffoldPeriodTemplate,
+    TemplateMeasureMode,
+} from "../scaffold/contracts"
 import type { ConfigurationDraft, ConfigurationOperation } from "./draft"
 /** 配置展示由呈现器传入目标目录和锁, 本组件不创建或切换模型. */
 const props = withDefaults(
@@ -33,6 +39,7 @@ const props = withDefaults(
         operationLocked?: boolean
         definitions: ScaffoldPeriodTemplate[]
         details?: ModelConfigurationCatalog
+        periodMeasures?: readonly ScaffoldPeriodMeasureInfo[]
         canGenerateSample?: boolean
         canUseMeasureConfig?: boolean
         measureConfigUnavailableReason?: "layout" | "invalid" | null
@@ -182,6 +189,7 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
             @busy="emit('busy', $event)"
             :definitions="definitions"
             :details="details"
+            :period-measures="periodMeasures"
             :measures="draft.measuresEnabled ? draft.measures : []"
             :independent="modelConfiguration"
             :show-enable-switch="!modelConfiguration"

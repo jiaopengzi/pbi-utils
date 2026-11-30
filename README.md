@@ -118,7 +118,7 @@ pbi-utils 读取 Desktop 中的在线语义模型，不直接解包或改写 PBI
 
 时间智能度量名以基础度量名开头，后接点号分隔的序号和期间代码。基础度量已有的单位标记放在期间代码之后，例如 `销售金额.00.AC.单位`。同一基础度量的普通指标和百分比指标因此按序号排列。勾选“启用单位标记”可给无标记的普通期间度量追加与 Unit 计算组一致的标记，默认是 `.单位`。`.%` 专用于百分比，单位标记不能包含它。百分比模板和带 `.%` 的基础度量生成的名称只保留一个末尾 `.%`，例如 `销售金额.03.DOD.%` 和 `毛利率.00.AC.%`。显示文件夹使用去掉标记的基础度量名。
 
-重新应用时间智能时，工具会更新已核实归属的旧生成项。模型仍引用待改名或移除的度量时，应用会中止并提示处理引用。已在报表视觉对象中使用旧名称的，请在 Power BI Desktop 中核对绑定。
+在现有模型中，展开“基础度量值”可以看到所有已生成过时间智能的基础度量值及各自的期间数量，生成部分期间的项也有标记。单选时自动勾选已有期间，多选时从空白开始。应用后，每个所选基础度量值只保留本次勾选的期间，例如从 51 项缩减到 3 项。确认窗口会列出本次待移除的度量值。模型仍引用待改名或移除的度量时，应用会中止并提示处理引用。已在报表视觉对象中使用旧名称的，请在 Power BI Desktop 中核对绑定。
 
 展开“生成时间智能”后，在页底的“时间智能验证示例”中点击“指定存放目录”，再点击“生成验证示例”。完成后点击“打开存放目录”，进入 `TimeIntelligence` 子目录打开 `TimeIntelligence.pbip`。矩阵以 **2026-11-27** 为核对日，每个期间一行，并排显示实际值、预设值和判定。数据覆盖 2025 和 2026 两个完整公历年，每天一条，金额从 1 递增到 730。当天金额为 696，从当周周一到周五的累计金额为 3,470。可直接打开[随应用分发的手工模板](src/PbiUtils.Infrastructure/SampleData/Assets/pbip/TimeIntelligence/TimeIntelligence.pbip)，或使用命令行生成。
 
@@ -186,6 +186,8 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 ```
 
 向当前模型添加 Unit 时，在同一会话调用 `desktop_configuration_apply`，传入上一步返回的 `targetId`、`project.baselineId`（参数名为 `baselineId`）、`section: "auxiliary"` 和 `request: {"templateQueries":["Unit"],"unitMarker":".amount"}`。已有同名对象时，请先核对影响范围，确定覆写后再传 `request.allowAuxiliaryReplacement: true`。连接模型后仍需在 Power BI Desktop 保存报表文件。
+
+在同一 CLI 或 MCP 会话中，调用 `desktop_configuration_context` 时传入 `read: {"section":"periodMeasures"}`，可分页读取基础度量值、期间 ID 和实际生成名称。读取后用 `desktop_configuration_apply` 的 `section: "calendar"` 提交 `request.periods`。每个所选基础度量值的最终期间以 `templates` 为准，多选至少指定一个期间。移除已有期间须显式传入 `request.allowPeriodRemoval: true`。MCP 配置离线 PBIP 时，`project_inspect` 在 `model.periodMeasures` 返回相同数据，`configuration_plan` 和 `configuration_apply` 使用相同的期间规则。
 
 单次 `run` 各自拥有独立会话。`session` 可连续使用连接、草稿或预览摘要，首次失败即退出。在 Windows 控制台按 Ctrl+Z 后回车结束输入。`run` 和 `session` 默认只读，连接或写入需在启动命令中加入 `--allow-write`。文件导出使用 `desktop_model_exportTables` 的 `outputPath` 指定本地目标；多表 CSV 使用新目录，覆盖已有单文件需显式传入 `allowOverwrite: true`。
 

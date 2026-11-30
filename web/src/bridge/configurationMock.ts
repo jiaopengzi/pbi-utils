@@ -6,9 +6,10 @@
  * Description : 显式浏览器模拟配置上下文, 隔离新建与当前目标, 不声明真实文件或引擎写入.
  */
 import type { ConfigurationContext, Methods, ProjectSnapshot } from "./client"
-import type { ScaffoldResult, TemplateMeasureDefinition } from "@/features/scaffold/contracts"
+import type { ScaffoldPeriodOptions, ScaffoldResult, TemplateMeasureDefinition } from "@/features/scaffold/contracts"
+import { deselectedPeriodNames } from "@/features/configuration/periodSelections"
 import { mockTemplateQueries } from "@/features/scaffold/mockTemplateQueries"
-import { absent, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
+import { absent, nameKey, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
 import { previewProject } from "./preview"
 
 /** 提交前冻结的模拟冲突清单, 供交互预览展示与宿主相同的一次性确认. */
@@ -70,6 +71,7 @@ export class ConfigurationMock {
                 defaultDateTable: date?.name ?? null,
                 defaultDateColumn: date?.columns.find((column) => column.dataType === "DateTime")?.name ?? null,
                 defaultMeasureTable: tables.find((table) => table.measures.length)?.name ?? null,
+                periods: project.model.periods ?? null,
             },
             canWrite,
             canGenerateSample: canWrite && project.projectPath.toLowerCase().endsWith(".pbip"),
@@ -96,10 +98,13 @@ export class ConfigurationMock {
             throw new Error("STALE_CONFIGURATION_SOURCE")
         const project = target === "created" ? this.created! : current
         const request = input.request
+        if (request.allowPeriodRemoval && !request.periods) throw new Error("VALIDATION_ERROR")
+        const periodModel = request.periods ? this.periodModel(project.model, request.periods, request.allowPeriodRemoval === true) : undefined
         if (input.section === "auxiliary") {
             if (request.measures || request.calendar || request.periods || request.udfs || request.sample) throw new Error("VALIDATION_ERROR")
             this.applyAuxiliary(project, request, confirmed)
         }
+        if (periodModel) Object.assign(project.model, periodModel)
         if (request.measures) {
             if (request.measuresMode === "config")
                 this.measureFiles.set(context.targetId, {
@@ -127,6 +132,36 @@ export class ConfigurationMock {
         }
         project.baselineId = crypto.randomUUID()
         return this.context(target, current)
+    }
+
+    /** 计算模拟模型的分度量期间集合, 仅供界面回填及确认验收, 不计算 DAX 或修改真实模型. */
+    private periodModel(model: ProjectSnapshot["model"], options: ScaffoldPeriodOptions, allowRemoval: boolean): Partial<ProjectSnapshot["model"]> {
+        const { baseMeasures, templates, measureTable } = options
+        const inventory = model.periodMeasures ?? []
+        if (!baseMeasures.length || (baseMeasures.length > 1 && !templates.length)) throw new Error("VALIDATION_ERROR")
+        const removed = new Set(deselectedPeriodNames(options, inventory))
+        if (removed.size && !allowRemoval) throw new Error("CONFIGURATION_PERIOD_REMOVAL_REQUIRED")
+        const periodMeasures = inventory.filter(({ name }) => !removed.has(name))
+        const measures = model.measures.filter(({ name }) => !removed.has(name))
+        for (const baseMeasure of baseMeasures) {
+            for (const templateId of templates) {
+                const previous = periodMeasures.find((entry) => nameKey(entry.baseMeasure) === nameKey(baseMeasure) && entry.templateId === templateId)
+                if (previous) continue
+                const name = `${baseMeasure} ${templateId}`
+                if (measures.some((measure) => nameKey(measure.name) === nameKey(name))) throw new Error("CONFIGURATION_OBJECT_CONFLICT")
+                periodMeasures.push({ baseMeasure, templateId, name })
+                measures.push({
+                    table: measureTable,
+                    name,
+                    expression: "BLANK ()",
+                    description: null,
+                    formatString: null,
+                    displayFolder: options.folder,
+                    isHidden: false,
+                })
+            }
+        }
+        return { periods: structuredClone(options), periodMeasures, measures }
     }
 
     /** 按固定目录模拟所选辅助项, 冲突时在任何修改前返回所需确认. 不执行或推断后台模板的数据. */

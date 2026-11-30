@@ -30,16 +30,19 @@ internal static class ScaffoldPeriodConfiguration
         model.Annotations.Add(new TOM.Annotation { Name = Annotation, Value = JsonSerializer.Serialize(new Stored(1, options)) });
     }
 
-    /// <summary>仅返回能从实际模型完整重建的选项; 旧方案从真实生成集合推导, 歧义或改动返回 null 而不阻止只读模型浏览.</summary>
-    internal static ScaffoldPeriodOptions? Read(TOM.Model model)
+    /// <summary>回读最近一次应用且仍可核验的设置; 无记录时从完整的统一生成集合推导.</summary>
+    /// <param name="model">用于核验实际日期和度量绑定的模型.</param>
+    /// <param name="verifiedOutputs">同一读取中已核验的实际期间输出, 省略时从模型读取.</param>
+    /// <returns>仍可由实际生成定义验证的设置, 无可靠设置时返回 null, 其他基础度量的输出独立保留.</returns>
+    internal static ScaffoldPeriodOptions? Read(TOM.Model model, ScaffoldPeriodMeasures.OwnedPeriod[]? verifiedOutputs = null)
     {
         try
         {
-            var owned = ScaffoldPeriodMeasures.ReadOwned(model);
+            var owned = verifiedOutputs ?? ScaffoldPeriodMeasures.ReadOwned(model);
             if (model.Annotations.Find(Annotation) is { } annotation)
             {
                 var stored = JsonSerializer.Deserialize<Stored>(annotation.Value);
-                return stored is { SchemaVersion: 1, Options: not null } && Matches(model, stored.Options, owned) ? stored.Options : null;
+                return stored is { SchemaVersion: 1, Options: not null } && Matches(model, stored.Options, owned, requireCompleteSet: false) ? stored.Options : null;
             }
             if (owned.Length == 0) return null;
             var bases = owned.Select(value => value.BaseMeasure).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
@@ -57,7 +60,7 @@ internal static class ScaffoldPeriodConfiguration
             {
                 var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, Measure.Table.Name, bases, templates, folder, numbers, percents, enableUnit);
                 if (marker is not null) options = options with { UnitMarker = marker };
-                if (!Matches(model, options, owned)) continue;
+                if (!Matches(model, options, owned, requireCompleteSet: true)) continue;
                 if (result is not null) return null;
                 result = options;
             }
@@ -65,7 +68,7 @@ internal static class ScaffoldPeriodConfiguration
         }
         catch (Exception error) when (error is AppException or JsonException or ArgumentException)
         {
-            // 读取不替用户修复归属或公式, null 只表示不能证明当前统一方案; 应用仍完整验证每个实际对象.
+            // 读取不替用户修复归属或公式, 应用仍单独验证本次作用范围内的实际对象.
             return null;
         }
     }
@@ -81,8 +84,8 @@ internal static class ScaffoldPeriodConfiguration
             && renames.TryGetValue(stored.Options.DateColumn, out var next)) Write(model, stored.Options with { DateColumn = next });
     }
 
-    /// <summary>核对日期角色、基础度量、全部生成角色以及精确公式/格式/目录, 选项本身不是生成归属.</summary>
-    private static bool Matches(TOM.Model model, ScaffoldPeriodOptions options, ScaffoldPeriodMeasures.OwnedPeriod[] owned)
+    /// <summary>核对最近记录中的期间定义供表单回填; 实际完整期间清单独立读取, 推导统一设置时要求全部定义一致.</summary>
+    private static bool Matches(TOM.Model model, ScaffoldPeriodOptions options, ScaffoldPeriodMeasures.OwnedPeriod[] owned, bool requireCompleteSet)
     {
         if (options.BaseMeasures is null || options.Templates is null || options.BaseMeasures.Length > 200 || options.Templates.Length > 51
             || options.NumberDigits is < 0 or > 8 || options.PercentDigits is < 0 or > 8 || options.Templates.Any(id => !TemplateIds.Contains(id))
@@ -93,8 +96,9 @@ internal static class ScaffoldPeriodConfiguration
         if (options.BaseMeasures.Any(name => !all.ContainsKey(name))) return false;
         var expected = options.BaseMeasures.SelectMany(basis => ScaffoldTimeIntelligence.Generate(basis, options, model.Tables.Select(table => table.Name))
             .Select(value => (Value: value, Base: basis))).ToArray();
-        return expected.Length == owned.Length && expected.All(value => owned.Any(actual => actual.BaseMeasure == value.Base
-            && actual.TemplateId == value.Value.TemplateId && actual.Measure.Table.Name == options.MeasureTable
+        if (requireCompleteSet && expected.Length != owned.Length) return false;
+        var byRole = owned.ToLookup(item => (item.BaseMeasure, item.TemplateId));
+        return expected.All(value => byRole[(value.Base, value.Value.TemplateId)].Any(actual => actual.Measure.Table.Name == options.MeasureTable
             && actual.EnableUnitMarker == options.EnableUnitMarker
             && actual.UnitMarker == (actual.UsesRawBaseFolder && !options.EnableUnitMarker ? null : options.UnitMarker)
             && Normalize(actual.Measure.Expression) == Normalize(value.Value.Expression) && actual.Measure.FormatString == value.Value.FormatString

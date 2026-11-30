@@ -15,7 +15,7 @@ namespace PbiUtils.Infrastructure.Mcp;
 internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0, int Limit = 25,
     string? Table = null, bool IncludeExpressions = false, string? BaselineId = null, string? ProjectId = null)
 {
-    private static readonly string[] Sections = ["summary", "tables", "columns", "measures", "functions", "configuration"];
+    private static readonly string[] Sections = ["summary", "tables", "columns", "measures", "functions", "periodMeasures", "configuration"];
     private static readonly string[] SnapshotKeys = ["projectPath", "projectId", "baselineId", "modelFormat", "reportFormat", "modelVersion", "reportVersion", "warnings", "connection", "hasPendingChanges", "saveResult", "summary"];
     internal const int MaximumBytes = 128 * 1024;
 
@@ -29,7 +29,7 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
         {
           "type":"object","additionalProperties":false,
           "properties":{
-            "section":{"type":"string","enum":["summary","tables","columns","measures","functions","configuration"]},
+            "section":{"type":"string","enum":["summary","tables","columns","measures","functions","periodMeasures","configuration"]},
             "offset":{"type":"integer","minimum":0,"maximum":1000000},
             "limit":{"type":"integer","minimum":1,"maximum":100},
             "table":{"type":"string","minLength":1,"maxLength":512},
@@ -38,7 +38,7 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
             "projectId":{"type":"string","minLength":1,"maxLength":200}
           },
           "allOf":[
-            {"if":{"required":["offset"],"properties":{"offset":{"minimum":1}}},"then":{"required":["section","projectId","baselineId"],"properties":{"section":{"enum":["tables","columns","measures","functions"]}}}},
+            {"if":{"required":["offset"],"properties":{"offset":{"minimum":1}}},"then":{"required":["section","projectId","baselineId"],"properties":{"section":{"enum":["tables","columns","measures","functions","periodMeasures"]}}}},
             {"if":{"required":["section"],"properties":{"section":{"const":"columns"}}},"then":{"required":["table"]}},
             {"if":{"required":["table"]},"then":{"required":["section"],"properties":{"section":{"enum":["tables","columns","measures"]}}}},
             {"if":{"required":["includeExpressions"],"properties":{"includeExpressions":{"const":true}}},"then":{"required":["section"],"properties":{"section":{"enum":["measures","functions"]}}}}

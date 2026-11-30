@@ -8,11 +8,20 @@
 <script setup lang="ts">
 import { computed, useId } from "vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
+import { ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
 import ScaffoldField from "./ScaffoldField.vue"
 import { calendarColumnOutputName, calendarDateColumn, selectedCalendarFields } from "./calendarFields"
+import { nameKey } from "./validationRules"
 import { vNumberAccessibility } from "@/ui/numberAccessibility"
 import { useI18n } from "@/composables/i18n/useI18n"
-import type { ScaffoldCalendarOptions, ScaffoldPeriodOptions, ScaffoldPeriodTemplate, TemplateDetails, TemplateMeasureDefinition } from "./contracts"
+import type {
+    ScaffoldCalendarOptions,
+    ScaffoldPeriodMeasureInfo,
+    ScaffoldPeriodOptions,
+    ScaffoldPeriodTemplate,
+    TemplateDetails,
+    TemplateMeasureDefinition,
+} from "./contracts"
 /** 时间智能绑定仅从实际目录和启用配置生成选项, 分组选取保留其他组. */
 const calendar = defineModel<ScaffoldCalendarOptions>("calendar", { required: true })
 const periods = defineModel<ScaffoldPeriodOptions>("periods", { required: true })
@@ -23,6 +32,7 @@ const props = withDefaults(
         disabled: boolean
         definitions: ScaffoldPeriodTemplate[]
         details?: TemplateDetails
+        periodMeasures?: readonly ScaffoldPeriodMeasureInfo[]
         measures: TemplateMeasureDefinition[]
         independent?: boolean
         /** 默认显示新建可选开关, 模型动作模式传 false 隐藏, 不改变字段的真实禁用条件. */
@@ -66,16 +76,39 @@ const dateColumns = computed(() => {
         ]),
     ]
 })
-const baseMeasures = computed(() => [
-    ...new Set([...tables.value.flatMap((table) => table.measures), ...props.measures.filter((item) => item.enabled).map((item) => item.name)]),
-])
+const ownedByBase = computed(() => periodsByBase(props.periodMeasures ?? []))
+const baseMeasures = computed(() => {
+    const options = [
+        ...new Set([...tables.value.flatMap((table) => table.measures), ...props.measures.filter((item) => item.enabled).map((item) => item.name)]),
+    ].map((name) => ({
+        name,
+        count: ownedByBase.value.get(nameKey(name))?.length ?? 0,
+    }))
+    // 把已有结果的基础度量列在开头, 两组内部维持原目录顺序.
+    return props.independent ? options.toSorted((left, right) => Number(right.count > 0) - Number(left.count > 0)) : options
+})
+const periodSelectionAvailable = computed(() => periodsEnabled.value && (!props.independent || periods.value.baseMeasures.length > 0))
+/** 拣选成员变化时, 单选回显该基础度量的现有期间, 多选和零选清空草稿. 新建仍共享期间. */
+function changeBaseMeasures(bases: string[]): void {
+    if (props.disabled || !periodsEnabled.value) return
+    if (props.independent && !samePeriodSelection(periods.value.baseMeasures, bases))
+        periods.value.templates = ownedPeriodIds(selectedBasePeriods(bases, ownedByBase.value))
+    periods.value.baseMeasures = bases
+}
+/** 只在可编辑的期间区接收复选框变更, 锁定期间保留当前草稿. */
+function changeTemplates(ids: unknown[]): void {
+    if (props.disabled || !periodSelectionAvailable.value) return
+    periods.value.templates = ids.map(String)
+}
+
 /** 按选中标记更新整个期间目录的显式选择, 表单禁用时保留草稿. */
 function selectAll(selected: boolean): void {
-    if (props.disabled || !periodsEnabled.value) return
+    if (props.disabled || !periodSelectionAvailable.value) return
     periods.value.templates = selected ? [...new Set(props.definitions.map(({ id }) => id))] : []
 }
 /** 组选或清空只影响显式选择, 保留其他组. */
 function selectGroup(group: string, selected: boolean): void {
+    if (props.disabled || !periodSelectionAvailable.value) return
     const ids = props.definitions.filter((item) => item.group === group).map((item) => item.id)
     periods.value.templates = [...new Set([...periods.value.templates.filter((id) => !ids.includes(id)), ...(selected ? ids : [])])]
 }
@@ -134,14 +167,23 @@ function groupLabel(group: string): string {
             <ScaffoldField field="periodBaseMeasures"
                 >{{ t("scaffold.baseMeasures")
                 }}<el-select
-                    v-model="periods.baseMeasures"
+                    :model-value="periods.baseMeasures"
+                    @update:model-value="changeBaseMeasures"
                     :placeholder="t('scaffold.baseMeasuresPlaceholder')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
                     multiple
                     filterable
-                    ><el-option v-for="name in baseMeasures" :key="name" :value="name"><UiSelectOptionLabel :text="name" /></el-option></el-select
-            ></ScaffoldField>
+                    ><el-option v-for="{ name, count } in baseMeasures" :key="name" :label="name" :value="name">
+                        <span class="scaffold-base-measure-option">
+                            <UiSelectOptionLabel :text="name" />
+                            <el-tag v-if="count" size="small" type="info" effect="plain">
+                                {{ t("scaffold.periodGeneratedCount", { count }) }}
+                            </el-tag>
+                        </span>
+                    </el-option></el-select
+                ></ScaffoldField
+            >
             <ScaffoldField field="periodFolder"
                 >{{ t("scaffold.folder")
                 }}<el-input
@@ -195,38 +237,44 @@ function groupLabel(group: string): string {
             </div>
         </div>
         <ScaffoldField field="periodTemplates" tag="div" error-first>
+            <p v-if="independent && periods.baseMeasures.length !== 1" class="muted">
+                {{ t(periods.baseMeasures.length === 0 ? "scaffold.periodSelectBaseHint" : "scaffold.periodMultipleBasesHint") }}
+            </p>
             <p class="muted">{{ t("scaffold.periodExplanationHint") }}</p>
             <div class="scaffold-toolbar">
                 <el-button
-                    :class="{ 'operation-lock': disabled && periodsEnabled }"
-                    :disabled="disabled || !periodsEnabled || !definitions.length"
+                    :class="{ 'operation-lock': disabled && periodSelectionAvailable }"
+                    :disabled="disabled || !periodSelectionAvailable || !definitions.length"
                     @click="selectAll(true)"
                     >{{ t("scaffold.periodSelectAll") }}</el-button
                 >
-                <el-button :class="{ 'operation-lock': disabled && periodsEnabled }" :disabled="disabled || !periodsEnabled" @click="selectAll(false)">{{
-                    t("scaffold.periodClearAll")
-                }}</el-button>
+                <el-button
+                    :class="{ 'operation-lock': disabled && periodSelectionAvailable }"
+                    :disabled="disabled || !periodSelectionAvailable"
+                    @click="selectAll(false)"
+                    >{{ t("scaffold.periodClearAll") }}</el-button
+                >
             </div>
             <section v-for="group in groups" :key="group" class="scaffold-period-group">
                 <div class="scaffold-toolbar">
                     <h3>{{ groupLabel(group) }}</h3>
                     <el-button
-                        :class="{ 'operation-lock': disabled && periodsEnabled }"
-                        :disabled="disabled || !periodsEnabled"
+                        :class="{ 'operation-lock': disabled && periodSelectionAvailable }"
+                        :disabled="disabled || !periodSelectionAvailable"
                         @click="selectGroup(group, true)"
                         >{{ t("scaffold.selectGroup") }}</el-button
                     ><el-button
-                        :class="{ 'operation-lock': disabled && periodsEnabled }"
-                        :disabled="disabled || !periodsEnabled"
+                        :class="{ 'operation-lock': disabled && periodSelectionAvailable }"
+                        :disabled="disabled || !periodSelectionAvailable"
                         @click="selectGroup(group, false)"
                         >{{ t("scaffold.clearGroup") }}</el-button
                     >
                 </div>
                 <el-checkbox-group
                     :model-value="periods.templates"
-                    @update:model-value="periods.templates = $event.map(String)"
-                    :class="{ 'operation-lock': disabled && periodsEnabled }"
-                    :disabled="disabled || !periodsEnabled"
+                    @update:model-value="changeTemplates"
+                    :class="{ 'operation-lock': disabled && periodSelectionAvailable }"
+                    :disabled="disabled || !periodSelectionAvailable"
                 >
                     <!-- 空触发按键保留复选框原生空格键行为. -->
                     <el-tooltip
@@ -236,7 +284,7 @@ function groupLabel(group: string): string {
                         :trigger="['hover', 'focus']"
                         :trigger-keys="[]"
                     >
-                        <el-checkbox-button :value="item.id" :class="{ 'operation-lock': disabled && periodsEnabled }">
+                        <el-checkbox-button :value="item.id" :class="{ 'operation-lock': disabled && periodSelectionAvailable }">
                             {{ locale === "zh-cn" ? item.label : item.id }}
                         </el-checkbox-button>
                     </el-tooltip>
@@ -246,3 +294,17 @@ function groupLabel(group: string): string {
         <slot />
     </div>
 </template>
+
+<style scoped lang="scss">
+.scaffold-base-measure-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+</style>

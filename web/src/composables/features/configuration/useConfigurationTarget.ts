@@ -10,7 +10,8 @@ import type { BridgeClient, ConfigurationContext, Methods, ProjectSnapshot } fro
 import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { saveStateKey } from "@/features/configuration/context"
-import { createConfigurationDraft, initializeConfigurationCatalog, type ConfigurationOperation } from "@/features/configuration/draft"
+import { createConfigurationDraft, initializeConfigurationCatalog, type ConfigurationDraft, type ConfigurationOperation } from "@/features/configuration/draft"
+import { ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
 import { configurationDrafts, bindRecoveryDraft } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft } from "@/features/configuration/templateMeasureDraft"
 import { modelReadCache } from "@/features/model/modelReadCache"
@@ -18,11 +19,28 @@ import { sameModelTarget } from "@/features/model/modelTarget"
 import { reconcileProjectSnapshot } from "@/features/model/reconcileProjectSnapshot"
 import type {
     CalendarPreviewContext,
+    ScaffoldPeriodMeasureInfo,
     ScaffoldPeriodTemplate,
     TemplateMeasureDefinition,
     TemplateMeasureMode,
     TemplateQueryDefinition,
 } from "@/features/scaffold/contracts"
+
+const periodInventory = new WeakMap<ConfigurationDraft, readonly ScaffoldPeriodMeasureInfo[]>()
+
+/** 首次绑定和成功应用后以模型期间为准; 同目标刷新只回填未单独编辑的期间, 其余草稿不参与回填. */
+function bindPeriods(draft: ConfigurationDraft, entries: readonly ScaffoldPeriodMeasureInfo[], replaceSelection: boolean): void {
+    const previous = periodInventory.get(draft)
+    periodInventory.set(draft, entries)
+    const { baseMeasures, templates } = draft.periods
+    if (
+        !replaceSelection &&
+        (!previous || baseMeasures.length !== 1 || !samePeriodSelection(templates, ownedPeriodIds(selectedBasePeriods(baseMeasures, periodsByBase(previous)))))
+    )
+        return
+    const next = ownedPeriodIds(selectedBasePeriods(baseMeasures, periodsByBase(entries)))
+    if (!samePeriodSelection(templates, next)) draft.periods.templates = next
+}
 
 type ConfigurationTargetEmit = {
     (event: "updated", value: ProjectSnapshot): void
@@ -70,12 +88,14 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         context.value = value
         contextRevision = cache.revision.value
         let saved = drafts.get(value.targetId)
+        const initial = !saved
         if (!saved) {
             saved = createConfigurationDraft(locale.value)
             initializeConfigurationCatalog(saved, value.details)
             drafts.set(value.targetId, saved)
         }
         const remember = bindRecoveryDraft(props.bridge, value.project, saved, replaceMeasures ? "measures" : applied)
+        bindPeriods(saved, value.project.model.periodMeasures ?? [], initial || applied === "periods")
         if (saved.auxiliaryBaselineId !== value.project.baselineId) {
             saved.templateQueries = []
             saved.auxiliaryBaselineId = value.project.baselineId

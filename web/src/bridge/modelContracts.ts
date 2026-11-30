@@ -12,6 +12,7 @@ import type {
     TemplateMeasureMode,
     ScaffoldCalendarOptions,
     CalendarRelationshipResolution,
+    ScaffoldPeriodMeasureInfo,
     ScaffoldPeriodOptions,
     UdfSelection,
 } from "@/features/scaffold/contracts"
@@ -30,6 +31,8 @@ export interface ModelConfigurationRequest {
     sample?: SampleDataOptions | null
     calendar?: ScaffoldCalendarOptions | null
     periods?: ScaffoldPeriodOptions | null
+    /** 单选和多选均需明确确认移除所选基础度量下未勾选的现有期间. */
+    allowPeriodRemoval?: boolean
     udfs?: UdfSelection[] | null
     allowCompatibilityUpgrade?: boolean
     /** 仅后台请求用此字段明确同意替换; 桌面界面由宿主弹窗独立确认. */
@@ -295,6 +298,7 @@ export interface ProjectSnapshot {
         }[]
         functions: { name: string; expression: string; description: string | null }[]
         periods?: ScaffoldPeriodOptions | null
+        periodMeasures?: ScaffoldPeriodMeasureInfo[]
         /** 宿主完整核验的模板参数和来源模式, 用于首次初始化当前目标草稿. */
         templateMeasureConfiguration?: { mode: TemplateMeasureMode; measures: TemplateMeasureDefinition[] } | null
         /** 宿主核验的同名表和命名表达式, 只保留固定目录 ID. */

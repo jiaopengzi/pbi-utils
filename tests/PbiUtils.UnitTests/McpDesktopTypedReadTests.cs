@@ -112,6 +112,42 @@ public sealed class McpDesktopTypedReadTests
         Assert.Equal(3, value.Project.Model.Tables.Count);
     }
 
+    /// <summary>已生成期间可按当前模型基线分页读取, 只返回基础度量、期间标识和实际输出名称.</summary>
+    [Fact]
+    public async Task TypedPeriodMeasuresAreAvailableAsBoundedPages()
+    {
+        var snapshot = Snapshot();
+        snapshot = snapshot with
+        {
+            Model = snapshot.Model with
+            {
+                PeriodMeasures =
+                [
+                    new("First", "AC", "First.00.AC"),
+                    new("Second", "PD", "Second.01.PD")
+                ]
+            }
+        };
+        var value = ModelConfigurationContext.Create("target", snapshot, false);
+        await using var runtime = Runtime(new(new(value, false, null, false, 7)));
+        var first = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "periodMeasures", limit = 1 } });
+        Assert.False(first.IsError);
+        var page = first.StructuredContent!.Value;
+        Assert.Equal(2, page.GetProperty("total").GetInt32());
+        Assert.Equal(1, page.GetProperty("nextOffset").GetInt32());
+        var item = page.GetProperty("items")[0];
+        Assert.Equal("First", item.GetProperty("baseMeasure").GetString());
+        Assert.Equal("AC", item.GetProperty("templateId").GetString());
+        Assert.Equal("First.00.AC", item.GetProperty("name").GetString());
+        Assert.DoesNotContain("SECRET_EXPRESSION", page.GetRawText());
+        var second = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "periodMeasures", offset = 1, projectId = "p", baselineId = "b" } });
+        Assert.False(second.IsError);
+        Assert.Equal("Second", second.StructuredContent!.Value.GetProperty("items")[0].GetProperty("baseMeasure").GetString());
+        var stale = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "periodMeasures", offset = 1, projectId = "p", baselineId = "stale" } });
+        Assert.True(stale.IsError);
+        Assert.Equal("STALE_BASELINE", stale.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
+    }
+
     /// <summary>真实打开工程包装须保留 opened 事实, 内部 EntryPath 的 JsonIgnore 保持有效.</summary>
     [Fact]
     public async Task TypedDesktopOpenKeepsOpenedFactWhileSummarizingProject()

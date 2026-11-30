@@ -27,6 +27,16 @@ public static class PeriodValidation
         foreach (var id in periods.Templates) if (string.IsNullOrWhiteSpace(id) || id.Length > 100 || id.Any(char.IsControl)) throw Invalid();
     }
 
+    /// <summary>验证当前模型的期间应用范围, 批量替换至少选择一个期间.</summary>
+    /// <param name="periods">本次应用的期间设置与基础度量值选择.</param>
+    /// <exception cref="AppException">输入超出限制或批量期间为空.</exception>
+    public static void ValidateModelSelection(ScaffoldPeriodOptions periods)
+    {
+        Validate(periods);
+        if (periods.BaseMeasures.Length > 1 && periods.Templates.Length == 0)
+            throw new AppException("INVALID_PERIOD_OPTIONS", "批量替换时间智能至少需要选择一个期间", 2);
+    }
+
     /// <summary>保留原创建及配置入口的稳定输入错误, 不包含任意用户内容.</summary>
     private static AppException Invalid() => new("INVALID_SCAFFOLD_REQUEST", "脚手架参数无效, 请检查模板、名称、日期及选择内容");
 }

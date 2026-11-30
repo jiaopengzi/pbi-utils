@@ -24,6 +24,10 @@ function desktopContext(): ConfigurationContext {
             projectPath: "model://refresh-desktop-handle",
             connection: { kind: "desktop", label: "Power BI Desktop", instanceId: "refresh-instance" },
             hasPendingChanges: false,
+            model: {
+                ...structuredClone(previewProject.model),
+                periodMeasures: [{ baseMeasure: "Revenue", templateId: "D3", name: "Revenue previous day" }],
+            },
         },
         details: {
             tables: [
@@ -95,7 +99,7 @@ it("Desktop 外部变化后先刷新再一次应用, 保留同目标草稿并提
     const fixture = await setup()
     try {
         const draft = fixture.step().props("periods")
-        draft.templates = ["D1"]
+        draft.templates = ["D3", "D1"]
         draft.folder = "用户编辑的目录"
         fixture.change({ ...fixture.context(), project: { ...fixture.context().project, baselineId: "external-refresh-baseline" } })
         await fixture.apply().trigger("click")
@@ -104,7 +108,7 @@ it("Desktop 外部变化后先刷新再一次应用, 保留同目标草稿并提
         expect(fixture.applied[0]).toMatchObject({
             targetId: "refresh-desktop-target",
             baselineId: "external-refresh-baseline",
-            request: { periods: { templates: ["D1"], folder: "用户编辑的目录" } },
+            request: { periods: { templates: ["D3", "D1"], folder: "用户编辑的目录" } },
         })
         expect(fixture.step().props("periods")).toBe(draft)
         expect(fixture.step().props("previewContext")).toEqual({ kind: "model", targetId: "refresh-desktop-target", baselineId: "external-refresh-baseline" })
@@ -118,9 +122,10 @@ it("最新模型已删除原基础度量时按新目录校验, 保留草稿且�
     const fixture = await setup()
     try {
         const latest = fixture.context()
+        fixture.step().props("periods").templates.push("D1")
         fixture.change({
             ...latest,
-            project: { ...latest.project, baselineId: "removed-measure" },
+            project: { ...latest.project, baselineId: "removed-measure", model: { ...latest.project.model, periodMeasures: [] } },
             details: { ...latest.details, tables: latest.details.tables.map((table) => Object.assign({}, table, { measures: [] })) },
         })
         await fixture.apply().trigger("click")
@@ -128,6 +133,41 @@ it("最新模型已删除原基础度量时按新目录校验, 保留草稿且�
         expect(fixture.applied).toHaveLength(0)
         expect(fixture.step().props("periods").baseMeasures).toEqual(["Revenue"])
         expect(fixture.wrapper.find('[data-scaffold-invalid="true"]').exists()).toBe(true)
+    } finally {
+        fixture.wrapper.unmount()
+    }
+})
+
+it("同目标刷新仅更新未编辑的期间集合并保留显示文件夹, 已编辑选择仍可继续调整", async () => {
+    const fixture = await setup()
+    try {
+        const checkedPeriods = () =>
+            fixture.wrapper.findAll<HTMLInputElement>('.scaffold-period-group input[type="checkbox"]:checked').map((input) => input.element.value)
+        const draft = fixture.step().props("periods")
+        draft.folder = "用户编辑的目录"
+        const latest = fixture.context()
+        const next = {
+            ...latest.project,
+            baselineId: "refreshed-periods",
+            model: {
+                ...latest.project.model,
+                periodMeasures: [{ baseMeasure: "Revenue", templateId: "D1", name: "Revenue refreshed measure" }],
+            },
+        }
+        fixture.change({ ...latest, project: next })
+        await fixture.wrapper.setProps({ project: next })
+        await flushPromises()
+        expect(fixture.step().props("periods")).toBe(draft)
+        expect(draft).toMatchObject({ templates: ["D1"], folder: "用户编辑的目录" })
+        expect(checkedPeriods()).toEqual(["D1"])
+
+        draft.templates = ["D2"]
+        const removed = { ...next, baselineId: "externally-removed-periods", model: { ...next.model, periodMeasures: [] } }
+        fixture.change({ ...latest, project: removed })
+        await fixture.wrapper.setProps({ project: removed })
+        await flushPromises()
+        expect(draft.templates).toEqual(["D2"])
+        expect(checkedPeriods()).toEqual(["D2"])
     } finally {
         fixture.wrapper.unmount()
     }

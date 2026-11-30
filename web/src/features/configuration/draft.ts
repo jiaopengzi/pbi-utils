@@ -107,6 +107,8 @@ export function configurationSections(draft: ConfigurationDraft, locale: AppLoca
             (!section || section === "periods") && draft.periodsEnabled
                 ? {
                       ...draft.periods,
+                      baseMeasures: [...draft.periods.baseMeasures],
+                      templates: [...draft.periods.templates],
                       unitMarker: draft.periods.enableUnitMarker || validUnitMarker(draft.periods.unitMarker) ? draft.periods.unitMarker : defaultUnitMarker,
                   }
                 : null,

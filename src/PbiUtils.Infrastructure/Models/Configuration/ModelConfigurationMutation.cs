@@ -178,7 +178,7 @@ internal static class ModelConfigurationMutation
         if (effectivePeriods is not null && periodDateBefore is not null
             && model.Tables.Find(effectivePeriods.DateTable)?.Columns.Any(column => ReferenceEquals(column, periodDateBefore)) == true)
             effectivePeriods = effectivePeriods with { DateColumn = periodDateBefore.Name };
-        var periodChanges = ScaffoldPeriodMeasures.Apply(model, effectivePeriods, configuration: true);
+        var periodChanges = ScaffoldPeriodMeasures.Apply(model, effectivePeriods, configuration: true, allowRemoval: request.AllowPeriodRemoval);
         changedTables.UnionWith(periodChanges.Where(ownedPeriodParents.Contains));
         if (plan.Udfs.Functions.Count > 0)
         {

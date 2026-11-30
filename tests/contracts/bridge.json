@@ -358,6 +358,52 @@
     }
   },
   {
+    "id": "configuration-period-removal-contract",
+    "method": "configuration.apply",
+    "params": {
+      "targetId": "contract-target",
+      "baselineId": "before",
+      "section": "calendar",
+      "request": {
+        "periods": {
+          "dateTable": "Calendar",
+          "dateColumn": "dates",
+          "measureTable": "Measure",
+          "baseMeasures": ["Sales"],
+          "templates": []
+        },
+        "allowPeriodRemoval": true
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供共享模型配置"
+    }
+  },
+  {
+    "id": "configuration-period-batch-replacement-contract",
+    "method": "configuration.apply",
+    "params": {
+      "targetId": "contract-target",
+      "baselineId": "before",
+      "section": "calendar",
+      "request": {
+        "periods": {
+          "dateTable": "Calendar",
+          "dateColumn": "dates",
+          "measureTable": "Measure",
+          "baseMeasures": ["Sales", "Costs"],
+          "templates": ["AC", "PD", "YTD"]
+        },
+        "allowPeriodRemoval": true
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供共享模型配置"
+    }
+  },
+  {
     "id": "configuration-auxiliary-replacement-contract",
     "method": "configuration.apply",
     "params": {

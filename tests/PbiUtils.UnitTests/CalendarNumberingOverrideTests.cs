@@ -262,7 +262,7 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         Assert.NotNull(actual);
         Assert.Equal("C01_Dates", actual.DateColumn);
         Assert.All(ScaffoldPeriodMeasures.ReadOwned(model), output => Assert.True(ModelConfigurationOwnership.IsOwned(output.Measure, output.Measure.Annotations)));
-        ScaffoldPeriodMeasures.Apply(model, actual with { Templates = [] }, configuration: true);
+        ScaffoldPeriodMeasures.Apply(model, actual with { Templates = [] }, configuration: true, allowRemoval: true);
         Assert.Equal("Sales", Assert.Single(consumer.Measures).Name);
     }
 

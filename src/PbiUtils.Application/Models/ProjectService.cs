@@ -34,6 +34,9 @@ public sealed record ModelInfo(string Name, int CompatibilityLevel, string Cultu
     /// <summary>当前模型中的配置表角色, 仅用于识别生成的查值公式, 不提供文件能力.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? TemplateConfigTable { get; init; }
+
+    /// <summary>当前模型中按基础度量核验的实际生成输出, 与最近一次应用设置独立.</summary>
+    public IReadOnlyList<ScaffoldPeriodMeasureInfo> PeriodMeasures { get; init; } = [];
 }
 /// <summary>报表视觉对象, 坐标缺失时保持 null.</summary>
 public sealed record VisualInfo(string Id, string Type, double? X, double? Y, double? Width, double? Height);

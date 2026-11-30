@@ -13,6 +13,7 @@ import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, requiresModelVerification } from "@/bridge/modelAccess"
 import { configurationRequest, sectionEnabled, type ConfigurationOperation, type ConfigurationSection } from "@/features/configuration/draft"
 import { sameConfigurationTarget, saveStateKey } from "@/features/configuration/context"
+import { canApplyPeriods, deselectedPeriodNames } from "@/features/configuration/periodSelections"
 import { isTemplateMeasureDraftStale, selectTemplateMeasureMode } from "@/features/configuration/templateMeasureDraft"
 import { configurationRecoveryKey } from "@/features/configuration/saveStatus"
 import { scaffoldValidationKey, scaffoldValidationPrefixKey } from "@/features/scaffold/validationContext"
@@ -63,12 +64,20 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         committed = ref(false),
         cancelling = ref(false)
     const relationshipWarning = shallowRef<{ table: string; conflicts: CalendarRelationshipConflict[] }>()
+    const periodRemoval = shallowRef<string[]>()
     let resolveWarning: ((value?: CalendarRelationshipResolution[]) => void) | undefined
+    let resolvePeriodRemoval: ((confirmed: boolean) => void) | undefined
     /** 手动关闭取消本次应用, 提交方案仅恢复发起预检的操作. */
     function finishWarning(value?: CalendarRelationshipResolution[]) {
         relationshipWarning.value = undefined
         resolveWarning?.(value)
         resolveWarning = undefined
+    }
+    /** 只结束本轮期间删除确认; 关闭、换目标或卸载均按取消处理. */
+    function finishPeriodRemoval(confirmed = false): void {
+        periodRemoval.value = undefined
+        resolvePeriodRemoval?.(confirmed)
+        resolvePeriodRemoval = undefined
     }
     const formLocked = computed(() => busy.value || childBusy.value || props.externalLocked === true)
     const locked = computed(() => formLocked.value || dialog.value)
@@ -86,6 +95,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             !locked.value &&
             canWrite.value &&
             sectionEnabled(draft.value, operation) &&
+            (operation !== "periods" || canApplyPeriods(draft.value.periods, context.value?.project.model.periodMeasures ?? [])) &&
             (operation !== "auxiliary" ||
                 (hasCurrentContext() && !auxiliaryTableIssue({ ...draft.value, templateQueryDefinitions: auxiliaryQueries.value }))) &&
             (operation !== "measures" || canApplyMeasureMode(context.value)) &&
@@ -130,7 +140,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         { deep: true, flush: "sync" },
     )
     useOperationMessage(() =>
-        busy.value && !relationshipWarning.value
+        busy.value && !relationshipWarning.value && !periodRemoval.value
             ? {
                   message: t(committed.value ? "configuration.committing" : "configuration.working"),
                   cancel: requestId.value ? cancel : undefined,
@@ -154,6 +164,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         const own = ++generation
         const original = props.project
         finishWarning()
+        finishPeriodRemoval()
         clearForLoad()
         busy.value = true
         error.value = ""
@@ -275,6 +286,11 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 emit("updated", current.project)
                 return
             }
+            const inventory = current.project.model.periodMeasures ?? []
+            if (operation === "periods" && !canApplyPeriods(draft.value.periods, inventory)) {
+                emit("updated", current.project)
+                return
+            }
             const request = configurationRequest(draft.value, locale.value, operation)
             if (operation === "auxiliary") Object.assign(request, auxiliaryTableRequest(auxiliaryQueries.value, draft.value))
             const problem = validateConfiguration({
@@ -326,6 +342,16 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                     if (!choices || disposed || own !== generation || cancelling.value || !props.active) return
                     request.calendarRelationships = choices
                 }
+            }
+            const removals = deselectedPeriodNames(request.periods, inventory)
+            if (removals.length) {
+                requestId.value = ""
+                periodRemoval.value = removals
+                const confirmed = await new Promise<boolean>((resolve) => {
+                    resolvePeriodRemoval = resolve
+                })
+                if (!confirmed || disposed || own !== generation || cancelling.value || !props.active || props.section !== "calendar") return
+                request.allowPeriodRemoval = true
             }
             const pending = props.bridge.request(
                 "configuration.apply",
@@ -436,11 +462,15 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             props.project.connection?.instanceId,
             props.project.connection?.modelId,
         ],
-        () => finishWarning(),
+        () => {
+            finishWarning()
+            finishPeriodRemoval()
+        },
         { flush: "sync" },
     )
     onBeforeUnmount(() => {
         finishWarning()
+        finishPeriodRemoval()
         disposed = true
         generation++
         if (requestId.value && !committed.value) void props.bridge.request("request.cancel", { requestId: requestId.value }).promise.catch(() => undefined)
@@ -457,6 +487,8 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         visibleError,
         relationshipWarning,
         finishWarning,
+        periodRemoval,
+        finishPeriodRemoval,
         canWrite,
         previewContext,
         canApply,

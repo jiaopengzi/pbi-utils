@@ -17,6 +17,7 @@ import type { BridgeClient } from "@/bridge/client"
 import type {
     CalendarPreviewContext,
     ScaffoldCalendarOptions,
+    ScaffoldPeriodMeasureInfo,
     ScaffoldPeriodOptions,
     ScaffoldPeriodTemplate,
     TemplateDetails,
@@ -33,6 +34,7 @@ const props = withDefaults(
         operationLocked?: boolean
         definitions: ScaffoldPeriodTemplate[]
         details?: TemplateDetails
+        periodMeasures?: readonly ScaffoldPeriodMeasureInfo[]
         measures: TemplateMeasureDefinition[]
         bridge?: BridgeClient
         previewContext?: CalendarPreviewContext
@@ -94,6 +96,7 @@ watch(
             :disabled="disabled"
             :definitions="definitions"
             :details="details"
+            :period-measures="periodMeasures"
             :measures="independent ? [] : measures"
             :independent="independent"
             :show-enable-switch="showEnableSwitch"

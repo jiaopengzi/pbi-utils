@@ -163,10 +163,19 @@ class CalendarTransport implements Transport {
     /** 用同一目标和新基线返回全量能力目录, 验证回读不会以目录覆盖已编辑草稿. */
     completeApply(): void {
         if (!this.heldApply) throw new Error("No held calendar application")
+        const periods = this.applications.at(-1)?.request.periods
+        const model = this.context.project.model
+        const periodMeasures = periods?.baseMeasures.flatMap((baseMeasure) =>
+            periods.templates.map((templateId) => ({ baseMeasure, templateId, name: `${baseMeasure} ${templateId}` })),
+        )
         this.context = {
             ...this.context,
             noChanges: this.noChanges,
-            project: { ...this.context.project, baselineId: `calendar-baseline-${this.applications.length + 1}` },
+            project: {
+                ...this.context.project,
+                baselineId: `calendar-baseline-${this.applications.length + 1}`,
+                model: periodMeasures ? { ...model, periodMeasures } : model,
+            },
         }
         this.reply(this.heldApply, this.context)
         this.heldApply = undefined
