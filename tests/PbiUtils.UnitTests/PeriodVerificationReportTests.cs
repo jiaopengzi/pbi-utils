@@ -55,7 +55,8 @@ public sealed class PeriodVerificationReportTests
         Assert.True(relationship.IsActive);
         Assert.Same(model.Tables["事实"].Columns["日期"], relationship.FromColumn);
         Assert.Same(model.Tables["日期"].Columns["日期"], relationship.ToColumn);
-        Assert.Equal(["实际值", "预设值", "判定"], model.Tables["核验"].CalculationGroup.CalculationItems
+        var calculationItems = model.Tables["核验"].CalculationGroup.CalculationItems;
+        Assert.Equal(["实际值", "预设值", "判定"], calculationItems
             .OrderBy(item => item.Ordinal).Select(item => item.Name));
         var pages = Path.Combine(report, "definition", "pages");
         var pageId = Read(Path.Combine(pages, "pages.json")).GetProperty("activePageName").GetString()!;
@@ -77,9 +78,15 @@ public sealed class PeriodVerificationReportTests
         Assert.Equal("datetime'2026-11-27T00:00:00'", dateValue.GetProperty("Literal").GetProperty("Value").GetString());
 
         var visuals = Directory.GetFiles(Path.Combine(pages, pageId, "visuals"), "visual.json", SearchOption.AllDirectories)
-            .Select(path => Read(path).GetProperty("visual")).ToArray();
-        var visual = Assert.Single(visuals, item => item.GetProperty("visualType").GetString() == "pivotTable");
-        AssertReportBrand(report, Assert.Single(visuals, item => item.GetProperty("visualType").GetString() == "image"));
+            .Select(Read).ToArray();
+        var matrix = Assert.Single(visuals, item => item.GetProperty("visual").GetProperty("visualType").GetString() == "pivotTable");
+        var visual = matrix.GetProperty("visual");
+        var matrixMeasureFilters = matrix.GetProperty("filterConfig").GetProperty("filters").EnumerateArray()
+            .Select(item => item.GetProperty("field"))
+            .Where(field => field.TryGetProperty("Measure", out _))
+            .Select(field => field.GetProperty("Measure")).ToArray();
+        AssertReportBrand(report, Assert.Single(visuals.Select(item => item.GetProperty("visual")),
+            item => item.GetProperty("visualType").GetString() == "image"));
         var valueOptions = visual.GetProperty("objects").GetProperty("values")[0].GetProperty("properties");
         Assert.Equal("true", valueOptions.GetProperty("valuesOnRow").GetProperty("expr").GetProperty("Literal").GetProperty("Value").GetString());
         var query = visual.GetProperty("query").GetProperty("queryState");
@@ -89,11 +96,22 @@ public sealed class PeriodVerificationReportTests
         var expected = ScaffoldTimeIntelligence.Generate("销售额", new("日期", "日期", "事实", ["销售额"], ids, EnableUnitMarker: true));
         var values = query.GetProperty("Values").GetProperty("projections");
         Assert.Equal(51, values.GetArrayLength());
+        Assert.Equal(values.GetArrayLength(), matrixMeasureFilters.Length);
         for (var index = 0; index < expected.Count; index++)
         {
             var measure = expected[index];
-            AssertField(values[index].GetProperty("field").GetProperty("Measure"), "事实", measure.Name);
-            Assert.Equal(measure.Expression.Trim().ReplaceLineEndings(), model.Tables["事实"].Measures[measure.Name].Expression.Trim().ReplaceLineEndings());
+            var projection = values[index];
+            AssertField(projection.GetProperty("field").GetProperty("Measure"), "事实", measure.Name);
+            Assert.Equal("事实." + measure.Name, projection.GetProperty("queryRef").GetString());
+            Assert.Equal(measure.Name, projection.GetProperty("nativeQueryRef").GetString());
+            var measureFilter = Assert.Single(matrixMeasureFilters, field => field.GetProperty("Property").GetString() == measure.Name);
+            AssertField(measureFilter, "事实", measure.Name);
+            var savedMeasure = model.Tables["事实"].Measures[measure.Name];
+            Assert.Equal(@"时间智能\销售额", savedMeasure.DisplayFolder);
+            Assert.Equal(measure.Expression.Trim().ReplaceLineEndings(), savedMeasure.Expression.Trim().ReplaceLineEndings());
+            var selectedMeasure = $"ISSELECTEDMEASURE ( [{measure.Name}] )";
+            Assert.Contains(selectedMeasure, calculationItems["预设值"].Expression, StringComparison.Ordinal);
+            Assert.Contains(selectedMeasure, calculationItems["判定"].Expression, StringComparison.Ordinal);
         }
     }
 

@@ -44,9 +44,9 @@ internal static class ScaffoldPeriodConfiguration
             if (owned.Length == 0) return null;
             var bases = owned.Select(value => value.BaseMeasure).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var templates = owned.Select(value => value.TemplateId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            var (Measure, BaseMeasure, _, marker) = owned[0];
-            if (owned.Any(value => value.UnitMarker != marker)) return null;
-            var suffix = "\\" + BaseMeasure;
+            var (Measure, BaseMeasure, _, marker, enableUnit, usesRawBaseFolder) = owned[0];
+            if (owned.Any(value => value.UnitMarker != marker || value.EnableUnitMarker != enableUnit)) return null;
+            var suffix = "\\" + (usesRawBaseFolder ? BaseMeasure : ScaffoldTimeIntelligence.GeneratedFolderLeaf(BaseMeasure, marker));
             if (Measure.DisplayFolder?.EndsWith(suffix, StringComparison.Ordinal) != true) return null;
             var folder = Measure.DisplayFolder[..^suffix.Length];
             var numbers = Digits(owned.Where(value => !value.TemplateId.EndsWith('%')).Select(value => value.Measure));
@@ -55,7 +55,7 @@ internal static class ScaffoldPeriodConfiguration
             ScaffoldPeriodOptions? result = null;
             foreach (var date in model.Tables.SelectMany(table => table.Columns).Where(column => column.DataType == TOM.DataType.DateTime))
             {
-                var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, Measure.Table.Name, bases, templates, folder, numbers, percents, marker is not null);
+                var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, Measure.Table.Name, bases, templates, folder, numbers, percents, enableUnit);
                 if (marker is not null) options = options with { UnitMarker = marker };
                 if (!Matches(model, options, owned)) continue;
                 if (result is not null) return null;
@@ -82,7 +82,7 @@ internal static class ScaffoldPeriodConfiguration
     }
 
     /// <summary>核对日期角色、基础度量、全部生成角色以及精确公式/格式/目录, 选项本身不是生成归属.</summary>
-    private static bool Matches(TOM.Model model, ScaffoldPeriodOptions options, (TOM.Measure Measure, string BaseMeasure, string TemplateId, string? UnitMarker)[] owned)
+    private static bool Matches(TOM.Model model, ScaffoldPeriodOptions options, ScaffoldPeriodMeasures.OwnedPeriod[] owned)
     {
         if (options.BaseMeasures is null || options.Templates is null || options.BaseMeasures.Length > 200 || options.Templates.Length > 51
             || options.NumberDigits is < 0 or > 8 || options.PercentDigits is < 0 or > 8 || options.Templates.Any(id => !TemplateIds.Contains(id))
@@ -94,9 +94,12 @@ internal static class ScaffoldPeriodConfiguration
         var expected = options.BaseMeasures.SelectMany(basis => ScaffoldTimeIntelligence.Generate(basis, options, model.Tables.Select(table => table.Name))
             .Select(value => (Value: value, Base: basis))).ToArray();
         return expected.Length == owned.Length && expected.All(value => owned.Any(actual => actual.BaseMeasure == value.Base
-            && actual.UnitMarker == (options.EnableUnitMarker ? options.UnitMarker : null) && actual.TemplateId == value.Value.TemplateId && actual.Measure.Name == value.Value.Name && actual.Measure.Table.Name == options.MeasureTable
+            && actual.TemplateId == value.Value.TemplateId && actual.Measure.Table.Name == options.MeasureTable
+            && actual.EnableUnitMarker == options.EnableUnitMarker
+            && actual.UnitMarker == (actual.UsesRawBaseFolder && !options.EnableUnitMarker ? null : options.UnitMarker)
             && Normalize(actual.Measure.Expression) == Normalize(value.Value.Expression) && actual.Measure.FormatString == value.Value.FormatString
-            && actual.Measure.DisplayFolder == value.Value.Folder));
+            // 名称已按各自归属版本严格核验. 回读以实际角色、公式、格式和对应版本的目录为准.
+            && actual.Measure.DisplayFolder == (actual.UsesRawBaseFolder ? options.Folder + "\\" + value.Base : value.Value.Folder)));
     }
 
     /// <summary>旧对象只接受生成器支持的精度, 缺少该数值类别时使用默认2; 不猜测自定义格式.</summary>

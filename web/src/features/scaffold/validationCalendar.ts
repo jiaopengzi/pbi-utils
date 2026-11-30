@@ -7,9 +7,12 @@
  */
 import type { ScaffoldCalendarOptions } from "./contracts"
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "./validationTypes"
+import { defaultUnitMarker } from "./auxiliaryTables"
 import { calendarColumnOutputName, calendarDateColumn, calendarFields, calendarNeedsLunar, selectedCalendarFields } from "./calendarFields"
 import { isCalendarStatus, workdayBudget } from "./workdayImport"
 import { absent, blank, controls, date, integer, issue, nameKey, objectName, text, validUnitMarker } from "./validationRules"
+
+const percentMarker = ".%"
 /** 日期配置与覆盖按当前启用类型检查, 所有列表错误使用一开始的行号定位. */
 export function calendarIssue(calendar: ScaffoldCalendarOptions | null): ScaffoldValidationIssue | undefined {
     if (absent(calendar)) return undefined
@@ -63,7 +66,11 @@ export function calendarIssue(calendar: ScaffoldCalendarOptions | null): Scaffol
     return undefined
 }
 
-/** 时间智能单独启用即可使用模板实际日期, 只从已读元数据和启用的新增配置判断确定失效的绑定. */
+/**
+ * 校验时间智能选择和实际生成名称的长度, 只从已读元数据及启用的新增配置判断失效绑定.
+ * @param input 本次实际启用的配置、已读模板元数据及模板目录.
+ * @returns 首个能确定的字段问题, 或 undefined.
+ */
 export function periodsIssue(
     input: Pick<ScaffoldValidationInput, "periods" | "calendar" | "measures" | "details" | "periodDefinitions">,
 ): ScaffoldValidationIssue | undefined {
@@ -100,19 +107,25 @@ export function periodsIssue(
     if (!text(periods.folder, 200)) return issue("calendar", "periodFolder", "Text", undefined, { max: 200 })
     if (!integer(periods.numberDigits, 0, 8)) return issue("calendar", "periodNumberDigits", "Range", undefined, { min: 0, max: 8 })
     if (!integer(periods.percentDigits, 0, 8)) return issue("calendar", "periodPercentDigits", "Range", undefined, { min: 0, max: 8 })
-    const marker = periods.enableUnitMarker ? periods.unitMarker : ""
-    if (periods.enableUnitMarker && !validUnitMarker(marker)) return issue("calendar", "periodUnitMarker", "UnitMarker")
-    if (
-        periods.baseMeasures.some((name) =>
-            periods.templates.some((id) => {
-                const hasSuffix = marker && nameKey(name).endsWith(nameKey(marker))
-                const percent = id.endsWith(".%")
-                const suffixLength = percent && hasSuffix ? -marker.length : percent || name.includes(".%") || hasSuffix ? 0 : marker.length
-                return 4 + id.length + name.length + suffixLength > 200
-            }),
-        )
-    )
-        return issue("calendar", "periodBaseMeasures", "PeriodName")
+    const includesPercentMarker = typeof periods.unitMarker === "string" && periods.unitMarker.includes(percentMarker)
+    if (periods.enableUnitMarker && includesPercentMarker) return issue("calendar", "periodUnitMarker", "PeriodUnitPercentMarker")
+    const configuredMarker = !includesPercentMarker && validUnitMarker(periods.unitMarker) ? periods.unitMarker : ""
+    if (periods.enableUnitMarker && configuredMarker === "") return issue("calendar", "periodUnitMarker", "UnitMarker")
+    if (periods.templates.length > 0) {
+        const unitMarkers = [nameKey(configuredMarker), nameKey(defaultUnitMarker)].filter(Boolean).toSorted((a, b) => b.length - a.length)
+        for (const name of periods.baseMeasures) {
+            const { stem, unitLength, hasPercent } = periodBaseParts(name, unitMarkers)
+            if (blank(stem)) return issue("calendar", "periodBaseMeasures", "Name")
+            const numericUnitLength = unitLength || (periods.enableUnitMarker ? configuredMarker.length : 0)
+            if (
+                periods.templates.some((id) => {
+                    const markerLength = id.endsWith(percentMarker) ? 0 : hasPercent ? percentMarker.length : numericUnitLength
+                    return stem.length + 4 + id.length + markerLength > 200
+                })
+            )
+                return issue("calendar", "periodBaseMeasures", "PeriodName")
+        }
+    }
     if (details) {
         const table = details.tables.find((item) => nameKey(item.name) === nameKey(periods.dateTable))
         const generated = !!calendar && nameKey(calendar.tableName) === nameKey(periods.dateTable)
@@ -140,4 +153,27 @@ export function periodsIssue(
         if (periods.baseMeasures.some((name) => !available.has(nameKey(name)))) return issue("calendar", "periodBaseMeasures", "Binding")
     }
     return undefined
+}
+
+/**
+ * 读取可继承的单位后缀和固定标记, 与宿主保持同一名称长度预算. 用户业务名称本身不在此改写.
+ * @param name 已通过对象名称校验的基础度量值.
+ * @param unitMarkers 按长度降序排列且已转换为忽略大小写比较键的非空单位标记.
+ * @returns 用于生成长度检查的名称主体、紧邻主体的单位标记长度及内含百分比标记事实.
+ */
+function periodBaseParts(name: string, unitMarkers: string[]): { stem: string; unitLength: number; hasPercent: boolean } {
+    let stem = nameKey(name).replaceAll(percentMarker, "")
+    let unitLength = 0
+    const hasPercent = name.includes(percentMarker)
+    while (stem) {
+        const marker = unitMarkers.find((candidate) => stem.endsWith(candidate))
+        if (!marker) break
+        unitLength = marker.length
+        stem = stem.slice(0, -unitLength)
+    }
+    if (stem.includes(defaultUnitMarker)) {
+        unitLength = defaultUnitMarker.length
+        stem = stem.replaceAll(defaultUnitMarker, "")
+    }
+    return { stem, unitLength, hasPercent }
 }

@@ -108,12 +108,12 @@ public sealed partial class DaxGenerationStyleTests
 
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
 
-        var expression = measures.Measures["00_AC_Sales"].Expression;
+        var expression = measures.Measures["Sales.00.AC"].Expression;
         Assert.Contains("VAR SelectedEndDate2 =", expression);
         Assert.EndsWith("\nRETURN\n    Result2", expression, StringComparison.Ordinal);
         Assert.NotNull(ScaffoldPeriodConfiguration.Read(database.Model));
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
-        Assert.Equal(expression, measures.Measures["00_AC_Sales"].Expression);
+        Assert.Equal(expression, measures.Measures["Sales.00.AC"].Expression);
     }
 
     /// <summary>经典同比率新增 Result 变量也须避开完整模型表名, 原基础指标及日期引用保持不变.</summary>

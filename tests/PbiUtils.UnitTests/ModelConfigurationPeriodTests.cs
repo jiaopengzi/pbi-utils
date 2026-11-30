@@ -46,10 +46,88 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(1, periods.GetProperty("percentDigits").GetInt32());
         Assert.True(periods.GetProperty("enableUnitMarker").GetBoolean());
         Assert.Equal(".金额", periods.GetProperty("unitMarker").GetString());
-        Assert.Contains("02_ΔPD_销售额.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+        Assert.Contains("销售额.02.ΔPD.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
         ScaffoldPeriodMeasures.Apply(copy.Model, options with { EnableUnitMarker = false }, configuration: true);
-        Assert.Contains("02_ΔPD_销售额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
-        Assert.DoesNotContain("02_ΔPD_销售额.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+        Assert.Contains("销售额.02.ΔPD", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+        Assert.DoesNotContain("销售额.02.ΔPD.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+    }
+
+    /// <summary>旧命名只在明确应用时原位更新, 发生新旧引用冲突前保留旧定义.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void ReapplyUpdatesVerifiedPreviousNamesAndProtectsModelReferences(int schemaVersion, bool referenced)
+    {
+        using var database = Database();
+        var options = Options(["AC"]) with { BaseMeasures = ["销售额.单位"], EnableUnitMarker = true };
+        var table = database.Model.Tables["销售"];
+        table.Measures["销售额"].Name = "销售额.单位";
+        ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
+        const string currentName = "销售额.00.AC.单位";
+        var output = table.Measures[currentName];
+        var previousName = schemaVersion == 1 ? "00_AC_销售额.单位" : "销售额.单位.00.AC";
+        output.Name = previousName;
+        output.Description = "保留说明";
+        if (schemaVersion == 1) output.DisplayFolder = "时间智能\\销售额.单位";
+        output.Annotations["PbiUtils.TimeIntelligence.v1"].Value = $$"""{"SchemaVersion":{{schemaVersion}},"BaseMeasure":"销售额.单位","TemplateId":"AC","UnitMarker":".单位","EnableUnitMarker":true}""";
+        ModelConfigurationOwnership.Mark(output, output.Annotations);
+        var lineage = output.LineageTag;
+        Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
+
+        if (referenced)
+        {
+            table.Measures.Add(new TOM.Measure { Name = "Consumer", Expression = $"[{previousName}]" });
+            var before = TOM.JsonSerializer.SerializeDatabase(database);
+            Assert.Equal("CONFIGURATION_PERIOD_REFERENCED", Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true)).Code);
+            Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+            return;
+        }
+
+        ScaffoldPeriodMeasures.Apply(database.Model, options with { EnableUnitMarker = false }, configuration: true);
+        Assert.Null(table.Measures.Find(previousName));
+        Assert.Same(output, table.Measures[currentName]);
+        Assert.Equal("时间智能\\销售额", output.DisplayFolder);
+        Assert.Equal("保留说明", output.Description);
+        Assert.Equal(lineage, output.LineageTag);
+        Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
+    }
+
+    /// <summary>只改标记大小写时保留对象及有效归属, 再次应用仍可精确回读.</summary>
+    [Fact]
+    public void CaseOnlyUnitMarkerChangeUpdatesNameAndOwnership()
+    {
+        using var database = Database();
+        var options = Options(["AC"]) with { UnitMarker = ".Amount", EnableUnitMarker = true };
+        var table = database.Model.Tables["销售"];
+        ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
+        var output = table.Measures["销售额.00.AC.Amount"];
+        var updated = options with { UnitMarker = ".amount" };
+        ScaffoldPeriodMeasures.Apply(database.Model, updated, configuration: true);
+        Assert.Equal("销售额.00.AC.amount", output.Name);
+        Assert.Equal(updated.UnitMarker, ModelSnapshotMapper.Map(database).Periods!.UnitMarker);
+        ScaffoldPeriodMeasures.Apply(database.Model, updated, configuration: true);
+        Assert.Same(output, table.Measures[output.Name]);
+    }
+
+    /// <summary>标记归一化可能产生真实重名, 生成整组前先拒绝冲突.</summary>
+    [Fact]
+    public void RejectsSharedStemAndPeriodBeforeEditingModel()
+    {
+        using var database = Database();
+        var table = database.Model.Tables["销售"];
+        table.Measures.Add(new TOM.Measure { Name = "销售额.单位", Expression = "2" });
+        var options = Options(["DOD.%"]) with { BaseMeasures = ["销售额", "销售额.单位"] };
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        Assert.Equal("SCAFFOLD_OBJECT_CONFLICT", Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true)).Code);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+
+        ScaffoldPeriodMeasures.Apply(database.Model, options with { BaseMeasures = ["销售额"] }, configuration: true);
+        before = TOM.JsonSerializer.SerializeDatabase(database);
+        Assert.Equal("CONFIGURATION_OBJECT_CONFLICT", Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model,
+            options with { BaseMeasures = ["销售额.单位"] }, configuration: true)).Code);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
     /// <summary>清空基础指标是已提交的空方案, 重新进入页面仍能准确回填空选择.</summary>
@@ -98,7 +176,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(52, snapshot.Model.Measures.Count);
         options = options with { Templates = ["ΔPD"] };
         snapshot = await Apply(new(Periods: options));
-        Assert.Equal(BaseOnly.Append("02_ΔPD_销售额").Order(), snapshot.Model.Measures.Select(value => value.Name).Order());
+        Assert.Equal(BaseOnly.Append("销售额.02.ΔPD").Order(), snapshot.Model.Measures.Select(value => value.Name).Order());
         Assert.Equal(snapshot.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
         var baseline = snapshot.BaselineId;
         snapshot = await Apply(new(Periods: options));

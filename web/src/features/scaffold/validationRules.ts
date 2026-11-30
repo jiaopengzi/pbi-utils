@@ -35,6 +35,7 @@ type Message =
     | "Binding"
     | "PeriodTemplate"
     | "PeriodName"
+    | "PeriodUnitPercentMarker"
     | "Source"
     | "SourceBaseline"
     | "Package"
@@ -114,12 +115,12 @@ export function integer(value: unknown, min: number, max: number): boolean {
 export function digest(value: unknown): boolean {
     return typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
 }
-/** 只做不扩展字符数量的大小写归一, 避免把不同名称的 Unicode 展开结果误判为重复. */
+/** 返回与宿主序号忽略大小写比较对应的键, 避免 Unicode 大写展开及特殊字符合并. */
 export function nameKey(value: string): string {
     return [...value]
         .map((character) => {
             const upper = character.toUpperCase()
-            return upper.length === character.length && character !== "ı" ? upper : character
+            return upper.length === character.length && character !== "ı" && character !== "ſ" ? upper : character
         })
         .join("")
 }

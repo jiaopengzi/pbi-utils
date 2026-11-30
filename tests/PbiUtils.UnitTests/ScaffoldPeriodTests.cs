@@ -14,15 +14,17 @@ namespace PbiUtils.UnitTests;
 /// <summary>验证生成定义; 没有真实DAX引擎计算结论.</summary>
 public sealed class ScaffoldPeriodTests
 {
-    /// <summary>51个原始状态全部可选并按六组分布.</summary>
+    /// <summary>51个原始状态全部可选并按六组分布, 带单位和百分比的名称按文本排序后仍按期间编号排列.</summary>
     [Fact]
     public void ContainsAll51OriginalDefinitions()
     {
         Assert.Equal(51, ScaffoldTimeIntelligence.Templates.Count);
         Assert.Equal([7, 10, 10, 10, 10, 4], ScaffoldTimeIntelligence.Templates.GroupBy(t => t.Group).Select(g => g.Count()));
         Assert.Equal(51, ScaffoldTimeIntelligence.Templates.Select(t => t.Id).Distinct().Count());
-        var generated = ScaffoldTimeIntelligence.Generate("销售", Options([.. ScaffoldTimeIntelligence.Templates.Select(t => t.Id)]));
+        var options = Options([.. ScaffoldTimeIntelligence.Templates.Select(t => t.Id)]) with { EnableUnitMarker = true };
+        var generated = ScaffoldTimeIntelligence.Generate("销售", options);
         Assert.Equal(51, generated.Count);
+        Assert.Equal(generated.Select(item => item.Name), generated.Select(item => item.Name).Order(StringComparer.Ordinal));
         Assert.All(generated, item => { Assert.DoesNotContain("SELECTEDMEASURE", item.Expression); Assert.DoesNotContain("Calendar", item.Expression); });
     }
 
@@ -40,18 +42,28 @@ public sealed class ScaffoldPeriodTests
         Assert.DoesNotContain("* 100", percent.Expression);
     }
 
-    /// <summary>开关只控制单位后缀, 百分比始终可识别; 原始基础度量仍用于 DAX 引用.</summary>
+    /// <summary>按基础度量、编号和模板生成名称, 标记互斥且文件夹只使用基础名称.</summary>
     [Theory]
-    [InlineData(false, "Sales", "00_AC_Sales", "03_DOD.%_Sales")]
-    [InlineData(true, "Sales", "00_AC_Sales.Amount", "03_DOD.%_Sales")]
-    [InlineData(true, "Sales.Amount", "00_AC_Sales.Amount", "03_DOD.%_Sales")]
-    [InlineData(true, "Margin.%", "00_AC_Margin.%", "03_DOD.%_Margin.%")]
-    public void MarksOnlyOrdinaryOutputs(bool enabled, string basis, string ordinary, string percent)
+    [InlineData(false, "Sales", "Sales", "Sales.00.AC", "Sales.03.DOD.%")]
+    [InlineData(true, "Net_Sales", "Net_Sales", "Net_Sales.00.AC.Amount", "Net_Sales.03.DOD.%")]
+    [InlineData(true, "Sales.amount", "Sales", "Sales.00.AC.amount", "Sales.03.DOD.%")]
+    [InlineData(false, "销售金额.单位", "销售金额", "销售金额.00.AC.单位", "销售金额.03.DOD.%")]
+    [InlineData(false, "Sales.Amount", "Sales", "Sales.00.AC.Amount", "Sales.03.DOD.%")]
+    [InlineData(true, "Margin.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
+    [InlineData(true, "Margin.Amount.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
+    [InlineData(false, "Margin.%.单位.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
+    [InlineData(true, "Margin.%.单位.FY", "Margin.FY", "Margin.FY.00.AC.%", "Margin.FY.03.DOD.%")]
+    [InlineData(true, "Sales.单位.FY", "Sales.FY", "Sales.FY.00.AC.单位", "Sales.FY.03.DOD.%")]
+    public void KeepsOneMarkerAndTheOriginalDaxBinding(bool enabled, string basis, string folder, string ordinary, string percent)
     {
         var options = Options(["AC", "DOD.%"]) with { BaseMeasures = [basis], EnableUnitMarker = enabled, UnitMarker = ".Amount" };
         var result = ScaffoldTimeIntelligence.Generate(basis, options);
         Assert.Equal([ordinary, percent], result.Select(item => item.Name));
-        Assert.All(result, item => Assert.Contains($"[{basis}]", item.Expression));
+        Assert.All(result, item =>
+        {
+            Assert.Equal($"时间智能\\{folder}", item.Folder);
+            Assert.Contains($"[{basis}]", item.Expression);
+        });
         Assert.Equal("#,0.00%", result[1].FormatString);
     }
 
@@ -96,6 +108,7 @@ public sealed class ScaffoldPeriodTests
     {
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["unknown"])));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = " " }));
+        Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = ".%Amount" }));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = new string('x', 200) }));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("", Options(["AC"])));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { NumberDigits = 9 }));

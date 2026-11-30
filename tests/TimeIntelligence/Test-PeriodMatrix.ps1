@@ -85,7 +85,9 @@ EVALUATE ROW (
     if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '独立预设必须覆盖 51 个不同的期间.' }
     if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '预设清单应包含 51 个不同的期间.' }
     $fields = for ($i = 0; $i -lt $oracle.Count; $i++) {
-        '"m{0}", [{0:D2}_{1}_销售额{2}]' -f $i, $oracle[$i].id.Replace(']', ']]'), $(if ($oracle[$i].id.EndsWith('.%')) { '' } else { '.单位' })
+        $period = $oracle[$i].id
+        $unitMarker = if ($period.EndsWith('.%', [StringComparison]::Ordinal)) { '' } else { '.单位' }
+        '"m{0}", [销售额.{0:D2}.{1}{2}]' -f $i, $period.Replace(']', ']]'), $unitMarker
     }
     $matrixRow = 'ROW (' + ($fields -join ', ') + ')'
     $slices = @{}
@@ -99,9 +101,9 @@ EVALUATE ROW (
         $negative = Read-ModelRow @"
 EVALUATE CALCULATETABLE (
     ROW (
-        "Actual", CALCULATE ( [00_AC_销售额.单位], '核验'[核验列] = "实际值" ),
-        "Preset", CALCULATE ( [00_AC_销售额.单位], '核验'[核验列] = "预设值" ),
-        "Verdict", CALCULATE ( [00_AC_销售额.单位], '核验'[核验列] = "判定" )
+        "Actual", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "实际值" ),
+        "Preset", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "预设值" ),
+        "Verdict", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "判定" )
     ),
     '日期'[日期] = $otherDate
 )

@@ -22,7 +22,10 @@ namespace PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 internal static class ScaffoldPeriodMeasures
 {
     private const string OriginAnnotation = "PbiUtils.TimeIntelligence.v1";
-    private sealed record Origin(int SchemaVersion, string BaseMeasure, string TemplateId, string? UnitMarker);
+    private const int CurrentOriginSchemaVersion = 3;
+    private sealed record Origin(int SchemaVersion, string BaseMeasure, string TemplateId, string? UnitMarker, bool EnableUnitMarker = false);
+    /// <summary>经完整指纹和命名核验的输出角色, 供模型选项回读使用.</summary>
+    internal sealed record OwnedPeriod(TOM.Measure Measure, string BaseMeasure, string TemplateId, string? UnitMarker, bool EnableUnitMarker, bool UsesRawBaseFolder);
 
     /// <summary>校验本轮日期/基础绑定后同步生成集合, 返回变更父表名供调用者延续原有效父表归属.</summary>
     /// <param name="model">调用者独占的原连接模型或生成事务模型, 本方法不提交引擎.</param>
@@ -43,20 +46,40 @@ internal static class ScaffoldPeriodMeasures
         {
             if (!existing.ContainsKey(name)) throw new AppException("SCAFFOLD_PERIOD_BINDING", "基础度量值不存在", 2);
             return ScaffoldTimeIntelligence.Generate(name, options, model.Tables.Select(table => table.Name))
-                .Select(value => (Value: value, Origin: new Origin(1, name, value.TemplateId, options.EnableUnitMarker ? options.UnitMarker : null)));
+                .Select(value => (Value: value, Origin: new Origin(CurrentOriginSchemaVersion, name, value.TemplateId, options.UnitMarker, options.EnableUnitMarker)));
         }).ToArray();
         var names = generated.Select(value => value.Value.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (names.Count != generated.Length) throw new AppException("SCAFFOLD_OBJECT_CONFLICT", "时间智能度量值名称与已有对象冲突", 2);
-        var owned = configuration ? existing.Values.Where(value => ReadOrigin(value) is not null).ToHashSet() : [];
-        var removed = owned.Where(value => !names.Contains(value.Name)).ToArray();
+        var origins = configuration ? existing.Values.Select(value => (Measure: value, Origin: ReadOrigin(value)))
+            .Where(value => value.Origin is not null).ToDictionary(value => value.Measure, value => value.Origin!) : [];
+        var owned = origins.Keys.ToHashSet();
         foreach (var value in generated)
             if (existing.TryGetValue(value.Value.Name, out var prior))
             {
                 if (!configuration || prior.Table != table && !owned.Contains(prior))
                     throw new AppException("SCAFFOLD_OBJECT_CONFLICT", "时间智能度量值名称与已有对象冲突", 2);
                 ModelConfigurationOwnership.Require(prior, prior.Annotations);
-                if (!owned.Contains(prior)) throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "同名对象没有完整时间智能生成归属, 未覆盖", 3);
+                if (!origins.TryGetValue(prior, out var priorOrigin) || priorOrigin.TemplateId != value.Origin.TemplateId
+                    || !priorOrigin.BaseMeasure.Equals(value.Origin.BaseMeasure, StringComparison.OrdinalIgnoreCase))
+                    throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "同名对象不属于本次基础度量与期间, 未覆盖", 3);
             }
+        // 同表、同角色的旧命名输出可原位更新, 保留 lineage 和业务元数据. 已使用的旧名称先核对存活模型引用.
+        var previousByBase = origins.Where(value => value.Value.SchemaVersion < CurrentOriginSchemaVersion && value.Key.Table == table && !names.Contains(value.Key.Name))
+            .ToLookup(value => value.Value.BaseMeasure, StringComparer.OrdinalIgnoreCase);
+        var renamed = new Dictionary<string, TOM.Measure>(StringComparer.OrdinalIgnoreCase);
+        if (configuration)
+            foreach (var (value, origin) in generated)
+            {
+                if (existing.ContainsKey(value.Name)) continue;
+                var previous = previousByBase[origin.BaseMeasure].Where(prior => prior.Value.TemplateId == origin.TemplateId).Take(2).ToArray();
+                if (previous.Length > 1) throw new AppException("CONFIGURATION_OBJECT_CONFLICT", "同一期间的旧生成项存在多个候选, 未修改模型", 3);
+                if (previous.Length == 1) renamed.Add(value.Name, previous[0].Key);
+            }
+        var renamedMeasures = renamed.Values.ToHashSet();
+        if (renamedMeasures.Any(value => options.BaseMeasures.Contains(value.Name, StringComparer.OrdinalIgnoreCase)))
+            throw new AppException("CONFIGURATION_PERIOD_REFERENCED", "待改名的时间智能度量值仍被选为基础度量值, 未修改模型", 3);
+        ScaffoldPeriodProtection.RequireUnreferenced(model, renamedMeasures, owned);
+        var removed = owned.Where(value => !names.Contains(value.Name) && !renamedMeasures.Contains(value)).ToArray();
         var moving = generated.Select(value => existing.GetValueOrDefault(value.Value.Name)).OfType<TOM.Measure>().Where(value => value.Table != table).ToArray();
         // SDK 的 Measure.Table 只读, Remove 后不可重新挂载; 只对已核验生成输出按本次配置生成目标对象.
         // 所有迁移先验证可写元数据等价, 未知子元数据必须在任何原对象移除前拒绝.
@@ -66,7 +89,7 @@ internal static class ScaffoldPeriodMeasures
         ScaffoldPeriodProtection.RequireUnreferenced(model, moving, owned);
         foreach (var value in generated)
         {
-            var measure = existing.GetValueOrDefault(value.Value.Name) ?? new TOM.Measure { Name = value.Value.Name };
+            var measure = existing.GetValueOrDefault(value.Value.Name) ?? renamed.GetValueOrDefault(value.Value.Name) ?? new TOM.Measure { Name = value.Value.Name };
             if (measure.Table is { } previous && previous != table)
             {
                 changed.Add(previous.Name);
@@ -75,6 +98,7 @@ internal static class ScaffoldPeriodMeasures
                 measure = replacement;
             }
             if (measure.Parent is null) table.Measures.Add(measure);
+            if (measure.Name != value.Value.Name) measure.Name = value.Value.Name;
             measure.Expression = value.Value.Expression;
             measure.FormatString = value.Value.FormatString;
             measure.DisplayFolder = value.Value.Folder;
@@ -128,9 +152,10 @@ internal static class ScaffoldPeriodMeasures
     }
 
     /// <summary>读取完整归属有效的期间角色, 失效生成对象明确抛错供上层拒绝旧配置背书.</summary>
-    internal static (TOM.Measure Measure, string BaseMeasure, string TemplateId, string? UnitMarker)[] ReadOwned(TOM.Model model) => [.. model.Tables.SelectMany(table => table.Measures)
+    internal static OwnedPeriod[] ReadOwned(TOM.Model model) => [.. model.Tables.SelectMany(table => table.Measures)
         .Select(measure => (Measure: measure, Origin: ReadOrigin(measure))).Where(value => value.Origin is not null)
-        .Select(value => (value.Measure, value.Origin!.BaseMeasure, value.Origin.TemplateId, value.Origin.UnitMarker))];
+        .Select(value => new OwnedPeriod(value.Measure, value.Origin!.BaseMeasure, value.Origin.TemplateId, value.Origin.UnitMarker,
+            value.Origin.SchemaVersion == 1 ? value.Origin.UnitMarker is not null : value.Origin.EnableUnitMarker, value.Origin.SchemaVersion == 1))];
 
     /// <summary>角色注解必须包含在完整归属指纹内; 无角色注解的对象不推定为工具生成.</summary>
     private static Origin? ReadOrigin(TOM.Measure measure)
@@ -141,8 +166,15 @@ internal static class ScaffoldPeriodMeasures
         try
         {
             var origin = JsonSerializer.Deserialize<Origin>(annotation.Value);
-            if (origin is null || origin.SchemaVersion != 1 || string.IsNullOrWhiteSpace(origin.BaseMeasure)
-                || string.IsNullOrEmpty(origin.TemplateId) || !ScaffoldTimeIntelligence.MatchesGeneratedName(measure.Name, origin.TemplateId, origin.BaseMeasure, origin.UnitMarker)) throw new JsonException();
+            if (origin is null || string.IsNullOrWhiteSpace(origin.BaseMeasure) || string.IsNullOrEmpty(origin.TemplateId)) throw new JsonException();
+            var matches = origin.SchemaVersion switch
+            {
+                1 => ScaffoldTimeIntelligence.PreviousGeneratedName(origin.TemplateId, origin.BaseMeasure, origin.UnitMarker) == measure.Name,
+                2 => ScaffoldTimeIntelligence.MatchesGeneratedName(measure.Name, origin.TemplateId, origin.BaseMeasure, origin.UnitMarker, origin.EnableUnitMarker, unitBeforeOrdinal: true),
+                CurrentOriginSchemaVersion => ScaffoldTimeIntelligence.MatchesGeneratedName(measure.Name, origin.TemplateId, origin.BaseMeasure, origin.UnitMarker, origin.EnableUnitMarker),
+                _ => false
+            };
+            if (!matches) throw new JsonException();
             return origin;
         }
         catch (JsonException) { throw new AppException("CONFIGURATION_OWNERSHIP_INVALID", "时间智能生成归属无效或版本未知, 未修改模型", 3); }
