@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "89bc14267d9d7e763c57",
   "position": {
-    "x": 784,
+    "x": 936,
     "y": 8,
     "z": 11000,
     "height": 40,
-    "width": 240,
+    "width": 80,
     "tabOrder": 65
   },
   "visual": {
@@ -41,7 +41,7 @@
             "mode": {
               "expr": {
                 "Literal": {
-                  "Value": "'Basic'"
+                  "Value": "'Dropdown'"
                 }
               }
             }
@@ -81,14 +81,7 @@
             "orientation": {
               "expr": {
                 "Literal": {
-                  "Value": "1D"
-                }
-              }
-            },
-            "outlineWeight": {
-              "expr": {
-                "Literal": {
-                  "Value": "1D"
+                  "Value": "0D"
                 }
               }
             },
@@ -139,18 +132,6 @@
                   }
                 ]
               }
-            },
-            "outlineColor": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "ThemeDataColor": {
-                      "ColorId": 2,
-                      "Percent": 0
-                    }
-                  }
-                }
-              }
             }
           }
         }
@@ -168,17 +149,23 @@
           }
         }
       ],
-      "items": [
+      "dropdown": [
         {
           "properties": {
-            "textSize": {
+            "accentBarShow": {
               "expr": {
                 "Literal": {
-                  "Value": "8D"
+                  "Value": "false"
                 }
               }
-            },
-            "fontColor": {
+            }
+          }
+        }
+      ],
+      "selectionIcon": [
+        {
+          "properties": {
+            "color": {
               "solid": {
                 "color": {
                   "expr": {
@@ -189,22 +176,17 @@
                   }
                 }
               }
-            },
-            "background": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#E6E6E6'"
-                    }
-                  }
-                }
-              }
-            },
-            "outlineStyle": {
+            }
+          }
+        }
+      ],
+      "items": [
+        {
+          "properties": {
+            "textSize": {
               "expr": {
                 "Literal": {
-                  "Value": "15L"
+                  "Value": "10D"
                 }
               }
             }
@@ -259,6 +241,13 @@
               "expr": {
                 "Literal": {
                   "Value": "'单位切片器'"
+                }
+              }
+            },
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }

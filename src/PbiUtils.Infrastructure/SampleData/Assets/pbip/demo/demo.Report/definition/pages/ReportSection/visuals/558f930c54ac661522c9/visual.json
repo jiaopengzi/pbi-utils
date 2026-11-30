@@ -1,5 +1,5 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "558f930c54ac661522c9",
   "position": {
     "x": 688,
@@ -149,10 +149,10 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "客户数量_单位"
+                  "Property": "客户数量.单位"
                 }
               },
-              "queryRef": "Measure.客户数量_单位",
+              "queryRef": "Measure.客户数量.单位",
               "displayName": "客户数"
             }
           ]
@@ -245,6 +245,13 @@
               "expr": {
                 "Literal": {
                   "Value": "true"
+                }
+              }
+            },
+            "preset": {
+              "expr": {
+                "Literal": {
+                  "Value": "'BottomRight'"
                 }
               }
             }
@@ -430,7 +437,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "客户数量_单位"
+            "Property": "客户数量.单位"
           }
         },
         "type": "Advanced"

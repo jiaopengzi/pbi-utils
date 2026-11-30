@@ -47,6 +47,7 @@ $script:Registry = @(
     @{ Name = 'package'; Parameters = @('DotNetMode'); Script = 'package.ps1'; Description = '用已有 Release/All 产物打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('makensis') }
     @{ Name = 'release'; Parameters = @('DotNetMode'); Script = ''; Description = '检查、测试、构建 Release 并打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('dotnet', 'node', 'pnpm', 'makensis') }
     @{ Name = 'clean'; Parameters = @('WhatIf'); Script = 'clean.ps1'; Description = '清理白名单内的生成目录'; Defaults = @{ WhatIf = $false }; Requires = @() }
+    @{ Name = 'updateSampleManifest'; Parameters = @(); Script = 'update-sample-manifest.ps1'; Description = '同步内嵌示例资源的文件清单'; Defaults = @{}; Requires = @() }
 )
 # 菜单编号按注册顺序从 0 自动生成.
 for ($index = 0; $index -lt $script:Registry.Count; $index++) { $script:Registry[$index].Id = $index }
@@ -89,6 +90,7 @@ function Show-PbiHelp {
     Write-Host '常用命令'
     Write-Host '  .\run.ps1 -Choice setupAll                             # 首次还原依赖'
     Write-Host '  .\run.ps1 -Choice setupLicense                         # 从已准备的依赖更新许可'
+    Write-Host '  .\run.ps1 -Choice updateSampleManifest                 # 同步示例资源清单'
     Write-Host '  .\run.ps1 -Choice devDesktop                           # 启动桌面开发'
     Write-Host '  .\run.ps1 -Choice devWeb                               # 浏览器模拟预览'
     Write-Host '  .\run.ps1 -Choice checkAll                             # 只读检查'

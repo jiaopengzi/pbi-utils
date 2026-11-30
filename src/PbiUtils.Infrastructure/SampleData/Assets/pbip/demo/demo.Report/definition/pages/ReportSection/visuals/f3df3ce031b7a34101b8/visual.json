@@ -1,11 +1,11 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "f3df3ce031b7a34101b8",
   "position": {
     "x": 16,
     "y": 208,
     "z": 10000,
-    "height": 336,
+    "height": 350,
     "width": 656,
     "tabOrder": 25
   },
@@ -133,10 +133,10 @@
                       "Entity": "Measure"
                     }
                   },
-                  "Property": "客户数量_单位"
+                  "Property": "客户数量.单位"
                 }
               },
-              "queryRef": "Measure.客户数量_单位",
+              "queryRef": "Measure.客户数量.单位",
               "nativeQueryRef": "客户数",
               "displayName": "客户数"
             },
@@ -221,6 +221,42 @@
                   "Value": "1D"
                 }
               }
+            },
+            "gridHorizontalColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "ThemeDataColor": {
+                      "ColorId": 8,
+                      "Percent": 0
+                    }
+                  }
+                }
+              }
+            },
+            "gridVerticalColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "ThemeDataColor": {
+                      "ColorId": 8,
+                      "Percent": 0
+                    }
+                  }
+                }
+              }
+            },
+            "outlineColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "ThemeDataColor": {
+                      "ColorId": 8,
+                      "Percent": 0
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -301,6 +337,20 @@
                   "Value": "2L"
                 }
               }
+            },
+            "repeatRowHeaders": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "unfrozen": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
             }
           }
         }
@@ -316,6 +366,13 @@
               }
             },
             "perRowLevel": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "columnSubtotals": {
               "expr": {
                 "Literal": {
                   "Value": "false"
@@ -638,7 +695,7 @@
             }
           },
           "selector": {
-            "metadata": "Measure.客户数量_单位"
+            "metadata": "Measure.客户数量.单位"
           }
         },
         {
@@ -735,6 +792,17 @@
             ],
             "metadata": "Measure.毛利.单位"
           }
+        },
+        {
+          "properties": {
+            "valuesOnRow": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -794,6 +862,13 @@
                   "Value": "true"
                 }
               }
+            },
+            "preset": {
+              "expr": {
+                "Literal": {
+                  "Value": "'BottomRight'"
+                }
+              }
             }
           }
         }
@@ -805,6 +880,19 @@
               "expr": {
                 "Literal": {
                   "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "actionButtonSection": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }
@@ -867,7 +955,7 @@
                 "Entity": "Measure"
               }
             },
-            "Property": "客户数量_单位"
+            "Property": "客户数量.单位"
           }
         },
         "type": "Advanced"

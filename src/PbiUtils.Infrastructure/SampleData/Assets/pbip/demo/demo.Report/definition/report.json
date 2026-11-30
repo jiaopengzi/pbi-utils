@@ -2,20 +2,20 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.4.0/schema.json",
   "themeCollection": {
     "baseTheme": {
-      "name": "CY21SU07",
+      "name": "Fluent2-CY26SU11",
       "reportVersionAtImport": {
-        "visual": "1.8.61",
-        "report": "2.0.61",
-        "page": "1.3.61"
+        "visual": "2.15.0",
+        "report": "3.4.0",
+        "page": "2.3.1"
       },
       "type": "SharedResources"
     },
     "customTheme": {
-      "name": "jiaopengzi8100348133741206.json",
+      "name": "jiaopengzi7131206860418096.json",
       "reportVersionAtImport": {
-        "visual": "1.8.61",
-        "report": "2.0.61",
-        "page": "1.3.61"
+        "visual": "2.15.0",
+        "report": "3.4.0",
+        "page": "2.3.1"
       },
       "type": "RegisteredResources"
     }
@@ -40,7 +40,7 @@
           "expanded": {
             "expr": {
               "Literal": {
-                "Value": "false"
+                "Value": "true"
               }
             }
           },
@@ -61,8 +61,8 @@
       "type": "SharedResources",
       "items": [
         {
-          "name": "CY21SU07",
-          "path": "BaseThemes/CY21SU07.json",
+          "name": "Fluent2-CY26SU11",
+          "path": "BaseThemes/Fluent2-CY26SU11.json",
           "type": "BaseTheme"
         }
       ]
@@ -77,8 +77,8 @@
           "type": "Image"
         },
         {
-          "name": "jiaopengzi8100348133741206.json",
-          "path": "jiaopengzi8100348133741206.json",
+          "name": "jiaopengzi7131206860418096.json",
+          "path": "jiaopengzi7131206860418096.json",
           "type": "CustomTheme"
         }
       ]

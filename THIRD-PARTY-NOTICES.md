@@ -20,7 +20,7 @@ pbi-utils 自有代码采用 [MIT 许可](LICENSE)。第三方组件和资源适
 | --- | --- |
 | Power BI Service 环境发现、连接和架构读取 | 参考 [Bravo 固定提交](https://github.com/sql-bi/Bravo/tree/fbc2b12950ddb4344ae71f16de8861407c32050e) 中的云配置、客户端与架构读取实现，保留对应 MIT 原文。 |
 | 日期表生成 | 日期字段定义参考 `fxCalendar.m`。生成器输出自包含的 Power Query M，需要时内嵌固定农历年规则。保留上游 [MIT 原文](src/PbiUtils.Application/Calendar/Resources/calendar-LICENSE.txt)。 |
-| 零售示例 | 业务规则、地理及姓名数据和示例 PBIP 资源来自 [Power-BI-custom-sample-data 固定提交](https://github.com/jiaopengzi/Power-BI-custom-sample-data/tree/197aaf4b6c3fac28990814851640c21796d49263)，保留上游 MIT 原文。报表随附 Microsoft `CY21SU07` 基础主题和原有报表资源，见 [示例资源说明](src/PbiUtils.Infrastructure/SampleData/README.md)。 |
+| 零售示例 | 业务规则、地理及姓名数据和示例 PBIP 资源最初迁入自 [Power-BI-custom-sample-data 固定提交](https://github.com/jiaopengzi/Power-BI-custom-sample-data/tree/197aaf4b6c3fac28990814851640c21796d49263)，保留上游 MIT 原文。当前报表随附 Microsoft `Fluent2-CY26SU11` 基础主题和自定义报表资源，见 [示例资源说明](src/PbiUtils.Infrastructure/SampleData/README.md)。 |
 | 新建工程的 `blank` 模板 | 用户提供的 PBIP 素材，保留 Microsoft `Fluent2-CY26SU09` 主题及原有报表内容。素材暂无单独的许可文件，来源见 [新建资源说明](src/PbiUtils.Infrastructure/Scaffolding/Assets/README.md)。 |
 | DAX、Power Query M 配色 | 参照 `highlightjs-dax` 1.1.0 和 `highlightjs-m` 1.0.0 的主题，两个来源共用同一份 MIT 许可。[仓库原文](licenses/source/highlightjs-themes-MIT.txt) |
 | 代码字体 | JetBrains Mono Medium，采用 SIL Open Font License 1.1。字节来自 blog-client 提交 `4df1e327`，SHA-256 为 `086c48dfbea9ddaff1320f7e09399b8e2924e88ce67453721255db3bdbb5a353`。[仓库原文](licenses/source/JetBrainsMono-OFL.txt) |

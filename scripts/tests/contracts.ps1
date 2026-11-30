@@ -16,12 +16,87 @@ $savedOutputEncoding = [Console]::OutputEncoding
 <# .SYNOPSIS 断言契约, 不通过时终止测试. #>
 function Assert([bool]$Condition, [string]$Message) { if (!$Condition) { throw $Message } }
 
+<# .SYNOPSIS 通过真实根入口验证示例资源清单的增删改、字节、幂等与失败保护.
+   .PARAMETER Entry 私有仓库的根入口.
+   .PARAMETER ProjectRoot 含脚本的私有仓库, 允许写入测试专用资源.
+#>
+function Assert-SampleManifestSync([string]$Entry, [string]$ProjectRoot) {
+    $sample = Join-Path $ProjectRoot 'src/PbiUtils.Infrastructure/SampleData'
+    $assets = Join-Path $sample 'Assets'
+    $manifest = Join-Path $sample 'manifest.json'
+    $demo = 'pbip/demo/demo.pbip'
+    $timeIntelligence = 'pbip/TimeIntelligence/TimeIntelligence.pbip'
+    $changed = 'pbip/demo/demo.Report/definition/report.json'
+    $newTheme = 'pbip/demo/demo.Report/StaticResources/新主题.json'
+    $removedTheme = 'pbip/demo/demo.Report/StaticResources/旧主题.json'
+    $platform = 'pbip/demo/demo.Report/.platform'
+    $editor = 'pbip/demo/demo.SemanticModel/.pbi/editorSettings.json'
+    $included = @($demo, $timeIntelligence, $changed, $editor, $platform, $newTheme)
+    $excluded = @('pbip/demo/demo.SemanticModel/.pbi/localSettings.json', 'pbip/demo/demo.SemanticModel/.pbi/cache.abf', 'pbip/demo/.mimosa/nested/preview.json')
+    $fixtureIndex = 0
+    foreach ($path in $included + $excluded) {
+        $file = Join-Path $assets $path
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+        $bytes = [byte[]]@(0xef, 0xbb, 0xbf, (0x61 + $fixtureIndex), 0x0d, 0x0a)
+        if ($path -ceq $newTheme) { $bytes += [byte]0x7d }
+        [IO.File]::WriteAllBytes($file, $bytes)
+        $fixtureIndex++
+    }
+    [IO.File]::SetAttributes((Join-Path $assets $platform), [IO.FileAttributes]::Hidden)
+    $sha = '0000000000000000000000000000000000000000000000000000000000000000'
+    $before = [ordered]@{
+        files = @(
+            @{ path = $demo; bytes = 6; sha256 = (Get-FileHash -LiteralPath (Join-Path $assets $demo)).Hash.ToLowerInvariant() }
+            @{ path = $removedTheme; bytes = 1; sha256 = $sha }
+            @{ path = $changed; bytes = 1; sha256 = $sha }
+            @{ path = $timeIntelligence; bytes = 6; sha256 = (Get-FileHash -LiteralPath (Join-Path $assets $timeIntelligence)).Hash.ToLowerInvariant() }
+        )
+        upstream = 'https://example.invalid/sample'
+        commit = '0123456789abcdef0123456789abcdef01234567'
+    }
+    [IO.File]::WriteAllText($manifest, (ConvertTo-Json -InputObject $before -Depth 4))
+
+    & $pwsh -NoProfile -File $Entry -Choice updateSampleManifest -NonInteractive
+    Assert ($LASTEXITCODE -eq 0) '应当在无开发工具环境同步示例资源清单'
+    $content = [IO.File]::ReadAllText($manifest)
+    $result = $content | ConvertFrom-Json
+    Assert ($result.upstream -ceq $before.upstream -and $result.commit -ceq $before.commit) '示例来源与提交必须原样保留'
+    $expectedOrder = @($demo, $changed, $timeIntelligence, $platform, $newTheme, $editor)
+    Assert (($result.files.path -join ',') -ceq ($expectedOrder -join ',')) '保留已有条目次序, 排除删除和本机状态, 新文件按路径顺序加入'
+    foreach ($item in $result.files) {
+        $file = Get-Item -LiteralPath (Join-Path $assets $item.path) -Force
+        $hash = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+        $expectedBytes = if ($item.path -ceq $newTheme) { 7 } else { 6 }
+        Assert ($file.Length -eq $expectedBytes -and $item.bytes -eq $file.Length -and $item.sha256 -ceq $hash) "清单应记录资源 $($item.path) 的实际字节及 SHA-256"
+    }
+
+    [IO.File]::SetLastWriteTimeUtc($manifest, [DateTime]::UnixEpoch)
+    $writeTime = [IO.File]::GetLastWriteTimeUtc($manifest)
+    & $pwsh -NoProfile -File $Entry -Choice updateSampleManifest -NonInteractive
+    Assert ($LASTEXITCODE -eq 0 -and [IO.File]::GetLastWriteTimeUtc($manifest) -eq $writeTime) '清单一致时不得重写文件'
+
+    [IO.File]::AppendAllText((Join-Path $assets $changed), 'modified')
+    $readLock = [IO.File]::OpenRead($manifest)
+    try {
+        & $pwsh -NoProfile -File $Entry -Choice updateSampleManifest -NonInteractive
+        Assert ($LASTEXITCODE -eq 4) '已有读句柄阻止替换时应报告写入失败'
+    } finally { $readLock.Dispose() }
+    Assert ([IO.File]::ReadAllText($manifest) -ceq $content -and [IO.File]::GetLastWriteTimeUtc($manifest) -eq $writeTime) '替换失败时必须保留原清单'
+    Assert (@(Get-ChildItem -LiteralPath $sample -Force).Count -eq 2) '替换失败后必须清理清单临时文件'
+
+    [IO.File]::Move((Join-Path $assets $demo), (Join-Path $ProjectRoot 'demo.pbip'))
+    & $pwsh -NoProfile -File $Entry -Choice updateSampleManifest -NonInteractive
+    Assert ($LASTEXITCODE -ne 0) '缺少示例工程入口应同步失败'
+    Assert ([IO.File]::ReadAllText($manifest) -ceq $content -and [IO.File]::GetLastWriteTimeUtc($manifest) -eq $writeTime) '同步失败时原清单及写入时间必须保留'
+    Assert (@(Get-ChildItem -LiteralPath $sample -Force).Count -eq 2) '同步结束后不得遗留清单临时文件'
+}
+
 try {
     # 测试报告经重定向传给 xUnit, 与其 UTF-8 读取契约保持一致.
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts')
     Copy-Item -LiteralPath (Join-Path $sourceRoot 'run.ps1') -Destination $sandbox
-    foreach ($file in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'GateWatchdog.psm1', 'TestResults.psm1', 'InstallerMetadata.psm1', 'clean.ps1', 'setup.ps1', 'build.ps1', 'test.ps1', 'format.ps1', 'check.ps1')) { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$file") -Destination (Join-Path $sandbox 'scripts') }
+    foreach ($file in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'GateWatchdog.psm1', 'TestResults.psm1', 'InstallerMetadata.psm1', 'clean.ps1', 'setup.ps1', 'build.ps1', 'test.ps1', 'format.ps1', 'check.ps1', 'update-sample-manifest.ps1')) { Copy-Item -LiteralPath (Join-Path $sourceRoot "scripts/$file") -Destination (Join-Path $sandbox 'scripts') }
     foreach ($file in @('AGENTS.md', 'pbi-utils.slnx', 'Directory.Build.props')) { Set-Content -LiteralPath (Join-Path $sandbox $file) -Value 'sentinel' }
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'artifacts')
     Set-Content -LiteralPath (Join-Path $sandbox 'artifacts/generated.txt') -Value 'generated'
@@ -34,9 +109,9 @@ try {
         'help', 'setupAll', 'setupC#', 'setupVue', 'setupLicense', 'devDesktop', 'devWeb',
         'formatAll', 'formatC#', 'formatVue', 'checkAll', 'checkC#', 'checkVue',
         'testAll', 'testC#', 'testVue', 'testScripts', 'buildAll', 'buildC#', 'buildVue',
-        'verifyAndBuild', 'registerExternalTool', 'cleanExternalTool', 'package', 'release', 'clean'
+        'verifyAndBuild', 'registerExternalTool', 'cleanExternalTool', 'package', 'release', 'clean', 'updateSampleManifest'
     )
-    Assert (($registry.Name -join ',') -ceq ($expectedActions -join ',')) '注册表须按开发到打包的顺序展示动作'
+    Assert (($registry.Name -join ',') -ceq ($expectedActions -join ',')) '注册表须按现有命令顺序展示动作'
     $releaseDefaults = @{ Choice = 'verifyAndBuild'; Configuration = 'Release' }
     $null = Resolve-PbiAction $releaseDefaults
     Assert ($releaseDefaults.ContainsKey('DotNetMode') -and $releaseDefaults.DotNetMode -ceq 'without-dotnet') 'Release 构建必须默认只选择 without-dotnet 模式'
@@ -107,7 +182,7 @@ try {
         })
         Assert (($menuEntries.Name -join ',') -ceq ($expectedActions -join ',')) '帮助中的动作须匹配注册顺序'
         Assert (($menuEntries.Id -join ',') -eq ($expectedIds -join ',')) '帮助中的编号须从 0 连续递增'
-        foreach ($action in @('registerExternalTool', 'cleanExternalTool')) {
+        foreach ($action in @('registerExternalTool', 'cleanExternalTool', 'updateSampleManifest')) {
             Assert (@($helpLines -match "-Choice\s+$action(?:\s|$)").Count -ge 1) "常用命令须展示 $action"
         }
         foreach ($entry in $menuEntries) {
@@ -118,6 +193,7 @@ try {
         Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'all')) -eq 2) '旧动作 all 返回参数错误'
         & $pwsh -NoProfile -File (Join-Path $sandbox 'run.ps1') -Choice clean -WhatIf
         Assert ($LASTEXITCODE -eq 0) '缺工具 WhatIf'
+        Assert-SampleManifestSync $entryScript $sandbox
     } finally { $env:PATH = $originalPath }
     Assert (Test-Path -LiteralPath (Join-Path $sandbox 'artifacts/generated.txt')) 'WhatIf 不能删除'
     Assert (Test-Path -LiteralPath (Join-Path $sandbox 'user.txt')) '保护用户文件'

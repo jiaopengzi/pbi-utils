@@ -72,7 +72,8 @@ $invalidArguments = @(
     @('-Choice', 'cleanExternalTool', '-Configuration', 'Debug'),
     @('-Choice', 'cleanExternalTool', '-DotNetMode', 'with-dotnet'),
     @('-Choice', 'package', '-Scope', 'All'),
-    @('-Choice', 'release', '-Configuration', 'Debug')
+    @('-Choice', 'release', '-Configuration', 'Debug'),
+    @('-Choice', 'updateSampleManifest', '-Scope', 'All')
 )
 foreach ($argumentSet in $invalidArguments) {
     Assert-RejectedEntry $rootEntry $argumentSet
@@ -84,7 +85,7 @@ foreach ($action in $retiredActions) {
     Assert-RejectedEntry $rootEntry @('-Choice', $action) -RequireEmptyOutput
 }
 
-$lowerScripts = @('setup', 'build', 'test', 'check', 'format', 'clean', 'dev', 'package', 'lane')
+$lowerScripts = @('setup', 'build', 'test', 'check', 'format', 'clean', 'dev', 'package', 'lane', 'update-sample-manifest')
 foreach ($scriptName in $lowerScripts) {
     Assert-RejectedEntry (Join-Path $repository "scripts/$scriptName.ps1") @('-Unknown')
 }

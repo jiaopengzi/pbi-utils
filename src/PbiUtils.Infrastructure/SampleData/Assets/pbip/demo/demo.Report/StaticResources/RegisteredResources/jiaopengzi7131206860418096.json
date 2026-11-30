@@ -597,7 +597,8 @@
               "solid": {
                 "color": "#C19220"
               }
-            }
+            },
+            "border": true
           }
         ],
         "filterCard": [

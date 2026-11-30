@@ -92,7 +92,7 @@ table Measure
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
-	measure 客户数量_单位 =
+	measure '客户数量.单位' =
 			
 			CALCULATE ( COUNTROWS ( 'T02_客户表' ), 'T04_订单主表' )
 		formatString: #,0
@@ -200,5 +200,5 @@ table Measure
 
 	annotation 'PbiUtils.TemplateMeasures.v1' = {"mode":"tmdl","measures":[{"name":"refresh.time","value":"SELECTEDVALUE ( RefreshTime[RefreshTime] )","dataCategory":"Uncategorized","enabled":true,"description":"\u6570\u636E\u5237\u65B0\u65F6\u95F4","displayFolder":"\u6A21\u677F","isExpression":true},{"name":"version","value":"v1.0.0","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u7248\u672C","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"author","value":"jiaopengzi","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u4F5C\u8005","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.text","value":"\u7126\u68DA\u5B50","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u5C55\u793A\u6587\u5B57","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl","value":"https://jiaopengzi.com","dataCategory":"WebUrl","enabled":true,"description":"\u7F51\u7AD9\u94FE\u63A5","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.tip","value":"https://jiaopengzi.com","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u63D0\u793A","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"logo","value":"\u003C!--  59.372539 = 63 \u7684\u7B97\u672F\u5E73\u65B9\u6839\u51CF\u4E8C\u4E58\u4EE510,\u5177\u4F53\u53C2\u770B\u539F\u59CB\u8BBE\u8BA1\u56FE\u3002 rx,ry=210,210 \u6B63\u65B9\u5F62\u8FB9\u957F 550 \u4E58\u4EE5 \u9EC4\u91D1\u6BD4\u4F8B 0.618 \u7B49\u4E8E 340; 550-340=210 --\u003E \u003Csvg id=\u0022jiaopengzi-logo-svg\u0022 width=\u0022108\u0022 height=\u0022108\u0022 viewBox=\u0022-230 -345 550 550\u0022 version=\u00221.1\u0022     xmlns=\u0022http://www.w3.org/2000/svg\u0022 xmlns:xlink=\u0022http://www.w3.org/1999/xlink\u0022\u003E     \u003Crect id=\u0022jiaopengzi-logo-svg-background\u0022 x=\u0022-230\u0022 y=\u0022-345\u0022 width=\u0022550\u0022 height=\u0022550\u0022 rx=\u0022210\u0022 ry=\u0022210\u0022         fill=\u0022#1E2858\u0022 stroke=\u0022#1E2858\u0022 /\u003E     \u003Cpath id=\u0022jiaopengzi-logo-svg-j\u0022 d=\u0022     M -10 10      L -59.372539 10     A 80,80 1 0,0 20,100     A 130,130 1 0,0 150,-30     L 150 -240     L 20 -240     L 20 -160     L 70 -160     L 70 -30     A 50,50 1 0,1 -10,10     Z\u0022 fill=\u0022#C89828\u0022 stroke=\u0022#C89828\u0022\u003E\u003C/path\u003E \u003C/svg\u003E","dataCategory":"ImageUrl","enabled":true,"description":"logo","displayFolder":"\u6A21\u677F","isExpression":false}]}
 
-	annotation 'PbiUtils.Configuration.v1' = v2:36bb545d2347c603921e384ded11760cc387fb61ffe2f3212688934b0f6c6f8b
+	annotation 'PbiUtils.Configuration.v1' = v2:b3b817e8ff1ecfcb90a4a7ae83f3a6edb5660e0de70e039cb4d7af9f443af65e
 

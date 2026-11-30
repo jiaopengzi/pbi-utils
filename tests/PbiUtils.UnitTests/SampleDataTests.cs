@@ -142,7 +142,7 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.True(dataset.Districts.Count > 2500);
     }
 
-    /// <summary>全量生成十一 BOM CSV 和全部 PBIP 资源, 回读动态路径、分区、日期、作者配置与归属, 核对完成进度.</summary>
+    /// <summary>全量生成十一 BOM CSV 和全部 PBIP 资源, 回读动态路径、分区、日期、文化、度量与归属, 核对完成进度.</summary>
     [Fact]
     public async Task FullGenerationMatchesLayoutStatisticsAndFinishStages()
     {
@@ -170,7 +170,9 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.Equal(50, Directory.EnumerateFiles(Path.Combine(root, "pbip"), "*", SearchOption.AllDirectories).Count());
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(root, "pbip", "demo.SemanticModel", "definition"));
         SampleModelAssert.CsvPartitions(database.Model, SampleTables.AllFiles.Where(file => file != SampleTables.FileDistrict));
+        Assert.Null(database.Model.Cultures["zh-CN"].LinguisticMetadata);
         var measureTable = database.Model.Tables["Measure"];
+        Assert.NotNull(measureTable.Measures.Find("客户数量.单位"));
         var author = measureTable.Measures["author"];
         Assert.Equal("\n\"jiaopengzi\"", author.Expression);
         var configuration = TemplateMeasureConfigurationStorage.Read(database.Model);

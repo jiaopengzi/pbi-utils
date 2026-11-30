@@ -13,7 +13,7 @@ $gate = Join-Path ([IO.Path]::GetTempPath()) ('pbi-utils-gate-' + [Guid]::NewGui
 $failures = [Collections.Generic.List[string]]::new()
 $savedOutputEncoding = [Console]::OutputEncoding
 # 与命令入口矩阵相同的下层入口; 每个入口脚本自行在 finally 中退出, 需逐个核验.
-$lowerEntries = [ordered]@{ setup = @(); build = @(); test = @(); check = @(); format = @(); clean = @(); dev = @('-Target', 'Web'); package = @() }
+$lowerEntries = [ordered]@{ setup = @(); build = @(); test = @(); check = @(); format = @(); clean = @(); dev = @('-Target', 'Web'); package = @(); 'update-sample-manifest' = @() }
 $boundary = @'
 <# .SYNOPSIS 写入就绪标记后阻塞, 等待测试停止管道; 不调用任何真实工具. #>
 function Wait-PbiStopFixture {

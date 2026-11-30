@@ -10,6 +10,7 @@
 | --- | --- |
 | 首次使用或依赖有变时还原 C# 和 Vue 依赖 | `.\run.ps1 -Choice setupAll` |
 | 根据已还原的依赖同步第三方许可 | `.\run.ps1 -Choice setupLicense` |
+| 保存或替换内嵌示例资源后同步清单 | `.\run.ps1 -Choice updateSampleManifest` |
 | 启动真实桌面开发环境 | `.\run.ps1 -Choice devDesktop` |
 | 在浏览器中用模拟数据预览界面 | `.\run.ps1 -Choice devWeb` |
 | 按需格式化 C# 和 Vue 源码 | `.\run.ps1 -Choice formatAll` |
@@ -55,6 +56,12 @@
 ```
 
 两条命令都将安装器 `*-setup.exe`、打包信息和 SHA256 写入 `artifacts/release/win-x64/without-dotnet`。轻量包省去 .NET 运行时，目标电脑需安装匹配的 x64 .NET Desktop Runtime。需要随包带上 .NET 时，选择 `with-dotnet` 并使用同模式产物。两种模式都需要 Evergreen WebView2 Runtime。
+
+## 示例资源清单维护
+
+用 Power BI Desktop 保存或替换 `SampleData/Assets` 中的内嵌示例后, 在仓库根目录运行 `.\run.ps1 -Choice updateSampleManifest`。该动作按内嵌资源范围读取实际文件, 同步新增、删除和修改的路径、字节数及 SHA-256, 并保留清单的来源信息。它仅需 PowerShell 7。
+
+清单以工作区的原始字节计算, 零售 PBIP 文本资产按 [.gitattributes](../../../../.gitattributes) 保持 CRLF。审阅资源和 `src/PbiUtils.Infrastructure/SampleData/manifest.json` 的差异, 然后运行 `.\run.ps1 -Choice 'testC#'` 核对程序集资源和生成结果。模型对象改名时, 按[示例资源说明](../../../../src/PbiUtils.Infrastructure/SampleData/README.md)核对模型及报表引用。
 
 ## 选择门禁
 

@@ -26,6 +26,8 @@ description: Use when developing, debugging, reviewing, cleaning source files, v
 
 根 README 是用户指南, 不承担开发操作手册和历史验收索引. 维护文档时从对应功能入口、共享实现和机器契约核对事实; 涉及多个领域才按范围读取多份参考, 不将旧说明互相引用当作代码证据.
 
+保存或替换内嵌示例 PBIP 后, 先运行 `.\run.ps1 -Choice updateSampleManifest` 同步清单, 审阅变更后再运行 C# 测试. 见[示例资源清单维护](references/validation-and-delivery.md#示例资源清单维护).
+
 ## 执行流程
 
 1. 确认需求、现有授权、Git/cwd、用户改动和相关模块. 在 `.docs/<任务>/` 保存非平凡任务的计划、发现与进度, 使用唯一任务目录; 不恢复其他任务或擅改共享指针.
