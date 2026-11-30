@@ -53,14 +53,17 @@ public sealed class McpBusinessTests : IDisposable
         Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
     }
 
-    /// <summary>通过实际 stdio 核对逐基础度量整组替换, 未授权拒绝和已批准后的实际落盘回读.</summary>
+    /// <summary>通过实际 stdio 核对期间说明、逐基础度量整组替换及已批准后的实际落盘回读.</summary>
     [Fact]
     public async Task TimeIntelligencePeriodsRemainIndependentThroughMcp()
     {
         await using var client = new McpWireClient("--allow-write");
         const string sales = "Period Sales";
         const string costs = "Period Costs";
-        var created = await CreateProjectAsync(client, "PeriodProject", periods: new("Period Dates", "Dates", "Measure", [sales], ["AC"]),
+        var options = new ScaffoldPeriodOptions("Period Dates", "Dates", "Measure", [sales], ["AC"]);
+        var preview = await ToolAsync(client, "period_preview", new { baseMeasure = sales, options = JsonSerializer.SerializeToElement(options, JsonSerializerOptions.Web) });
+        Assert.Equal("AC：当前选择日期对应的值。", Assert.Single(preview.GetProperty("measures").EnumerateArray()).GetProperty("description").GetString());
+        var created = await CreateProjectAsync(client, "PeriodProject", periods: options,
             measures: [new(sales, "1", "Uncategorized", true, "", "", true), new(costs, "2", "Uncategorized", true, "", "", true)]);
         var project = created.GetProperty("projectPath").GetString()!;
         var baseline = await ReadPeriodsAsync("Period Sales:AC");

@@ -19,7 +19,11 @@ public sealed record CalendarOptions(int StartYear, int EndYear);
 public sealed record PeriodOptions(string DateTable, string DateColumn, string MeasureTable, string[] Templates,
     int DigitsN = 2, int DigitsP = 2, string Folder = "时间智能");
 /// <summary>生成内容供所有入口展示和模型适配器使用.</summary>
-public sealed record GeneratedMeasure(string Name, string Expression, string FormatString, string Folder, string TemplateId);
+public sealed record GeneratedMeasure(string Name, string Expression, string FormatString, string Folder, string TemplateId)
+{
+    /// <summary>期间生成器随度量值定义提供的说明.</summary>
+    public string Description { get; init; } = "";
+}
 /// <summary>无环境副作用的业务生成器; 数据加载、关系与业务数值须另验.</summary>
 public static class CalendarTemplates
 {

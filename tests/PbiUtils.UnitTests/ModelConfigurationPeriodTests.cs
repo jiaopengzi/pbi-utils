@@ -162,7 +162,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(inventory.GetProperty("templateId").GetString()));
     }
 
-    /// <summary>全量保存后缩减, 实际文件回读只保留明确选择的期间; 增加、空集与禁用共享同一保存链路.</summary>
+    /// <summary>全量保存后回读每个期间说明, 缩减、增加、空集与禁用共享同一保存链路.</summary>
     [Fact]
     public async Task SavedPeriodSelectionReplacesOldOutputsWithOnlyExplicitSelections()
     {
@@ -177,6 +177,11 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         var options = Options([.. ScaffoldTimeIntelligence.Templates.Select(template => template.Id)]);
         snapshot = await Apply(new(Calendar: new("simple", 2024, 2024, "Dates", Fields: [.. ScaffoldCalendarFields.Simple], NumberedColumns: false), Periods: options));
         Assert.Equal(52, snapshot.Model.Measures.Count);
+        var saved = await reader.ReadAsync(entry, default);
+        var descriptions = ScaffoldTimeIntelligence.Templates.ToDictionary(item => item.Id, item => item.Description);
+        var savedMeasures = saved.Model.Measures.ToDictionary(item => item.Name);
+        Assert.Equal(descriptions.Count, saved.Model.PeriodMeasures.Count);
+        Assert.All(saved.Model.PeriodMeasures, item => Assert.Equal(descriptions[item.TemplateId], savedMeasures[item.Name].Description));
         options = options with { Templates = ["ΔPD"] };
         var error = await Assert.ThrowsAsync<AppException>(() => Apply(new(Periods: options)));
         Assert.Equal("CONFIGURATION_PERIOD_REMOVAL_REQUIRED", error.Code);
@@ -204,6 +209,31 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
             try { return await edits.EditConfigurationAndSaveAsync(prepared, default); }
             finally { compiler.Release(prepared); }
         }
+    }
+
+    /// <summary>重应用补齐已核验输出的空说明, 同时保留有说明的生成对象及其原有文字.</summary>
+    [Fact]
+    public void ReapplyingVerifiedPeriodsFillsMissingDescriptionAndPreservesCustomDescription()
+    {
+        using var database = Database();
+        var model = database.Model;
+        var options = Options(["AC", "PD"]);
+        ScaffoldPeriodMeasures.Apply(model, options, configuration: true);
+        var measures = model.Tables["销售"].Measures;
+        var outputs = ScaffoldTimeIntelligence.Generate("销售额", options).ToDictionary(item => item.TemplateId, item => measures[item.Name]);
+        var empty = outputs["AC"];
+        var customized = outputs["PD"];
+        empty.Description = "";
+        customized.Description = "保留已有业务说明";
+        ModelConfigurationOwnership.Mark(empty, empty.Annotations);
+        ModelConfigurationOwnership.Mark(customized, customized.Annotations);
+
+        ScaffoldPeriodMeasures.Apply(model, options, configuration: true);
+
+        Assert.Same(empty, measures[empty.Name]);
+        Assert.Equal(ScaffoldTimeIntelligence.Templates.Single(item => item.Id == "AC").Description, empty.Description);
+        Assert.Same(customized, measures[customized.Name]);
+        Assert.Equal("保留已有业务说明", customized.Description);
     }
 
     /// <summary>名称和表达式均等于期间输出但缺少明确来源时, 缩减不能删除这些未知对象.</summary>

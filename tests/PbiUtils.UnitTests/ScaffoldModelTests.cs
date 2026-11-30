@@ -152,7 +152,7 @@ public sealed class ScaffoldModelTests : IDisposable
         Assert.Equal(366, Assert.Single(result.Tables).RowCount);
     }
 
-    /// <summary>全部51项与依赖实际进入模型, 不删除原文件夹内容.</summary>
+    /// <summary>新建工程包含全部51项及对应描述, 保留基础度量.</summary>
     [Fact]
     public async Task AllPeriodsRoundTripAndRetainOriginalMeasures()
     {
@@ -170,8 +170,12 @@ public sealed class ScaffoldModelTests : IDisposable
         };
         await new ScaffoldModelWriter().ComposeAsync(template, request, stage, Path.Combine(root, "final"), null, default);
         using var db = ReadDatabase(stage);
-        Assert.Equal(52, db.Model.Tables["Measure"].Measures.Count);
-        Assert.Equal("1", db.Model.Tables["Measure"].Measures["0000measure"].Expression.Trim());
+        var measures = db.Model.Tables["Measure"].Measures;
+        Assert.Equal(52, measures.Count);
+        Assert.Equal("1", measures["0000measure"].Expression.Trim());
+        var descriptions = ScaffoldTimeIntelligence.Templates.ToDictionary(item => item.Id, item => item.Description);
+        Assert.All(ScaffoldTimeIntelligence.Generate("0000measure", request.Periods!),
+            output => Assert.Equal(descriptions[output.TemplateId], measures[output.Name].Description));
     }
 
     /// <summary>本地函数提升输出兼容级别并冻结基线, 源模板继续1606.</summary>

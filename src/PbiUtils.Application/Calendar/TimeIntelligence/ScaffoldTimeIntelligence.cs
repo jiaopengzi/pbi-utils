@@ -27,7 +27,7 @@ public static partial class ScaffoldTimeIntelligence
     /// <param name="baseMeasure">经过验证的基础度量名称.</param>
     /// <param name="options">实际日期角色、输出表及期间选择.</param>
     /// <param name="reservedTableNames">宿主已知的完整表名集合, 包括同批即将创建的表; 另始终预留日期及输出表.</param>
-    /// <returns>安全避让表名并经本地格式化的所选期间度量值, 文件夹使用无标记的基础名称.</returns>
+    /// <returns>安全避让表名并经本地格式化的所选期间度量值及对应说明, 文件夹使用无标记的基础名称.</returns>
     /// <exception cref="AppException">参数、模板或名称无效, 或生成结果无法安全格式化.</exception>
     public static IReadOnlyList<GeneratedMeasure> Generate(string baseMeasure, ScaffoldPeriodOptions options, IEnumerable<string>? reservedTableNames = null)
     {
@@ -69,7 +69,10 @@ public static partial class ScaffoldTimeIntelligence
             var isPercent = template.Id.EndsWith(PercentMarker, StringComparison.Ordinal);
             var digits = isPercent ? options.PercentDigits : options.NumberDigits;
             var format = "#,0" + (digits == 0 ? "" : "." + new string('0', digits)) + (isPercent ? "%" : "");
-            result.Add(new(GeneratedName(definition, stem, unit, baseIsPercent), DaxFormatter.FormatMeasure(expression), format, folder, template.Id));
+            result.Add(new(GeneratedName(definition, stem, unit, baseIsPercent), DaxFormatter.FormatMeasure(expression), format, folder, template.Id)
+            {
+                Description = template.Description
+            });
         }
         if (result.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Count)
             throw new AppException("PERIOD_NAME_CONFLICT", "生成的期间名称存在冲突");

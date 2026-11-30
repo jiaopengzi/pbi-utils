@@ -109,6 +109,8 @@ internal static class ScaffoldPeriodMeasures
             measure.Expression = value.Value.Expression;
             measure.FormatString = value.Value.FormatString;
             measure.DisplayFolder = value.Value.Folder;
+            // 已有非空说明作为度量元数据保留; 新建和重应用时统一补齐空白说明, 再核定归属指纹.
+            if (string.IsNullOrWhiteSpace(measure.Description)) measure.Description = value.Value.Description;
             if (measure.Annotations.Find(OriginAnnotation) is { } old) measure.Annotations.Remove(old);
             measure.Annotations.Add(new TOM.Annotation { Name = OriginAnnotation, Value = JsonSerializer.Serialize(value.Origin) });
             if (configuration) ModelConfigurationOwnership.Mark(measure, measure.Annotations);
