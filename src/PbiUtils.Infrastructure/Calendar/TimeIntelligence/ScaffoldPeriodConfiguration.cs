@@ -21,6 +21,7 @@ internal static class ScaffoldPeriodConfiguration
 {
     private const string Annotation = "PbiUtils.TimeIntelligence.Options.v1";
     private static readonly HashSet<string> TemplateIds = ScaffoldTimeIntelligence.Templates.Select(value => value.Id).ToHashSet(StringComparer.Ordinal);
+    // 历史方案中的单位选项不回传. 对旧输出只从经过完整核验的角色读取名称和目录规则.
     private sealed record Stored(int SchemaVersion, ScaffoldPeriodOptions Options);
 
     /// <summary>在调用者私有模型完成集合变更后保存准确选项, 不写磁盘或提交引擎.</summary>
@@ -47,19 +48,17 @@ internal static class ScaffoldPeriodConfiguration
             if (owned.Length == 0) return null;
             var bases = owned.Select(value => value.BaseMeasure).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var templates = owned.Select(value => value.TemplateId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            var (Measure, BaseMeasure, _, marker, enableUnit, usesRawBaseFolder) = owned[0];
-            if (owned.Any(value => value.UnitMarker != marker || value.EnableUnitMarker != enableUnit)) return null;
-            var suffix = "\\" + (usesRawBaseFolder ? BaseMeasure : ScaffoldTimeIntelligence.GeneratedFolderLeaf(BaseMeasure, marker));
-            if (Measure.DisplayFolder?.EndsWith(suffix, StringComparison.Ordinal) != true) return null;
-            var folder = Measure.DisplayFolder[..^suffix.Length];
+            var first = owned[0];
+            var suffix = "\\" + first.FolderLeaf;
+            if (first.Measure.DisplayFolder?.EndsWith(suffix, StringComparison.Ordinal) != true) return null;
+            var folder = first.Measure.DisplayFolder[..^suffix.Length];
             var numbers = Digits(owned.Where(value => !value.TemplateId.EndsWith('%')).Select(value => value.Measure));
             var percents = Digits(owned.Where(value => value.TemplateId.EndsWith('%')).Select(value => value.Measure), true);
             if (numbers < 0 || percents < 0) return null;
             ScaffoldPeriodOptions? result = null;
             foreach (var date in model.Tables.SelectMany(table => table.Columns).Where(column => column.DataType == TOM.DataType.DateTime))
             {
-                var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, Measure.Table.Name, bases, templates, folder, numbers, percents, enableUnit);
-                if (marker is not null) options = options with { UnitMarker = marker };
+                var options = new ScaffoldPeriodOptions(date.Table.Name, date.Name, first.Measure.Table.Name, bases, templates, folder, numbers, percents);
                 if (!Matches(model, options, owned, requireCompleteSet: true)) continue;
                 if (result is not null) return null;
                 result = options;
@@ -99,11 +98,9 @@ internal static class ScaffoldPeriodConfiguration
         if (requireCompleteSet && expected.Length != owned.Length) return false;
         var byRole = owned.ToLookup(item => (item.BaseMeasure, item.TemplateId));
         return expected.All(value => byRole[(value.Base, value.Value.TemplateId)].Any(actual => actual.Measure.Table.Name == options.MeasureTable
-            && actual.EnableUnitMarker == options.EnableUnitMarker
-            && actual.UnitMarker == (actual.UsesRawBaseFolder && !options.EnableUnitMarker ? null : options.UnitMarker)
             && Normalize(actual.Measure.Expression) == Normalize(value.Value.Expression) && actual.Measure.FormatString == value.Value.FormatString
             // 名称已按各自归属版本严格核验. 回读以实际角色、公式、格式和对应版本的目录为准.
-            && actual.Measure.DisplayFolder == (actual.UsesRawBaseFolder ? options.Folder + "\\" + value.Base : value.Value.Folder)));
+            && actual.Measure.DisplayFolder == options.Folder + "\\" + actual.FolderLeaf));
     }
 
     /// <summary>旧对象只接受生成器支持的精度, 缺少该数值类别时使用默认2; 不猜测自定义格式.</summary>

@@ -38,8 +38,12 @@ public static class ModelSnapshotMapper
                 .Select(item => item.Id).ToArray())
         {
             TemplateConfigTable = templates?.Mode == "config" ? TemplateMeasureConfigurationStorage.ConfigTableName(m) : null,
-            PeriodMeasures = [.. ownedPeriods.Where(item => measureNames[item.BaseMeasure].Count() == 1)
-                .Select(item => new ScaffoldPeriodMeasureInfo(measureNames[item.BaseMeasure].Single(), item.TemplateId, item.Measure.Name))
+            PeriodMeasures = [.. ownedPeriods.Select(item =>
+                {
+                    var matches = measureNames[item.BaseMeasure];
+                    var baseName = matches.Count() == 1 ? matches.Single() : item.BaseMeasure;
+                    return new ScaffoldPeriodMeasureInfo(baseName, item.TemplateId, item.Measure.Name);
+                })
                 .OrderBy(item => item.BaseMeasure, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.Ordinal)]
         };
     }

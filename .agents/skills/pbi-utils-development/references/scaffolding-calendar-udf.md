@@ -51,6 +51,8 @@
 - CSV/TSV `date,status,description` 或 `日期,状态,描述` 自定义覆盖先预览后合并, 默认保留草稿. 导入示例按当前分隔格式使用本地当天日期. 原文最多2 MiB, 最终最多10000个唯一日期且规范化 UTF-8 JSON最多512 KiB; 专用桥接信封绝对上限4 MiB, 不放宽其他请求预算. 重复、错误或超限整批拒绝.
 - 日期只接受当前 schema3/function-m/v5, 不读取或迁移 v1/v2、旧 CSV 或 inline 归属. 读取本次字段调整前同版生成的日期表时, 先核验原表、函数、分区指纹和旧列真实映射. `Holiday` 保留原语义用于依赖检查, 仅在用户显式应用日期配置且没有模型依赖时移除; 不因扩展示例日期而移除, 也不把旧引用改绑到 `Description`. 当前无文件模型无需引入旧资产证明. 测试 Fixtures 的逐日资源不恢复生产嵌入, 315字节规则与来源许可保留.
 - 时间智能的51项期间各自内联完整计算, 仅生成勾选项, 依赖所选基础度量值和日期列; 去年公历同周保留日期整表筛选, 不将生成文本/解析成功当作引擎数值验证.
+- 基础度量值选项排除已核验的时间智能生成项. 当前模型使用完整期间清单, 新建工程检查模板的生成归属, 共享模型操作在生成前按权威定义重新核验. 普通度量值按实际身份保留, 不使用命名模式推断归属.
+- 时间智能沿用基础度量名中的 `.单位` 或 `.%`, 将标记移至期间代码之后. 百分比模板使用单个末尾 `.%`. 其余名称文字保留. 辅助表的 Unit 计算组可自定义要匹配的度量名称子串, 由辅助表配置独立传入.
 
 入口: `src/PbiUtils.Application/Calendar/ScaffoldCalendarFields.cs`, `src/PbiUtils.Application/Calendar/ScaffoldCalendarProgramCompiler.cs`, `src/PbiUtils.Application/Calendar/ScaffoldCalendar.cs`, `src/PbiUtils.Application/Calendar/WorkdayImport.cs`, `src/PbiUtils.Infrastructure/Calendar/ScaffoldCalendarFunction.cs`, `src/PbiUtils.Infrastructure/Calendar/CalendarProgramPlanner.cs`, `src/PbiUtils.Host/Bridge/Calendar/CalendarCodePreview.cs`, `src/PbiUtils.Host/Bridge/Calendar/CalendarBridgeBudget.cs`, `web/src/features/scaffold/CalendarCodePreview.vue`.
 

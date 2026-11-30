@@ -10,7 +10,7 @@ import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "./validat
 import { defaultUnitMarker } from "./auxiliaryTables"
 import { calendarColumnOutputName, calendarDateColumn, calendarFields, calendarNeedsLunar, selectedCalendarFields } from "./calendarFields"
 import { isCalendarStatus, workdayBudget } from "./workdayImport"
-import { absent, blank, controls, date, integer, issue, nameKey, objectName, text, validUnitMarker } from "./validationRules"
+import { absent, blank, controls, date, integer, issue, nameKey, objectName, text } from "./validationRules"
 
 const percentMarker = ".%"
 /** 日期配置与覆盖按当前启用类型检查, 所有列表错误使用一开始的行号定位. */
@@ -107,19 +107,14 @@ export function periodsIssue(
     if (!text(periods.folder, 200)) return issue("calendar", "periodFolder", "Text", undefined, { max: 200 })
     if (!integer(periods.numberDigits, 0, 8)) return issue("calendar", "periodNumberDigits", "Range", undefined, { min: 0, max: 8 })
     if (!integer(periods.percentDigits, 0, 8)) return issue("calendar", "periodPercentDigits", "Range", undefined, { min: 0, max: 8 })
-    const includesPercentMarker = typeof periods.unitMarker === "string" && periods.unitMarker.includes(percentMarker)
-    if (periods.enableUnitMarker && includesPercentMarker) return issue("calendar", "periodUnitMarker", "PeriodUnitPercentMarker")
-    const configuredMarker = !includesPercentMarker && validUnitMarker(periods.unitMarker) ? periods.unitMarker : ""
-    if (periods.enableUnitMarker && configuredMarker === "") return issue("calendar", "periodUnitMarker", "UnitMarker")
     if (periods.templates.length > 0) {
-        const unitMarkers = [nameKey(configuredMarker), nameKey(defaultUnitMarker)].filter(Boolean).toSorted((a, b) => b.length - a.length)
         for (const name of periods.baseMeasures) {
-            const { stem, unitLength, hasPercent } = periodBaseParts(name, unitMarkers)
+            const { stem, hasUnit, hasPercent } = periodBaseParts(name)
             if (blank(stem)) return issue("calendar", "periodBaseMeasures", "Name")
-            const numericUnitLength = unitLength || (periods.enableUnitMarker ? configuredMarker.length : 0)
+            const baseMarkerLength = hasPercent ? percentMarker.length : hasUnit ? defaultUnitMarker.length : 0
             if (
                 periods.templates.some((id) => {
-                    const markerLength = id.endsWith(percentMarker) ? 0 : hasPercent ? percentMarker.length : numericUnitLength
+                    const markerLength = id.endsWith(percentMarker) ? 0 : baseMarkerLength
                     return stem.length + 4 + id.length + markerLength > 200
                 })
             )
@@ -156,24 +151,15 @@ export function periodsIssue(
 }
 
 /**
- * 读取可继承的单位后缀和固定标记, 与宿主保持同一名称长度预算. 用户业务名称本身不在此改写.
+ * 按宿主规则从基础度量名称识别固定标记, 其他业务名称文本保留在长度预算内.
  * @param name 已通过对象名称校验的基础度量值.
- * @param unitMarkers 按长度降序排列且已转换为忽略大小写比较键的非空单位标记.
- * @returns 用于生成长度检查的名称主体、紧邻主体的单位标记长度及内含百分比标记事实.
+ * @returns 用于生成长度检查的名称主体及两个固定标记的存在状态.
  */
-function periodBaseParts(name: string, unitMarkers: string[]): { stem: string; unitLength: number; hasPercent: boolean } {
-    let stem = nameKey(name).replaceAll(percentMarker, "")
-    let unitLength = 0
-    const hasPercent = name.includes(percentMarker)
-    while (stem) {
-        const marker = unitMarkers.find((candidate) => stem.endsWith(candidate))
-        if (!marker) break
-        unitLength = marker.length
-        stem = stem.slice(0, -unitLength)
+function periodBaseParts(name: string): { stem: string; hasUnit: boolean; hasPercent: boolean } {
+    const withoutPercentMarker = name.replaceAll(percentMarker, "")
+    return {
+        stem: withoutPercentMarker.replaceAll(defaultUnitMarker, ""),
+        hasUnit: withoutPercentMarker.includes(defaultUnitMarker),
+        hasPercent: withoutPercentMarker !== name,
     }
-    if (stem.includes(defaultUnitMarker)) {
-        unitLength = defaultUnitMarker.length
-        stem = stem.replaceAll(defaultUnitMarker, "")
-    }
-    return { stem, unitLength, hasPercent }
 }

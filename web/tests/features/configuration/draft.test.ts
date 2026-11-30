@@ -89,8 +89,6 @@ it("宿主已核验时间智能配置回填真实选择, 后续目录刷新保�
         templates: ["YTD"],
         folder: "已配置目录",
         numberDigits: 3,
-        enableUnitMarker: false,
-        unitMarker: ".单位",
         percentDigits: 1,
     }
     const details = { ...catalog([]), periods } as ModelConfigurationCatalog & { periods: ScaffoldPeriodOptions }

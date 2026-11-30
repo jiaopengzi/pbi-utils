@@ -37,7 +37,6 @@ export interface ScaffoldValidationFields {
         | "periodMeasureTable"
         | "periodBaseMeasures"
         | "periodTemplates"
-        | "periodUnitMarker"
         | "periodFolder"
         | "periodNumberDigits"
         | "periodPercentDigits"

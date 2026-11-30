@@ -123,12 +123,13 @@ it("模拟多选缩减须确认, 回读只保留选中基础度量的勾选期�
                 folder: "时间智能",
                 numberDigits: 2,
                 percentDigits: 2,
-                enableUnitMarker: false,
-                unitMarker: ".单位",
             },
         },
     }
     const original = structuredClone(project)
+    const generatedBase = { ...params.request.periods!, baseMeasures: ["销售额 d1"] }
+    expect(() => mock.apply({ ...params, request: { periods: generatedBase } }, project)).toThrow("VALIDATION_ERROR")
+    expect(project).toEqual(original)
     expect(() => mock.apply(params, project)).toThrow("CONFIGURATION_PERIOD_REMOVAL_REQUIRED")
     expect(project).toEqual(original)
     const result = mock.apply({ ...params, request: { ...params.request, allowPeriodRemoval: true } }, project)

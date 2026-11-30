@@ -11,6 +11,7 @@ using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 using PbiUtils.Infrastructure.Calendar;
+using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 
 using PbiUtils.Application.Calendar;
 
@@ -72,7 +73,7 @@ public sealed class ScaffoldTemplateInspector(IPbipTemplateCatalog catalog, stri
     /// <param name="id">宿主目录中稳定的模板身份.</param>
     /// <param name="baseline">本次请求绑定的完整模板内容摘要.</param>
     /// <param name="token">读取和逐文件展开中的取消令牌.</param>
-    /// <returns>实际模型表列、默认目标和日期能力; 不执行任何数据源.</returns>
+    /// <returns>实际模型表列、可作基础度量的模板度量、默认目标和日期能力; 不执行任何数据源.</returns>
     /// <exception cref="AppException">模板过期、路径不安全或绑定内容无效.</exception>
     public Task<ScaffoldTemplateDetails> InspectAsync(string id, string baseline, CancellationToken token) => Task.Run(async () =>
     {
@@ -98,9 +99,10 @@ public sealed class ScaffoldTemplateInspector(IPbipTemplateCatalog catalog, stri
             var model = Resolve(temporary, report, binding.RootElement.GetProperty("datasetReference").GetProperty("byPath").GetProperty("path").GetString()!);
             using var database = Directory.Exists(Path.Combine(model, "definition")) ? TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(model, "definition"))
                 : TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(Path.Combine(model, "model.bim"), token));
+            var generatedPeriods = ScaffoldPeriodMeasures.ReadOwned(database.Model).Select(period => period.Measure).ToHashSet();
             var tables = database.Model.Tables.Select(table => new ScaffoldTemplateTable(table.Name,
                 table.Columns.Select(column => new ScaffoldTemplateColumn(column.Name, column.DataType.ToString())).ToArray(),
-                table.Measures.Select(measure => measure.Name).ToArray(), table.DataCategory == "Time")).ToArray();
+                table.Measures.Where(measure => !generatedPeriods.Contains(measure)).Select(measure => measure.Name).ToArray(), table.DataCategory == "Time")).ToArray();
             var date = database.Model.Tables.FirstOrDefault(table => table.DataCategory == "Time");
             if (date is null && template.Info.Source == "builtin") date = database.Model.Tables.Find("Calendar");
             var key = date?.Columns.FirstOrDefault(column => column.IsKey && column.DataType == TOM.DataType.DateTime)

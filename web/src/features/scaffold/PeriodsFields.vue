@@ -6,9 +6,9 @@
  * Description : 时间智能实际绑定、全局与分组选择.
 -->
 <script setup lang="ts">
-import { computed, useId } from "vue"
+import { computed } from "vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
-import { ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
+import { generatedPeriodNameKeys, ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
 import ScaffoldField from "./ScaffoldField.vue"
 import { calendarColumnOutputName, calendarDateColumn, selectedCalendarFields } from "./calendarFields"
 import { nameKey } from "./validationRules"
@@ -41,7 +41,6 @@ const props = withDefaults(
     { showEnableSwitch: true },
 )
 const { t, locale } = useI18n()
-const enableUnitMarkerId = useId()
 /** 返回指定期间的本地化提示, 未知宿主定义使用原说明或标识. */
 function periodMeaning(item: ScaffoldPeriodTemplate): string {
     const key = `scaffold.periodMeaning${item.id}`
@@ -77,20 +76,20 @@ const dateColumns = computed(() => {
     ]
 })
 const ownedByBase = computed(() => periodsByBase(props.periodMeasures ?? []))
+const generatedNames = computed(() => generatedPeriodNameKeys(props.periodMeasures ?? []))
 const baseMeasures = computed(() => {
     const options = [
         ...new Set([...tables.value.flatMap((table) => table.measures), ...props.measures.filter((item) => item.enabled).map((item) => item.name)]),
-    ].map((name) => ({
-        name,
-        count: ownedByBase.value.get(nameKey(name))?.length ?? 0,
-    }))
+    ]
+        .filter((name) => !generatedNames.value.has(nameKey(name)))
+        .map((name) => ({ name, count: ownedByBase.value.get(nameKey(name))?.length ?? 0 }))
     // 把已有结果的基础度量列在开头, 两组内部维持原目录顺序.
     return props.independent ? options.toSorted((left, right) => Number(right.count > 0) - Number(left.count > 0)) : options
 })
 const periodSelectionAvailable = computed(() => periodsEnabled.value && (!props.independent || periods.value.baseMeasures.length > 0))
-/** 拣选成员变化时, 单选回显该基础度量的现有期间, 多选和零选清空草稿. 新建仍共享期间. */
+/** 仅接收合格基础度量值. 单选回显该基础度量的现有期间, 多选和零选清空草稿; 新建共享期间. */
 function changeBaseMeasures(bases: string[]): void {
-    if (props.disabled || !periodsEnabled.value) return
+    if (props.disabled || !periodsEnabled.value || bases.some((name) => generatedNames.value.has(nameKey(name)))) return
     if (props.independent && !samePeriodSelection(periods.value.baseMeasures, bases))
         periods.value.templates = ownedPeriodIds(selectedBasePeriods(bases, ownedByBase.value))
     periods.value.baseMeasures = bases
@@ -132,7 +131,7 @@ function groupLabel(group: string): string {
     >
     <p v-if="showEnableSwitch && !periodsEnabled" class="muted">{{ t("scaffold.skip") }}</p>
     <div v-show="!showEnableSwitch || periodsEnabled">
-        <div class="scaffold-grid">
+        <div class="scaffold-grid scaffold-period-grid">
             <ScaffoldField field="periodDateTable"
                 >{{ t("scaffold.dateTable")
                 }}<el-select
@@ -164,26 +163,6 @@ function groupLabel(group: string): string {
                     filterable
                     ><el-option v-for="table in tables" :key="table.name" :value="table.name"><UiSelectOptionLabel :text="table.name" /></el-option></el-select
             ></ScaffoldField>
-            <ScaffoldField field="periodBaseMeasures"
-                >{{ t("scaffold.baseMeasures")
-                }}<el-select
-                    :model-value="periods.baseMeasures"
-                    @update:model-value="changeBaseMeasures"
-                    :placeholder="t('scaffold.baseMeasuresPlaceholder')"
-                    :class="{ 'operation-lock': disabled && periodsEnabled }"
-                    :disabled="disabled || !periodsEnabled"
-                    multiple
-                    filterable
-                    ><el-option v-for="{ name, count } in baseMeasures" :key="name" :label="name" :value="name">
-                        <span class="scaffold-base-measure-option">
-                            <UiSelectOptionLabel :text="name" />
-                            <el-tag v-if="count" size="small" type="info" effect="plain">
-                                {{ t("scaffold.periodGeneratedCount", { count }) }}
-                            </el-tag>
-                        </span>
-                    </el-option></el-select
-                ></ScaffoldField
-            >
             <ScaffoldField field="periodFolder"
                 >{{ t("scaffold.folder")
                 }}<el-input
@@ -216,25 +195,42 @@ function groupLabel(group: string): string {
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
             /></ScaffoldField>
-            <div class="scaffold-checkbox-field">
-                <label :for="enableUnitMarkerId">{{ t("scaffold.periodEnableUnitMarker") }}</label>
-                <el-checkbox
-                    :id="enableUnitMarkerId"
-                    :model-value="periods.enableUnitMarker"
-                    @update:model-value="periods.enableUnitMarker = $event === true"
+            <!-- 普通容器不把标题和留白的点击转发给第一个已选标签的移除按钮. -->
+            <ScaffoldField field="periodBaseMeasures" tag="div" class="scaffold-period-bases">
+                <span>{{ t("scaffold.baseMeasures") }}</span>
+                <el-select
+                    :model-value="periods.baseMeasures"
+                    @update:model-value="changeBaseMeasures"
+                    :aria-label="t('scaffold.baseMeasures')"
+                    :placeholder="t('scaffold.baseMeasuresPlaceholder')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
-                />
-                <ScaffoldField v-if="periods.enableUnitMarker" field="periodUnitMarker" tag="div">
-                    <el-input
-                        v-model="periods.unitMarker"
-                        :placeholder="t('scaffold.unitMarkerPlaceholder')"
-                        :aria-label="t('scaffold.periodUnitMarker')"
-                        :disabled="disabled || !periodsEnabled"
-                        :class="{ 'operation-lock': disabled && periodsEnabled }"
-                    />
-                </ScaffoldField>
-            </div>
+                    multiple
+                    filterable
+                    fit-input-width
+                    collapse-tags
+                    collapse-tags-tooltip
+                    :max-collapse-tags="4"
+                    :tag-tooltip="{ popperStyle: { maxWidth: 'calc(100vw - 32px)', maxHeight: '40vh', overflowY: 'auto' } }"
+                >
+                    <template #label="{ label, value }">
+                        <span class="scaffold-base-measure-selection">
+                            <span :title="label">{{ label }}</span>
+                            <span v-if="ownedByBase.has(nameKey(value))" class="scaffold-base-measure-count">
+                                {{ t("scaffold.periodGeneratedCount", { count: ownedByBase.get(nameKey(value))?.length ?? 0 }) }}
+                            </span>
+                        </span>
+                    </template>
+                    <el-option v-for="{ name, count } in baseMeasures" :key="name" :label="name" :value="name">
+                        <span class="scaffold-base-measure-option" :title="name">
+                            <UiSelectOptionLabel :text="name" />
+                            <el-tag v-if="count" size="small" type="info" effect="plain">
+                                {{ t("scaffold.periodGeneratedCount", { count }) }}
+                            </el-tag>
+                        </span>
+                    </el-option>
+                </el-select></ScaffoldField
+            >
         </div>
         <ScaffoldField field="periodTemplates" tag="div" error-first>
             <p v-if="independent && periods.baseMeasures.length !== 1" class="muted">
@@ -296,6 +292,16 @@ function groupLabel(group: string): string {
 </template>
 
 <style scoped lang="scss">
+.scaffold-period-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.scaffold-period-bases {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+.scaffold-base-measure-selection,
 .scaffold-base-measure-option {
     display: flex;
     align-items: center;
@@ -306,5 +312,9 @@ function groupLabel(group: string): string {
         overflow: hidden;
         text-overflow: ellipsis;
     }
+}
+.scaffold-base-measure-count {
+    flex-shrink: 0;
+    color: var(--el-text-color-secondary);
 }
 </style>

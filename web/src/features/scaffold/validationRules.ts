@@ -35,7 +35,7 @@ type Message =
     | "Binding"
     | "PeriodTemplate"
     | "PeriodName"
-    | "PeriodUnitPercentMarker"
+    | "PeriodBaseGenerated"
     | "Source"
     | "SourceBaseline"
     | "Package"

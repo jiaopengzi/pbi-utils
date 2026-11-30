@@ -11,7 +11,6 @@ import type { ModelConfigurationRequest } from "@/bridge/client"
 import { defaultOptions } from "@/features/sample/presentation"
 import { effectiveFields, recommendedFields } from "../scaffold/calendarFields"
 import { calendarPreferenceDraftState } from "../scaffold/calendarPreferences"
-import { validUnitMarker } from "../scaffold/validationRules"
 import { defaultUnitMarker } from "../scaffold/auxiliaryTables"
 import type {
     ScaffoldCalendarOptions,
@@ -78,8 +77,6 @@ export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft 
             folder: locale === "en-us" ? "Time intelligence" : "时间智能",
             numberDigits: 2,
             percentDigits: 2,
-            enableUnitMarker: false,
-            unitMarker: defaultUnitMarker,
         },
         udfs: [],
     })
@@ -109,7 +106,6 @@ export function configurationSections(draft: ConfigurationDraft, locale: AppLoca
                       ...draft.periods,
                       baseMeasures: [...draft.periods.baseMeasures],
                       templates: [...draft.periods.templates],
-                      unitMarker: draft.periods.enableUnitMarker || validUnitMarker(draft.periods.unitMarker) ? draft.periods.unitMarker : defaultUnitMarker,
                   }
                 : null,
         udfs: (!section || section === "udfs") && draft.udfsEnabled ? draft.udfs : null,

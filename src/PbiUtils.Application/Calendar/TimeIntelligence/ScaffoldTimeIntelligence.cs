@@ -19,6 +19,7 @@ public static partial class ScaffoldTimeIntelligence
 {
     private static readonly Dictionary<string, ScaffoldPeriodDefinitions.Definition> Definitions = ScaffoldPeriodDefinitions.All.ToDictionary(d => d.Template.Id, StringComparer.Ordinal);
     private const string PercentMarker = ".%";
+    private const string DefaultUnitMarker = ".单位";
 
     /// <summary>供选择界面展示的定义.</summary>
     public static IReadOnlyList<ScaffoldPeriodTemplate> Templates => ScaffoldPeriodDefinitions.All.Select(d => d.Template).ToArray();
@@ -39,13 +40,12 @@ public static partial class ScaffoldTimeIntelligence
         ModelNames.Validate(options.Folder);
         if (options.Templates is null || options.Templates.Length > 51 || options.BaseMeasures is null
             || options.BaseMeasures.Length is < 1 or > 200 || options.BaseMeasures.Distinct(StringComparer.OrdinalIgnoreCase).Count() != options.BaseMeasures.Length
-            || !options.BaseMeasures.Contains(baseMeasure, StringComparer.Ordinal) || options.EnableUnitMarker && !IsValidUnitMarker(options.UnitMarker)
+            || !options.BaseMeasures.Contains(baseMeasure, StringComparer.Ordinal)
             || options.NumberDigits is < 0 or > 8 || options.PercentDigits is < 0 or > 8)
             throw new AppException("INVALID_PERIOD_OPTIONS", "期间选择、基础指标或精度无效");
         foreach (var name in options.BaseMeasures) ModelNames.Validate(name);
         if (options.Templates.Length == 0) return [];
-        var (stem, existingUnit, baseIsPercent) = SplitBaseName(baseMeasure, options.UnitMarker);
-        var unit = existingUnit ?? (options.EnableUnitMarker ? options.UnitMarker : null);
+        var (stem, unit, baseIsPercent) = SplitBaseName(baseMeasure);
         var folder = options.Folder + "\\" + stem;
         var dateTable = CalendarTemplates.TableReference(options.DateTable);
         var date = dateTable + CalendarTemplates.ColumnReference(options.DateColumn);
@@ -79,19 +79,33 @@ public static partial class ScaffoldTimeIntelligence
         return result;
     }
 
-    /// <summary>按原基础度量和标记设置核对生成名称, 未知模板或无效启用标记不能匹配.</summary>
+    /// <summary>按当前基础度量命名规则核对归属, 并返回其文件夹末段.</summary>
     /// <param name="name">待验证的实际度量名称.</param>
     /// <param name="templateId">归属记录中的期间模板标识.</param>
     /// <param name="baseMeasure">归属记录中的完整基础度量名称.</param>
-    /// <param name="unitMarker">生成时配置的单位标记.</param>
-    /// <param name="enableUnitMarker">是否为无标记的普通度量追加单位.</param>
-    /// <param name="unitBeforeOrdinal">是否核验上一版把单位放在期间编号之前的归属名称.</param>
-    /// <returns>名称与指定版本的生成规则是否精确匹配.</returns>
-    public static bool MatchesGeneratedName(string name, string templateId, string baseMeasure, string? unitMarker, bool enableUnitMarker, bool unitBeforeOrdinal = false)
+    /// <returns>名称精确匹配时返回文件夹末段, 否则返回 null.</returns>
+    /// <exception cref="AppException">基础名称或生成名称违反模型名称约束.</exception>
+    public static string? VerifiedFolderLeaf(string name, string templateId, string baseMeasure)
     {
-        if (!Definitions.TryGetValue(templateId, out var definition) || enableUnitMarker && !IsValidUnitMarker(unitMarker)) return false;
+        if (!Definitions.TryGetValue(templateId, out var definition)) return null;
+        var (stem, unit, baseIsPercent) = SplitBaseName(baseMeasure);
+        return GeneratedName(definition, stem, unit, baseIsPercent) == name ? stem : null;
+    }
+
+    /// <summary>仅核验配置过单位标记的历史生成对象, 保留其原始命名和目录规则.</summary>
+    /// <param name="name">待验证的实际度量名称.</param>
+    /// <param name="templateId">归属记录中的期间模板标识.</param>
+    /// <param name="baseMeasure">归属记录中的完整基础度量名称.</param>
+    /// <param name="unitMarker">旧归属注解记录的单位标记.</param>
+    /// <param name="enableUnitMarker">旧归属是否声明为未带标记的普通度量追加标记.</param>
+    /// <param name="unitBeforeOrdinal">旧名称是否把单位放在期间编号之前.</param>
+    /// <returns>旧名称精确匹配时返回原文件夹末段, 否则返回 null.</returns>
+    /// <exception cref="AppException">基础名称或生成名称违反模型名称约束.</exception>
+    public static string? VerifiedPreviousFolderLeaf(string name, string templateId, string baseMeasure, string? unitMarker, bool enableUnitMarker, bool unitBeforeOrdinal)
+    {
+        if (!Definitions.TryGetValue(templateId, out var definition) || enableUnitMarker && !IsValidPreviousUnitMarker(unitMarker)) return null;
         var (stem, existingUnit, baseIsPercent) = SplitBaseName(baseMeasure, unitMarker);
-        return GeneratedName(definition, stem, existingUnit ?? (enableUnitMarker ? unitMarker : null), baseIsPercent, unitBeforeOrdinal) == name;
+        return GeneratedName(definition, stem, existingUnit ?? (enableUnitMarker ? unitMarker : null), baseIsPercent, unitBeforeOrdinal) == name ? stem : null;
     }
 
     /// <summary>按旧归属记录的基础度量、模板与生效单位重建旧名称, 仅用于核验待更新对象.</summary>
@@ -112,39 +126,36 @@ public static partial class ScaffoldTimeIntelligence
         return $"{definition.Ordinal.ToString("00", CultureInfo.InvariantCulture)}_{id}_{baseMeasure}";
     }
 
-    /// <summary>校验期间单位可写入单行名称且不包含保留的百分比标记.</summary>
-    /// <param name="marker">拟作为单位附加的文本.</param>
-    /// <returns>标记满足期间生成约束时为 true.</returns>
-    internal static bool IsValidUnitMarker(string? marker) => ScaffoldTemplateQueries.IsValidUnitMarker(marker)
+    /// <summary>核验历史归属中的自定义单位符合当时的单行名称和百分比标记约束.</summary>
+    /// <param name="marker">旧归属声明的文本.</param>
+    /// <returns>旧标记满足当时的生成约束时为 true.</returns>
+    private static bool IsValidPreviousUnitMarker(string? marker) => ScaffoldTemplateQueries.IsValidUnitMarker(marker)
         && !marker!.Contains(PercentMarker, StringComparison.Ordinal);
 
-    /// <summary>返回期间文件夹末段, 移除基础度量名中的保留标记及自定义单位后缀.</summary>
-    /// <exception cref="AppException">移除标记后没有有效的基础名称.</exception>
-    public static string GeneratedFolderLeaf(string baseMeasure, string? unitMarker) => SplitBaseName(baseMeasure, unitMarker).Stem;
-
-    /// <summary>提取自定义单位后缀和 Unit 识别的固定标记. 百分比优先, DAX 始终使用完整原名.</summary>
+    /// <summary>提取基础度量中的固定标记. 百分比优先, DAX 始终使用完整原名.</summary>
+    /// <param name="baseMeasure">实际基础度量名称.</param>
+    /// <param name="previousUnitMarker">仅核验历史归属时提供的旧自定义单位后缀.</param>
     /// <returns>文件夹末段、最靠近基础名称的已有单位和百分比标记状态.</returns>
     /// <exception cref="AppException">移除标记后没有有效的基础名称.</exception>
-    private static (string Stem, string? Unit, bool IsPercent) SplitBaseName(string baseMeasure, string? unitMarker)
+    private static (string Stem, string? Unit, bool IsPercent) SplitBaseName(string baseMeasure, string? previousUnitMarker = null)
     {
-        const string defaultUnit = ScaffoldPeriodOptions.DefaultUnitMarker;
-        var configured = IsValidUnitMarker(unitMarker) ? unitMarker : null;
+        var configured = previousUnitMarker is not null && IsValidPreviousUnitMarker(previousUnitMarker) ? previousUnitMarker : null;
         string? existingUnit = null;
         var isPercent = baseMeasure.Contains(PercentMarker, StringComparison.Ordinal);
         var stem = baseMeasure.Replace(PercentMarker, "", StringComparison.Ordinal);
         while (stem.Length > 0)
         {
-            var length = stem.EndsWith(defaultUnit, StringComparison.OrdinalIgnoreCase) ? defaultUnit.Length : 0;
+            var length = stem.EndsWith(DefaultUnitMarker, StringComparison.OrdinalIgnoreCase) ? DefaultUnitMarker.Length : 0;
             if (configured is not null && configured.Length > length && stem.EndsWith(configured, StringComparison.OrdinalIgnoreCase))
                 length = configured.Length;
             if (length == 0) break;
             existingUnit = stem[^length..];
             stem = stem[..^length];
         }
-        if (stem.Contains(defaultUnit, StringComparison.Ordinal))
+        if (stem.Contains(DefaultUnitMarker, StringComparison.Ordinal))
         {
-            existingUnit = defaultUnit;
-            stem = stem.Replace(defaultUnit, "", StringComparison.Ordinal);
+            existingUnit = DefaultUnitMarker;
+            stem = stem.Replace(DefaultUnitMarker, "", StringComparison.Ordinal);
         }
         return (ModelNames.Validate(stem), existingUnit, isPercent);
     }

@@ -45,8 +45,6 @@ function desktopContext(): ConfigurationContext {
                 templates: ["D3"],
                 folder: "Periods",
                 numberDigits: 2,
-                enableUnitMarker: false,
-                unitMarker: ".单位",
                 percentDigits: 2,
             },
         },
@@ -133,6 +131,34 @@ it("最新模型已删除原基础度量时按新目录校验, 保留草稿且�
         expect(fixture.applied).toHaveLength(0)
         expect(fixture.step().props("periods").baseMeasures).toEqual(["Revenue"])
         expect(fixture.wrapper.find('[data-scaffold-invalid="true"]').exists()).toBe(true)
+    } finally {
+        fixture.wrapper.unmount()
+    }
+})
+
+it("预检发现草稿的基础度量刚变为生成项时, 刷新合法选择并中止该次提交", async () => {
+    const fixture = await setup()
+    try {
+        const draft = fixture.step().props("periods")
+        draft.baseMeasures = ["Revenue", "Imported"]
+        draft.templates = ["D3", "D1"]
+        const latest = structuredClone(fixture.context())
+        latest.details.tables[1]!.measures.push("Imported")
+        latest.project.baselineId = "generated-measure-on-precheck"
+        latest.project.model.periodMeasures!.push({ baseMeasure: "Cost", templateId: "D1", name: "IMPORTED" })
+        fixture.change(latest)
+        await fixture.apply().trigger("click")
+        await flushPromises()
+        expect(fixture.applied).toHaveLength(0)
+        expect(draft.baseMeasures).toEqual(["Revenue"])
+        expect(draft.templates).toEqual(["D3"])
+        const field = fixture.wrapper.get('[data-scaffold-field="periodBaseMeasures"]')
+        expect(field.get('[role="combobox"]').attributes("aria-invalid")).toBe("true")
+        expect(field.text()).toContain("已从选择中移除生成的时间智能度量值")
+        draft.templates.push("D1")
+        await fixture.apply().trigger("click")
+        await flushPromises()
+        expect(fixture.applied[0]?.request.periods).toMatchObject({ baseMeasures: ["Revenue"], templates: ["D3", "D1"] })
     } finally {
         fixture.wrapper.unmount()
     }

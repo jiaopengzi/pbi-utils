@@ -6,7 +6,9 @@
 
 using PbiUtils.Infrastructure.Scaffolding.Templates;
 using PbiUtils.Application.Calendar;
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
+using PbiUtils.Application.TemplateMeasures;
 using PbiUtils.Infrastructure.Scaffolding;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
@@ -43,15 +45,30 @@ public sealed class ScaffoldNestedTemplateInspectorTests : IDisposable
         Assert.Equal(template.Info.Baseline, (await catalog.GetAsync(template.Info.Id, default)).Info.Baseline);
     }
 
+    /// <summary>仅过滤自定义模板中已核验的时间智能输出, 保留名称相似的普通度量.</summary>
+    [Fact]
+    public async Task GeneratedUserTemplateOffersOnlyEligibleBaseMeasures()
+    {
+        var (catalog, template) = await CreateGeneratedUserTemplateAsync(includePeriods: true);
+        var inspector = new ScaffoldTemplateInspector(catalog, UserRoot);
+        var details = await inspector.InspectAsync(template.Info.Id, template.Info.Baseline, default);
+        Assert.Equal("Measure", details.DefaultMeasureTable);
+        Assert.Equal(["Sales", "User.00.AC"], details.Tables.Single(table => table.Name == "Measure").Measures.Order(StringComparer.Ordinal));
+    }
+
     /// <summary>把真实创建结果直接放入独立用户模板目录, 返回同一目录重新发现并冻结的模板.</summary>
-    private async Task<(ScaffoldTemplateCatalog Catalog, ResolvedPbipTemplate Template)> CreateGeneratedUserTemplateAsync()
+    /// <param name="includePeriods">是否同时生成一个期间项和两个普通度量.</param>
+    private async Task<(ScaffoldTemplateCatalog Catalog, ResolvedPbipTemplate Template)> CreateGeneratedUserTemplateAsync(bool includePeriods = false)
     {
         var catalog = new ScaffoldTemplateCatalog(UserRoot);
         var source = await catalog.GetAsync("builtin:blank", default);
         var project = Path.Combine(UserRoot, "templates", "pbip", "Generated");
         Directory.CreateDirectory(project);
+        TemplateMeasureDefinition[]? measures = includePeriods
+            ? [new("Sales", "2", "Uncategorized", true, "", "", IsExpression: true), new("User.00.AC", "3", "Uncategorized", true, "", "", IsExpression: true)] : null;
+        var periods = includePeriods ? new ScaffoldPeriodOptions("Calendar", "Dates", "Measure", ["Sales"], ["AC"]) : null;
         var composition = await new ScaffoldModelWriter().ComposeAsync(source,
-            new(1, source.Info.Id, source.Info.Baseline, "Generated", "zh-cn", null, null, Options(), null, null), project, project, null, default);
+            new(1, source.Info.Id, source.Info.Baseline, "Generated", "zh-cn", measures, null, Options(), periods, null), project, project, null, default);
         Assert.Equal("pbip/Generated.pbip", composition.EntryFile);
         var info = (await catalog.ListAsync(default)).Single(entry => entry.Source == "user");
         Assert.NotEmpty(info.Baseline);

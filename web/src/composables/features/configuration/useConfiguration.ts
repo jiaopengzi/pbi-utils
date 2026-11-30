@@ -19,6 +19,7 @@ import { configurationRecoveryKey } from "@/features/configuration/saveStatus"
 import { scaffoldValidationKey, scaffoldValidationPrefixKey } from "@/features/scaffold/validationContext"
 import { auxiliaryTableRequest } from "@/features/scaffold/auxiliaryTables"
 import { auxiliaryTableIssue, validateConfiguration, type ScaffoldValidationIssue } from "@/features/scaffold/validation"
+import { issue as fieldIssue } from "@/features/scaffold/validationRules"
 import type { CalendarRelationshipConflict, CalendarRelationshipResolution, TemplateMeasureMode } from "@/features/scaffold/contracts"
 import { sameModelTarget } from "@/features/model/modelTarget"
 import { useConfigurationTarget } from "./useConfigurationTarget"
@@ -266,7 +267,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             if (disposed || own !== generation || cancelling.value) return
             if (!sameConfigurationTarget(current, previous)) throw new BridgeError("STALE_BASELINE", "模型已变化, 请重新读取配置目标")
             // 只在本地上下文更新目录与基线, 不先发布父级 props 触发另一次 load 打断本轮操作.
-            bind(current)
+            const periodBaseRemoved = bind(current)
             if (operation === "auxiliary" && current.project.baselineId !== previous.project.baselineId) {
                 error.value = t("configuration.auxiliaryBaselineChanged")
                 emit("updated", current.project)
@@ -287,22 +288,25 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 return
             }
             const inventory = current.project.model.periodMeasures ?? []
-            if (operation === "periods" && !canApplyPeriods(draft.value.periods, inventory)) {
+            const periodBaseChanged = operation === "periods" && periodBaseRemoved
+            if (operation === "periods" && !periodBaseChanged && !canApplyPeriods(draft.value.periods, inventory)) {
                 emit("updated", current.project)
                 return
             }
             const request = configurationRequest(draft.value, locale.value, operation)
             if (operation === "auxiliary") Object.assign(request, auxiliaryTableRequest(auxiliaryQueries.value, draft.value))
-            const problem = validateConfiguration({
-                ...request,
-                sample: request.sample ?? null,
-                measures: request.measures ?? null,
-                calendar: request.calendar ?? null,
-                periods: request.periods ?? null,
-                udfs: request.udfs ?? null,
-                details: current.details,
-                periodDefinitions: definitions.value,
-            })
+            const problem = periodBaseChanged
+                ? fieldIssue("calendar", "periodBaseMeasures", "PeriodBaseGenerated")
+                : validateConfiguration({
+                      ...request,
+                      sample: request.sample ?? null,
+                      measures: request.measures ?? null,
+                      calendar: request.calendar ?? null,
+                      periods: request.periods ?? null,
+                      udfs: request.udfs ?? null,
+                      details: current.details,
+                      periodDefinitions: definitions.value,
+                  })
             if (problem) {
                 issue.value = problem
                 emit("updated", current.project)

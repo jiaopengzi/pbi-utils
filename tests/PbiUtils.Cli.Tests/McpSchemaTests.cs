@@ -113,6 +113,34 @@ public sealed class McpSchemaTests : IDisposable
         Assert.False(runtime.Tools.Single(tool => tool.Name == "desktop_scaffold_updateDraft").Annotations!.ReadOnlyHint);
     }
 
+    /// <summary>发现仅公开当前期间选项, 创建与修改工程时仍可设置辅助 Unit 计算组的匹配标记.</summary>
+    [Fact]
+    public async Task PeriodSchemasOnlyExposeCurrentOptions()
+    {
+        await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance);
+        var draft = runtime.Tools.Single(tool => tool.Name == "desktop_scaffold_updateDraft").InputSchema
+            .GetProperty("properties").GetProperty("parameters");
+        var draftPeriods = draft.GetProperty("allOf").EnumerateArray()
+            .Single(rule => rule.GetProperty("if").GetProperty("properties").GetProperty("section").GetProperty("const").GetString() == "periods")
+            .GetProperty("then").GetProperty("properties").GetProperty("value");
+        var configuration = Properties("desktop_configuration_apply").GetProperty("parameters").GetProperty("properties")
+            .GetProperty("request").GetProperty("properties");
+        var scaffold = Properties("scaffold_plan").GetProperty("request").GetProperty("properties");
+        var offlineConfiguration = Properties("configuration_plan").GetProperty("request").GetProperty("properties");
+        var preview = Properties("period_preview").GetProperty("options");
+        foreach (var options in new[] { draftPeriods, configuration.GetProperty("periods"), scaffold.GetProperty("periods"), offlineConfiguration.GetProperty("periods"), preview })
+        {
+            Assert.False(options.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(["baseMeasures", "dateColumn", "dateTable", "folder", "measureTable", "numberDigits", "percentDigits", "templates"],
+                options.GetProperty("properties").EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        }
+        foreach (var request in new[] { configuration, scaffold, offlineConfiguration })
+            Assert.True(request.TryGetProperty("unitMarker", out _));
+
+        // 从各工具的实际发现结果读取顶层参数结构, 不使用测试夹具复制 schema.
+        JsonElement Properties(string name) => runtime.Tools.Single(tool => tool.Name == name).InputSchema.GetProperty("properties");
+    }
+
     /// <summary>发布表示变化不放宽实际反序列化, null/缺字段/未知字段/错类型仍拒绝; 失败后正常调用可继续.</summary>
     [Theory]
     [InlineData("{}")]

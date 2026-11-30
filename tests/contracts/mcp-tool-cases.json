@@ -1292,16 +1292,14 @@
       "readOnly": true,
       "category": "success",
       "arguments": {
-        "baseMeasure": "Sales",
+        "baseMeasure": "Sales.单位",
         "options": {
           "dateTable": "Calendar",
           "dateColumn": "Date",
           "measureTable": "Measures",
           "baseMeasures": [
-            "Sales"
+            "Sales.单位"
           ],
-          "enableUnitMarker": true,
-          "unitMarker": ".amount",
           "templates": [
             "YTD",
             "DOD.%"

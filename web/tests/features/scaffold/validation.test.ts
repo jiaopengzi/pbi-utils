@@ -96,8 +96,6 @@ function periods(): ScaffoldPeriodOptions {
         templates: ["AC"],
         folder: "Periods",
         numberDigits: 2,
-        enableUnitMarker: false,
-        unitMarker: ".单位",
         percentDigits: 2,
     }
 }
@@ -273,15 +271,6 @@ it.each([
     state.periods = null
     expect(validateScaffold(state)).toBeUndefined()
 })
-it("仅启用后校验单位标记及包含后缀的名称长度", () => {
-    const state = input()
-    state.periods = { ...periods(), unitMarker: " " }
-    expect(validateScaffold(state)).toBeUndefined()
-    state.periods.enableUnitMarker = true
-    expect(validateScaffold(state)).toMatchObject({ field: "periodUnitMarker" })
-    state.periods.unitMarker = "U".repeat(200)
-    expect(validateScaffold(state)).toMatchObject({ field: "periodBaseMeasures" })
-})
 it("时间智能显式空模板保留有效绑定以清空输出, 关闭段仍跳过旧草稿", () => {
     const state = input()
     state.periods = { ...periods(), templates: [] }
@@ -419,16 +408,18 @@ it("列表上限、逐日布尔值和新增期间名称长度均保留确定字�
 })
 
 it.each([
-    ["DOD.%", 191, ".单位", ".amount", false],
-    ["DOD.%", 191, ".AMOUNT", ".amount", false],
-    ["AC", 192, ".单位.%", ".amount", true],
-    ["AC", 189, ".单位.%.FY", ".amount", true],
-    ["DOD.%", 189, ".ſ", ".S", false],
-])("期间 %s 按去标记后的生成名称计算 200 字符边界", (template, stemLength, suffix, unitMarker, enableUnitMarker) => {
+    ["DOD.%", 191, ".单位"],
+    ["DOD.%", 191, ".单位.单位"],
+    ["AC", 191, ".单位"],
+    ["AC", 192, ".单位.%"],
+    ["AC", 189, ".单位.%.FY"],
+    ["DOD.%", 184, ".AMOUNT"],
+    ["DOD.%", 189, ".ſ"],
+])("期间 %s 按继承固定标记后的生成名称计算 200 字符边界", (template, stemLength, suffix) => {
     const state = input()
     state.details = undefined
     state.periodDefinitions = undefined
-    state.periods = { ...periods(), baseMeasures: [`${"x".repeat(stemLength)}${suffix}`], templates: [template], enableUnitMarker, unitMarker }
+    state.periods = { ...periods(), baseMeasures: [`${"x".repeat(stemLength)}${suffix}`], templates: [template] }
     expect(validateScaffold(state)).toBeUndefined()
     state.periods.baseMeasures = [`${"x".repeat(stemLength + 1)}${suffix}`]
     expect(validateScaffold(state)).toMatchObject({ field: "periodBaseMeasures", key: "scaffold.validationPeriodName" })
@@ -441,12 +432,6 @@ it("只含标记的基础名称无法生成期间, 空模板仍可清空输出",
     expect(validateScaffold(state)).toMatchObject({ field: "periodBaseMeasures", key: "scaffold.validationName" })
     state.periods.templates = []
     expect(validateScaffold(state)).toBeUndefined()
-})
-
-it("时间智能单位标记不能包含保留的百分比标记", () => {
-    const state = input()
-    state.periods = { ...periods(), enableUnitMarker: true, unitMarker: ".%Amount" }
-    expect(validateScaffold(state)).toMatchObject({ field: "periodUnitMarker", key: "scaffold.validationPeriodUnitPercentMarker" })
 })
 
 it("名称保留合法标点与Unicode, 不按多字符大小写展开或JavaScript特有空白改写身份", () => {

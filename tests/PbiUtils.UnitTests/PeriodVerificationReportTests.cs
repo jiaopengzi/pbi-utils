@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 按 Desktop 的 PBIP 相对路径、PBIR 页面筛选和矩阵投影核验固定验证工程.
 
+using System.Globalization;
 using System.Text.Json;
 using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Infrastructure.SampleData;
@@ -92,24 +93,30 @@ public sealed class PeriodVerificationReportTests
         var query = visual.GetProperty("query").GetProperty("queryState");
         var column = Assert.Single(query.GetProperty("Columns").GetProperty("projections").EnumerateArray());
         AssertField(column.GetProperty("field").GetProperty("Column"), "核验", "核验列");
-        string[] ids = [.. ScaffoldTimeIntelligence.Templates.Select(template => template.Id)];
-        var expected = ScaffoldTimeIntelligence.Generate("销售额", new("日期", "日期", "事实", ["销售额"], ids, EnableUnitMarker: true));
+        using var presetStream = typeof(PeriodVerificationReportTests).Assembly.GetManifestResourceStream("PbiUtils.Tests.PeriodVerification.Expected");
+        Assert.NotNull(presetStream);
+        using var presets = JsonDocument.Parse(presetStream);
+        var ids = presets.RootElement.EnumerateArray().Select(row => row.GetProperty("id").GetString()!).ToArray();
+        var expected = ScaffoldTimeIntelligence.Generate("销售额", new("日期", "日期", "事实", ["销售额"], ids));
         var values = query.GetProperty("Values").GetProperty("projections");
         Assert.Equal(51, values.GetArrayLength());
         Assert.Equal(values.GetArrayLength(), matrixMeasureFilters.Length);
         for (var index = 0; index < expected.Count; index++)
         {
             var measure = expected[index];
+            // 固定样例的矩阵绑定沿用已存度量名. 当前生成器只用于核对相同基础度量的计算正文.
+            var id = ids[index];
+            var fixtureName = $"销售额.{index.ToString("00", CultureInfo.InvariantCulture)}.{id}{(id.EndsWith('%') ? "" : ".单位")}";
             var projection = values[index];
-            AssertField(projection.GetProperty("field").GetProperty("Measure"), "事实", measure.Name);
-            Assert.Equal("事实." + measure.Name, projection.GetProperty("queryRef").GetString());
-            Assert.Equal(measure.Name, projection.GetProperty("nativeQueryRef").GetString());
-            var measureFilter = Assert.Single(matrixMeasureFilters, field => field.GetProperty("Property").GetString() == measure.Name);
-            AssertField(measureFilter, "事实", measure.Name);
-            var savedMeasure = model.Tables["事实"].Measures[measure.Name];
+            AssertField(projection.GetProperty("field").GetProperty("Measure"), "事实", fixtureName);
+            Assert.Equal("事实." + fixtureName, projection.GetProperty("queryRef").GetString());
+            Assert.Equal(fixtureName, projection.GetProperty("nativeQueryRef").GetString());
+            var measureFilter = Assert.Single(matrixMeasureFilters, field => field.GetProperty("Property").GetString() == fixtureName);
+            AssertField(measureFilter, "事实", fixtureName);
+            var savedMeasure = model.Tables["事实"].Measures[fixtureName];
             Assert.Equal(@"时间智能\销售额", savedMeasure.DisplayFolder);
             Assert.Equal(measure.Expression.Trim().ReplaceLineEndings(), savedMeasure.Expression.Trim().ReplaceLineEndings());
-            var selectedMeasure = $"ISSELECTEDMEASURE ( [{measure.Name}] )";
+            var selectedMeasure = $"ISSELECTEDMEASURE ( [{fixtureName}] )";
             Assert.Contains(selectedMeasure, calculationItems["预设值"].Expression, StringComparison.Ordinal);
             Assert.Contains(selectedMeasure, calculationItems["判定"].Expression, StringComparison.Ordinal);
         }

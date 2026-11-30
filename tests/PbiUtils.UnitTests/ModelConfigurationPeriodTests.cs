@@ -35,7 +35,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
     public void AppliedPeriodConfigurationIsReadBackWithExactSelections()
     {
         using var database = Database();
-        var options = Options(["ΔPD", "MTD"]) with { NumberDigits = 3, PercentDigits = 1, Folder = "Configured", EnableUnitMarker = true, UnitMarker = ".金额" };
+        var options = Options(["ΔPD", "MTD"]) with { NumberDigits = 3, PercentDigits = 1, Folder = "Configured" };
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
         using var copy = TOM.JsonSerializer.DeserializeDatabase(TOM.JsonSerializer.SerializeDatabase(database));
         var json = System.Text.Json.JsonSerializer.SerializeToElement(ModelSnapshotMapper.Map(copy), System.Text.Json.JsonSerializerOptions.Web);
@@ -44,12 +44,12 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(options.Templates, periods.GetProperty("templates").EnumerateArray().Select(value => value.GetString()).ToArray());
         Assert.Equal(3, periods.GetProperty("numberDigits").GetInt32());
         Assert.Equal(1, periods.GetProperty("percentDigits").GetInt32());
-        Assert.True(periods.GetProperty("enableUnitMarker").GetBoolean());
-        Assert.Equal(".金额", periods.GetProperty("unitMarker").GetString());
-        Assert.Contains("销售额.02.ΔPD.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
-        ScaffoldPeriodMeasures.Apply(copy.Model, options with { EnableUnitMarker = false }, configuration: true);
-        Assert.Contains("销售额.02.ΔPD", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
-        Assert.DoesNotContain("销售额.02.ΔPD.金额", copy.Model.Tables["销售"].Measures.Select(item => item.Name));
+        Assert.False(periods.TryGetProperty("enableUnitMarker", out _));
+        Assert.False(periods.TryGetProperty("unitMarker", out _));
+        var output = copy.Model.Tables["销售"].Measures["销售额.02.ΔPD"];
+        using var origin = System.Text.Json.JsonDocument.Parse(output.Annotations["PbiUtils.TimeIntelligence.v1"].Value);
+        Assert.False(origin.RootElement.TryGetProperty("EnableUnitMarker", out _));
+        Assert.False(origin.RootElement.TryGetProperty("UnitMarker", out _));
     }
 
     /// <summary>旧命名只在明确应用时原位更新, 发生新旧引用冲突前保留旧定义.</summary>
@@ -61,7 +61,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
     public void ReapplyUpdatesVerifiedPreviousNamesAndProtectsModelReferences(int schemaVersion, bool referenced)
     {
         using var database = Database();
-        var options = Options(["AC"]) with { BaseMeasures = ["销售额.单位"], EnableUnitMarker = true };
+        var options = Options(["AC"]) with { BaseMeasures = ["销售额.单位"] };
         var table = database.Model.Tables["销售"];
         table.Measures["销售额"].Name = "销售额.单位";
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
@@ -85,7 +85,7 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
             return;
         }
 
-        ScaffoldPeriodMeasures.Apply(database.Model, options with { EnableUnitMarker = false }, configuration: true);
+        ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
         Assert.Null(table.Measures.Find(previousName));
         Assert.Same(output, table.Measures[currentName]);
         Assert.Equal("时间智能\\销售额", output.DisplayFolder);
@@ -94,21 +94,46 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
     }
 
-    /// <summary>只改标记大小写时保留对象及有效归属, 再次应用仍可精确回读.</summary>
-    [Fact]
-    public void CaseOnlyUnitMarkerChangeUpdatesNameAndOwnership()
+    /// <summary>历史自定义标记仍支持目录与配置回读, 重用对象并按当前基础名称规则替换.</summary>
+    [Theory]
+    [InlineData("销售额", "销售额.00.AC", true, false)]
+    [InlineData("销售额.Amount", "销售额.Amount.00.AC", false, false)]
+    [InlineData("销售额.Amount", "销售额.Amount.00.AC", true, true)]
+    public void HistoricalCustomUnitRetainsOwnedPeriodAndProtectsReferences(string basis, string currentName, bool hasStoredOptions, bool referenced)
     {
         using var database = Database();
-        var options = Options(["AC"]) with { UnitMarker = ".Amount", EnableUnitMarker = true };
         var table = database.Model.Tables["销售"];
+        if (basis != "销售额") table.Measures["销售额"].Name = basis;
+        var options = Options(["AC"]) with { BaseMeasures = [basis] };
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
-        var output = table.Measures["销售额.00.AC.Amount"];
-        var updated = options with { UnitMarker = ".amount" };
-        ScaffoldPeriodMeasures.Apply(database.Model, updated, configuration: true);
-        Assert.Equal("销售额.00.AC.amount", output.Name);
-        Assert.Equal(updated.UnitMarker, ModelSnapshotMapper.Map(database).Periods!.UnitMarker);
-        ScaffoldPeriodMeasures.Apply(database.Model, updated, configuration: true);
-        Assert.Same(output, table.Measures[output.Name]);
+        const string previousName = "销售额.00.AC.Amount";
+        var output = table.Measures[currentName];
+        output.Name = previousName;
+        output.DisplayFolder = "时间智能\\销售额";
+        output.Annotations["PbiUtils.TimeIntelligence.v1"].Value = $$"""{"SchemaVersion":3,"BaseMeasure":"{{basis}}","TemplateId":"AC","UnitMarker":".Amount","EnableUnitMarker":true}""";
+        ModelConfigurationOwnership.Mark(output, output.Annotations);
+        var annotation = database.Model.Annotations["PbiUtils.TimeIntelligence.Options.v1"];
+        if (hasStoredOptions)
+            annotation.Value = $$$"""{"SchemaVersion":1,"Options":{"DateTable":"Dates","DateColumn":"Dates","MeasureTable":"销售","BaseMeasures":["{{{basis}}}"],"Templates":["AC"],"UnitMarker":".Amount","EnableUnitMarker":true}}""";
+        else database.Model.Annotations.Remove(annotation);
+
+        var snapshot = ModelSnapshotMapper.Map(database);
+        Assert.Equal(previousName, Assert.Single(snapshot.PeriodMeasures!).Name);
+        Assert.Equal(options.BaseMeasures, snapshot.Periods!.BaseMeasures);
+        if (referenced)
+        {
+            table.Measures.Add(new TOM.Measure { Name = "Consumer", Expression = $"[{previousName}]" });
+            var before = TOM.JsonSerializer.SerializeDatabase(database);
+            Assert.Equal("CONFIGURATION_PERIOD_REFERENCED", Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true)).Code);
+            Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+            return;
+        }
+
+        ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
+        Assert.Same(output, table.Measures[currentName]);
+        Assert.Null(table.Measures.Find(previousName));
+        Assert.Equal($"时间智能\\{basis}", output.DisplayFolder);
+        Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
     }
 
     /// <summary>标记归一化可能产生真实重名, 生成整组前先拒绝冲突.</summary>
@@ -140,6 +165,42 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, options with { BaseMeasures = [] }, configuration: true));
         Assert.Equal(3, database.Model.Tables["销售"].Measures.Count);
         Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
+    }
+
+    /// <summary>模型配置和新建工程都拒绝把已核验的期间输出用作基础度量, 并在整批写入前验证.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void GeneratedPeriodCannotBeSelectedAsBase(bool configuration, bool orphan)
+    {
+        using var database = Database();
+        var table = database.Model.Tables["销售"];
+        var sales = new TOM.Measure { Name = "Sales", Expression = "42" };
+        table.Measures.Add(sales);
+        ScaffoldPeriodMeasures.Apply(database.Model, Options(["AC"]) with { BaseMeasures = ["Sales"] }, configuration: true);
+        if (orphan) table.Measures.Remove(sales);
+
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var batch = Options(["PD"]) with { BaseMeasures = ["销售额", "sales.00.ac"] };
+        var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(database.Model, batch, configuration));
+        Assert.Equal("SCAFFOLD_PERIOD_BINDING", error.Code);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>基础度量已删除时, 仍回传经完整归属核验的实际输出供选择器过滤.</summary>
+    [Fact]
+    public void OrphanOwnedPeriodRemainsInModelInventory()
+    {
+        using var database = Database();
+        var table = database.Model.Tables["销售"];
+        ScaffoldPeriodMeasures.Apply(database.Model, Options(["AC"]), configuration: true);
+        table.Measures.Remove(table.Measures["销售额"]);
+
+        var snapshot = ModelSnapshotMapper.Map(database);
+        Assert.Equal("销售额.00.AC", Assert.Single(snapshot.Measures).Name);
+        Assert.Equal(new ScaffoldPeriodMeasureInfo("销售额", "AC", "销售额.00.AC"), Assert.Single(snapshot.PeriodMeasures));
     }
 
     /// <summary>已删除的输出或人工改过的表达式不能被陈旧选项重新背书, 普通模型读取仍可完成.</summary>
@@ -356,7 +417,17 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         var first = Options(["PD"]);
         ScaffoldPeriodMeasures.Apply(model, first, configuration: true);
         var period = ScaffoldTimeIntelligence.Generate("销售额", first).Single();
-        ScaffoldPeriodMeasures.Apply(model, Options(["AC"]) with { BaseMeasures = [period.Name] }, configuration: true);
+        // 用旧版允许的链状输出作为现有模型数据, 验证仍保留之前建立的依赖保护.
+        var chained = ScaffoldTimeIntelligence.Generate(period.Name, Options(["AC"]) with { BaseMeasures = [period.Name] }).Single();
+        var retained = new TOM.Measure { Name = chained.Name, Expression = chained.Expression, FormatString = chained.FormatString, DisplayFolder = chained.Folder };
+        retained.Annotations.Add(new TOM.Annotation
+        {
+            Name = "PbiUtils.TimeIntelligence.v1",
+            Value = """{"SchemaVersion":3,"BaseMeasure":"销售额.01.PD","TemplateId":"AC","UnitMarker":".单位","EnableUnitMarker":false}"""
+        });
+        model.Tables["销售"].Measures.Add(retained);
+        ModelConfigurationOwnership.Mark(retained, retained.Annotations);
+        Assert.Contains(ModelSnapshotMapper.Map(database).PeriodMeasures, value => value.Name == retained.Name);
         var before = TOM.JsonSerializer.SerializeDatabase(database);
         var error = Assert.Throws<AppException>(() => ScaffoldPeriodMeasures.Apply(model, first with { Templates = [] }, configuration: true, allowRemoval: true));
         Assert.Equal("CONFIGURATION_PERIOD_REFERENCED", error.Code);

@@ -66,25 +66,12 @@
     gap: 16px;
     margin-block: 12px;
 }
-.scaffold-grid > .scaffold-checkbox-field,
 .scaffold-grid > label:not(.el-checkbox),
 .scaffold-form > label:not(.el-checkbox),
 .scaffold-toolbar > label:not(.el-checkbox) {
     display: grid;
     gap: 6px;
     min-width: 0;
-}
-.scaffold-grid > .scaffold-checkbox-field {
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 8px;
-    align-items: start;
-
-    > label:first-child {
-        grid-column: 1 / -1;
-    }
-    > .el-checkbox {
-        margin-inline-end: 0;
-    }
 }
 .scaffold-grid .el-input-number,
 .scaffold-grid .el-date-editor,

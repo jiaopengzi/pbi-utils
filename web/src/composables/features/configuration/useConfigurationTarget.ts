@@ -11,7 +11,7 @@ import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { saveStateKey } from "@/features/configuration/context"
 import { createConfigurationDraft, initializeConfigurationCatalog, type ConfigurationDraft, type ConfigurationOperation } from "@/features/configuration/draft"
-import { ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
+import { generatedPeriodNameKeys, ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
 import { configurationDrafts, bindRecoveryDraft } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft } from "@/features/configuration/templateMeasureDraft"
 import { modelReadCache } from "@/features/model/modelReadCache"
@@ -25,21 +25,28 @@ import type {
     TemplateMeasureMode,
     TemplateQueryDefinition,
 } from "@/features/scaffold/contracts"
+import { nameKey } from "@/features/scaffold/validationRules"
 
 const periodInventory = new WeakMap<ConfigurationDraft, readonly ScaffoldPeriodMeasureInfo[]>()
 
-/** 首次绑定和成功应用后以模型期间为准; 同目标刷新只回填未单独编辑的期间, 其余草稿不参与回填. */
-function bindPeriods(draft: ConfigurationDraft, entries: readonly ScaffoldPeriodMeasureInfo[], replaceSelection: boolean): void {
+/** 按权威生成清单清理过期基础度量并返回是否移除. 完整回填和选中基础度量改变时按模型期间重置选择. */
+function bindPeriods(draft: ConfigurationDraft, entries: readonly ScaffoldPeriodMeasureInfo[], replaceSelection: boolean): boolean {
     const previous = periodInventory.get(draft)
     periodInventory.set(draft, entries)
-    const { baseMeasures, templates } = draft.periods
+    const { baseMeasures: selected, templates } = draft.periods
+    const generated = generatedPeriodNameKeys(entries)
+    const baseMeasures = selected.filter((name) => !generated.has(nameKey(name)))
+    const removed = baseMeasures.length !== selected.length
+    if (removed) draft.periods.baseMeasures = baseMeasures
     if (
         !replaceSelection &&
+        !removed &&
         (!previous || baseMeasures.length !== 1 || !samePeriodSelection(templates, ownedPeriodIds(selectedBasePeriods(baseMeasures, periodsByBase(previous)))))
     )
-        return
+        return false
     const next = ownedPeriodIds(selectedBasePeriods(baseMeasures, periodsByBase(entries)))
     if (!samePeriodSelection(templates, next)) draft.periods.templates = next
+    return removed
 }
 
 type ConfigurationTargetEmit = {
@@ -82,8 +89,8 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
     function canApplyMeasureMode(value: ConfigurationContext | undefined): boolean {
         return draft.value.measuresMode === "tmdl" || value?.canUseMeasureConfig === true
     }
-    /** 按宿主目标隔离输入; replaceMeasures 仅供显式重读, submittedMode 仅供已核同目标的成功回执, 其余段与行级开关保持. */
-    function bind(value: ConfigurationContext, replaceMeasures = false, submittedMode?: TemplateMeasureMode, applied?: ConfigurationOperation): void {
+    /** 按宿主目标隔离输入并返回是否撤销已生成的基础度量选择; replaceMeasures 仅供显式重读, submittedMode 仅供已核同目标的成功回执. */
+    function bind(value: ConfigurationContext, replaceMeasures = false, submittedMode?: TemplateMeasureMode, applied?: ConfigurationOperation): boolean {
         if (context.value?.targetId !== value.targetId) udfValid.value = false
         context.value = value
         contextRevision = cache.revision.value
@@ -95,7 +102,7 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
             drafts.set(value.targetId, saved)
         }
         const remember = bindRecoveryDraft(props.bridge, value.project, saved, replaceMeasures ? "measures" : applied)
-        bindPeriods(saved, value.project.model.periodMeasures ?? [], initial || applied === "periods")
+        const periodBaseRemoved = bindPeriods(saved, value.project.model.periodMeasures ?? [], initial || applied === "periods")
         if (saved.auxiliaryBaselineId !== value.project.baselineId) {
             saved.templateQueries = []
             saved.auxiliaryBaselineId = value.project.baselineId
@@ -108,6 +115,7 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         remember()
         draft.value = saved
         emit("capability", value.canGenerateSample)
+        return periodBaseRemoved
     }
     /** 重新读取前立即撤销旧目标的可写能力, 即使后续取消或失败也不会继续使用旧上下文. */
     function clearForLoad(): void {

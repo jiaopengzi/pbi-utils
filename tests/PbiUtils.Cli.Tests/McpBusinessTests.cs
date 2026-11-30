@@ -53,7 +53,7 @@ public sealed class McpBusinessTests : IDisposable
         Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
     }
 
-    /// <summary>通过实际 stdio 核对期间说明、逐基础度量整组替换及已批准后的实际落盘回读.</summary>
+    /// <summary>通过实际 stdio 核对期间说明、生成项禁止再当基础度量、逐基础度量整组替换和落盘回读.</summary>
     [Fact]
     public async Task TimeIntelligencePeriodsRemainIndependentThroughMcp()
     {
@@ -67,6 +67,10 @@ public sealed class McpBusinessTests : IDisposable
             measures: [new(sales, "1", "Uncategorized", true, "", "", true), new(costs, "2", "Uncategorized", true, "", "", true)]);
         var project = created.GetProperty("projectPath").GetString()!;
         var baseline = await ReadPeriodsAsync("Period Sales:AC");
+        var derived = options with { BaseMeasures = ["Period Sales.00.AC"] };
+        var derivedRequest = new { periods = JsonSerializer.SerializeToElement(derived, JsonSerializerOptions.Web) };
+        Assert.Equal("SCAFFOLD_PERIOD_BINDING", await ToolErrorAsync(client, "configuration_plan", new { project, baseline, request = derivedRequest }));
+        Assert.Equal(baseline, await ReadPeriodsAsync("Period Sales:AC"));
         await ApplyPeriodsAsync([costs], ["PD"]);
         baseline = await ReadPeriodsAsync("Period Costs:PD", "Period Sales:AC");
         var batch = new
@@ -104,6 +108,33 @@ public sealed class McpBusinessTests : IDisposable
             var plan = await ToolAsync(client, "configuration_plan", new { project, baseline, request = new { periods, allowPeriodRemoval } });
             await ToolAsync(client, "configuration_apply", new { planId = plan.GetProperty("planId").GetString(), approve = plan.GetProperty("digest").GetString() });
         }
+    }
+
+    /// <summary>通过真实 stdio 验证移除的期间字段分别返回参数错误, 同一请求去除旧字段后可正常预览.</summary>
+    [Fact]
+    public async Task PeriodPreviewRejectsRemovedOptionsThroughMcp()
+    {
+        await using var client = new McpWireClient();
+        const string sales = "Sales.单位";
+        var options = new Dictionary<string, object>
+        {
+            ["dateTable"] = "Calendar",
+            ["dateColumn"] = "Dates",
+            ["measureTable"] = "Measure",
+            ["baseMeasures"] = new[] { sales },
+            ["templates"] = new[] { "AC", "DOD.%" }
+        };
+        var request = new { baseMeasure = sales, options };
+        options.Add("enableUnitMarker", true);
+        Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "period_preview", request));
+        options.Remove("enableUnitMarker");
+        options.Add("unitMarker", ".amount");
+        Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "period_preview", request));
+        options.Remove("unitMarker");
+        var result = await ToolAsync(client, "period_preview", request);
+        Assert.Equal(["Sales.00.AC.单位", "Sales.03.DOD.%"],
+            result.GetProperty("measures").EnumerateArray().Select(measure => measure.GetProperty("name").GetString()));
+        Assert.Equal(0, await client.CloseAsync());
     }
 
     /// <summary>同后台其他客户端即使取得摘要也不能采用或丢弃本客户端预览, 原客户端仍可正常发布.</summary>

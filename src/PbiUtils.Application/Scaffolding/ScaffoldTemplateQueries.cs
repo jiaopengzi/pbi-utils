@@ -22,7 +22,7 @@ public static class ScaffoldTemplateQueries
     /// <summary>固定自包含辅助项. 模板资源缺失或损坏时明确失败.</summary>
     public static IReadOnlyList<ScaffoldTemplateQuery> All { get; } = Load();
 
-    /// <summary>判断 Unit 搜索和时间智能后缀共用的字面标记是否非空白且可放入单行名称.</summary>
+    /// <summary>判断 Unit 计算组的字面搜索标记是否非空白且可放入单行名称.</summary>
     public static bool IsValidUnitMarker(string? marker) => !string.IsNullOrWhiteSpace(marker)
         && !marker.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
 

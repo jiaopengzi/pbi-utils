@@ -7,7 +7,7 @@
  */
 import type { ConfigurationContext, Methods, ProjectSnapshot } from "./client"
 import type { ScaffoldPeriodOptions, ScaffoldResult, TemplateMeasureDefinition } from "@/features/scaffold/contracts"
-import { deselectedPeriodNames } from "@/features/configuration/periodSelections"
+import { deselectedPeriodNames, generatedPeriodNameKeys } from "@/features/configuration/periodSelections"
 import { mockTemplateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { absent, nameKey, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
 import { previewProject } from "./preview"
@@ -138,7 +138,9 @@ export class ConfigurationMock {
     private periodModel(model: ProjectSnapshot["model"], options: ScaffoldPeriodOptions, allowRemoval: boolean): Partial<ProjectSnapshot["model"]> {
         const { baseMeasures, templates, measureTable } = options
         const inventory = model.periodMeasures ?? []
-        if (!baseMeasures.length || (baseMeasures.length > 1 && !templates.length)) throw new Error("VALIDATION_ERROR")
+        const generated = generatedPeriodNameKeys(inventory)
+        if (!baseMeasures.length || (baseMeasures.length > 1 && !templates.length) || baseMeasures.some((name) => generated.has(nameKey(name))))
+            throw new Error("VALIDATION_ERROR")
         const removed = new Set(deselectedPeriodNames(options, inventory))
         if (removed.size && !allowRemoval) throw new Error("CONFIGURATION_PERIOD_REMOVAL_REQUIRED")
         const periodMeasures = inventory.filter(({ name }) => !removed.has(name))

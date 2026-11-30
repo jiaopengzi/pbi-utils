@@ -98,8 +98,6 @@ it("日历大包不能夹带超额的其他功能段", async () => {
                         templates: ["YTD"],
                         folder: "",
                         numberDigits: 2,
-                        enableUnitMarker: false,
-                        unitMarker: ".单位",
                         percentDigits: 2,
                     },
                 },

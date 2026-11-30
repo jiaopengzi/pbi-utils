@@ -7,6 +7,7 @@
 using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
+using System.Text.Json;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
@@ -21,8 +22,8 @@ public sealed class ScaffoldPeriodTests
         Assert.Equal(51, ScaffoldTimeIntelligence.Templates.Count);
         Assert.Equal([7, 10, 10, 10, 10, 4], ScaffoldTimeIntelligence.Templates.GroupBy(t => t.Group).Select(g => g.Count()));
         Assert.Equal(51, ScaffoldTimeIntelligence.Templates.Select(t => t.Id).Distinct().Count());
-        var options = Options([.. ScaffoldTimeIntelligence.Templates.Select(t => t.Id)]) with { EnableUnitMarker = true };
-        var generated = ScaffoldTimeIntelligence.Generate("销售", options);
+        var options = Options([.. ScaffoldTimeIntelligence.Templates.Select(t => t.Id)]) with { BaseMeasures = ["销售.单位"] };
+        var generated = ScaffoldTimeIntelligence.Generate("销售.单位", options);
         Assert.Equal(51, generated.Count);
         Assert.Equal(generated.Select(item => item.Name), generated.Select(item => item.Name).Order(StringComparer.Ordinal));
         Assert.All(generated, item => { Assert.DoesNotContain("SELECTEDMEASURE", item.Expression); Assert.DoesNotContain("Calendar", item.Expression); });
@@ -44,19 +45,17 @@ public sealed class ScaffoldPeriodTests
 
     /// <summary>按基础度量、编号和模板生成名称, 标记互斥且文件夹只使用基础名称.</summary>
     [Theory]
-    [InlineData(false, "Sales", "Sales", "Sales.00.AC", "Sales.03.DOD.%")]
-    [InlineData(true, "Net_Sales", "Net_Sales", "Net_Sales.00.AC.Amount", "Net_Sales.03.DOD.%")]
-    [InlineData(true, "Sales.amount", "Sales", "Sales.00.AC.amount", "Sales.03.DOD.%")]
-    [InlineData(false, "销售金额.单位", "销售金额", "销售金额.00.AC.单位", "销售金额.03.DOD.%")]
-    [InlineData(false, "Sales.Amount", "Sales", "Sales.00.AC.Amount", "Sales.03.DOD.%")]
-    [InlineData(true, "Margin.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
-    [InlineData(true, "Margin.Amount.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
-    [InlineData(false, "Margin.%.单位.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
-    [InlineData(true, "Margin.%.单位.FY", "Margin.FY", "Margin.FY.00.AC.%", "Margin.FY.03.DOD.%")]
-    [InlineData(true, "Sales.单位.FY", "Sales.FY", "Sales.FY.00.AC.单位", "Sales.FY.03.DOD.%")]
-    public void KeepsOneMarkerAndTheOriginalDaxBinding(bool enabled, string basis, string folder, string ordinary, string percent)
+    [InlineData("Sales", "Sales", "Sales.00.AC", "Sales.03.DOD.%")]
+    [InlineData("Sales.Amount", "Sales.Amount", "Sales.Amount.00.AC", "Sales.Amount.03.DOD.%")]
+    [InlineData("销售金额.单位", "销售金额", "销售金额.00.AC.单位", "销售金额.03.DOD.%")]
+    [InlineData("Margin.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
+    [InlineData("Margin.Amount.%", "Margin.Amount", "Margin.Amount.00.AC.%", "Margin.Amount.03.DOD.%")]
+    [InlineData("Margin.%.单位.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
+    [InlineData("Margin.%.单位.FY", "Margin.FY", "Margin.FY.00.AC.%", "Margin.FY.03.DOD.%")]
+    [InlineData("Sales.单位.FY.单位", "Sales.FY", "Sales.FY.00.AC.单位", "Sales.FY.03.DOD.%")]
+    public void KeepsOneMarkerAndTheOriginalDaxBinding(string basis, string folder, string ordinary, string percent)
     {
-        var options = Options(["AC", "DOD.%"]) with { BaseMeasures = [basis], EnableUnitMarker = enabled, UnitMarker = ".Amount" };
+        var options = Options(["AC", "DOD.%"]) with { BaseMeasures = [basis] };
         var result = ScaffoldTimeIntelligence.Generate(basis, options);
         Assert.Equal([ordinary, percent], result.Select(item => item.Name));
         Assert.All(result, item =>
@@ -65,6 +64,18 @@ public sealed class ScaffoldPeriodTests
             Assert.Contains($"[{basis}]", item.Expression);
         });
         Assert.Equal("#,0.00%", result[1].FormatString);
+    }
+
+    /// <summary>严格业务入口不再接受期间单位设置, 仍接受完整期间选择.</summary>
+    [Theory]
+    [InlineData("\"enableUnitMarker\":true")]
+    [InlineData("\"unitMarker\":\".Amount\"")]
+    public void PeriodRequestsRejectRetiredMarkerOptions(string obsoleteOption)
+    {
+        const string selection = """{"dateTable":"Dates","dateColumn":"Date","measureTable":"Measures","baseMeasures":["Sales"],"templates":["AC"]}""";
+        var json = ScaffoldInputJson.Create();
+        Assert.NotNull(JsonSerializer.Deserialize<ScaffoldPeriodOptions>(selection, json));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ScaffoldPeriodOptions>(selection[..^1] + "," + obsoleteOption + "}", json));
     }
 
     /// <summary>带引号的表名与方括号列名不改变DAX语法边界.</summary>
@@ -107,9 +118,6 @@ public sealed class ScaffoldPeriodTests
     public void RejectsInvalidOptions()
     {
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["unknown"])));
-        Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = " " }));
-        Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = ".%Amount" }));
-        Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { EnableUnitMarker = true, UnitMarker = new string('x', 200) }));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("", Options(["AC"])));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { NumberDigits = 9 }));
         Assert.Throws<AppException>(() => ScaffoldTimeIntelligence.Generate("销售", Options(["AC"]) with { PercentDigits = -1 }));

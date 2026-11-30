@@ -271,8 +271,6 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
         templates: ["D3"],
         folder: "Periods",
         numberDigits: 2,
-        enableUnitMarker: false,
-        unitMarker: ".单位",
         percentDigits: 2,
     })
     const wrapper = mount(CalendarStep, {
@@ -286,18 +284,8 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
     expect(periods.templates).toContain("D3")
     expect(periods.templates.filter((id) => id.startsWith("W"))).toHaveLength(10)
     const periodFields = wrapper.getComponent(PeriodsFields)
-    const markerField = periodFields.get(".scaffold-checkbox-field")
-    const marker = () => markerField.find<HTMLInputElement>('input[aria-label="单位标记"]')
-    const enableMarker = markerField.get<HTMLInputElement>('input[type="checkbox"]')
-    expect(markerField.get("label[for]").attributes("for")).toBe(enableMarker.element.id)
-    expect(enableMarker.element.checked).toBe(false)
-    expect(marker().exists()).toBe(false)
-    await enableMarker.setValue(true)
-    await marker().setValue(".金额")
-    await enableMarker.setValue(false)
-    expect(marker().exists()).toBe(false)
-    await enableMarker.setValue(true)
-    expect(marker().element.value).toBe(".金额")
+    expect(periodFields.find('[data-scaffold-field="periodUnitMarker"]').exists()).toBe(false)
+    expect(periodFields.text()).not.toContain("启用单位标记")
     const selectAll = () => periodFields.findAll("button").find((button) => button.text() === "全选")!
     const clearAll = () => periodFields.findAll("button").find((button) => button.text() === "清空")!
     const checkedPeriods = () => periodFields.findAll('.scaffold-period-group input[type="checkbox"]:checked')
@@ -327,6 +315,56 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
     expect(calendar.overrides).toHaveLength(1)
     expect(wrapper.findAll(".el-checkbox-button").every((button) => button.classes().includes("is-disabled"))).toBe(true)
     wrapper.unmount()
+})
+
+it("基础度量多选折叠额外项, 点击字段留白保留选项, 支持单项移除", async () => {
+    const draft = createConfigurationDraft("zh-cn")
+    const longName = "销售收入".repeat(32) + ".单位"
+    const names = [longName, "Cost", "Profit", "Units", "Margin.%", "Returns"]
+    draft.periods.baseMeasures = names
+    const wrapper = mount(PeriodsFields, {
+        attachTo: document.body,
+        props: {
+            calendar: draft.calendar,
+            periods: draft.periods,
+            calendarEnabled: true,
+            periodsEnabled: true,
+            disabled: false,
+            independent: true,
+            definitions: [],
+            measures: [],
+            details: {
+                tables: [{ name: "Measures", columns: [], measures: names, isDate: false }],
+                defaultDateTable: null,
+                defaultDateColumn: null,
+                defaultMeasureTable: "Measures",
+            },
+            periodMeasures: [{ baseMeasure: longName, templateId: "AC", name: "Sales.01.AC.单位" }],
+        },
+    })
+    try {
+        await flushPromises()
+        const field = wrapper.get<HTMLElement>('[data-scaffold-field="periodBaseMeasures"]')
+        const picker = field.get<HTMLInputElement>('[role="combobox"]')
+        expect(picker.attributes("aria-label")).toBe("基础度量值")
+        expect(field.get("[title]").attributes("title")).toBe(longName)
+        expect(field.get(".el-select__tags-text").text()).toBe(`${longName}已生成 1 项`)
+        expect(field.get(".el-select__collapse-item").text()).toBe("+ 2")
+        field.element.click()
+        await nextTick()
+        expect(picker.attributes("aria-expanded")).toBe("false")
+        expect(draft.periods.baseMeasures).toEqual(names)
+        setLocale("en-us")
+        await nextTick()
+        expect(picker.attributes("aria-label")).toBe("Base measures")
+        expect(field.get(".el-select__tags-text").text()).toBe(`${longName}1 generated`)
+        await field.get(".el-tag__close").trigger("click")
+        expect(draft.periods.baseMeasures).toEqual(names.slice(1))
+        expect(field.get(".el-select__collapse-item").text()).toBe("+ 1")
+    } finally {
+        wrapper.unmount()
+        setLocale("zh-cn")
+    }
 })
 
 it("时间智能释义仅在悬停或聚焦时显示, 切语言不改选择", async () => {

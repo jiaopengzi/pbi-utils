@@ -29,7 +29,7 @@ public sealed class DesktopCommandsTests
         Assert.DoesNotContain("change_apply", actual);
     }
 
-    /// <summary>输入保持打开时即取得 Unit 预览, 写入未授权时保留错误与退出码并停止后续请求.</summary>
+    /// <summary>输入保持打开时即取得 Unit 和期间预览, 写入未授权时保留错误与退出码并停止后续请求.</summary>
     [Fact]
     public async Task SessionReturnsBeforeEofAndStopsAtDeniedWrite()
     {
@@ -54,6 +54,10 @@ public sealed class DesktopCommandsTests
             var unit = preview.RootElement.GetProperty("data").GetProperty("templateQueries")
                 .EnumerateArray().Single(item => item.GetProperty("id").GetString() == "Unit");
             Assert.Contains(".amount", unit.GetProperty("expression").GetString());
+            await process.StandardInput.WriteLineAsync("""{"name":"period_preview","arguments":{"baseMeasure":"Sales.amount","options":{"dateTable":"Calendar","dateColumn":"Dates","measureTable":"Measure","baseMeasures":["Sales.amount"],"templates":["AC"]}}}""");
+            using var periods = JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+            var generated = Assert.Single(periods.RootElement.GetProperty("data").GetProperty("measures").EnumerateArray());
+            Assert.Equal("Sales.amount.00.AC", generated.GetProperty("name").GetString());
             await process.StandardInput.WriteAsync("""
                 {"name":"desktop_project_connectLocal","arguments":{"parameters":{}}}
                 {"name":"doctor","arguments":{}}

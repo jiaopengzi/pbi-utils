@@ -16,7 +16,7 @@ import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
 import { setLocale } from "@/i18n"
 
 const periodDialog = () => new DOMWrapper(document.body).get('[role="dialog"]')
-const baseOptions = () => Array.from(document.body.querySelectorAll<HTMLElement>("[role=option]"), (option) => option.textContent)
+const baseOptions = (listId = "") => Array.from(document.getElementById(listId)?.querySelectorAll<HTMLElement>("[role=option]") ?? [])
 
 /** 生成指定基础度量和期间 ID 的模型回读记录, 名称只用于匹配界面与确认清单. */
 function outputs(baseMeasure: string, ids: string[]) {
@@ -33,8 +33,6 @@ function context(): ConfigurationContext {
         templates: ["D3"],
         folder: "Periods",
         numberDigits: 2,
-        enableUnitMarker: false,
-        unitMarker: ".单位",
         percentDigits: 2,
     }
     return {
@@ -70,6 +68,8 @@ function context(): ConfigurationContext {
 
 it("单选回显实际期间, 多选从空白开始, 删除显示具体名称并在确认后才提交", async () => {
     let current = context()
+    current.details.periods!.baseMeasures.push("revenue PREVIOUS day")
+    current.details.tables[1]!.measures.push("Revenue previous day", "Cost current value", "Revenue.03.PD")
     const applied: ModelConfigurationRequest[] = []
     const request = vi.fn((method: string, parameters: { request?: ModelConfigurationRequest }) => {
         if (method === "configuration.apply") {
@@ -114,18 +114,20 @@ it("单选回显实际期间, 多选从空白开始, 删除显示具体名称并
         const step = wrapper.findComponent(CalendarStep)
         await wrapper.get('[role="tab"][id$="-periods"]').trigger("click")
         expect(step.props("periodsEnabled")).toBe(true)
+        expect(step.props("periods").baseMeasures).toEqual(["Revenue"])
         expect(step.props("periods").templates).toEqual(["D3"])
         const dateTableField = wrapper.get('[data-scaffold-field="periodDateTable"]')
         expect(dateTableField.text()).toContain("日期表")
         const apply = () => wrapper.findAll("button").find((button) => button.text() === "应用时间智能")!
         const picker = wrapper.get('[data-scaffold-field="periodBaseMeasures"]').getComponent(ElSelect)
+        const options = () => baseOptions(picker.get('[role="combobox"]').attributes("aria-controls")).map((option) => option.textContent)
         await picker.get(".el-select__wrapper").trigger("click")
         await flushPromises()
-        expect(baseOptions()).toEqual(expect.arrayContaining(["Revenue已生成 1 项", "Cost已生成 1 项"]))
+        expect(options()).toEqual(["Revenue已生成 1 项", "Cost已生成 1 项", "Revenue.03.PD"])
         setLocale("en-us")
         await flushPromises()
         expect(dateTableField.text()).toContain("Date table")
-        expect(baseOptions()).toEqual(expect.arrayContaining(["Revenue1 generated", "Cost1 generated"]))
+        expect(options()).toEqual(["Revenue1 generated", "Cost1 generated", "Revenue.03.PD"])
         setLocale("zh-cn")
         picker.vm.$emit("update:modelValue", ["Revenue", "Cost"])
         await flushPromises()
@@ -219,13 +221,14 @@ it("多选精确缩减 51 项和部分期间, 确认全部移除对象后按模�
         await wrapper.get('[role="tab"][id$="-periods"]').trigger("click")
         const step = wrapper.getComponent(CalendarStep)
         const picker = wrapper.get('[data-scaffold-field="periodBaseMeasures"]').getComponent(ElSelect)
+        const options = () => baseOptions(picker.get('[role="combobox"]').attributes("aria-controls"))
+        const optionLabels = () => options().map((option) => option.textContent)
         const apply = () => wrapper.findAll("button").find((button) => button.text() === "应用时间智能")!
         await picker.get(".el-select__wrapper").trigger("click")
         await flushPromises()
-        expect(baseOptions()).toEqual(expect.arrayContaining(["Revenue已生成 51 项", "Cost已生成 3 项", "Units已生成 1 项", "Margin"]))
-        expect(baseOptions().indexOf("Margin")).toBeGreaterThan(baseOptions().indexOf("Units已生成 1 项"))
+        expect(optionLabels()).toEqual(["Revenue已生成 51 项", "Cost已生成 3 项", "Units已生成 1 项", "Margin"])
         expect(step.props("periods").templates).toHaveLength(51)
-        const costOption = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((option) => option.textContent === "Cost已生成 3 项")!
+        const costOption = options().find((option) => option.textContent === "Cost已生成 3 项")!
         await new DOMWrapper(costOption).trigger("click")
         await flushPromises()
         expect(step.props("periods").templates).toEqual([])
@@ -258,8 +261,7 @@ it("多选精确缩减 51 项和部分期间, 确认全部移除对象后按模�
             .trigger("click")
         await flushPromises()
         expect(applied).toMatchObject([{ allowPeriodRemoval: true, periods: { baseMeasures: ["Revenue", "Cost"], templates: kept } }])
-        expect(baseOptions()).toEqual(expect.arrayContaining(["Revenue已生成 3 项", "Cost已生成 3 项", "Units已生成 1 项", "Margin"]))
-        expect(baseOptions()).not.toContain("Revenue已生成 51 项")
+        expect(optionLabels()).toEqual(["Revenue已生成 3 项", "Cost已生成 3 项", "Units已生成 1 项", "Margin"])
         picker.vm.$emit("update:modelValue", ["Revenue"])
         await flushPromises()
         expect(step.props("periods").templates).toEqual(kept)

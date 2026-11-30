@@ -2221,14 +2221,6 @@
                           "type": "integer",
                           "maximum": 8
                         },
-                        "enableUnitMarker": {
-                          "type": "boolean",
-                          "default": false
-                        },
-                        "unitMarker": {
-                          "$ref": "#/$defs/unitMarker",
-                          "type": "string"
-                        },
                         "percentDigits": {
                           "minimum": 0,
                           "type": "integer",
@@ -3647,14 +3639,6 @@
                         "minimum": 0,
                         "type": "integer",
                         "maximum": 8
-                      },
-                      "enableUnitMarker": {
-                        "type": "boolean",
-                        "default": false
-                      },
-                      "unitMarker": {
-                        "$ref": "#/$defs/unitMarker",
-                        "type": "string"
                       },
                       "percentDigits": {
                         "minimum": 0,

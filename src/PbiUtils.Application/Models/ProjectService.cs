@@ -35,7 +35,7 @@ public sealed record ModelInfo(string Name, int CompatibilityLevel, string Cultu
     [System.Text.Json.Serialization.JsonIgnore]
     public string? TemplateConfigTable { get; init; }
 
-    /// <summary>当前模型中按基础度量核验的实际生成输出, 与最近一次应用设置独立.</summary>
+    /// <summary>当前模型经核验的实际生成输出, 包括原基础度量已不存在的输出, 与最近一次应用设置独立.</summary>
     public IReadOnlyList<ScaffoldPeriodMeasureInfo> PeriodMeasures { get; init; } = [];
 }
 /// <summary>报表视觉对象, 坐标缺失时保持 null.</summary>

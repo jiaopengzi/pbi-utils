@@ -20,7 +20,7 @@ public static class PeriodValidation
     {
         ModelNames.Validate(periods.DateTable); ModelNames.Validate(periods.DateColumn); ModelNames.Validate(periods.MeasureTable);
         if (periods.BaseMeasures is null || periods.BaseMeasures.Length is < 1 or > 128 || periods.Templates is null
-            || periods.Templates.Length > 51 || periods.EnableUnitMarker && !ScaffoldTimeIntelligence.IsValidUnitMarker(periods.UnitMarker)
+            || periods.Templates.Length > 51
             || periods.NumberDigits is < 0 or > 8 || periods.PercentDigits is < 0 or > 8
             || !InputValidation.Text(periods.Folder, 200)) throw Invalid();
         foreach (var name in periods.BaseMeasures) ModelNames.Validate(name);

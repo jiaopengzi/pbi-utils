@@ -25,7 +25,7 @@ public sealed record ScaffoldTemplateFile(string RelativePath, byte[] Content);
 public sealed record ResolvedPbipTemplate(PbipTemplateInfo Info, string EntryFile, IReadOnlyList<ScaffoldTemplateFile> Files);
 /// <summary>供界面显式选择日期角色的真实列信息.</summary>
 public sealed record ScaffoldTemplateColumn(string Name, string DataType);
-/// <summary>真实模型表及基础指标, 不包含任意数据源连接内容.</summary>
+/// <summary>真实模型表及可作基础指标的度量, 不包含经核验的期间输出或任意数据源连接内容.</summary>
 public sealed record ScaffoldTemplateTable(string Name, IReadOnlyList<ScaffoldTemplateColumn> Columns, IReadOnlyList<string> Measures, bool IsDate);
 /// <summary>从已绑定模板读取的元数据默认值, 用户可明确改选.</summary>
 public sealed record ScaffoldTemplateDetails(IReadOnlyList<ScaffoldTemplateTable> Tables, string? DefaultDateTable, string? DefaultDateColumn, string? DefaultMeasureTable,

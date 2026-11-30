@@ -279,10 +279,8 @@
         "dateTable": "Dates",
         "dateColumn": "Date",
         "measureTable": "Sales",
-        "baseMeasures": ["Amount"],
-        "templates": ["AC", "DOD.%"],
-        "enableUnitMarker": true,
-        "unitMarker": ".amount"
+        "baseMeasures": ["Amount.单位"],
+        "templates": ["AC", "DOD.%"]
       }
     },
     "error": {
