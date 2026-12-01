@@ -21,7 +21,7 @@ internal static class ScaffoldTemplateCalendarShape
         var fields = ScaffoldCalendarFields.Resolve(options).Select(value => value.Field).ToHashSet(StringComparer.Ordinal);
         if (retail) fields.UnionWith(["Dates", "StartOfMonth", "StartOfYear"]);
         var names = table.Columns.ToDictionary(column => column.Name, column => fields.Contains(ScaffoldCalendarWriter.Semantic(column.Name))
-            ? ScaffoldCalendarFields.ColumnName(ScaffoldCalendarWriter.Semantic(column.Name), options.NumberedColumns ?? true) : null, StringComparer.Ordinal);
+            ? ScaffoldCalendarFields.ColumnName(ScaffoldCalendarWriter.Semantic(column.Name), options.NumberedColumns == true) : null, StringComparer.Ordinal);
         // 先解除对象排序引用, 后续writer仅在辅助列同时存在时重新绑定.
         foreach (var column in table.Columns) column.SortByColumn = null;
         foreach (var column in table.Columns.OfType<TOM.DataColumn>().ToArray())

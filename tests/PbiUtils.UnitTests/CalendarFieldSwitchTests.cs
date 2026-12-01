@@ -139,7 +139,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model() };
         var table = new TOM.Table { Name = "Calendar" };
         database.Model.Tables.Add(table);
-        var options = new ScaffoldCalendarOptions("full", 2024, 2024, table.Name, Fields: ["Dates", "Description"]);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, table.Name, Fields: ["Dates", "Description"], NumberedColumns: true);
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
         var description = table.Columns["C64_Description"];
         ModelConfigurationOwnership.Mark(table, table.Annotations);
@@ -170,7 +170,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         Assert.Same(table.Columns["YearQuarterShort"], table.Columns["YearQuarterQShort"].SortByColumn);
     }
 
-    /// <summary>编号选项空值保持标准列和业务别名的真实名称/源列, 扩展新增列仍使用当前默认编号.</summary>
+    /// <summary>省略编号选项时保持现有列和业务别名的真实名称及源列, 新增列默认不编号.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -198,7 +198,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         Assert.Equal(ScaffoldCalendarFields.All.Count, table.Columns.Count);
         Assert.Same(date, table.Columns[prior["Dates"].Name]);
-        Assert.Contains(table.Columns, column => column.Name == "C34_Year");
+        Assert.Contains(table.Columns, column => column.Name == "Year");
         Assert.Equal(ScaffoldCalendarFields.All.Count, ScaffoldCalendarWriter.ReadMapping(table).Select(column => column.Field).Distinct().Count());
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
     }
@@ -216,7 +216,7 @@ public sealed class CalendarFieldSwitchTests : IDisposable
         using var database = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
         var table = new TOM.Table { Name = "Calendar" }; database.Model.Tables.Add(table);
         if (alias) table.Columns.Add(new TOM.DataColumn { Name = "日期", SourceColumn = "日期", DataType = TOM.DataType.DateTime });
-        var options = new ScaffoldCalendarOptions("full", 2024, 2024, table.Name);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, table.Name, NumberedColumns: true);
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         var date = table.Columns[alias ? "日期" : "C01_Dates"];

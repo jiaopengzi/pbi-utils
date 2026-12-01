@@ -2,13 +2,12 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 通过真实 MCP 入口正向核验脚手架、示例与日历的文件副作用、回读和可靠回执.
+// Description : 通过真实 MCP 入口正向核验脚手架与示例的文件副作用、回读和可靠回执.
 
 using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Connections;
-using PbiUtils.Infrastructure.Calendar;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Application.TemplateMeasures;
 using System.Globalization;
@@ -24,8 +23,6 @@ namespace PbiUtils.UnitTests;
 /// <summary>全部写入隔离临时工程; 系统目录选择和打开回调受控, 不启动或修改真实 Desktop 模型.</summary>
 public sealed class McpWriteScaffoldTests
 {
-    private static readonly string[] CalendarFields = ["Dates", "Year", "Status", "YearShort"];
-
     /// <summary>八个新建工具进入真实分发和文件事务, 创建后独立回读并核验原入口身份传递.</summary>
     [Fact]
     public async Task ScaffoldToolsCreateReadBackAndOpenOnlyVerifiedProject()
@@ -195,21 +192,6 @@ public sealed class McpWriteScaffoldTests
         await fixture.WriteAsync("sample.openDirectory", new { }, commitStarted: true);
         Assert.Equal([verification, fixture.SampleOutput], fixture.OpenedSamples);
         Assert.Empty(fixture.SampleRiskConfirmations);
-    }
-
-    /// <summary>日历偏好经 MCP 精确参数写入后持久化, 新实例与只读工具回读同一字段及编号配置.</summary>
-    [Fact]
-    public async Task CalendarPreferencesPersistThroughMcpAndIndependentReadback()
-    {
-        await using var fixture = new McpWriteScaffoldFixture();
-        var result = await fixture.WriteAsync("calendar.savePreferences", new { fields = CalendarFields, numberedColumns = false },
-            _ => Assert.False(File.Exists(Path.Combine(fixture.UserRoot, "calendar-preferences.json"))), true);
-        var persisted = new LocalCalendarPreferencesStore(fixture.UserRoot).Read();
-        Assert.Equal(["Dates", "Year", "YearShort", "Status"], persisted.Fields);
-        Assert.False(persisted.NumberedColumns);
-        var reread = Json(await fixture.Session.InvokeMcpAsync("calendar.preferences", Json(new { }), default) ?? throw new InvalidOperationException());
-        Assert.True(JsonElement.DeepEquals(result, reread));
-        Assert.True(File.Exists(Path.Combine(fixture.UserRoot, "calendar-preferences.json")));
     }
 
     /// <summary>返回小而非空的业务数据范围, 不向工具提交目录或授权字段.</summary>

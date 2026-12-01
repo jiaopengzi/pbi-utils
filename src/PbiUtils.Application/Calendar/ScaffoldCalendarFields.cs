@@ -109,7 +109,7 @@ public static class ScaffoldCalendarFields
             throw new AppException("INVALID_CALENDAR_FIELDS", "日期字段必须包含Dates且不得重复");
         foreach (var field in fields) _ = Get(field);
         return Array.AsReadOnly(All.Where(field => fields.Contains(field.Id, StringComparer.Ordinal))
-            .Select(field => new ScaffoldCalendarColumn(ColumnName(field.Id, options.NumberedColumns ?? true), field.Id)).ToArray());
+            .Select(field => new ScaffoldCalendarColumn(ColumnName(field.Id, options.NumberedColumns == true), field.Id)).ToArray());
     }
 
     /// <summary>按内部定义顺序排列主字段, 缩写紧跟配对字段, 描述紧跟日期状态.</summary>

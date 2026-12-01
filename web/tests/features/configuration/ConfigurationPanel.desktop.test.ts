@@ -96,13 +96,7 @@ it("单选回显实际期间, 多选从空白开始, 删除显示具体名称并
         }
         return {
             id: method,
-            promise: Promise.resolve(
-                method === "scaffold.templates"
-                    ? new ScaffoldMock().handle(method, {})
-                    : method === "calendar.preferences"
-                      ? { fields: ["Dates"], numberedColumns: true }
-                      : current,
-            ),
+            promise: Promise.resolve(method === "scaffold.templates" ? new ScaffoldMock().handle(method, {}) : current),
         }
     })
     const wrapper = mount(ConfigurationPanel, {
@@ -210,7 +204,7 @@ it("多选精确缩减 51 项和部分期间, 确认全部移除对象后按模�
         }
         return {
             id: method,
-            promise: Promise.resolve(method === "scaffold.templates" ? catalog : method === "calendar.preferences" ? { fields: ["Dates"] } : current),
+            promise: Promise.resolve(method === "scaffold.templates" ? catalog : current),
         }
     })
     const wrapper = mount(ConfigurationPanel, {
@@ -285,13 +279,7 @@ it("未知提交保持配置只读, 确认重新读取后只请求 configuration
         if (method === "configuration.discard") current = context()
         return {
             id: method,
-            promise: Promise.resolve(
-                method === "scaffold.templates"
-                    ? new ScaffoldMock().handle(method, {})
-                    : method === "calendar.preferences"
-                      ? { fields: ["Dates"], numberedColumns: true }
-                      : current,
-            ),
+            promise: Promise.resolve(method === "scaffold.templates" ? new ScaffoldMock().handle(method, {}) : current),
         }
     })
     const confirm = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as MessageBoxData)

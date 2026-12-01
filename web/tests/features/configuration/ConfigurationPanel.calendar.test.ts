@@ -22,7 +22,7 @@ import UiTabs from "@/ui/UiTabs.vue"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import { calendarColumnName, calendarFields, recommendedFields, simpleFields } from "@/features/scaffold/calendarFields"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
-import type { CalendarCapability, CalendarPreferences, CalendarRelationshipConflict } from "@/features/scaffold/contracts"
+import type { CalendarCapability, CalendarRelationshipConflict } from "@/features/scaffold/contracts"
 
 type HostRequest = { id: string; method: keyof Methods; params: Record<string, unknown> }
 const fullFields = calendarFields.map((field) => field.id)
@@ -80,7 +80,6 @@ function calendarContext(protectedFields: string[]): ConfigurationContext {
 class CalendarTransport implements Transport {
     context: ConfigurationContext
     previews: Methods["calendar.preview"]["params"][] = []
-    preferences: CalendarPreferences[] = []
     applications: Methods["configuration.apply"]["params"][] = []
     holdPreview = false
     heldPreview?: { request: HostRequest; result: unknown }
@@ -93,7 +92,18 @@ class CalendarTransport implements Transport {
     /** protectedFields 是宿主核定锁集合, 不在测试中重新实现后端依赖扫描. */
     constructor(protectedFields: string[], initialFields: string[] = fullFields) {
         this.context = calendarContext(protectedFields)
-        this.context.details.calendarCapabilities![0]!.fields = initialFields
+        const capability = this.context.details.calendarCapabilities![0]!
+        capability.fields = initialFields
+        capability.options = {
+            kind: "full",
+            tableName: capability.tableName,
+            startYear: 2021,
+            endYear: 2028,
+            fields: initialFields,
+            numberedColumns: true,
+            workdays: [0, 2, 4],
+            overrides: [{ date: "2022-10-01", status: "假期", description: "自定义节日" }],
+        }
     }
 
     /** 订阅真实 BridgeClient 的协议入口. */
@@ -115,13 +125,6 @@ class CalendarTransport implements Transport {
                 break
             case "configuration.context":
                 this.reply(request, this.context)
-                break
-            case "calendar.preferences":
-                this.reply(request, { fields: ["Dates", "Status"], numberedColumns: false })
-                break
-            case "calendar.savePreferences":
-                this.preferences.push(request.params as unknown as CalendarPreferences)
-                this.reply(request, request.params)
                 break
             case "calendar.preview": {
                 const params = request.params as unknown as Methods["calendar.preview"]["params"]
@@ -188,12 +191,21 @@ class CalendarTransport implements Transport {
 }
 
 /** 挂载真实模型页表单和品牌控件, 只替换与本任务无关的代码编辑器绘制. */
-async function harness(protectedFields = ["Dates"], initialFields = fullFields, mode: CalendarCapability["mode"] = "existing") {
+async function harness(
+    protectedFields = ["Dates"],
+    initialFields = fullFields,
+    mode: CalendarCapability["mode"] = "existing",
+    configure?: (context: ConfigurationContext) => void,
+) {
     vi.useFakeTimers()
     const transport = new CalendarTransport(protectedFields, initialFields)
     const capability = transport.context.details.calendarCapabilities![0]!
     capability.mode = mode
-    if (mode === "replace") capability.warning = "configuration.calendarReplaceWarning"
+    if (mode === "replace") {
+        capability.warning = "configuration.calendarReplaceWarning"
+        capability.options = null
+    }
+    configure?.(transport.context)
     const bridge = new BridgeClient(transport)
     const wrapper = mount(ConfigurationPanel, {
         props: { bridge: markRaw(bridge), project: transport.context.project, section: "calendar", active: true },
@@ -215,11 +227,10 @@ async function harness(protectedFields = ["Dates"], initialFields = fullFields, 
         if (!result) throw new Error(`Missing calendar field: ${id}`)
         return result.get("input")
     }
-    /** 等待只读预览防抖并比较发送参数, 通用偏好必须与目标锁分离. */
-    async function expectSelection(fields: string[], preferenceFields: string[]) {
+    /** 等待只读预览防抖并比较实际选中字段和发送参数. */
+    async function expectSelection(fields: string[]) {
         expect(calendar.fields).toEqual(fields)
         expect(picker.findAll(".calendar-fields__choice input:checked")).toHaveLength(fields.length)
-        expect(transport.preferences.at(-1)).toEqual({ fields: preferenceFields, numberedColumns: true })
         await vi.advanceTimersByTimeAsync(300)
         await flushPromises()
         expect(transport.previews.at(-1)).toMatchObject({
@@ -255,10 +266,12 @@ it("已有模板日期表映射为空时显示与草稿均保留日期键, 改�
     expect(transport.applications[0]!.request.calendar?.tableName).toBe("Audit_Calendar")
 })
 
-it("可替换的日期表保留已保存方案和现有日期键, 双语提示随目标变化", async () => {
-    const { wrapper, calendar, picker } = await harness(["Dates"], [], "replace")
-    expect(calendar.fields).toEqual(["Dates", "Status"])
+it("可替换的日期表展示默认选项和现有日期键, 双语提示随目标变化", async () => {
+    const { wrapper, calendar, picker, button } = await harness(["Dates"], [], "replace")
+    expect(calendar.fields).toEqual(recommendedFields)
     expect(calendar.numberedColumns).toBe(false)
+    expect(picker.findAll(".calendar-fields__choice input:checked")).toHaveLength(15)
+    expect(picker.text()).not.toContain("恢复上次方案")
     expect(picker.text()).toContain("原日期键")
     expect(picker.get('[role="status"]').text()).toContain("替换已有日期表的数据来源")
     setLocale("en-us")
@@ -266,7 +279,63 @@ it("可替换的日期表保留已保存方案和现有日期键, 双语提示�
     expect(picker.get('[role="status"]').text()).toContain("replace the data source of the existing date table")
     await wrapper.get('[data-scaffold-field="tableName"] input').setValue("Audit_Calendar")
     expect(picker.find('[role="status"]').exists()).toBe(false)
-    expect(calendar.fields).toEqual(["Dates", "Status"])
+    expect(calendar.fields).toEqual(recommendedFields)
+    await button("Clear").trigger("click")
+    expect(calendar.fields).toEqual(["Dates"])
+})
+
+it("连接后回填自定义名称日期表的实际年份、编号、工作日和日期覆盖", async () => {
+    const fields = ["Dates", "Year", "Status"]
+    const { wrapper, transport, calendar, field } = await harness(["Dates"], fields, "existing", (context) => {
+        const original = context.details.calendarCapabilities![0]!
+        const actual = { ...original, tableName: "Audit dates", options: { ...original.options!, tableName: "Audit dates" } }
+        actual.columns = [
+            { field: "Dates", name: "原日期键" },
+            { field: "Year", name: "C28_Year" },
+            { field: "Status", name: "业务状态" },
+        ]
+        context.details.calendarCapabilities = [{ ...original, mode: "replace", options: null }, actual]
+    })
+    expect(wrapper.get<HTMLInputElement>('[data-scaffold-field="tableName"] input').element.value).toBe("Audit dates")
+    expect(calendar).toMatchObject({
+        tableName: "Audit dates",
+        startYear: 2021,
+        endYear: 2028,
+        numberedColumns: true,
+        fields,
+        workdays: [0, 2, 4],
+        overrides: [{ date: "2022-10-01", status: "假期", description: "自定义节日" }],
+    })
+    expect(field("Year").element.closest("label")?.textContent).toContain("C28_Year")
+    expect(field("Status").element.closest("label")?.textContent).toContain("业务状态")
+    await vi.advanceTimersByTimeAsync(300)
+    expect(transport.previews.at(-1)?.calendar).toMatchObject(calendar)
+})
+
+it("同一模型刷新回填未修改的日期配置并保留编辑中的草稿, 失去归属时回到默认值", async () => {
+    const { wrapper, transport, calendar } = await harness(["Dates"], ["Dates", "Year"])
+    const capability = transport.context.details.calendarCapabilities![0]!
+    const tableName = wrapper.get<HTMLInputElement>('[data-scaffold-field="tableName"] input')
+    async function refresh(baselineId: string) {
+        transport.context = { ...transport.context, project: { ...transport.context.project, baselineId } }
+        await wrapper.setProps({ project: transport.context.project })
+        await flushPromises()
+    }
+
+    capability.options = { ...capability.options!, startYear: 2020, fields: ["Dates", "Status"], numberedColumns: false, overrides: [] }
+    await refresh("calendar-baseline-2")
+    expect(calendar).toMatchObject({ startYear: 2020, fields: ["Dates", "Status"], numberedColumns: false, overrides: [] })
+
+    await tableName.setValue("Unapplied dates")
+    capability.options = null
+    capability.mode = "replace"
+    await refresh("calendar-baseline-3")
+    expect(calendar).toMatchObject({ tableName: "Unapplied dates", startYear: 2020, fields: ["Dates", "Status"] })
+
+    await tableName.setValue("Calendar")
+    await refresh("calendar-baseline-4")
+    expect(calendar).toMatchObject({ tableName: "Calendar", fields: recommendedFields, numberedColumns: false, workdays: [0, 1, 2, 3, 4], overrides: [] })
+    expect(calendar.startYear).not.toBe(2020)
 })
 
 it("完整年份与两位年份字段可同时勾选, 预览及应用发送独立字段", async () => {
@@ -275,7 +344,7 @@ it("完整年份与两位年份字段可同时勾选, 预览及应用发送独�
     await field("YearQuarterShort").setValue(true)
     await field("YearShort").setValue(true)
     const fields = ["Dates", "YearQuarter", "YearQuarterShort", "Year", "YearShort"]
-    await expectSelection(fields, ["Dates", "YearQuarterShort", "YearShort", "Status"])
+    await expectSelection(fields)
     await apply(fields)
     expect(transport.applications[0]?.request.calendar?.fields).toEqual(fields)
 })
@@ -288,7 +357,7 @@ it("已有71字段连续切换简单5、推荐15、全量及单项, 预览和应
     expect(field("LunarYear").attributes("disabled")).toBeUndefined()
     transport.holdPreview = true
     await button("简单 5 字段").trigger("click")
-    await expectSelection(simpleFields, simpleFields)
+    await expectSelection(simpleFields)
     expect(transport.heldPreview).toBeDefined()
     expect(wrapper.attributes("aria-busy")).toBe("false")
     expect(field("Year").attributes("disabled")).toBeUndefined()
@@ -297,14 +366,14 @@ it("已有71字段连续切换简单5、推荐15、全量及单项, 预览和应
     await flushPromises()
     await apply(simpleFields)
     await button("推荐 15 字段").trigger("click")
-    await expectSelection(recommendedFields, recommendedFields)
+    await expectSelection(recommendedFields)
     await apply(recommendedFields)
     await button("全部字段").trigger("click")
-    await expectSelection(fullFields, fullFields)
+    await expectSelection(fullFields)
     await apply(fullFields)
     await field("LunarYear").setValue(false)
     const selected = fullFields.filter((id) => id !== "LunarYear")
-    await expectSelection(selected, selected)
+    await expectSelection(selected)
     transport.holdApply = true
     await apply(selected)
     expect(wrapper.attributes("aria-busy")).toBe("true")
@@ -318,22 +387,19 @@ it("已有71字段连续切换简单5、推荐15、全量及单项, 预览和应
     expect(field("Year").attributes("disabled")).toBeUndefined()
 })
 
-it("模型引用字段在快捷方案和单项取消后保持锁定, 通用偏好不包含目标附加字段", async () => {
+it("模型引用字段在快捷方案和单项取消后保持锁定", async () => {
     const { calendar, button, field, expectSelection, apply } = await harness(["Dates", "StartOfMonth"])
     await button("简单 5 字段").trigger("click")
     const simpleWithRequired = [...simpleFields, "StartOfMonth"]
-    await expectSelection(simpleWithRequired, simpleFields)
+    await expectSelection(simpleWithRequired)
     expect(field("StartOfMonth").attributes("disabled")).toBeDefined()
     await apply(simpleWithRequired)
     await button("推荐 15 字段").trigger("click")
     const recommendedWithRequired = [...recommendedFields.slice(0, -1), "StartOfMonth", "Status"]
-    await expectSelection(recommendedWithRequired, recommendedFields)
+    await expectSelection(recommendedWithRequired)
     await field("Day").setValue(false)
     const selected = recommendedWithRequired.filter((id) => id !== "Day")
-    await expectSelection(
-        selected,
-        recommendedFields.filter((id) => id !== "Day"),
-    )
+    await expectSelection(selected)
     await apply(selected)
     expect(calendar.fields).toEqual(selected)
     expect(field("StartOfMonth").attributes("disabled")).toBeDefined()

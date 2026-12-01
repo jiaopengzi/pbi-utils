@@ -246,16 +246,16 @@ it("日期关闭保持原生禁用和业务禁用外观, 再开启保留字段�
     }
 })
 
-it("临时锁只稳定原本可编辑字段, 必需字段与不存在的恢复方案保持业务禁用", () => {
+it("临时锁只稳定原本可编辑的字段和按钮, 必需字段保持业务禁用", () => {
     const draft = createConfigurationDraft("zh-cn")
     const wrapper = mount(CalendarFieldPicker, {
-        props: { calendar: draft.calendar, preferenceFields: ["Dates", "Year"], disabled: true, operationLocked: true },
+        props: { calendar: draft.calendar, disabled: true, operationLocked: true },
     })
     try {
         const choices = wrapper.findAll(".calendar-fields__choice")
         expect(choices[0]!.classes()).not.toContain("operation-lock")
         expect(choices[1]!.classes()).toContain("operation-lock")
-        expect(wrapper.findAll("button").at(-1)!.classes()).not.toContain("operation-lock")
+        expect(wrapper.findAll("button").every((button) => button.classes().includes("operation-lock"))).toBe(true)
         expect(wrapper.findAll(".el-checkbox-group.operation-lock")).toHaveLength(0)
     } finally {
         wrapper.unmount()

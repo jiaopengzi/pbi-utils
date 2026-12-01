@@ -10,7 +10,6 @@ import type { AppLocale } from "@/i18n"
 import type { ModelConfigurationRequest } from "@/bridge/client"
 import { defaultOptions } from "@/features/sample/presentation"
 import { effectiveFields, recommendedFields } from "../scaffold/calendarFields"
-import { calendarPreferenceDraftState } from "../scaffold/calendarPreferences"
 import { defaultUnitMarker } from "../scaffold/auxiliaryTables"
 import type {
     ScaffoldCalendarOptions,
@@ -43,6 +42,23 @@ export interface ConfigurationDraft {
     udfs: UdfSelection[]
 }
 const initializedPeriods = new WeakSet<ConfigurationDraft>()
+const calendarBaselines = new WeakMap<ConfigurationDraft, string>()
+
+/** 返回独立日期默认值, 年份以打开配置时的本地年份为准. */
+function defaultCalendar(): ScaffoldCalendarOptions {
+    const year = new Date().getFullYear()
+    return {
+        kind: "simple",
+        startYear: year - 4,
+        endYear: year,
+        tableName: "Calendar",
+        overrides: [],
+        fields: [...recommendedFields],
+        numberedColumns: false,
+        workdays: [0, 1, 2, 3, 4],
+    }
+}
+
 /** 创建独立配置草稿, 同目标刷新由调用方保留此对象, 目标切换不得复用其身份. */
 export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft {
     const draft = reactive({
@@ -58,16 +74,7 @@ export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft 
         udfsEnabled: false,
         measures: [],
         sample: defaultOptions(),
-        calendar: {
-            kind: "simple",
-            startYear: new Date().getFullYear() - 4,
-            endYear: new Date().getFullYear(),
-            tableName: "Calendar",
-            overrides: [],
-            fields: [...recommendedFields],
-            numberedColumns: true,
-            workdays: [0, 1, 2, 3, 4],
-        },
+        calendar: defaultCalendar(),
         periods: {
             dateTable: "",
             dateColumn: "",
@@ -80,7 +87,7 @@ export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft 
         },
         udfs: [],
     })
-    calendarPreferenceDraftState(draft.calendar)
+    calendarBaselines.set(draft, JSON.stringify(draft.calendar))
     return draft
 }
 /** 关闭段返回 null; 模型指定动作仅提交日期或时间智能其中一段, 不传动作的新建请求保留组合生成, 原草稿不变. */
@@ -111,10 +118,8 @@ export function configurationSections(draft: ConfigurationDraft, locale: AppLoca
         udfs: (!section || section === "udfs") && draft.udfsEnabled ? draft.udfs : null,
     }
 }
-/** 仅初始日期草稿绑定既有目标字段, 新建模板持续合并必需锁并保留主动选择; 默认角色来自当前目录, 不放宽字段校验. */
-export function initializeConfigurationCatalog(draft: ConfigurationDraft, catalog: ModelConfigurationCatalog): void {
-    const state = calendarPreferenceDraftState(draft.calendar)
-    const pristine = !state.initialized && state.baseline === JSON.stringify(draft.calendar)
+/** 初始化期间角色, 新建模板同时合并必需日期字段并保留草稿选择. */
+export function initializeConfigurationCatalog(draft: ConfigurationDraft, catalog: ModelConfigurationCatalog, entry: "template" | "model" = "template"): void {
     if (!initializedPeriods.has(draft)) {
         if (catalog.periods) {
             draft.periods = { ...catalog.periods, baseMeasures: [...catalog.periods.baseMeasures], templates: [...catalog.periods.templates] }
@@ -127,14 +132,43 @@ export function initializeConfigurationCatalog(draft: ConfigurationDraft, catalo
         // 只有当前模型目录带有已配置事实; 新建模板仍按每次模板目录初始化绑定.
         if ("periods" in catalog) initializedPeriods.add(draft)
     }
+    if (entry === "model") return
     const capability = catalog.calendarCapabilities?.find((item) => item.tableName === draft.calendar.tableName)
+    const pristine = calendarBaselines.get(draft) === JSON.stringify(draft.calendar)
     if (capability && (pristine || capability.mode !== "existing"))
         draft.calendar.fields = effectiveFields(
             capability.mode === "existing" ? capability.fields : (draft.calendar.fields ?? recommendedFields),
             capability.lockedFields,
         )
-    if (pristine) state.baseline = JSON.stringify(draft.calendar)
+    if (pristine) calendarBaselines.set(draft, JSON.stringify(draft.calendar))
 }
+
+/** 同目标回读仅替换未编辑的日期配置; 已确认应用的草稿成为新的比较基线. */
+export function bindModelCalendar(draft: ConfigurationDraft, catalog: ModelConfigurationCatalog, applied: boolean): void {
+    const before = JSON.stringify(draft.calendar)
+    if (applied) {
+        calendarBaselines.set(draft, before)
+        return
+    }
+    if (calendarBaselines.get(draft) !== before) return
+    const capabilities = catalog.calendarCapabilities
+    const existing = capabilities?.find((item) => item.tableName === draft.calendar.tableName && item.options) ?? capabilities?.find((item) => item.options)
+    const options = existing?.options
+    const next = defaultCalendar()
+    if (existing && options) {
+        Object.assign(next, {
+            ...options,
+            fields: effectiveFields(options.fields ?? existing.fields, existing.lockedFields),
+            numberedColumns: options.numberedColumns === true,
+            workdays: options.workdays ? [...options.workdays] : next.workdays,
+            overrides: options.overrides?.map(({ date, status, description }) => ({ date, status, description })) ?? [],
+        })
+    }
+    const fingerprint = JSON.stringify(next)
+    if (before !== fingerprint) Object.assign(draft.calendar, next)
+    calendarBaselines.set(draft, fingerprint)
+}
+
 /** 当前功能存在开启段才显示可执行动作; 关闭仅表示本次不提交. */
 export function sectionEnabled(draft: ConfigurationDraft, section: ConfigurationOperation): boolean {
     if (section === "auxiliary") return draft.templateQueries.length > 0

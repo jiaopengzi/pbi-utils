@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 使用真实配置呈现器验证异步目标换绑后的偏好初始化与已编辑草稿隔离.
+ * Description : 使用真实配置呈现器验证异步目标换绑后的模型回填与草稿隔离.
  */
 import { expect, it, vi } from "vitest"
 import { flushPromises, mount } from "@vue/test-utils"
@@ -12,6 +12,7 @@ import ConfigurationFields from "@/features/configuration/ConfigurationFields.vu
 import CalendarStep from "@/features/scaffold/CalendarStep.vue"
 import { previewProject } from "@/bridge/preview"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
+import { recommendedFields } from "@/features/scaffold/calendarFields"
 import type { ConfigurationContext, ProjectSnapshot } from "@/bridge/client"
 import * as messageUi from "@/ui/message"
 import { setLocale } from "@/i18n"
@@ -27,10 +28,20 @@ function context(value: ProjectSnapshot): ConfigurationContext {
         isSimulation: true,
     }
 }
-it.each([true, false])("直接进入日期配置时偏好早于真实目标=%s, 换目标初始化且保留编辑", async (early) => {
-    let resolveContext!: (value: ConfigurationContext) => void, resolvePreferences!: (value: unknown) => void
+it("换到没有现有日期表的目标使用默认字段, 换回原目标保留本次编辑", async () => {
+    let resolveContext!: (value: ConfigurationContext) => void
     const project = { ...previewProject, projectId: "calendar-target-1", baselineId: "base-1" } as ProjectSnapshot
-    const saved = { fields: ["Dates", "Status"], numberedColumns: false }
+    const configured = context(project)
+    configured.details.calendarCapabilities = [
+        {
+            tableName: "ModelCalendar",
+            mode: "existing",
+            fields: ["Dates", "MonthM"],
+            columns: [],
+            lockedFields: [],
+            options: { kind: "simple", startYear: 2018, endYear: 2024, tableName: "ModelCalendar", overrides: [], numberedColumns: false },
+        },
+    ]
     const request = vi.fn((method: string) => ({
         id: method,
         promise:
@@ -40,25 +51,15 @@ it.each([true, false])("直接进入日期配置时偏好早于真实目标=%s, 
                   ? new Promise<ConfigurationContext>((resolve) => {
                         resolveContext = resolve
                     })
-                  : method === "calendar.preferences"
-                    ? early
-                        ? Promise.resolve(saved)
-                        : new Promise((resolve) => {
-                              resolvePreferences = resolve
-                          })
-                    : Promise.resolve({}),
+                  : Promise.resolve({}),
     }))
     const wrapper = mount(ConfigurationPanel, { props: { bridge: { request } as never, project, section: "calendar", active: true } })
     await flushPromises()
-    resolveContext(context(project))
+    resolveContext(configured)
     await flushPromises()
-    if (!early) {
-        resolvePreferences(saved)
-        await flushPromises()
-    }
     const first = wrapper.findComponent(CalendarStep).props("calendar")
     expect(wrapper.findComponent(CalendarStep).props("previewContext")).toEqual({ kind: "model", targetId: project.projectId, baselineId: project.baselineId })
-    expect(first.fields).toEqual(saved.fields)
+    expect(first.fields).toEqual(["Dates", "MonthM"])
     expect(first.numberedColumns).toBe(false)
     first.startYear = 2020
     first.fields = ["Dates", "Year"]
@@ -69,10 +70,10 @@ it.each([true, false])("直接进入日期配置时偏好早于真实目标=%s, 
     resolveContext(context(other))
     await flushPromises()
     expect(wrapper.findComponent(CalendarStep).props("previewContext")).toEqual({ kind: "model", targetId: other.projectId, baselineId: other.baselineId })
-    expect(wrapper.findComponent(CalendarStep).props("calendar").fields).toEqual(saved.fields)
+    expect(wrapper.findComponent(CalendarStep).props("calendar")).toMatchObject({ tableName: "Calendar", fields: recommendedFields, numberedColumns: false })
     await wrapper.setProps({ project })
     await flushPromises()
-    resolveContext(context(project))
+    resolveContext(configured)
     await flushPromises()
     expect(wrapper.findComponent(CalendarStep).props("calendar")).toBe(first)
     expect(first.fields).toEqual(["Dates", "Year"])

@@ -33,7 +33,7 @@ internal sealed class CalendarRelationshipChanges
     {
         var removed = RemovedColumns(table, planned);
         var key = planned.Single(column => column.Field == "Dates").Name;
-        string[] candidates = [.. ScaffoldCalendarFields.All.Select(field => field.Id == "Dates" ? key : ScaffoldCalendarFields.ColumnName(field.Id, options.NumberedColumns ?? true))];
+        string[] candidates = [.. ScaffoldCalendarFields.All.Select(field => field.Id == "Dates" ? key : ScaffoldCalendarFields.ColumnName(field.Id, options.NumberedColumns == true))];
         CalendarRelationshipEndpoint Endpoint(TOM.Column column) => new(column.Table.Name, column.Name, removed.Contains(column) ? candidates : null);
         var links = table.Model.Relationships.OfType<TOM.SingleColumnRelationship>();
         var conflicts = links.Where(link => removed.Contains(link.FromColumn) || removed.Contains(link.ToColumn))

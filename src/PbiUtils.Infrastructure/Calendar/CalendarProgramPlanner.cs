@@ -78,7 +78,7 @@ public static class CalendarProgramPlanner
         return [.. table.Columns.OfType<TOM.DataColumn>().Select(column => ScaffoldCalendarWriter.Semantic(column.Name))
             .Where(fields.Contains).Select(field =>
             {
-                var name = ScaffoldCalendarFields.ColumnName(field, options.NumberedColumns ?? true);
+                var name = ScaffoldCalendarFields.ColumnName(field, options.NumberedColumns == true);
                 return new ModelConfigurationCalendarColumn(name, name, field, true);
             })];
     }

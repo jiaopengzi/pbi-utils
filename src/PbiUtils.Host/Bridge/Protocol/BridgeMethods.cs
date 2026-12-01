@@ -94,8 +94,6 @@ public static class BridgeMethods
         { "configuration.apply", BridgeDomain.Scaffolding },
         { "configuration.complete", BridgeDomain.Scaffolding },
         { "configuration.discard", BridgeDomain.Scaffolding },
-        { "calendar.preferences", BridgeDomain.Scaffolding },
-        { "calendar.savePreferences", BridgeDomain.Scaffolding },
         { "calendar.parseWorkdays", BridgeDomain.Scaffolding },
         { "calendar.preview", BridgeDomain.Scaffolding },
         { "udf.catalog", BridgeDomain.Scaffolding },

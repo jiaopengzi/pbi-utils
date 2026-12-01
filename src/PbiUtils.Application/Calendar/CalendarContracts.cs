@@ -19,9 +19,10 @@ public sealed record WorkdayOverride(string Date, string Status, string Descript
 public sealed record ScaffoldCalendarData(string[] Columns, string[] DataTypes, IReadOnlyList<string[]> Rows, string DateColumn);
 /// <summary>宿主核验的必需字段及保护已有引用的原因.</summary>
 public sealed record ScaffoldCalendarLockedField(string Field, string Reason);
-/// <summary>宿主核验的日期能力与实际输出别名, 不从网页表名推断归属.</summary>
+/// <summary>宿主核验的日期能力与实际输出别名, Options 仅在表、函数及分区的生成归属已核验时返回.</summary>
 public sealed record ScaffoldCalendarCapability(string TableName, string Mode, string[] Fields, IReadOnlyList<ScaffoldCalendarColumn> Columns,
     IReadOnlyList<ScaffoldCalendarLockedField> LockedFields, string? DateColumn = null, string? Warning = null,
     [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<ModelConfigurationCalendarColumn>? OutputColumns = null,
     [property: System.Text.Json.Serialization.JsonIgnore] string? FunctionName = null,
-    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlySet<string>? RequiredOutputFields = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlySet<string>? RequiredOutputFields = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ScaffoldCalendarOptions? Options = null);

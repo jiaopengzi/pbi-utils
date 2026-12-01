@@ -179,8 +179,11 @@ public sealed class ExecutionJournal
         catch (JsonException) { throw Invalid(); }
     }
 
-    /// <summary>识别磁盘回执, 包括已停用的副本发布, 以便中断提交继续阻止写入并接受核验.</summary>
-    private static bool IsRecognizedReceipt(string method) => method == "change_apply" || BusinessOperationCatalog.IsRecordedMethod(method);
+    /// <summary>识别磁盘回执, 已停用操作的中断提交仍须阻止写入并接受核验.</summary>
+    /// <param name="method">磁盘回执记录的方法名.</param>
+    /// <returns>现行回执方法或允许核验的已停用操作返回 true.</returns>
+    private static bool IsRecognizedReceipt(string method) =>
+        method is "change_apply" or "calendar.savePreferences" || BusinessOperationCatalog.IsRecordedMethod(method);
 
     /// <summary>摘要必须完整, 不接受空值或未经哈希的证据文本.</summary>
     private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);

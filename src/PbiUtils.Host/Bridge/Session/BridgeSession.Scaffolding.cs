@@ -83,8 +83,6 @@ public sealed partial class BridgeSession
             case "scaffold.preview":
             case "scaffold.create":
             case "scaffold.discard":
-            case "calendar.preferences":
-            case "calendar.savePreferences":
             case "calendar.parseWorkdays":
             case "udf.catalog":
             case "udf.catalogRefresh":

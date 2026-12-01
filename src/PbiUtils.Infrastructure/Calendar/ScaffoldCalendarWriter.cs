@@ -75,6 +75,15 @@ internal static partial class ScaffoldCalendarWriter
     /// <summary>只回读工具记录的选项, 不从任意M推导更新权限.</summary>
     internal static ScaffoldCalendarOptions ReadOptions(TOM.Table table) => ReadDocument(table).Options;
 
+    /// <summary>从已核验归属的表读取展示选项、实际名称到语义的映射及函数名. 生成记录不一致时抛出业务错误.</summary>
+    /// <param name="table">调用方已核验完整归属的模型日期表.</param>
+    /// <returns>同一次验证得到的选项、实际列映射和已绑定函数名.</returns>
+    internal static (ScaffoldCalendarOptions Options, Dictionary<string, string> Fields, string FunctionName) ReadConfiguration(TOM.Table table)
+    {
+        var document = ReadDocument(table);
+        return (document.Options, document.Columns!.ToDictionary(column => column.Name, column => column.Field, StringComparer.Ordinal), document.Function!.FunctionName);
+    }
+
     /// <summary>按独立示例请求调整年份, 保留已有字段、分区、函数定义及其余选项.</summary>
     /// <param name="table">本轮暂存模型的示例日期表, 归属或函数绑定改变时拒绝更新.</param>
     /// <param name="start">请求开始年份.</param>

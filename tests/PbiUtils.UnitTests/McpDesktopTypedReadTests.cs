@@ -7,6 +7,7 @@
 using PbiUtils.Host.Bridge.Scaffolding;
 using PbiUtils.Host.Bridge.Configuration;
 using PbiUtils.Application.Models;
+using PbiUtils.Application.Calendar;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
@@ -110,6 +111,40 @@ public sealed class McpDesktopTypedReadTests
         Assert.Equal(3, configured.StructuredContent.Value.GetProperty("details").GetProperty("tables").GetArrayLength());
         Assert.False(configured.StructuredContent.Value.GetProperty("project").GetProperty("model").TryGetProperty("measures", out _));
         Assert.Equal(3, value.Project.Model.Tables.Count);
+    }
+
+    /// <summary>大批逐日覆盖从配置目录分离分页, 归属和基线保持绑定且保留原始行.</summary>
+    [Fact]
+    public async Task TypedCalendarOverridesKeepConfigurationReadsInBudget()
+    {
+        var snapshot = Snapshot();
+        var firstDay = new DateOnly(2024, 1, 1);
+        var overrides = Enumerable.Range(0, 150).Select(day => new WorkdayOverride(
+            firstDay.AddDays(day).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), "假期", new string('界', 200))).ToArray();
+        var capability = new ScaffoldCalendarCapability("Dates", "existing", ["Dates"], [new("Dates", "Dates")], [],
+            Options: new("simple", 2024, 2024, "Dates", Overrides: overrides, Fields: ["Dates"], NumberedColumns: false));
+        var tables = snapshot.Model.Tables.Select(table => table.Name == "Dates" ? table with { CalendarCapability = capability } : table).ToArray();
+        snapshot = snapshot with { Model = snapshot.Model with { Tables = tables } };
+        var value = ModelConfigurationContext.Create("target", snapshot, false);
+        await using var runtime = Runtime(new(new(value, false, null, false, 7)));
+        var configured = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "configuration" } });
+        Assert.False(configured.IsError);
+        var options = configured.StructuredContent!.Value.GetProperty("details").GetProperty("calendarCapabilities")[0].GetProperty("options");
+        Assert.False(options.GetProperty("numberedColumns").GetBoolean());
+        Assert.Equal(overrides.Length, options.GetProperty("overrideCount").GetInt32());
+        Assert.False(options.TryGetProperty("overrides", out _));
+        var first = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "calendarOverrides", table = "Dates", limit = 100 } });
+        Assert.False(first.IsError);
+        var page = first.StructuredContent!.Value;
+        Assert.Equal(overrides.Length, page.GetProperty("total").GetInt32());
+        Assert.Equal(100, page.GetProperty("nextOffset").GetInt32());
+        Assert.Equal(overrides[0].Description, page.GetProperty("items")[0].GetProperty("description").GetString());
+        var second = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "calendarOverrides", table = "Dates", offset = 100, projectId = "p", baselineId = "b" } });
+        Assert.False(second.IsError);
+        Assert.Equal(overrides[100].Date, second.StructuredContent!.Value.GetProperty("items")[0].GetProperty("date").GetString());
+        var stale = await CallAsync(runtime, "desktop_configuration_context", new { parameters = new { target = "current" }, read = new { section = "calendarOverrides", table = "Dates", offset = 100, projectId = "p", baselineId = "stale" } });
+        Assert.True(stale.IsError);
+        Assert.Equal("STALE_BASELINE", stale.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
     }
 
     /// <summary>已生成期间可按当前模型基线分页读取, 只返回基础度量、期间标识和实际输出名称.</summary>

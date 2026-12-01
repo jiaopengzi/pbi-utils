@@ -18,6 +18,8 @@ using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Scaffolding;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
@@ -27,6 +29,49 @@ namespace PbiUtils.UnitTests;
 public sealed class CalendarNumberingOverrideTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-calendar-numbering-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>模型快照仅对归属已核验的日期表公开实际选项, 并从已有源列识别省略的编号偏好.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ModelSnapshotReturnsActualCalendarOptionsOnlyForVerifiedTables(bool numbered, bool alias)
+    {
+        using var database = new TOM.Database { Name = "calendar", CompatibilityLevel = 1702, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "BusinessDates" };
+        database.Model.Tables.Add(table);
+        if (alias)
+        {
+            table.Columns.Add(new TOM.DataColumn { Name = "dates", SourceColumn = "dates", DataType = TOM.DataType.DateTime, IsKey = true });
+            table.Partitions.Add(new TOM.Partition { Name = table.Name, Mode = TOM.ModeType.Import, Source = new TOM.MPartitionSource { Expression = "#table(type table [dates = date], {})" } });
+        }
+        var options = new ScaffoldCalendarOptions("full", 2021, 2024, table.Name, [new("2023-05-01", "假期", "Holiday")],
+            ["Dates", "Year"], numbered, [0, 1, 3, 4]);
+        ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default, replacement: alias ? CalendarTableReplacement.Read(table) : null);
+        var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
+        var document = JsonNode.Parse(annotation.Value)!;
+        document["Options"]!["NumberedColumns"] = null;
+        annotation.Value = document.ToJsonString();
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+
+        var snapshot = ModelSnapshotMapper.Map(database);
+        var capability = Assert.Single(snapshot.Tables).CalendarCapability;
+        var json = JsonSerializer.SerializeToElement(capability, JsonSerializerOptions.Web).GetProperty("options");
+        var actual = Assert.IsType<ScaffoldCalendarOptions>(json.Deserialize<ScaffoldCalendarOptions>(JsonSerializerOptions.Web));
+        Assert.Equal(table.Name, actual.TableName);
+        Assert.Equal((2021, 2024), (actual.StartYear, actual.EndYear));
+        Assert.Equal(options.Fields, actual.Fields);
+        Assert.Equal(numbered, actual.NumberedColumns);
+        Assert.Equal(options.Workdays, actual.Workdays);
+        Assert.Equal(options.Overrides, actual.Overrides);
+        Assert.Null(ScaffoldCalendarWriter.ReadOptions(table).NumberedColumns);
+
+        // 破坏表归属后仍可能显式接管, 但展示不得加载生成选项.
+        table.Description = "User edited";
+        capability = Assert.Single(ModelSnapshotMapper.Map(database).Tables).CalendarCapability;
+        json = JsonSerializer.SerializeToElement(capability, JsonSerializerOptions.Web);
+        Assert.True(!json.TryGetProperty("options", out var unverified) || unverified.ValueKind == JsonValueKind.Null);
+    }
 
     /// <summary>显式编号可往返覆盖已有标准列, 对象身份、关系、层级、排序及限定 DAX 引用保持一致.</summary>
     [Fact]

@@ -91,8 +91,6 @@ public static class BusinessOperationCatalog
         new("configuration.apply", true, true),
         new("configuration.complete", true, true),
         new("configuration.discard", true, true),
-        new("calendar.preferences", false, false),
-        new("calendar.savePreferences", true, true),
         new("calendar.parseWorkdays", false, false),
         new("calendar.preview", false, false),
         new("udf.catalog", false, false),
@@ -117,7 +115,7 @@ public static class BusinessOperationCatalog
         "remote.form", "project.recent", "project.inspect",
         "dax.format", "model.formatMeasures", "model.udfLint", "model.tableStatistics", "model.exportLocation", "sample.status",
         "scaffold.templates", "scaffold.templateDetails", "configuration.context",
-        "calendar.preferences", "calendar.parseWorkdays", "calendar.preview",
+        "calendar.parseWorkdays", "calendar.preview",
         "udf.catalog", "udf.sources", "udf.localList",
         "udf.localGet",
     };

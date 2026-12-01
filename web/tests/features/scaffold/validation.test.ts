@@ -303,7 +303,7 @@ it("时间智能只依赖启用日历及度量值, 关闭后不沿用隐藏草�
     state.calendar = calendar()
     state.measures = [measure()]
     state.periods.dateTable = "NewCalendar"
-    state.periods.dateColumn = "C01_Dates"
+    state.periods.dateColumn = "Dates"
     state.periods.baseMeasures = ["Custom"]
     expect(validateScaffold(state)).toBeUndefined()
     state.calendar = null

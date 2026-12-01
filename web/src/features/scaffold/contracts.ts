@@ -76,13 +76,7 @@ export interface CalendarCapability {
     lockedFields: { field: string; reason: string }[]
     dateColumn?: string | null
     warning?: string | null
-}
-/** 通用字段方案不包含目标、年份、工作日或写入授权. */
-export interface CalendarPreferences {
-    fields: string[]
-    numberedColumns: boolean
-    warning?: string | null
-    isSimulation?: boolean
+    options?: ScaffoldCalendarOptions | null
 }
 /** 预览上下文只引用宿主已有目标或精确模板基线, 不携带路径及列映射权限. */
 export type CalendarPreviewContext =
@@ -308,8 +302,6 @@ export interface ScaffoldMethods {
         params: { context: CalendarPreviewContext; calendar: ScaffoldCalendarOptions; locale: "zh-cn" | "en-us" }
         result: CalendarCodeProgram
     }
-    "calendar.preferences": { params: Record<string, never>; result: CalendarPreferences }
-    "calendar.savePreferences": { params: { fields: string[]; numberedColumns: boolean }; result: CalendarPreferences }
     "calendar.parseWorkdays": {
         params: { text: string; delimiter: "csv" | "tsv"; startYear: number; endYear: number }
         result: { overrides: WorkdayOverride[] }

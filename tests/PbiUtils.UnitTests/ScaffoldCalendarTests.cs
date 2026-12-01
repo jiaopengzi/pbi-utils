@@ -30,7 +30,7 @@ public sealed class ScaffoldCalendarTests
     [Fact]
     public void NumberedCatalogFollowsDisplayOrder()
     {
-        var options = new ScaffoldCalendarOptions("full", 2024, 2024);
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, NumberedColumns: true);
         var all = ScaffoldCalendarFields.All;
         Assert.Equal(Enumerable.Range(1, 71), all.Select(field => field.Number));
         Assert.Equal(all.Select((field, index) => FormattableString.Invariant($"C{index + 1:00}_{field.Id}")),
@@ -54,7 +54,7 @@ public sealed class ScaffoldCalendarTests
     [Fact]
     public void ShortYearFieldsCanCoexistWithFullYearsAndDates()
     {
-        var data = ScaffoldCalendar.Generate(new("full", 2000, 2000));
+        var data = ScaffoldCalendar.Generate(new("full", 2000, 2000, NumberedColumns: true));
         var row = Values(data, "2000-01-01");
         Assert.Equal("2000W01", row["C12_YearWeek"]);
         Assert.Equal("2000M01", row["C19_YearMonthM"]);
@@ -119,14 +119,14 @@ public sealed class ScaffoldCalendarTests
         }
     }
 
-    /// <summary>简单表保留参考五种显示语义和完整闰年.</summary>
+    /// <summary>省略编号选项时, 简单表输出无编号的参考五列和完整闰年.</summary>
     [Fact]
     public void SimpleKeepsFiveReferenceFields()
     {
         var data = ScaffoldCalendar.Generate(new("simple", 2024, 2024));
-        Assert.Equal(["C01_Dates", "C02_Day", "C15_MonthM", "C19_YearMonthM", "C36_FY00"], data.Columns);
+        Assert.Equal(["Dates", "Day", "MonthM", "YearMonthM", "FY00"], data.Columns);
         Assert.Equal(["DateTime", "Int64", "String", "String", "String"], data.DataTypes);
-        Assert.Equal("C01_Dates", data.DateColumn);
+        Assert.Equal("Dates", data.DateColumn);
         Assert.Equal(366, data.Rows.Count);
         Assert.Equal(["2024-02-29", "29", "M02", "2024M02", "FY24"], data.Rows[59]);
     }
@@ -154,7 +154,7 @@ public sealed class ScaffoldCalendarTests
         Assert.Equal(71, data.DataTypes.Length);
         Assert.Equal("2000-01-01", data.Rows[0][0]);
         Assert.Equal("2099-12-31", data.Rows[^1][0]);
-        Assert.Equal("C01_Dates", data.DateColumn);
+        Assert.Equal("Dates", data.DateColumn);
         Assert.All(data.Rows, row => Assert.Equal(71, row.Length));
         for (var i = 0; i < data.Rows.Count; i++)
         {
@@ -207,7 +207,7 @@ public sealed class ScaffoldCalendarTests
     public void WorkdayOverridesTakePriority()
     {
         var data = ScaffoldCalendar.Generate(new("full", 2024, 2024, Overrides:
-            [new("2024-02-10", "补班", "业务补班"), new("2024-02-12", "假期", "公司休假")]));
+            [new("2024-02-10", "补班", "业务补班"), new("2024-02-12", "假期", "公司休假")], NumberedColumns: true));
         Assert.Equal(["C63_Status", "C64_Description"], data.Columns[62..64]);
         var saturday = Values(data, "2024-02-10");
         var monday = Values(data, "2024-02-12");
@@ -246,7 +246,7 @@ public sealed class ScaffoldCalendarTests
     [Fact]
     public void EveryReferenceFieldHasCorrectSemanticValue()
     {
-        var data = ScaffoldCalendar.Generate(new("full", 2024, 2024));
+        var data = ScaffoldCalendar.Generate(new("full", 2024, 2024, NumberedColumns: true));
         var row = data.Rows.Single(r => r[0] == "2024-02-29");
         var expected = new[]
         {
@@ -283,10 +283,10 @@ public sealed class ScaffoldCalendarTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
             var data = ScaffoldCalendar.Generate(new("full", 2024, 2024));
             var first = Values(data, "2024-01-01");
-            Assert.Equal("0.14285714285714285", first["C58_ProgressOfWeek"]);
-            Assert.Equal("Jan", first["C17_MonthENS3"]);
+            Assert.Equal("0.14285714285714285", first["ProgressOfWeek"]);
+            Assert.Equal("Jan", first["MonthENS3"]);
             data.Columns[0] = "坏列";
-            Assert.Equal("C01_Dates", ScaffoldCalendar.Generate(new("full", 2024, 2024)).DateColumn);
+            Assert.Equal("Dates", ScaffoldCalendar.Generate(new("full", 2024, 2024)).DateColumn);
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }
@@ -302,6 +302,10 @@ public sealed class ScaffoldCalendarTests
         Assert.Throws<AppException>(() => ScaffoldCalendar.Generate(new("full", 2024, 2024, Overrides: [new("2024-01-01", "休息日", "")])));
     }
 
-    private static Dictionary<string, string> Row(string date) => Values(ScaffoldCalendar.Generate(new("full", int.Parse(date[..4], CultureInfo.InvariantCulture), int.Parse(date[..4], CultureInfo.InvariantCulture))), date);
+    private static Dictionary<string, string> Row(string date)
+    {
+        var year = int.Parse(date[..4], CultureInfo.InvariantCulture);
+        return Values(ScaffoldCalendar.Generate(new("full", year, year, NumberedColumns: true)), date);
+    }
     private static Dictionary<string, string> Values(ScaffoldCalendarData data, string date) => data.Columns.Zip(data.Rows.Single(row => row[0] == date)).ToDictionary(pair => pair.First, pair => pair.Second);
 }

@@ -108,7 +108,11 @@ pbi-utils 读取 Desktop 中的在线语义模型，不直接解包或改写 PBI
 
 日期配置提供公历、农历、状态和自定义描述等字段。纯公历范围为 1900–2100 年，含农历字段时为 2000–2099 年。带 `Short` 后缀的 8 个日期字段使用两位年份，排在各自的完整字段之后，也可以独立选择。例如 `YearQuarterQ` 显示 `2023Q1`，`YearQuarterQShort` 显示 `23Q1`，数值字段 `YearQuarterShort` 显示 `2301`。缩写值在相隔 100 年时会重复。
 
-启用“字段加编号”后，列名前缀按完整字段目录的分组顺序从 `C01` 递增到 `C71`。筛选或部分勾选时，仍使用字段在完整目录中的位置。
+新建日期表默认勾选推荐的 15 个字段，“字段加编号”默认关闭。启用编号后，列名前缀按完整字段目录的分组顺序从 `C01` 递增到 `C71`。筛选或部分勾选时，仍使用字段在完整目录中的位置。
+
+连接模型后，“日期表”会显示已核验的 pbi-utils 日期表名称、年份、字段、编号、工作周和逐日覆盖。模型没有可识别的 pbi-utils 日期表时，页面显示默认配置。刷新模型时会更新尚未编辑的日期配置，并保留正在编辑的草稿。
+
+点击“清空”会取消勾选可选日期字段，保留日期键和模型引用的必需字段。
 
 日期状态有工作日、周末、补班、调休和假期五种。默认按所选工作周生成，周六、周日未选中时为周末，其余未选中的日期为调休。可在“自定义覆盖”中指定某天的状态和描述。批量导入支持 CSV 和 TSV，表头为 `date,status,description` 或 `日期,状态,描述`。点击“插入示例”可填入表头和当天日期，修改后解析并确认导入草稿。
 
@@ -190,6 +194,8 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 向当前模型添加 Unit 时，在同一会话调用 `desktop_configuration_apply`，传入上一步返回的 `targetId`、`project.baselineId`（参数名为 `baselineId`）、`section: "auxiliary"` 和 `request: {"templateQueries":["Unit"],"unitMarker":".amount"}`。已有同名对象时，请先核对影响范围，确定覆写后再传 `request.allowAuxiliaryReplacement: true`。连接模型后仍需在 Power BI Desktop 保存报表文件。
 
 在同一 CLI 或 MCP 会话中，调用 `desktop_configuration_context` 时传入 `read: {"section":"periodMeasures"}`，可分页读取基础度量值、期间 ID 和实际生成名称。读取后用 `desktop_configuration_apply` 的 `section: "calendar"` 提交 `request.periods`。每个所选基础度量值的最终期间以 `templates` 为准，多选至少指定一个期间。移除已有期间须显式传入 `request.allowPeriodRemoval: true`。MCP 配置离线 PBIP 时，`project_inspect` 在 `model.periodMeasures` 返回相同数据，`configuration_plan` 和 `configuration_apply` 使用相同的期间规则。
+
+在 MCP 中调用 `desktop_configuration_context` 时，使用 `read.section: "configuration"` 可在 `details.calendarCapabilities[].options` 读取已核验日期表的配置及逐日覆盖数量。使用 `read.section: "calendarOverrides"` 和 `read.table` 可分页读取覆盖明细。后续页需传入同一模型的 `read.projectId` 和 `read.baselineId`。
 
 单次 `run` 各自拥有独立会话。`session` 可连续使用连接、草稿或预览摘要，首次失败即退出。在 Windows 控制台按 Ctrl+Z 后回车结束输入。`run` 和 `session` 默认只读，连接或写入需在启动命令中加入 `--allow-write`。文件导出使用 `desktop_model_exportTables` 的 `outputPath` 指定本地目标；多表 CSV 使用新目录，覆盖已有单文件需显式传入 `allowOverwrite: true`。
 

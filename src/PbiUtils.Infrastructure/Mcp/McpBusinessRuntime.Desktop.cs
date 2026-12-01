@@ -48,7 +48,7 @@ public sealed partial class McpBusinessRuntime
             }
             RegisterRaw("desktop_" + operation.Method.Replace('.', '_'),
                 operation.Description + " Uses a same-installation host, automatically started in the background when needed. "
-                + (McpDesktopRead.Supports(operation.Method) ? "Defaults to a compact summary. Use read.section (tables/columns/measures/functions/periodMeasures/configuration), limit 1-100 and offset for details. periodMeasures lists the base measure, period ID and name of each verified generated measure. columns requires table. Later pages require read.projectId and read.baselineId. Expressions are opt-in with includeExpressions. configuration is only available for desktop_configuration_context. " : ""),
+                + (McpDesktopRead.Supports(operation.Method) ? "Defaults to a compact summary. Use read.section (tables/columns/measures/functions/periodMeasures/calendarOverrides/configuration), limit 1-100 and offset for details. periodMeasures lists the base measure, period ID and name of each verified generated measure. calendarOverrides reads exact date, status and description rows from a verified calendar. columns and calendarOverrides require table. Later pages require read.projectId and read.baselineId. Expressions are opt-in with includeExpressions. configuration is only available for desktop_configuration_context. " : ""),
                 !operation.ReadOnly, schema, (input, token) => InvokeDesktopAsync(operation, input, token),
                 operation.Method.StartsWith("powerbi.service", StringComparison.Ordinal) || operation.Method is "model.tableStatistics" or "udf.catalogRefresh" or "learning.open");
         }

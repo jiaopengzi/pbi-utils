@@ -23,20 +23,6 @@
       "validationLevel": "isolated-stdio-and-filesystem"
     },
     {
-      "name": "desktop_calendar_savePreferences",
-      "readOnly": false,
-      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
-      "testMethod": "PbiUtils.UnitTests.McpWriteScaffoldTests.CalendarPreferencesPersistThroughMcpAndIndependentReadback",
-      "expectedCases": [
-        ""
-      ],
-      "assertions": [
-        "调用前无偏好文件, MCP 无通用弹窗",
-        "保存字段及编号设置后以新存储实例和 MCP 回读"
-      ],
-      "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
-    },
-    {
       "name": "desktop_configuration_apply",
       "readOnly": false,
       "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",

@@ -25,7 +25,7 @@ public static class CalendarColumnPlanner
             .SelectMany(choice => new[] { choice.FromColumn, choice.ToColumn }).ToHashSet(StringComparer.Ordinal);
         var selected = ScaffoldCalendarFields.Resolve(options).Select(column => column.Field).ToHashSet(StringComparer.Ordinal);
         foreach (var field in ScaffoldCalendarFields.All)
-            if (targets.Contains(ScaffoldCalendarFields.ColumnName(field.Id, options.NumberedColumns ?? true))) selected.Add(field.Id);
+            if (targets.Contains(ScaffoldCalendarFields.ColumnName(field.Id, options.NumberedColumns == true))) selected.Add(field.Id);
         return options with { Fields = [.. ScaffoldCalendarFields.All.Where(field => selected.Contains(field.Id)).Select(field => field.Id)] };
     }
 

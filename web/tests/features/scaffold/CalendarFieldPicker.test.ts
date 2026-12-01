@@ -3,14 +3,14 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 验证全部字段可见, 快捷方案保留目标锁但不污染通用方案, 混合历史别名完整显示.
+ * Description : 验证全部字段可见, 清空保留目标锁, 混合历史别名完整显示.
  */
 import { expect, it } from "vitest"
 import { mount } from "@vue/test-utils"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import { calendarFields } from "@/features/scaffold/calendarFields"
 import { ElCheckboxGroup } from "element-plus"
-it("71字段平铺, 保留旧别名和锁定原因, 快捷清空不污染方案", async () => {
+it("71字段平铺, 保留旧别名和锁定原因, 清空后保留必需字段", async () => {
     const wrapper = mount(CalendarFieldPicker, {
         props: {
             calendar: {
@@ -22,7 +22,6 @@ it("71字段平铺, 保留旧别名和锁定原因, 快捷清空不污染方案"
                 fields: ["Dates", "Day", "Status"],
                 numberedColumns: true,
             },
-            preferenceFields: ["Dates", "Day"],
             disabled: false,
             capability: {
                 tableName: "Calendar",
@@ -39,21 +38,22 @@ it("71字段平铺, 保留旧别名和锁定原因, 快捷清空不污染方案"
     expect(wrapper.findAll(".calendar-fields__choice")).toHaveLength(71)
     expect(wrapper.text()).toContain("日期 / C01_Dates")
     expect(wrapper.text()).toContain("保留用户引用")
-    await wrapper.findAll("button")[3]!.trigger("click")
-    expect(wrapper.emitted("change")?.[0]).toEqual([["Dates", "Day"], ["Dates"], true])
+    const buttons = wrapper.findAll("button")
+    expect(buttons.map((button) => button.text())).toEqual(["推荐 15 字段", "简单 5 字段", "全部字段", "清空"])
+    await buttons[3]!.trigger("click")
+    expect(wrapper.emitted("change")?.[0]).toEqual([["Dates", "Day"], true])
     wrapper.unmount()
 })
-it("单字段增删只把主动差异合并到通用方案, 既有锁列不污染", async () => {
+it("单字段增删更新当前选择并保留既有锁列", async () => {
     const wrapper = mount(CalendarFieldPicker, {
         props: {
             calendar: { kind: "simple", startYear: 2025, endYear: 2025, tableName: "Calendar", overrides: [], fields: ["Dates", "Day"] },
-            preferenceFields: ["Dates", "Month"],
             disabled: false,
             capability: { tableName: "Calendar", mode: "existing", fields: ["Dates", "Day"], columns: [], lockedFields: [{ field: "Day", reason: "已存在" }] },
         },
     })
     wrapper.findAllComponents(ElCheckboxGroup).at(-1)!.vm.$emit("update:modelValue", ["Dates", "Day", "Status"])
-    expect(wrapper.emitted("change")?.[0]).toEqual([["Dates", "Day", "Status"], ["Dates", "Month", "Status"], true])
+    expect(wrapper.emitted("change")?.[0]).toEqual([["Dates", "Day", "Status"], false])
     wrapper.unmount()
 })
 
@@ -62,7 +62,6 @@ it("已有标准字段随编号选择覆盖显示, 人工别名保持且提示�
     const wrapper = mount(CalendarFieldPicker, {
         props: {
             calendar,
-            preferenceFields: ["Dates", "Year"],
             disabled: false,
             capability: {
                 tableName: "Calendar",
@@ -98,7 +97,7 @@ it("已有标准字段随编号选择覆盖显示, 人工别名保持且提示�
 
 it("日期搜索匹配双语含义和技术名, 筛选期间修改保留隐藏选择与必选列", async () => {
     const calendar = { kind: "simple", startYear: 2025, endYear: 2025, tableName: "Calendar", overrides: [], fields: ["Dates", "Day", "Year"] }
-    const wrapper = mount(CalendarFieldPicker, { props: { calendar, preferenceFields: calendar.fields, disabled: false } })
+    const wrapper = mount(CalendarFieldPicker, { props: { calendar, disabled: false } })
     try {
         const search = wrapper.get('input[aria-label="搜索日期字段"]')
         await search.setValue("C02_Day")
@@ -125,9 +124,17 @@ it("日期搜索匹配双语含义和技术名, 筛选期间修改保留隐藏�
 })
 
 it.each([false, true])("目录来自宿主=%s 时, 两位年份和描述在同一分组直接跟随对应字段", async (fromHost) => {
-    const calendar = { kind: "simple", startYear: 2025, endYear: 2025, tableName: "Calendar", overrides: [], fields: ["Dates", "Year", "YearShort"] }
+    const calendar = {
+        kind: "simple",
+        startYear: 2025,
+        endYear: 2025,
+        tableName: "Calendar",
+        overrides: [],
+        fields: ["Dates", "Year", "YearShort"],
+        numberedColumns: true,
+    }
     const wrapper = mount(CalendarFieldPicker, {
-        props: { calendar, preferenceFields: calendar.fields, disabled: false, fields: fromHost ? structuredClone(calendarFields) : undefined },
+        props: { calendar, disabled: false, fields: fromHost ? structuredClone(calendarFields) : undefined },
     })
     try {
         const pairs = [

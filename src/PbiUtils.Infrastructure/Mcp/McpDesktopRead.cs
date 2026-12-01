@@ -15,7 +15,7 @@ namespace PbiUtils.Infrastructure.Mcp;
 internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0, int Limit = 25,
     string? Table = null, bool IncludeExpressions = false, string? BaselineId = null, string? ProjectId = null)
 {
-    private static readonly string[] Sections = ["summary", "tables", "columns", "measures", "functions", "periodMeasures", "configuration"];
+    private static readonly string[] Sections = ["summary", "tables", "columns", "measures", "functions", "periodMeasures", "calendarOverrides", "configuration"];
     private static readonly string[] SnapshotKeys = ["projectPath", "projectId", "baselineId", "modelFormat", "reportFormat", "modelVersion", "reportVersion", "warnings", "connection", "hasPendingChanges", "saveResult", "summary"];
     internal const int MaximumBytes = 128 * 1024;
 
@@ -29,7 +29,7 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
         {
           "type":"object","additionalProperties":false,
           "properties":{
-            "section":{"type":"string","enum":["summary","tables","columns","measures","functions","periodMeasures","configuration"]},
+            "section":{"type":"string","enum":["summary","tables","columns","measures","functions","periodMeasures","calendarOverrides","configuration"]},
             "offset":{"type":"integer","minimum":0,"maximum":1000000},
             "limit":{"type":"integer","minimum":1,"maximum":100},
             "table":{"type":"string","minLength":1,"maxLength":512},
@@ -38,9 +38,9 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
             "projectId":{"type":"string","minLength":1,"maxLength":200}
           },
           "allOf":[
-            {"if":{"required":["offset"],"properties":{"offset":{"minimum":1}}},"then":{"required":["section","projectId","baselineId"],"properties":{"section":{"enum":["tables","columns","measures","functions","periodMeasures"]}}}},
-            {"if":{"required":["section"],"properties":{"section":{"const":"columns"}}},"then":{"required":["table"]}},
-            {"if":{"required":["table"]},"then":{"required":["section"],"properties":{"section":{"enum":["tables","columns","measures"]}}}},
+            {"if":{"required":["offset"],"properties":{"offset":{"minimum":1}}},"then":{"required":["section","projectId","baselineId"],"properties":{"section":{"enum":["tables","columns","measures","functions","periodMeasures","calendarOverrides"]}}}},
+            {"if":{"required":["section"],"properties":{"section":{"enum":["columns","calendarOverrides"]}}},"then":{"required":["table"]}},
+            {"if":{"required":["table"]},"then":{"required":["section"],"properties":{"section":{"enum":["tables","columns","measures","calendarOverrides"]}}}},
             {"if":{"required":["includeExpressions"],"properties":{"includeExpressions":{"const":true}}},"then":{"required":["section"],"properties":{"section":{"enum":["measures","functions"]}}}}
           ]
         }
@@ -72,8 +72,8 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
             expressions = flag.GetBoolean();
         }
         if (!Sections.Contains(section, StringComparer.Ordinal) || section == "configuration" && method != "configuration.context"
-            || offset > 0 && (baseline is null || project is null) || section == "columns" && table is null
-            || table is not null && section is not ("tables" or "columns" or "measures")
+            || offset > 0 && (baseline is null || project is null) || section is "columns" or "calendarOverrides" && table is null
+            || table is not null && section is not ("tables" or "columns" or "measures" or "calendarOverrides")
             || expressions && section is not ("measures" or "functions")
             || section is "summary" or "configuration" && offset != 0) throw Invalid();
         return new(section, offset, limit, table, expressions, baseline, project);
@@ -114,6 +114,8 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
         {
             output = JsonNode.Parse(value.GetRawText())!.AsObject();
             output["project"] = Summary(snapshot);
+            if (output["details"]?["calendarCapabilities"] is JsonArray capabilities)
+                foreach (var capability in capabilities) CompactCalendarOptions(capability);
             output["projection"] = "configuration";
         }
         else output = Page(snapshot, model);
@@ -142,15 +144,25 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
             selectedTable = model.GetProperty("tables").EnumerateArray().FirstOrDefault(item => item.GetProperty("name").GetString() == Table);
             if (selectedTable.ValueKind == JsonValueKind.Undefined) throw new AppException("INVALID_ARGUMENT", "指定表不存在, 请重新读取表清单");
         }
-        var source = Section == "columns" ? selectedTable.GetProperty("columns") : model.GetProperty(Section);
-        var items = source.EnumerateArray().Where(item => Table is null || Section == "columns"
+        var source = Section switch
+        {
+            "columns" => selectedTable.GetProperty("columns"),
+            "calendarOverrides" => CalendarOverrides(selectedTable),
+            _ => model.GetProperty(Section)
+        };
+        var items = source.EnumerateArray().Where(item => Table is null || Section is "columns" or "calendarOverrides"
             || item.GetProperty(Section == "tables" ? "name" : "table").GetString() == Table).ToArray();
         if (Offset > items.Length) throw new AppException("INVALID_ARGUMENT", "分页起点超出当前结果范围");
         var page = new JsonArray();
         foreach (var item in items.Skip(Offset).Take(Limit))
         {
             var entry = JsonNode.Parse(item.GetRawText())!.AsObject();
-            if (Section == "tables") { entry.Remove("columns"); entry["columnCount"] = item.GetProperty("columns").GetArrayLength(); }
+            if (Section == "tables")
+            {
+                entry.Remove("columns");
+                entry["columnCount"] = item.GetProperty("columns").GetArrayLength();
+                CompactCalendarOptions(entry["calendarCapability"]);
+            }
             if (!IncludeExpressions && Section is "measures" or "functions") entry.Remove("expression");
             page.Add(entry);
         }
@@ -163,6 +175,28 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
         output["items"] = page;
         output["includeExpressions"] = IncludeExpressions;
         return output;
+    }
+
+    /// <summary>配置及表摘要保留覆盖总数, 实际数据由单独分页读取.</summary>
+    /// <param name="capability">来自已读取模型的可选日历能力 JSON 节点.</param>
+    private static void CompactCalendarOptions(JsonNode? capability)
+    {
+        if (capability?["options"] is not JsonObject options || options["overrides"] is not JsonArray overrides) return;
+        options["overrideCount"] = overrides.Count;
+        options.Remove("overrides");
+    }
+
+    /// <summary>从指定表的已核验日期选项读取实际覆盖数组, 普通表明确返回错误.</summary>
+    /// <param name="table">同基线的原始表结构 JSON.</param>
+    /// <returns>保留日期、状态及描述的覆盖数据.</returns>
+    /// <exception cref="AppException">指定表没有可核验的日期选项.</exception>
+    private static JsonElement CalendarOverrides(JsonElement table)
+    {
+        if (table.TryGetProperty("calendarCapability", out var capability) && capability.ValueKind == JsonValueKind.Object
+            && capability.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Object
+            && options.TryGetProperty("overrides", out var overrides) && overrides.ValueKind == JsonValueKind.Array)
+            return overrides;
+        throw new AppException("INVALID_ARGUMENT", "指定表没有已核验的日期配置, 请重新读取表清单");
     }
 
     /// <summary>复制实际存在的字段; 未返回的数据保持缺失, 不补伪值.</summary>

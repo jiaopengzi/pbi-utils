@@ -3,12 +3,12 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 共享日期字段平铺选择, 目录顺序编号及宿主目标锁定说明, 通用方案独立于锁定列.
+ * Description : 共享日期字段平铺选择, 目录顺序编号及宿主目标锁定说明.
 -->
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
-import type { CalendarCapability, CalendarFieldDefinition, CalendarPreferences, ScaffoldCalendarOptions } from "./contracts"
+import type { CalendarCapability, CalendarFieldDefinition, ScaffoldCalendarOptions } from "./contracts"
 import {
     calendarColumnName,
     calendarColumnOutputName,
@@ -26,10 +26,8 @@ const props = defineProps<{
     operationLocked?: boolean
     fields?: CalendarFieldDefinition[]
     capability?: CalendarCapability
-    preferenceFields: string[]
-    last?: CalendarPreferences
 }>()
-const emit = defineEmits<{ change: [fields: string[], preferenceFields: string[], numbered: boolean] }>()
+const emit = defineEmits<{ change: [fields: string[], numbered: boolean] }>()
 const { t, locale, hostText } = useI18n()
 const directory = computed(() => (props.fields?.length ? props.fields : calendarFields))
 const search = ref("")
@@ -51,7 +49,7 @@ const matchingGroups = computed(() => new Set(matchingFields.value.map((field) =
 const firstMatchingGroup = computed(() => groups.value.find((group) => matchingGroups.value.has(group)))
 const locked = computed(() => [{ field: "Dates", reason: t("scaffold.dateKeyRequired") }, ...(props.capability?.lockedFields ?? [])])
 const selected = computed(() => effectiveFields(selectedCalendarFields(props.calendar), locked.value))
-const numbered = computed(() => props.calendar.numberedColumns !== false)
+const numbered = computed(() => props.calendar.numberedColumns === true)
 const capabilityWarning = computed(() => {
     if (props.capability?.mode === "replace") return t("configuration.calendarReplaceWarning")
     const warning = props.capability?.warning
@@ -65,58 +63,41 @@ function lockedReason(reason: string): string {
           ? t("scaffold.calendarExistingReference")
           : reason
 }
-/** 展示指定语义的实际输出名; 首次替换保留原名, 已管理列按本次编号转换. */
+/** 展示宿主回读的实际列名, 更改编号后展示对应的标准名. */
 function outputName(id: string): string {
     const capability = props.capability
+    const retainNames = capability?.mode === "replace" || capability?.options?.numberedColumns === numbered.value
     const names =
         capability && capability.mode !== "new"
             ? capability.columns
                   .filter((column) => column.field === id)
-                  .map((column) => (capability.mode === "replace" ? column.name : calendarColumnOutputName(id, column.name, numbered.value)))
+                  .map((column) => (retainNames ? column.name : calendarColumnOutputName(id, column.name, numbered.value)))
             : undefined
     return names?.length ? names.join(" / ") : calendarColumnName(id, numbered.value)
 }
-/** 只把本次主动增删差异写入通用方案, 目标锁定与回读不参与全局偏好. */
+/** 更新当前草稿字段, 禁用状态拒绝事件且保留必需列. */
 function change(values: (string | number | boolean)[]): void {
-    if (props.disabled) return
-    const next = effectiveFields(values.map(String), locked.value)
-    const preference = new Set(props.preferenceFields)
-    for (const id of selected.value) if (!next.includes(id)) preference.delete(id)
-    for (const id of next) if (!selected.value.includes(id)) preference.add(id)
-    emit("change", next, effectiveFields([...preference]), numbered.value)
-}
-/** 快捷方案覆盖主动选择, 必需目标列仍保留但不加入方案记忆. */
-function preset(fields: string[], numbering = numbered.value): void {
-    if (props.disabled) return
-    emit("change", effectiveFields(fields, locked.value), effectiveFields(fields), numbering)
+    if (!props.disabled) emit("change", effectiveFields(values.map(String), locked.value), numbered.value)
 }
 /** 编号变更遵守真实禁用状态, 迟到组件事件不得改写关闭或只读草稿. */
 function changeNumbering(value: string | number | boolean): void {
-    if (!props.disabled) emit("change", selected.value, props.preferenceFields, value === true)
+    if (!props.disabled) emit("change", selected.value, value === true)
 }
 </script>
 <template>
     <div class="calendar-fields">
         <div class="scaffold-toolbar calendar-fields__toolbar">
             <h3>{{ t("scaffold.fieldSelection") }} <span aria-live="polite">{{ selected.length }} / {{ directory.length }}</span></h3>
-            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="preset(recommendedFields)">{{
+            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="change(recommendedFields)">{{
                 t("scaffold.recommendedFields")
             }}</el-button>
-            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="preset(simpleFields)">{{
+            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="change(simpleFields)">{{
                 t("scaffold.simpleFields")
             }}</el-button>
-            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="preset(directory.map((field) => field.id))">{{
+            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="change(directory.map((field) => field.id))">{{
                 t("scaffold.allFields")
             }}</el-button>
-            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="preset(['Dates'])">{{
-                t("scaffold.clearOptionalFields")
-            }}</el-button>
-            <el-button
-                :disabled="disabled || !last"
-                :class="{ 'operation-lock': operationLocked && !!last }"
-                @click="last && preset(last.fields, last.numberedColumns)"
-                >{{ t("scaffold.restoreFields") }}</el-button
-            >
+            <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="change([])">{{ t("scaffold.clearFields") }}</el-button>
         </div>
         <el-input
             v-model="search"

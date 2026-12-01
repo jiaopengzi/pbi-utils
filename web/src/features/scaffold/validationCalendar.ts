@@ -131,7 +131,7 @@ export function periodsIssue(
             table?.columns.some((column) => {
                 const mapping = generated ? capability?.columns.find((item) => item.name === column.name) : undefined
                 if (mapping && !selectedCalendarFields(calendar!).includes(mapping.field)) return false
-                const output = mapping ? calendarColumnOutputName(mapping.field, column.name, calendar!.numberedColumns !== false) : column.name
+                const output = mapping ? calendarColumnOutputName(mapping.field, column.name, calendar!.numberedColumns === true) : column.name
                 return nameKey(output) === nameKey(periods.dateColumn) && column.dataType === "DateTime"
             })
         const generatedColumn = generated && periods.dateColumn === calendarDateColumn(calendar!, capability)

@@ -62,7 +62,6 @@ async function setup() {
     const request = vi.fn((method: string, parameters: unknown) => {
         let result: unknown = current
         if (method === "scaffold.templates") result = new ScaffoldMock().handle(method, {})
-        else if (method === "calendar.preferences") result = { fields: ["Dates"], numberedColumns: true }
         else if (method === "configuration.context" && nextContext) {
             result = nextContext
             nextContext = undefined

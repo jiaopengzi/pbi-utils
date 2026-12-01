@@ -3,19 +3,15 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 显式浏览器模拟的日期偏好、代码预览和有界覆盖解析.
+ * Description : 显式浏览器模拟的日期代码预览和有界覆盖解析.
  */
-import type { CalendarPreferences, CalendarCodeProgram, CalendarPreviewContext, WorkdayOverride } from "./contracts"
-import { calendarFields, effectiveFields, recommendedFields } from "./calendarFields"
+import type { CalendarCodeProgram, CalendarPreviewContext, WorkdayOverride } from "./contracts"
 import { dateMillis } from "@/features/sample/presentation"
 import { isCalendarStatus, workdayBudget } from "./workdayImport"
-import { copy } from "./mockValue"
 /** 仅处理日期模拟, 未知方法保持明确失败. */
 export class CalendarMock {
-    private preferences: CalendarPreferences = { fields: [...recommendedFields], numberedColumns: true, isSimulation: true }
     /** 使用与宿主相同的输入形状返回明确模拟结果, 非法输入抛出原错误. */
     handle(method: string, params: Record<string, unknown>): unknown {
-        if (method === "calendar.preferences") return copy(this.preferences)
         if (method === "calendar.preview") {
             const context = params.context as CalendarPreviewContext
             if (!context || (context.kind !== "model" && context.kind !== "template")) throw new Error("INVALID_CALENDAR_PREVIEW_CONTEXT")
@@ -29,19 +25,6 @@ export class CalendarMock {
                 generatorVersion: "calendar-m-simulation",
                 isSimulation: true,
             } satisfies CalendarCodeProgram
-        }
-        if (method === "calendar.savePreferences") {
-            const fields = params.fields as string[]
-            if (
-                !Array.isArray(fields) ||
-                !fields.includes("Dates") ||
-                new Set(fields).size !== fields.length ||
-                fields.some((id) => !calendarFields.some((field) => field.id === id)) ||
-                typeof params.numberedColumns !== "boolean"
-            )
-                throw new Error("INVALID_CALENDAR_PREFERENCES")
-            this.preferences = { fields: effectiveFields(fields), numberedColumns: params.numberedColumns, isSimulation: true }
-            return copy(this.preferences)
         }
         if (method === "calendar.parseWorkdays") return { overrides: this.parseWorkdays(params), isSimulation: true }
         throw new Error("UNKNOWN_METHOD")

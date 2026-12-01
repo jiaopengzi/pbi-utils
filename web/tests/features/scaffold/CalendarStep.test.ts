@@ -84,6 +84,7 @@ it("日期和期间业务页签保留草稿, 隐藏字段校验自动路由并�
 })
 it.each(["new", "existing"] as const)("%s 内置表取消编号后期间改绑Dates并移除裁掉的旧列选项", async (mode) => {
     const draft = createConfigurationDraft("zh-cn")
+    draft.calendar.numberedColumns = true
     draft.periods.dateTable = draft.calendar.tableName
     draft.periods.dateColumn = "C01_Dates"
     const wrapper = mount(CalendarStep, {
@@ -165,20 +166,11 @@ it("大导入覆盖只挂载50行, 校验第75行自动翻页且保留绝对行�
     expect(wrapper.find('[data-scaffold-row="1"]').exists()).toBe(false)
     wrapper.unmount()
 })
-it("迟到偏好不覆盖已编辑年份, 主动编号变更更新实际时间智能日期键", async () => {
-    let resolveRead!: (value: unknown) => void
-    const request = vi.fn((method, params) => ({
-        promise:
-            method === "calendar.preferences"
-                ? new Promise((resolve) => {
-                      resolveRead = resolve
-                  })
-                : Promise.resolve(params),
-    }))
+it("新建默认不编号, 主动编号变更更新实际时间智能日期键", async () => {
     const draft = createConfigurationDraft("zh-cn")
     draft.calendarEnabled = true
     draft.periods.dateTable = draft.calendar.tableName
-    draft.periods.dateColumn = "C01_Dates"
+    draft.periods.dateColumn = "Dates"
     const wrapper = mount(CalendarStep, {
         props: {
             calendar: draft.calendar,
@@ -188,71 +180,16 @@ it("迟到偏好不覆盖已编辑年份, 主动编号变更更新实际时间�
             disabled: false,
             definitions: [],
             measures: [],
-            bridge: { request } as never,
         },
     })
-    await flushPromises()
-    draft.calendar.startYear--
-    resolveRead({ fields: ["Dates", "LunarYear"], numberedColumns: false })
-    await flushPromises()
-    expect(draft.calendar.fields).not.toContain("LunarYear")
-    wrapper.findComponent(CalendarFieldPicker).vm.$emit("change", ["Dates", "Status"], ["Dates", "Status"], false)
-    await flushPromises()
     expect(draft.periods.dateColumn).toBe("Dates")
-    expect(request.mock.calls.filter((call) => call[0] === "calendar.savePreferences")).toHaveLength(1)
+    const picker = wrapper.getComponent(CalendarFieldPicker)
+    const numbering = picker.get<HTMLInputElement>(".calendar-fields > label input")
+    expect(numbering.element.checked).toBe(false)
+    await numbering.setValue(true)
+    expect(draft.calendar.numberedColumns).toBe(true)
+    expect(draft.periods.dateColumn).toBe("C01_Dates")
     wrapper.unmount()
-})
-it("合法上次方案跨入口用于新草稿, 已有目标回读不写入偏好", async () => {
-    const request = vi.fn(() => ({ promise: Promise.resolve({ fields: ["Dates", "Status", "YearShort"], numberedColumns: false }) }))
-    const bridge = { request } as never
-    const first = createConfigurationDraft("zh-cn"),
-        second = createConfigurationDraft("zh-cn")
-    const one = mount(CalendarStep, {
-        props: {
-            calendar: first.calendar,
-            periods: first.periods,
-            calendarEnabled: true,
-            periodsEnabled: false,
-            disabled: false,
-            definitions: [],
-            measures: [],
-            bridge,
-        },
-    })
-    await flushPromises()
-    expect(first.calendar.fields).toEqual(["Dates", "YearShort", "Status"])
-    one.unmount()
-    const two = mount(CalendarStep, {
-        props: {
-            calendar: second.calendar,
-            periods: second.periods,
-            calendarEnabled: true,
-            periodsEnabled: false,
-            disabled: false,
-            definitions: [],
-            measures: [],
-            bridge,
-            details: {
-                tables: [],
-                defaultDateTable: null,
-                defaultDateColumn: null,
-                defaultMeasureTable: null,
-                calendarCapabilities: [
-                    {
-                        tableName: second.calendar.tableName,
-                        mode: "existing",
-                        fields: ["Dates", "Day"],
-                        columns: [{ field: "Dates", name: "日期" }],
-                        lockedFields: [{ field: "Day", reason: "已有列" }],
-                    },
-                ],
-            },
-        },
-    })
-    await flushPromises()
-    expect(second.calendar.fields).not.toContain("YearShort")
-    expect(request).toHaveBeenCalledTimes(1)
-    two.unmount()
 })
 it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作日覆盖", async () => {
     const definitions = new ScaffoldMock().handle("scaffold.templates", {}) as ScaffoldMethods["scaffold.templates"]["result"]
@@ -279,7 +216,7 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
     expect(wrapper.findAll(".scaffold-period-group .el-checkbox-button")).toHaveLength(51)
     expect(wrapper.findAll(".scaffold-period-group").map((group) => group.findAll(".el-checkbox-button").length)).toEqual([7, 10, 10, 10, 10, 4])
     expect(periods.templates).toEqual(["D3"])
-    expect(wrapper.findAllComponents(ElOption).map((option) => option.props("value"))).toContain("C01_Dates")
+    expect(wrapper.findAllComponents(ElOption).map((option) => option.props("value"))).toContain("Dates")
     await wrapper.findAll(".scaffold-period-group")[1]!.findAll("button")[0]!.trigger("click")
     expect(periods.templates).toContain("D3")
     expect(periods.templates.filter((id) => id.startsWith("W"))).toHaveLength(10)
@@ -308,7 +245,7 @@ it("六组平铺51项, 支持全选、清空及分组选择, 跳过保留工作�
     calendar.kind = "full"
     await nextTick()
     await wrapper.setProps({ calendar: { ...calendar } })
-    expect(wrapper.findAllComponents(ElOption).map((option) => option.props("value"))).toContain("C01_Dates")
+    expect(wrapper.findAllComponents(ElOption).map((option) => option.props("value"))).toContain("Dates")
     await wrapper.setProps({ calendarEnabled: false, periodsEnabled: false })
     expect(selectAll().attributes("disabled")).toBeDefined()
     expect(clearAll().attributes("disabled")).toBeDefined()

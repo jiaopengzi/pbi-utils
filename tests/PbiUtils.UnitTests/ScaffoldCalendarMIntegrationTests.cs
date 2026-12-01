@@ -96,7 +96,7 @@ public sealed class ScaffoldCalendarMIntegrationTests : IDisposable
         using var database = new TOM.Database { Name = "sort", CompatibilityLevel = 1606, Model = new TOM.Model() };
         var table = new TOM.Table { Name = "Dates" };
         database.Model.Tables.Add(table);
-        var options = new ScaffoldCalendarOptions("full", 1900, endYear, "Dates", Fields: ["Dates", "YearMonthUS", "YearMonth"]);
+        var options = new ScaffoldCalendarOptions("full", 1900, endYear, "Dates", Fields: ["Dates", "YearMonthUS", "YearMonth"], NumberedColumns: true);
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default);
         Assert.Equal(sorted, table.Columns["C21_YearMonthUS"].SortByColumn is not null);
     }

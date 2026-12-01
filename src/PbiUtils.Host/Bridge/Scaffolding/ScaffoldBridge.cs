@@ -44,7 +44,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
 
     private readonly UdfCatalogBridge udfCatalog = new(packages, sources);
     private readonly UdfManagementBridge udfManagement = new(local, sources);
-    private readonly CalendarBridge calendarBridge = new(userRoot, previewCalendar);
+    private readonly CalendarBridge calendarBridge = new(previewCalendar);
     private TemplateMeasurePreferences? measurePreferences;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly SemaphoreSlim calendarGate = new(1, 1);
@@ -66,15 +66,15 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
     private TaskCompletionSource udfDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? shutdown;
 
-    /// <summary>草稿事务维持独占门闩, 纯日历偏好和内容解析使用独立串行边界.</summary>
+    /// <summary>草稿事务维持独占门闩, 日期预览和覆盖文本解析使用独立串行边界.</summary>
     public async Task<object> HandleAsync(string method, JsonElement parameters, IProgress<ScaffoldProgress>? progress,
         CancellationToken token, Action? committing = null, string? selectedOutput = null)
     {
         if (parameters.ValueKind != JsonValueKind.Object) throw Invalid();
         CalendarBridgeBudget.Parameters(method, parameters);
         JsonInputValidation.RejectDuplicates(parameters);
-        if (method is "calendar.preferences" or "calendar.savePreferences" or "calendar.parseWorkdays" or "calendar.preview")
-            return await HandleCalendarAsync(method, parameters, committing, token);
+        if (method is "calendar.parseWorkdays" or "calendar.preview")
+            return await HandleCalendarAsync(method, parameters, token);
         if (method is "udf.catalog" or "udf.catalogRefresh")
             return await HandleUdfCatalogAsync(method, parameters, progress, committing, token);
         if (!await gate.WaitAsync(0, token)) throw new AppException("SCAFFOLD_BUSY", "脚手架操作尚未结束", 3);

@@ -283,11 +283,11 @@ public sealed class CalendarColumnProtectionTests
     /// <summary>构造独立高兼容级别内存模型, 不访问文件或服务.</summary>
     private static TOM.Database Database() => new() { Name = "dependencies", CompatibilityLevel = 1702, CompatibilityMode = Microsoft.AnalysisServices.CompatibilityMode.PowerBI, Model = new TOM.Model() };
 
-    /// <summary>生成真实完整日历与其绑定 M 函数, 返回已写入的日期表.</summary>
+    /// <summary>生成带编号字段的完整日历与其绑定 M 函数, 返回已写入的日期表.</summary>
     private static TOM.Table Generated(TOM.Database database, string name = "Calendar")
     {
         var table = new TOM.Table { Name = name }; database.Model.Tables.Add(table);
-        ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, name), true, null, [], [], default);
+        ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, name, NumberedColumns: true), true, null, [], [], default);
         return table;
     }
 

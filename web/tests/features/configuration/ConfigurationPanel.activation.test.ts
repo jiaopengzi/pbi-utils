@@ -59,7 +59,6 @@ async function harness(operation: ConfigurationOperation = "measures", state = "
         let result: unknown
         if (method === "scaffold.templates") result = new ScaffoldMock().handle(method, {})
         else if (method === "configuration.context") result = structuredClone(context)
-        else if (method === "calendar.preferences") result = { fields: ["Dates"], numberedColumns: true }
         else if (method === "udf.sources") result = { items: [] }
         else if (method === "configuration.apply") {
             applications.push(JSON.parse(JSON.stringify(params)) as Methods["configuration.apply"]["params"])

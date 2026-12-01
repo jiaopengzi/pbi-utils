@@ -72,7 +72,7 @@ function result(text = "// 原文\r\n(StartYear as number) => #table({}, {})", b
     }
 }
 
-it("日期关闭仍可预览并精确复制两段宿主代码, 标明不提交且不写偏好", async () => {
+it("日期关闭仍可预览并精确复制两段宿主代码, 标明不提交", async () => {
     const { wrapper, request, pending } = harness(false)
     await vi.advanceTimersByTimeAsync(300)
     expect(pending).toHaveLength(1)
@@ -85,9 +85,7 @@ it("日期关闭仍可预览并精确复制两段宿主代码, 标明不提交�
     await wrapper.get('[data-calendar-copy="function"]').trigger("click")
     await wrapper.get('[data-calendar-copy="invocation"]').trigger("click")
     expect(copy.mock.calls.map(([value]) => value)).toEqual([result().functionExpression, result().invocationExpression])
-    expect(
-        request.mock.calls.some(([method]) => method === "calendar.savePreferences" || method === "configuration.apply" || method === "scaffold.preview"),
-    ).toBe(false)
+    expect(request.mock.calls.map(([method]) => method)).toEqual(["calendar.preview"])
 })
 
 it("输入立刻失效, 旧请求取消后排空再只发送最新参数, 迟到结果不能恢复复制", async () => {
@@ -175,7 +173,7 @@ it("业务锁立即撤销已展示代码, 失败仅保留局部重试且不触�
     await vi.advanceTimersByTimeAsync(300)
     expect(pending).toHaveLength(3)
     expect(wrapper.emitted("busy")).toBeUndefined()
-    expect(request.mock.calls.every(([method]) => ["calendar.preview", "calendar.preferences", "request.cancel"].includes(method))).toBe(true)
+    expect(request.mock.calls.every(([method]) => ["calendar.preview", "request.cancel"].includes(method))).toBe(true)
 })
 
 it("模拟数据上下文变化立即撤销复制并仅重新只读预览日期配置", async () => {
@@ -189,5 +187,5 @@ it("模拟数据上下文变化立即撤销复制并仅重新只读预览日期�
     await vi.advanceTimersByTimeAsync(300)
     expect(pending).toHaveLength(2)
     expect(pending[1]!.params).toEqual(pending[0]!.params)
-    expect(request.mock.calls.every(([method]) => ["calendar.preview", "calendar.preferences", "request.cancel"].includes(method))).toBe(true)
+    expect(request.mock.calls.every(([method]) => ["calendar.preview", "request.cancel"].includes(method))).toBe(true)
 })

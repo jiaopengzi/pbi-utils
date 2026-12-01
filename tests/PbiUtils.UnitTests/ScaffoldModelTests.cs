@@ -139,7 +139,7 @@ public sealed class ScaffoldModelTests : IDisposable
         Assert.Equal("\n\"x\"", overwritten.Model.Tables["Measure"].Measures["ExistingValue"].Expression);
     }
 
-    /// <summary>空白工程的新简单日期表按当前默认五字段输出, 不增加未请求的日期列.</summary>
+    /// <summary>空白工程的新简单日期表默认输出五个无编号字段.</summary>
     [Fact]
     public async Task SimpleCalendarDefaultsUseCurrentFields()
     {
@@ -147,8 +147,7 @@ public sealed class ScaffoldModelTests : IDisposable
         var stage = Path.Combine(root, "stage"); Directory.CreateDirectory(stage);
         var result = await new ScaffoldModelWriter().ComposeAsync(template, Request(template) with { Calendar = new("simple", 2024, 2024) }, stage, Path.Combine(root, "new"), null, default);
         using var database = ReadDatabase(stage);
-        var expected = ScaffoldCalendarFields.Simple.Select(field => ScaffoldCalendarFields.ColumnName(field, true));
-        Assert.Equal(expected.Order(), database.Model.Tables["Calendar"].Columns.Select(column => column.Name).Order());
+        Assert.Equal(ScaffoldCalendarFields.Simple.Order(), database.Model.Tables["Calendar"].Columns.Select(column => column.Name).Order());
         Assert.Equal(366, Assert.Single(result.Tables).RowCount);
     }
 
@@ -344,7 +343,7 @@ public sealed class ScaffoldModelTests : IDisposable
     public async Task ExistingSimpleCalendarDoesNotRequireLunarCoverage(int year, string compatibility)
     {
         var builtin = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
-        var options = new ScaffoldCalendarOptions("simple", year, year, "Calendar");
+        var options = new ScaffoldCalendarOptions("simple", year, year, "Calendar", NumberedColumns: true);
         var calendar = ScaffoldCalendar.Generate(options);
         using var database = new TOM.Database { Name = "test", CompatibilityLevel = 1606, Model = new TOM.Model { Culture = "en-US" } };
         var table = new TOM.Table { Name = "Calendar" };

@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 验证固定字段编号, 用户方案与宿主锁定分离及工作日批量合并预算.
+ * Description : 验证固定字段编号、宿主锁定及工作日批量合并预算.
  */
 import { expect, it } from "vitest"
 import {
@@ -42,12 +42,8 @@ it("预览保留CSV/TSV的原始空行和引号日期行号", () => {
     expect(workdaySourceLines('\uFEFFdate,status,description\r\n\r\n"2025-01-01",补班,公司', "csv").get("2025-01-01")).toBe(3)
     expect(workdaySourceLines("date\tstatus\tdescription\n2025-01-02\t调休\t", "tsv").get("2025-01-02")).toBe(2)
 })
-it("显式浏览器模拟的方案仅内存保存, 导入标记模拟并整批拒绝重复行", () => {
+it("浏览器导入返回模拟标记并整批拒绝重复行", () => {
     const mock = new ScaffoldMock()
-    expect(mock.handle("calendar.savePreferences", { fields: ["Dates", "Status"], numberedColumns: false })).toMatchObject({
-        isSimulation: true,
-    })
-    expect(mock.handle("calendar.preferences", {})).toMatchObject({ fields: ["Dates", "Status"], numberedColumns: false, isSimulation: true })
     expect(
         mock.handle("calendar.parseWorkdays", {
             text: 'date,status,description\n2025-01-01,工作日,"公司,一部"',
@@ -97,7 +93,7 @@ it("前端保留后端全部字段ID、快捷方案与上一目录的标准编�
     expect(backendDirectory).toContain(`Simple { get; } = Array.AsReadOnly([${simpleFields.map((id) => `"${id}"`).join(", ")}])`)
 })
 
-it("新草稿使用推荐15和完整目录编号, 简单5保持原字段", () => {
+it("新草稿使用不编号的推荐15字段, 简单5保持原字段", () => {
     expect(calendarFields).toHaveLength(71)
     expect(recommendedFields).toHaveLength(15)
     expect(simpleFields).toEqual(["Dates", "Day", "MonthM", "YearMonthM", "FY00"])
@@ -109,7 +105,7 @@ it("新草稿使用推荐15和完整目录编号, 简单5保持原字段", () =>
     expect(calendarColumnName("MonthM", false)).toBe("MonthM")
     const draft = createConfigurationDraft("zh-cn")
     expect(draft.calendar.fields).toEqual(recommendedFields)
-    expect(draft.calendar.numberedColumns).toBe(true)
+    expect(draft.calendar.numberedColumns).toBe(false)
     expect(draft.calendar.workdays).toEqual([0, 1, 2, 3, 4])
     expect(calendarNeedsLunar(["Dates", "Description", "Status", "YearShort"])).toBe(false)
     expect(calendarNeedsLunar(["LunarYear"])).toBe(true)
@@ -131,7 +127,8 @@ it("全量默认与已选方案都把两位年份和描述放在对应字段之�
 })
 it("快捷字段方案也使用当前日期键命名, 编号选项不因未显式传fields而失效", () => {
     const options = { ...createConfigurationDraft("zh-cn").calendar, fields: undefined }
-    expect(calendarDateColumn({ ...options, kind: "simple" })).toBe("C01_Dates")
+    expect(calendarDateColumn({ ...options, kind: "simple", numberedColumns: true })).toBe("C01_Dates")
+    expect(calendarDateColumn({ ...options, kind: "simple", numberedColumns: undefined })).toBe("Dates")
     expect(calendarDateColumn({ ...options, kind: "full", numberedColumns: false })).toBe("Dates")
 })
 it.each(["Dates", "C01_Dates", "业务日期"])("已有日期键 %s 在未指定编号方式时保持名称, 显式切换才更新标准名", (name) => {
@@ -148,7 +145,7 @@ it.each(["Dates", "C01_Dates", "业务日期"])("已有日期键 %s 在未指定
     expect(calendarDateColumn({ ...options, numberedColumns: true }, capability)).toBe(name === "Dates" ? "C01_Dates" : name)
     expect(calendarDateColumn({ ...options, numberedColumns: false }, capability)).toBe(name === "C01_Dates" ? "Dates" : name)
 })
-it("锁定集合只加入目标有效字段, 不回写用户通用方案且不重新编号", () => {
+it("锁定集合只加入目标有效字段, 不回写输入也不重新编号", () => {
     const selected = ["Status"]
     expect(effectiveFields(selected, [{ field: "StartOfMonth", reason: "关系" }])).toEqual(["Dates", "StartOfMonth", "Status"])
     expect(selected).toEqual(["Status"])

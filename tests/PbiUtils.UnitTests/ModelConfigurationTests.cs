@@ -149,11 +149,12 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal(output.Function.DefinitionHash, CalendarProgramPlanner.CodeHash(persisted.Model.Expressions[output.Function.FunctionName].Expression));
     }
 
-    /// <summary>从完整示例 PBIP 预览并显式替换日期分区, 回读验证原源列、关系与预览代码.</summary>
+    /// <summary>预览示例 PBIP 日期分区替换, 核实默认及显式编号下的源列、关系和预览代码.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task SampleCalendarPreviewMatchesExplicitReplacement(bool removeAll)
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(false, true)]
+    public async Task SampleCalendarPreviewMatchesExplicitReplacement(bool removeAll, bool? numbered)
     {
         var project = Path.Combine(root, "project");
         SampleResources.WriteTemplate(project, Path.Combine(root, "data"), null, false, default);
@@ -173,7 +174,7 @@ public sealed class ModelConfigurationTests : IDisposable
         var capability = Assert.Single(snapshot.Model.Tables, table => table.Name == calendar.Name).CalendarCapability!;
         Assert.Equal("replace", capability.Mode);
         Assert.Equal("dates", Assert.Single(capability.OutputColumns!).Name);
-        var options = new ScaffoldCalendarOptions("full", 2022, 2026, calendar.Name, Fields: [.. ScaffoldCalendarFields.Recommended]);
+        var options = new ScaffoldCalendarOptions("full", 2022, 2026, calendar.Name, Fields: [.. ScaffoldCalendarFields.Recommended], NumberedColumns: numbered);
         var preview = CalendarProgramPlanner.Preview(original, options, "zh-cn", default, previewReplacement: true);
         Assert.Equal("PbiUtilsCalendar", preview.FunctionName);
         var request = new ModelConfigurationRequest(Calendar: options);
@@ -193,11 +194,11 @@ public sealed class ModelConfigurationTests : IDisposable
             Assert.Equal(TOM.TmdlSerializer.SerializeObject(link, qualifyObject: false), conflict.DefinitionTmdl);
             Assert.StartsWith("relationship ", conflict.DefinitionTmdl, StringComparison.Ordinal);
             Assert.Contains("fromColumn:", conflict.DefinitionTmdl, StringComparison.Ordinal);
-            Assert.Equal(ScaffoldCalendarFields.All.Select(field => field.Id == "Dates" ? "dates" : ScaffoldCalendarFields.ColumnName(field.Id, true)), conflict.From.Candidates);
+            Assert.Equal(ScaffoldCalendarFields.All.Select(field => field.Id == "Dates" ? "dates" : ScaffoldCalendarFields.ColumnName(field.Id, numbered == true)), conflict.From.Candidates);
             Assert.Null(conflict.To.Candidates);
         }
         var rebound = preview.RelationshipConflicts.Single(item => item.From.Column == "MonthM");
-        var target = ScaffoldCalendarFields.ColumnName("MonthM", true);
+        var target = ScaffoldCalendarFields.ColumnName("MonthM", numbered == true);
         Assert.Contains(target, rebound.From.Candidates!);
         var choices = preview.RelationshipConflicts.Select(item => item == rebound && !removeAll
             ? new CalendarRelationshipResolution(item.Name, "replace", FromColumn: target)

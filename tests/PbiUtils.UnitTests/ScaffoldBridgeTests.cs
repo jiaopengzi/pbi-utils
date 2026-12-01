@@ -41,9 +41,6 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     private readonly List<string> desktopCreationIdentities = [];
     private ScaffoldBridge? bridge;
     private static readonly string[] stringArray = ["Test.Function"];
-    private static readonly string[] PreferenceInputFields = ["YearShort", "Year", "Dates"];
-    private static readonly string[] PreferenceOutputFields = ["Dates", "Year", "YearShort"];
-    private static readonly string[] DateOnlyFields = ["Dates"];
 
     /// <summary>只初始化测试独占父目录及可控系统选择回调.</summary>
     public Task InitializeAsync()
@@ -500,21 +497,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         await Assert.ThrowsAsync<AppException>(() => Call("calendar.parseWorkdays", new { text = "", delimiter = "csv", startYear = 2024, endYear = 2024, path = "forbidden" }));
     }
 
-    /// <summary>跨宿主实例读取同一偏好, 字段顺序由目录规范化且不含工程上下文.</summary>
-    [Fact]
-    public async Task CalendarPreferencesPersistOnlyUserScheme()
-    {
-        var saved = await Call("calendar.savePreferences", new { fields = PreferenceInputFields, numberedColumns = false });
-        Assert.Equal(PreferenceOutputFields, saved.GetProperty("fields").EnumerateArray().Select(item => item.GetString()));
-        await bridge!.ShutdownAsync();
-        bridge = new(new Catalog(), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root));
-        var read = await Call("calendar.preferences", new { });
-        Assert.False(read.GetProperty("numberedColumns").GetBoolean());
-        Assert.Equal(PreferenceOutputFields, read.GetProperty("fields").EnumerateArray().Select(item => item.GetString()));
-        await Assert.ThrowsAsync<AppException>(() => Call("calendar.savePreferences", new { fields = DateOnlyFields, numberedColumns = true, tableName = "forbidden" }));
-    }
-
-    /// <summary>目录选择占用模型事务门闩时, 偏好与纯内容解析仍可完成, 其他草稿操作继续拒绝重入.</summary>
+    /// <summary>目录选择占用模型事务门闩时, 覆盖文本仍可解析, 其他草稿操作继续拒绝重入.</summary>
     [Fact]
     public async Task CalendarRequestsDoNotCompeteWithWorkspaceGate()
     {
@@ -526,45 +509,52 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
-            var saved = await Call("calendar.savePreferences", new { fields = DateOnlyFields, numberedColumns = false });
-            Assert.False(saved.GetProperty("numberedColumns").GetBoolean());
-            Assert.False((await Call("calendar.preferences", new { })).GetProperty("numberedColumns").GetBoolean());
             Assert.Single((await Call("calendar.parseWorkdays", new { text = "date,status,description\n2024-01-01,工作日,", delimiter = "csv", startYear = 2024, endYear = 2024 })).GetProperty("overrides").EnumerateArray());
             Assert.Equal("SCAFFOLD_BUSY", (await Assert.ThrowsAsync<AppException>(() => Call("scaffold.updateDraft", new { section = "base", value = Base() }))).Code);
         }
         finally { resume.TrySetResult(root); await selecting; }
     }
 
-    /// <summary>后台偏好提交不阻塞草稿, 排队纯请求可取消或因文档失效拒绝, 关闭仍排空已经接受的提交.</summary>
+    /// <summary>后台预览不阻塞草稿, 日期请求可取消或因文档失效拒绝, 关闭排空已接受的请求.</summary>
     [Fact]
-    public async Task BackgroundPreferencesPreserveWorkspaceAndLifecycleBoundaries()
+    public async Task BackgroundCalendarRequestsPreserveWorkspaceAndLifecycleBoundaries()
     {
+        await bridge!.ShutdownAsync();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var resume = new ManualResetEventSlim();
-        var saving = bridge!.HandleAsync("calendar.savePreferences", JsonSerializer.SerializeToElement(new { fields = DateOnlyFields, numberedColumns = false }, JsonSerializerOptions.Web), null, CancellationToken.None,
-            () => { entered.SetResult(); if (!resume.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException(); });
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bridge = new(new Catalog(), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root),
+            previewCalendar: async (_, _, _, locale, token) =>
+            {
+                entered.SetResult();
+                await resume.Task.WaitAsync(token);
+                return new("PbiUtilsCalendar", "() => 1", "PbiUtilsCalendar()", locale, "test", "test");
+            });
+        var preview = Call("calendar.preview", new
+        {
+            context = new { kind = "template", templateId = "builtin:blank", templateBaseline = new string('a', 64) },
+            calendar = new ScaffoldCalendarOptions("simple", 2024, 2024),
+            locale = "zh-cn"
+        });
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
             Assert.Equal(JsonValueKind.String, (await Call("scaffold.updateDraft", new { section = "base", value = Base() })).GetProperty("draftId").ValueKind);
-            var reading = Call("calendar.preferences", new { });
+            var input = new { text = "date,status,description\n2024-01-01,工作日,", delimiter = "csv", startYear = 2024, endYear = 2024 };
+            var pending = Call("calendar.parseWorkdays", input);
             using var cancellation = new CancellationTokenSource();
-            var parsing = bridge.HandleAsync("calendar.parseWorkdays", JsonSerializer.SerializeToElement(new { text = "date,status,description\n2024-01-01,工作日,", delimiter = "csv", startYear = 2024, endYear = 2024 }, JsonSerializerOptions.Web), null, cancellation.Token);
-            var cancelledSave = bridge.HandleAsync("calendar.savePreferences", JsonSerializer.SerializeToElement(new { fields = DateOnlyFields, numberedColumns = true }, JsonSerializerOptions.Web), null, cancellation.Token);
+            var parsing = bridge.HandleAsync("calendar.parseWorkdays", JsonSerializer.SerializeToElement(input, JsonSerializerOptions.Web), null, cancellation.Token);
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parsing);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledSave);
             bridge.Invalidate();
             var closing = bridge.ShutdownAsync();
             Assert.False(closing.IsCompleted);
-            resume.Set();
-            var saved = JsonSerializer.SerializeToElement(await saving, JsonSerializerOptions.Web);
-            Assert.False(saved.GetProperty("numberedColumns").GetBoolean());
-            Assert.Equal("STALE_SCAFFOLD_DRAFT", (await Assert.ThrowsAsync<AppException>(() => reading)).Code);
+            resume.SetResult();
+            Assert.Equal("STALE_SCAFFOLD_DRAFT", (await Assert.ThrowsAsync<AppException>(() => preview)).Code);
+            Assert.Equal("STALE_SCAFFOLD_DRAFT", (await Assert.ThrowsAsync<AppException>(() => pending)).Code);
             await closing;
-            await Assert.ThrowsAsync<ObjectDisposedException>(() => Call("calendar.preferences", new { }));
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => Call("calendar.parseWorkdays", input));
         }
-        finally { resume.Set(); await saving; }
+        finally { resume.TrySetResult(); }
     }
 
     /// <summary>关闭排空并清理测试拥有目录.</summary>

@@ -281,7 +281,7 @@ export const recommendedFields = [
     "Status",
 ]
 export const simpleFields = ["Dates", "Day", "MonthM", "YearMonthM", "FY00"]
-/** 按显示目录排序, 始终保留日期键, 锁定列不会改变调用方的通用方案. */
+/** 按显示目录排序, 始终保留日期键及锁定字段. */
 export function effectiveFields(selected: readonly string[], locked: { field: string; reason: string }[] = []): string[] {
     const wanted = new Set(["Dates", ...selected, ...locked.map((item) => item.field)])
     return calendarFields.filter((field) => wanted.has(field.id)).map((field) => field.id)
@@ -324,5 +324,5 @@ export function calendarDateColumn(options: ScaffoldCalendarOptions, capability?
                 ? calendarColumnOutputName("Dates", existing, options.numberedColumns)
                 : existing
     }
-    return calendarColumnName("Dates", options.numberedColumns !== false)
+    return calendarColumnName("Dates", options.numberedColumns === true)
 }

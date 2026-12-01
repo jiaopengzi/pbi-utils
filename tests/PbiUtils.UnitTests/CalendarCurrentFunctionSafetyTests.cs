@@ -415,7 +415,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
     {
         var database = CurrentCalendar();
         var table = database.Model.Tables["Dates"];
-        ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name, Fields: ["Dates", "Description", "Status", "LunarYear"]), true, null, [], [], default);
+        ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name, Fields: ["Dates", "Description", "Status", "LunarYear"], NumberedColumns: true), true, null, [], [], default);
         var holiday = Assert.IsType<TOM.DataColumn>(table.Columns[ScaffoldCalendarFields.ColumnName("Description", true)]);
         holiday.Name = holidayName;
         holiday.SourceColumn = holidaySource;

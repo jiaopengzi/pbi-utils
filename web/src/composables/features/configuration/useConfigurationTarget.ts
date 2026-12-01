@@ -10,7 +10,13 @@ import type { BridgeClient, ConfigurationContext, Methods, ProjectSnapshot } fro
 import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { saveStateKey } from "@/features/configuration/context"
-import { createConfigurationDraft, initializeConfigurationCatalog, type ConfigurationDraft, type ConfigurationOperation } from "@/features/configuration/draft"
+import {
+    bindModelCalendar,
+    createConfigurationDraft,
+    initializeConfigurationCatalog,
+    type ConfigurationDraft,
+    type ConfigurationOperation,
+} from "@/features/configuration/draft"
 import { generatedPeriodNameKeys, ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
 import { configurationDrafts, bindRecoveryDraft } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft } from "@/features/configuration/templateMeasureDraft"
@@ -98,10 +104,11 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         const initial = !saved
         if (!saved) {
             saved = createConfigurationDraft(locale.value)
-            initializeConfigurationCatalog(saved, value.details)
+            initializeConfigurationCatalog(saved, value.details, "model")
             drafts.set(value.targetId, saved)
         }
         const remember = bindRecoveryDraft(props.bridge, value.project, saved, replaceMeasures ? "measures" : applied)
+        bindModelCalendar(saved, value.details, applied === "calendar")
         const periodBaseRemoved = bindPeriods(saved, value.project.model.periodMeasures ?? [], initial || applied === "periods")
         if (saved.auxiliaryBaselineId !== value.project.baselineId) {
             saved.templateQueries = []

@@ -143,23 +143,6 @@
       "nonEmpty": []
     },
     {
-      "name": "desktop_calendar_preferences",
-      "readOnly": true,
-      "category": "success",
-      "arguments": {
-        "parameters": {}
-      },
-      "errorCode": "",
-      "fields": [
-        "fields",
-        "numberedColumns"
-      ],
-      "note": "实际只读业务结果",
-      "resultKind": "object",
-      "equals": {},
-      "nonEmpty": []
-    },
-    {
       "name": "desktop_calendar_preview",
       "readOnly": true,
       "category": "success",
@@ -194,18 +177,6 @@
         "functionExpression",
         "invocationExpression"
       ]
-    },
-    {
-      "name": "desktop_calendar_savePreferences",
-      "readOnly": false,
-      "category": "write-denied",
-      "arguments": {},
-      "errorCode": "MCP_WRITE_DISABLED",
-      "fields": [],
-      "note": "默认只读权限拦截; 不代表写入业务成功",
-      "resultKind": "object",
-      "equals": {},
-      "nonEmpty": []
     },
     {
       "name": "desktop_configuration_apply",

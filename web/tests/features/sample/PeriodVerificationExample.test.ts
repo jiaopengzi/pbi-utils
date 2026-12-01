@@ -39,8 +39,6 @@ async function mountPeriods(periodsEnabled = true) {
         postMessage: (message) => {
             const request = message as (typeof requests)[number]
             requests.push(request)
-            if (request.method === "calendar.preferences")
-                receive(new MessageEvent("message", { data: { protocolVersion: 1, id: request.id, result: { fields: [], numberedColumns: false } } }))
         },
     }
     const bridge = new BridgeClient(transport)
@@ -107,7 +105,7 @@ it("无模型时可生成, 在提交前允许取消, 完成后展示宿主路径
     const view = await mountPeriods()
     try {
         expect(view.panel.isVisible()).toBe(true)
-        expect(view.requests.map((request) => request.method)).toEqual(["calendar.preferences"])
+        expect(view.requests).toHaveLength(0)
         expect(view.buttons()[1]!.attributes("disabled")).toBeDefined()
         expect(view.buttons()[2]!.attributes("disabled")).toBeDefined()
         await view.buttons()[0]!.trigger("click")
@@ -121,7 +119,6 @@ it("无模型时可生成, 在提交前允许取消, 完成后展示宿主路径
         expect(view.buttons()[2]!.text()).toBe("Generate verification example")
         await view.buttons()[2]!.trigger("click")
         expect(view.requests.map(({ method, params }) => [method, params])).toEqual([
-            ["calendar.preferences", {}],
             ["sample.chooseDirectory", { purpose: "timeIntelligence" }],
             ["sample.openDirectory", { purpose: "timeIntelligence" }],
             ["sample.verifyTimeIntelligence", {}],

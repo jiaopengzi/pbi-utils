@@ -68,7 +68,7 @@ const dateColumns = computed(() => {
                     const mapping = generated ? capability.value?.columns.find((item) => item.name === column.name) : undefined
                     if (!mapping) return [column.name]
                     return selectedCalendarFields(calendar.value).includes(mapping.field)
-                        ? [calendarColumnOutputName(mapping.field, column.name, calendar.value.numberedColumns !== false)]
+                        ? [calendarColumnOutputName(mapping.field, column.name, calendar.value.numberedColumns === true)]
                         : []
                 }) ?? []),
             ...(generated ? [calendarDateColumn(calendar.value, capability.value)] : []),

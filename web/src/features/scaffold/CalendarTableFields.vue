@@ -3,21 +3,20 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 日期表基本字段、记忆方案及只读代码预览.
+ * Description : 日期表基本字段及只读代码预览.
 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { computed, onBeforeUnmount, watch } from "vue"
 import ScaffoldField from "./ScaffoldField.vue"
 import CalendarFieldPicker from "./CalendarFieldPicker.vue"
 import CalendarCodePreview from "./CalendarCodePreview.vue"
 import WorkdayOverrides from "./WorkdayOverrides.vue"
-import { calendarDateColumn, calendarNeedsLunar, effectiveFields, recommendedFields, selectedCalendarFields } from "./calendarFields"
-import { calendarPreferenceDraftState, calendarPreferences } from "./calendarPreferences"
+import { calendarDateColumn, calendarNeedsLunar, selectedCalendarFields } from "./calendarFields"
 import { vNumberAccessibility } from "@/ui/numberAccessibility"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { BridgeClient } from "@/bridge/client"
 import type { CalendarPreviewContext, ScaffoldCalendarOptions, ScaffoldPeriodOptions, TemplateDetails } from "./contracts"
-/** 编辑日期表及用户字段方案, 迟到偏好不覆盖已改草稿或现有目标事实. */
+/** 编辑日期表当前草稿, 保留新建时已绑定的时间智能日期键. */
 const calendar = defineModel<ScaffoldCalendarOptions>("calendar", { required: true })
 const periods = defineModel<ScaffoldPeriodOptions>("periods", { required: true })
 const calendarEnabled = defineModel<boolean>("calendarEnabled", { required: true })
@@ -37,45 +36,11 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ dialog: [value: boolean] }>()
 const { t } = useI18n()
-const preferences = props.bridge ? calendarPreferences(props.bridge) : undefined
-const preferenceFields = ref([...recommendedFields])
-const preferenceWarning = computed(() =>
-    preferences?.warning.value === "日期字段方案无法读取, 已使用推荐方案; 原文件已保留且未覆盖。"
-        ? t("scaffold.calendarPreferenceReadWarning")
-        : t("scaffold.calendarPreferenceWarning"),
-)
 const capability = computed(() => props.details?.calendarCapabilities?.find((item) => item.tableName === calendar.value.tableName))
 const lunar = computed(() => calendarNeedsLunar(selectedCalendarFields(calendar.value)))
-let disposed = false,
-    preferenceGeneration = 0
 onBeforeUnmount(() => {
-    disposed = true
     emit("dialog", false)
 })
-watch(
-    [() => calendar.value, () => capability.value, () => props.disabled],
-    async ([model]) => {
-        const own = ++preferenceGeneration
-        if (props.disabled) return
-        const state = calendarPreferenceDraftState(model)
-        const initial = JSON.stringify(model)
-        const saved = await preferences?.read()
-        if (disposed || own !== preferenceGeneration || model !== calendar.value || !saved) return
-        preferenceFields.value = [...saved.fields]
-        if (
-            !state.initialized &&
-            capability.value?.mode !== "existing" &&
-            state.baseline === initial &&
-            initial === JSON.stringify(model) &&
-            model.fields?.join() === effectiveFields(recommendedFields, capability.value?.lockedFields).join()
-        ) {
-            state.initialized = true
-            model.fields = effectiveFields(saved.fields, capability.value?.lockedFields)
-            model.numberedColumns = saved.numberedColumns
-        }
-    },
-    { immediate: true },
-)
 watch(
     () => calendarDateColumn(calendar.value, capability.value),
     (value, previous) => {
@@ -83,14 +48,11 @@ watch(
             periods.value.dateColumn = value
     },
 )
-/** 只有用户主动字段或编号变更才保存通用方案; 宿主锁定与初始化不触发写入. */
-function changeFields(fields: string[], preference: string[], numbered: boolean): void {
+/** 更新当前草稿的字段和编号, 关闭或禁用时拒绝迟到变更. */
+function changeFields(fields: string[], numbered: boolean): void {
     if (props.disabled || !calendarEnabled.value) return
-    calendarPreferenceDraftState(calendar.value).initialized = true
-    preferenceFields.value = [...preference]
     calendar.value.fields = fields
     calendar.value.numberedColumns = numbered
-    void preferences?.save(preference, numbered)
 }
 </script>
 <template>
@@ -147,12 +109,9 @@ function changeFields(fields: string[], preference: string[], numbered: boolean)
                 :capability="capability"
                 :disabled="disabled || !calendarEnabled"
                 :operation-locked="operationLocked && calendarEnabled"
-                :preference-fields="preferenceFields"
-                :last="preferences?.remembered.value"
                 @change="changeFields"
             />
         </ScaffoldField>
-        <p v-if="preferences?.warning.value" role="status" class="muted">{{ preferenceWarning }}</p>
         <p class="muted">{{ t("scaffold.workdayHint") }}</p>
         <ScaffoldField field="workdays" tag="div">
             <h3>{{ t("scaffold.weeklyWorkdays") }}</h3>

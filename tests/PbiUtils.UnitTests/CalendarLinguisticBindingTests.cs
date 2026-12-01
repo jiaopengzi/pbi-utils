@@ -176,7 +176,7 @@ public sealed class CalendarLinguisticBindingTests
     private static TOM.Table Generated(TOM.Database database)
     {
         var table = new TOM.Table { Name = "Calendar" }; database.Model.Tables.Add(table);
-        ScaffoldCalendarWriter.Write(table, new ScaffoldCalendarOptions("full", 2024, 2024, table.Name), true, null, [], [], default);
+        ScaffoldCalendarWriter.Write(table, new ScaffoldCalendarOptions("full", 2024, 2024, table.Name, NumberedColumns: true), true, null, [], [], default);
         return table;
     }
 }
