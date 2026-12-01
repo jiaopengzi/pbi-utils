@@ -62,6 +62,7 @@ public sealed class McpExecutionJournalTests : IDisposable
     [Theory]
     [InlineData("change_apply")]
     [InlineData("calendar.savePreferences")]
+    [InlineData("documentation.refresh")]
     public void RetiredOperationReceiptCanBeReviewedButCannotBeIssued(string method)
     {
         var journal = new ExecutionJournal(Root);

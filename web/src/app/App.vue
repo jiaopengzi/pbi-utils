@@ -17,6 +17,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import SearchDialog from "./SearchDialog.vue"
 import HostDialog from "./HostDialog.vue"
 import ModelPanel from "./ModelPanel.vue"
+import DocumentationPanel from "./DocumentationPanel.vue"
 import FormatPanel from "./FormatPanel.vue"
 import ModelEditPanel from "./ModelEditPanel.vue"
 import SettingsWorkspace from "./SettingsWorkspace.vue"
@@ -257,6 +258,7 @@ useMessageNotices("application-workspace", () => [
                         @connected="acceptConnection"
                     />
                     <SamplePanel v-else-if="page === 'sample' && bridge" :bridge="bridge" @busy="operationBusy = $event" />
+                    <DocumentationPanel v-else-if="page === 'documentation' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
                     <LearningPanel v-else-if="page === 'learning' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
                     <UiPanel v-else-if="page !== 'format' || !bridge" class="connect-first-panel"
                         ><el-empty :description="t('app.connectFirst')" :image-size="88"

@@ -1,0 +1,14 @@
+<!--
+ * FilePath    : pbi-utils\scripts\DocumentationReview\DocumentationReview.csproj
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 构建仅用于发布维护的文档来源核查工具, 复用产品采集器.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PbiUtils.Tools.DocumentationReview</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/PbiUtils.Infrastructure/PbiUtils.Infrastructure.csproj" /></ItemGroup>
+</Project>

@@ -98,7 +98,8 @@ internal sealed partial class BusinessContext
                 mcpJournal: new ExecutionJournal(userData), checkUserDataReset: ValidateResetAsync, scheduleUserDataReset: ScheduleReset,
                 mcpConnections: mcpConnections, productUpdates: ProductUpdateFactory.Create(userData),
                 openUpdateLink: gui is null ? null : HostPlatformActions.OpenUpdateLinkAsync,
-                externalToolTarget: gui is null ? null : registration.Options.ExternalToolTarget);
+                externalToolTarget: gui is null ? null : registration.Options.ExternalToolTarget,
+                documentation: new(), chooseDocumentationDirectory: gui is null ? null : gui.SelectDocumentationAsync);
             pendingWorkspace = null;
             pendingEdits = null;
             pendingScaffold = null;

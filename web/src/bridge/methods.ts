@@ -6,6 +6,7 @@
  * Description : 集中声明宿主白名单方法的输入与结果映射, 由机器契约测试逐项核验.
  */
 
+import type { DocumentationPage, DocumentationQuery } from "./documentationContracts"
 import type { ScaffoldMethods } from "@/features/scaffold/contracts"
 import type { ProductUpdateState, ProductUpdateSettings, ProductUpdateCheckResponse, ProductUpdateSource } from "./updateContracts"
 import type {
@@ -54,6 +55,8 @@ export interface Methods extends ScaffoldMethods {
     "mcp.disconnect": { params: { connectionId: string }; result: McpDisconnectResult }
     "mcp.setAdmission": { params: { acceptingConnections: boolean }; result: McpConnectionsSnapshot }
     "mcp.configuration": { params: Record<string, never>; result: McpConfiguration }
+    "documentation.query": { params: DocumentationQuery; result: DocumentationPage }
+    "documentation.export": { params: Record<string, never>; result: { version: string; files: string[] } }
     "learning.update": {
         params: { visible: boolean; left: number; top: number; width: number; height: number; viewportWidth: number; viewportHeight: number }
         result: { embedded: boolean; isSimulation: boolean }

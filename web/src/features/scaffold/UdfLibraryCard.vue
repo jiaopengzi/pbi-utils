@@ -10,7 +10,7 @@ import { ref, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import UdfHighlight from "./UdfHighlight.vue"
 import UiIcon from "@/ui/UiIcon.vue"
-import { formatUdfLocalTime } from "./udfDateTime"
+import { formatLocalDateTime } from "@/ui/localDateTime"
 import type { UdfCatalogPackage } from "./contracts"
 /** 卡片只使用宿主摘要; 选择由父级完整核验包函数, 禁用或预发行候选时拒绝选择. */
 const props = defineProps<{
@@ -62,7 +62,7 @@ function select(value: unknown, event?: Event): void {
             >
             <div class="udf-package-meta">
                 <span class="udf-package-author">{{ t("scaffold.authors") }}: <UdfHighlight :text="pkg.authors || '-'" :query="query" /></span>
-                <span class="udf-package-date">{{ t("scaffold.committedAt") }}: {{ formatUdfLocalTime(pkg.committedAt).slice(0, 10) }}</span>
+                <span class="udf-package-date">{{ t("scaffold.committedAt") }}: {{ formatLocalDateTime(pkg.committedAt).slice(0, 10) }}</span>
             </div>
         </div>
         <p class="udf-package-description"><UdfHighlight :text="pkg.description || '-'" :query="query" /></p>

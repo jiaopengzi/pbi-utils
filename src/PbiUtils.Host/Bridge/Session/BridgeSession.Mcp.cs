@@ -52,8 +52,12 @@ public sealed partial class BridgeSession
         var code = error.GetProperty("code").GetString()!;
         throw new AppException(code, error.GetProperty("message").GetString()!, exitCode)
         {
-            Details = code == MeasureDeletionDependencies.ErrorCode && error.TryGetProperty("measureDeletionDependencies", out var dependencies)
-                ? dependencies.Deserialize<MeasureDeletionDependencies>(json) : null
+            Details = code switch
+            {
+                MeasureDeletionDependencies.ErrorCode when error.TryGetProperty("measureDeletionDependencies", out var dependencies)
+                    => dependencies.Deserialize<MeasureDeletionDependencies>(json),
+                _ => null
+            }
         };
     }
 

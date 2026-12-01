@@ -16,6 +16,20 @@
 | 版本、标签、说明及归档 | `version`, `CHANGELOG.md`, `scripts/ReleaseAutomation.psm1`, `.gitalias/savetag.sh` |
 | 远端构建与发布 | `.github/workflows/build.yaml`, `.github/actions/push-github/action.yml`, `.github/actions/push-gitee/action.yml` |
 
+## 更新随包 DAX 与 M 简介
+
+首次使用或 `clean` 后，先从仓库根执行 `.\run.ps1 -Choice 'setupC#' -Scope All` 还原文档审阅工具。Microsoft Learn 核对和简介维护在开发机本地完成。GitHub 发布构建使用目标提交中的随包目录，重试分发已有归档时继续复用原产物。
+
+1. 执行 `.\run.ps1 -Choice checkDocumentation -ShowProgress`，复用产品的 C# 采集器核对 Microsoft Learn 的中英文目录、分类与详情用途指纹。检查完成后返回退出码 0，并在调用目录写入 `catalog.diff.json`。零差异时文件内为 `"changes": []`。来源读取失败时返回非零并保留已有差异文件。
+2. 执行 `.\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress`，离线读取差异文件并在已有目录中生成审阅 JSON。差异更新后可以复用同一个 `-OutputPath`。重新生成成功时会替换已有审阅文件及其中已填写的简介，失败时保留原文件。文件只列本轮变动及待填的 `summaries`。每个新增或官方用途来源发生变化的函数只填写一次，根据 Microsoft Learn 核实的函数行为独立撰写 `summaryEn` 和 `summaryZh`，使读者能按用途阅读和搜索。保留工具生成的元数据与 `changes`。
+3. 执行 `.\run.ps1 -Choice mergeDocumentation -ReviewPath ./catalog.review.json -ShowProgress`，离线核验差异文件、审阅内容和当前基线，再把已审阅的变动原子合并到 `src/PbiUtils.Infrastructure/Documentation/catalog.json`。零差异时跳过目录写入。
+
+三项命令均可用 `-DiffPath` 指定差异文件，相对路径以调用目录为准。零差异时检查即可结束。有差异时，从准备到合并使用同一份差异文件。重新检查会刷新差异，随后应根据新的差异重新生成审阅文件。配合 `-ShowProgress` 可查看处理阶段及累计耗时（`HH:mm:ss`）。在线检查还会显示实际采集进度与限流等待。
+
+采集器向 Microsoft Learn 发出的并行请求最多为 6 个，每个请求最多尝试 3 次（含首次）。收到 HTTP 429 时，同一轮 Microsoft Learn 请求共享冷却时间，优先使用 `Retry-After`，缺少有效值时按约 15 秒、30 秒退避。重试后仍被限流时，命令报告 HTTP 429。在线采集完整后才会比对并写入差异文件。
+
+合并后执行 `git diff -- src/PbiUtils.Infrastructure/Documentation/catalog.json` 核对结果。差异文件和审阅文件是本地维护输入，将核对后的随包目录变更纳入提交。若只修订自编简介，继续保留相应的官方来源指纹。产品查询和 HTML 导出读取随包目录的 `version` 及双语 `attribution`，分别用于页脚更新时间和来源说明。
+
 ## 安装与更新职责
 
 - `release` 执行完整 Release/All 门禁 (逻辑处理器充足时并行, 不足时通道逐个执行), 在等待测试期间从本轮已写清单的私有 staging 预先生成 NSIS 安装包, 全部通过且发布目录交付后再交付安装包, 失败或取消时丢弃未交付安装包; `package` 只使用同版本已验证 Release/All 产物. 两者默认 without-dotnet, 可选择 with-dotnet, 本地动作不签名、运行安装器或上传. 输出位于 `artifacts/release/win-x64/<模式>`.

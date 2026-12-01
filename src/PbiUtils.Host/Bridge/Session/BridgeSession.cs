@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 实现会话级白名单分发, 参数校验, 超时取消与资源清理.
 
+using PbiUtils.Infrastructure.Documentation;
 using PbiUtils.Infrastructure.Models.Export;
 using PbiUtils.Host.Bridge.Scaffolding;
 using PbiUtils.Host.Bridge.Protocol;
@@ -54,6 +55,8 @@ namespace PbiUtils.Host.Bridge.Session;
 /// <param name="productUpdates">独立产品更新查询与偏好, 不持有模型业务锁.</param>
 /// <param name="openUpdateLink">仅 GUI 组合根注入, 打开已核验的固定仓库发布目标.</param>
 /// <param name="externalToolTarget">仅已认证 GUI 启动上下文注入的一次性 Desktop 候选, 网页不能提供.</param>
+/// <param name="documentation">随包文档目录的查询与导出服务.</param>
+/// <param name="chooseDocumentationDirectory">仅当前 GUI 可以使用的本地文档导出目录选择器.</param>
 public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doctor,
     Action<string> send, string runtime, TimeSpan? timeout = null, PowerBiService? powerBi = null,
     ProjectService? projects = null, Func<CancellationToken, Task<string?>>? selectProject = null,
@@ -77,7 +80,8 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
     Func<CancellationToken, Task>? checkUserDataReset = null, Action? scheduleUserDataReset = null,
     IBusinessHostMcpConnections? mcpConnections = null,
     ProductUpdateService? productUpdates = null, Func<Uri, CancellationToken, Task>? openUpdateLink = null,
-    ExternalToolLaunchTarget? externalToolTarget = null) : IDisposable
+    ExternalToolLaunchTarget? externalToolTarget = null, DocumentationService? documentation = null,
+    Func<string, CancellationToken, Task<string?>>? chooseDocumentationDirectory = null) : IDisposable
 {
     private static readonly JsonSerializerOptions StrictJson = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private static readonly JsonSerializerOptions SampleJson = new(StrictJson) { PropertyNameCaseInsensitive = false };
@@ -196,7 +200,17 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
             externalCancellation = externalToken.Register(() => Cancel(id!, "CANCELLED"));
             externalToken.ThrowIfCancellationRequested();
             // 远端填写不创建在途请求; 只有用户提交才开始独立的30秒连接预算.
-            flight.Timer = ArmTimeout(id, flight, timeout ?? (mcpOperation is { ReadOnly: false } ? TimeSpan.FromMinutes(3) : TimeSpan.FromSeconds(method == "app.resetUserData" ? 390 : method == "udf.catalogRefresh" ? 600 : method is "project.open" or "project.openRecent" or "scaffold.openDesktop" or "powerbi.serviceSignIn" or "model.edit" or "model.save" or "model.formatMeasures" or "model.exportTables" or "model.tableStatistics" or "model.openExportDirectory" or "sample.chooseDirectory" or "sample.generate" or "sample.verifyTimeIntelligence" or "sample.clear" ? 180 : 30)),
+            var duration = method switch
+            {
+                _ when mcpOperation is { ReadOnly: false } => TimeSpan.FromMinutes(3),
+                "app.resetUserData" => TimeSpan.FromSeconds(390),
+                "udf.catalogRefresh" => TimeSpan.FromMinutes(10),
+                "project.open" or "project.openRecent" or "scaffold.openDesktop" or "powerbi.serviceSignIn" or "model.edit"
+                    or "model.save" or "model.formatMeasures" or "model.exportTables" or "model.tableStatistics" or "model.openExportDirectory"
+                    or "documentation.export" or "sample.chooseDirectory" or "sample.generate" or "sample.verifyTimeIntelligence" or "sample.clear" => TimeSpan.FromMinutes(3),
+                _ => TimeSpan.FromSeconds(30)
+            };
+            flight.Timer = ArmTimeout(id, flight, timeout ?? duration,
                 method == "project.connectRemote" ? "RemoteConnect" : method == "project.open" ? "FileSelection" : "Request");
             result = mcpOperation is null ? await DispatchGuiAsync(method, parameters, id, flight)
                 : await DispatchMcpAsync(mcpOperation, parameters, id, flight);
@@ -212,9 +226,12 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
                 _ => ("EXECUTION_FAILED", "请求执行失败")
             };
             var failureMessage = ModelTableExportService.DecorateCleanupFailure(ex, UdfCleanupNotice.Decorate(ex, safeMessage));
-            error = code == MeasureDeletionDependencies.ErrorCode && ex is AppException { Details: MeasureDeletionDependencies dependencies }
-                ? new { code, message = failureMessage, measureDeletionDependencies = dependencies }
-                : new { code, message = failureMessage };
+            error = ex switch
+            {
+                AppException { Code: MeasureDeletionDependencies.ErrorCode, Details: MeasureDeletionDependencies dependencies }
+                    => new { code, message = failureMessage, measureDeletionDependencies = dependencies },
+                _ => new { code, message = failureMessage }
+            };
         }
         finally
         {

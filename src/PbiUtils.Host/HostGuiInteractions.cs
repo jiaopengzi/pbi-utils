@@ -23,18 +23,21 @@ internal sealed class HostGuiInteractions(BusinessHostPeer peer, ILogger<HostGui
 {
     private readonly ILogger<HostGuiInteractions> log = logger;
     private readonly AsyncLocal<RequestScope?> current = new();
-    internal sealed record RequestScope(long Epoch, string RequestId);
+    internal sealed record RequestScope(long Epoch, string RequestId, string Method);
 
     /// <summary>冻结当前异步调用的文档与业务请求, SDK 线程池延续同一上下文.</summary>
-    public IDisposable Enter(long epoch, string requestId)
+    public IDisposable Enter(long epoch, string requestId, string method)
     {
         var previous = current.Value;
-        current.Value = new(epoch, requestId);
+        current.Value = new(epoch, requestId, method);
         return new Scope(() => current.Value = previous);
     }
 
     /// <summary>当前发送事件使用原请求文档, 非请求事件显式使用宿主最新文档.</summary>
     public long? CurrentEpoch => current.Value?.Epoch;
+
+    /// <summary>仅从已登记的查询请求标记文档响应, 网页提供的路径或任意其他结果不能授权外链.</summary>
+    public string? DocumentationQueryId => current.Value is { Method: "documentation.query" } request ? request.RequestId : null;
 
     /// <summary>仅请求固定用途的文件选择, 返回取消或前台真实选择路径.</summary>
     public Task<string?> SelectProjectAsync(CancellationToken token) => SelectAsync("selectProject", new { }, token);
@@ -42,6 +45,8 @@ internal sealed class HostGuiInteractions(BusinessHostPeer peer, ILogger<HostGui
     public Task<string?> SelectSampleAsync(CancellationToken token) => SelectAsync("selectSample", new { }, token);
     /// <summary>只请求新建父目录, 不接受客户端脚本或任意程序参数.</summary>
     public Task<string?> SelectScaffoldAsync(CancellationToken token) => SelectAsync("selectScaffold", new { }, token);
+    /// <summary>只请求当前窗口选择文档导出目录. 语言来自宿主偏好, 取消返回 null.</summary>
+    public Task<string?> SelectDocumentationAsync(string locale, CancellationToken token) => SelectAsync("selectDocumentation", new { locale }, token);
     /// <summary>导出位置与已核验格式/表集合关联, 选择阶段不写文件.</summary>
     public Task<string?> SelectExportAsync(ModelTableExportRequest request, CancellationToken token) => SelectAsync("selectExport", request, token);
 
@@ -110,7 +115,7 @@ internal sealed class HostGuiInteractions(BusinessHostPeer peer, ILogger<HostGui
     {
         public async ValueTask DisposeAsync()
         {
-            using var request = owner.Enter(scope.Epoch, scope.RequestId);
+            using var request = owner.Enter(scope.Epoch, scope.RequestId, scope.Method);
             try { await owner.InvokeVoidAsync("focusEnd", new GuiFocusLease(leaseId), CancellationToken.None); }
             catch (Exception error) when (error is AppException or IOException or JsonException or OperationCanceledException)
             {

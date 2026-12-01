@@ -1,0 +1,82 @@
+/**
+ * FilePath    : pbi-utils\src\PbiUtils.Infrastructure\Documentation\reader.css
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 内联进四个网站页面的离线阅读样式.
+ */
+:root { color-scheme: light; --ink: #1e2858; --accent: #c89828; --line: #d7dce7; --muted: #49546b }
+* { box-sizing: border-box }
+html { scroll-padding-top: 1rem }
+body { margin: 0; color: var(--ink); font: 1rem/1.65 system-ui, "Microsoft YaHei", sans-serif; background: #fff }
+a { color: #294c85; text-underline-offset: .2em }
+a:hover { text-decoration: underline }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+.skip { position: absolute; left: 1rem; top: -6rem; background: white; padding: .4rem }
+.skip:focus { top: .5rem }
+header { background: var(--ink); color: white }
+.head, .layout, footer { max-width: 88rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 4rem) }
+header a { color: white }
+h1 { font-size: clamp(1.5rem, 3vw, 2.45rem); margin: .45em 0 }
+h2 { font-size: 1.25rem; margin: .4rem 0 }
+.views, #searchbar { display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: center }
+.views a { padding: .4rem .85rem; border: 1px solid #77819f; border-radius: .3rem; text-decoration: none }
+.views a[aria-current] { background: white; color: var(--ink); box-shadow: inset 0 -3px var(--accent); font-weight: 650 }
+.layout { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: clamp(1rem, 3vw, 3rem); align-items: start }
+aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; padding-right: .8rem }
+summary { padding: .4rem .5rem; font-size: 1.15rem; font-weight: 650; cursor: pointer }
+aside ul { padding: 0; list-style: none; margin: 0 }
+aside a { display: flex; justify-content: space-between; padding: .35rem .5rem; border-radius: .25rem; text-decoration: none }
+aside a:hover, tbody tr:hover { background: #f2f4f9 }
+aside span, output, footer { color: var(--muted) }
+#searchbar { padding: .25rem 0 1rem }
+#searchbar[hidden], [hidden] { display: none !important }
+#search { font: inherit; width: min(100%, 30rem); padding: .4rem .65rem; border: 1px solid #868fa5; border-radius: .25rem }
+section h2 { margin: 0; padding: .8rem 0; border-bottom: 2px solid var(--ink) }
+tbody mark { background: #ffe6a1; color: inherit; border-radius: 2px }
+.back-top {
+    position: fixed;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    width: 3rem;
+    height: 3rem;
+    display: grid;
+    place-items: center;
+    border: 1px solid #fff9;
+    border-radius: .9rem;
+    background: var(--ink);
+    color: white;
+    box-shadow: 0 .35rem 1rem #1e285838;
+}
+.back-top:hover { background: #334478; border-color: var(--accent) }
+.back-top:active { background: #162047; box-shadow: 0 .15rem .5rem #1e285850 }
+section { margin-bottom: 2rem }
+table { width: 100%; border-collapse: collapse; text-align: left }
+th, td { padding: .6rem .5rem; vertical-align: top; border-bottom: 1px solid var(--line) }
+thead { background: #f2f4f9 }
+tbody th { font: 600 .94rem/1.55 Consolas, monospace; overflow-wrap: anywhere }
+td { overflow-wrap: anywhere }
+.links { min-width: 7rem }
+.links a { display: inline-block; margin-right: .05rem; padding-inline: .15rem; border-radius: .3rem }
+.links a:focus-visible { background: #e9edf8; color: var(--ink) }
+.links a:hover { background: var(--accent); color: var(--ink) }
+.links a:active { background: var(--ink); color: white }
+footer { padding-right: max(4.8rem, env(safe-area-inset-right)); border-top: 1px solid var(--line); font-size: .9rem }
+@media (prefers-reduced-motion: no-preference) {
+    /* 只在页首为锚点目标时平滑滚动. */
+    html:has(#top:target) { scroll-behavior: smooth }
+    .back-top { transition: background-color .18s ease, border-color .18s ease, transform .18s ease }
+    .back-top:hover { transform: translateY(-2px) }
+    .back-top:active { transform: translateY(1px) }
+    .links a { transition: background-color .15s ease, color .15s ease }
+}
+@media (max-width: 48rem) {
+    .layout { display: block }
+    aside { position: static; max-height: none; margin-bottom: 1.5rem }
+    aside ul { display: flex; flex-wrap: wrap; gap: .25rem }
+    aside a { gap: .35rem; border: 1px solid var(--line) }
+    table, tbody, tr, th, td { display: block }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+    th, td { border: 0; padding: .15rem 0 }
+    tbody tr { border-bottom: 1px solid var(--line); padding: .6rem 0 }
+}

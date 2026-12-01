@@ -1,5 +1,5 @@
 /**
- * FilePath    : pbi-utils\web\src\features\scaffold\udfDateTime.ts
+ * FilePath    : pbi-utils\web\src\ui\localDateTime.ts
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
@@ -10,7 +10,7 @@ function pad(part: number): string {
     return String(part).padStart(2, "0")
 }
 /** 显示 YYYY-MM-DD HH:mm:ss; 空/损坏时间返回共享未知值. */
-export function formatUdfLocalTime(value: string | null | undefined): string {
+export function formatLocalDateTime(value: string | null | undefined): string {
     if (!value) return "-"
     const date = new Date(value)
     if (!Number.isFinite(date.getTime())) return "-"

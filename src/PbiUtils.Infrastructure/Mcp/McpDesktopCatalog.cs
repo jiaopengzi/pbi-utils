@@ -49,6 +49,15 @@ public static class McpDesktopCatalog
         Add("updates.save", "Save the specified product update preferences. Provide automaticCheck, source (github or gitee), or both. Other preferences retain their current values.");
         Add("logging.save", "Save business logging level.");
         Add("logging.openDirectory", "Open the application log directory on this computer.");
+        Add("documentation.query", "Search the bundled DAX or Power Query M function catalog. Omit group for all entries or use a returned group key. View is category or alpha; pagination uses offset and limit.");
+        var documentationExport = System.Text.Json.Nodes.JsonNode.Parse(schemas["documentation.export"].GetRawText())!;
+        documentationExport["required"] = new System.Text.Json.Nodes.JsonArray("outputPath");
+        documentationExport["properties"] = JsonSerializer.SerializeToNode(new
+        {
+            outputPath = new { type = "string", minLength = 3, maxLength = 2048 },
+            allowOverwrite = new { type = "boolean" }
+        });
+        Add("documentation.export", "Generate the four standalone HTML pages for DAX and Power Query M in the absolute local output directory (its parent must exist). Replacing existing documentation pages requires allowOverwrite=true.", JsonSerializer.SerializeToElement(documentationExport));
         Add("learning.open", "Open the pbi-utils author's website in the system browser.");
         Add("powerbi.instances", "Discover running local Power BI Desktop instances and their verified report paths. Set reuseRecentDetails to reuse matching model details for up to 15 seconds. Each call enumerates current instances.");
         Add("powerbi.serviceStatus", "Read Power BI Service sign-in status.");

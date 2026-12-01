@@ -24,6 +24,7 @@ import { hostMessages, savedStageWarningPrefix } from "./hostMessages"
 import { hostDialogMessages } from "./hostDialogMessages"
 import { scaffoldMessages } from "./scaffoldMessages"
 import { configurationMessages } from "./configurationMessages"
+import { documentationMessages } from "./documentationMessages"
 import { learningMessages } from "./learningMessages"
 
 export type AppLocale = "zh-cn" | "en-us"
@@ -44,6 +45,7 @@ const dictionaries: Record<AppLocale, Messages> = {
         ...scaffoldMessages["zh-cn"],
         ...configurationMessages["zh-cn"],
         ...learningMessages["zh-cn"],
+        ...documentationMessages["zh-cn"],
     },
     "en-us": {
         ...appMessages["en-us"],
@@ -60,6 +62,7 @@ const dictionaries: Record<AppLocale, Messages> = {
         ...scaffoldMessages["en-us"],
         ...configurationMessages["en-us"],
         ...learningMessages["en-us"],
+        ...documentationMessages["en-us"],
     },
 }
 const fixedKeys = new Map<string, string>()

@@ -35,6 +35,8 @@ public static class BusinessOperationCatalog
         new("updates.save", true, false),
         new("updates.check", true, false),
         new("updates.open", true, false),
+        new("documentation.query", false, false),
+        new("documentation.export", true, true),
         new("learning.update", true, false),
         new("learning.close", true, false),
         new("learning.open", true, true),

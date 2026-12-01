@@ -18,7 +18,7 @@ import UdfLocalBrowser from "./UdfLocalBrowser.vue"
 import UdfRevalidationDialog from "./UdfRevalidationDialog.vue"
 import UdfPackageDetailDialog from "./UdfPackageDetailDialog.vue"
 import UdfTagDialog from "./UdfTagDialog.vue"
-import { formatUdfLocalTime } from "./udfDateTime"
+import { formatLocalDateTime } from "@/ui/localDateTime"
 import { useUdfCache } from "@/composables/features/scaffold/useUdfCache"
 import UdfCatalogBrowser from "./UdfCatalogBrowser.vue"
 import UdfSourceManager from "./UdfSourceManager.vue"
@@ -134,7 +134,7 @@ onMounted(async () => {
             </details>
             <p v-if="catalogStatus?.initialized && source !== 'local'" class="muted" role="status">
                 {{ t("scaffold.catalogSummary", { packages: catalogStatus.packageCount, functions: catalogStatus.functionCount }) }} ·
-                {{ t("scaffold.lastUpdated") }}: {{ formatUdfLocalTime(catalogStatus.retrievedAt) }}
+                {{ t("scaffold.lastUpdated") }}: {{ formatLocalDateTime(catalogStatus.retrievedAt) }}
                 <template v-if="source === 'daxlib' && catalogStatus.usedMirror"> · {{ t("scaffold.catalogMirrorSource") }}</template>
             </p>
             <section v-if="state.uncertain.value" class="udf-stale" role="status">

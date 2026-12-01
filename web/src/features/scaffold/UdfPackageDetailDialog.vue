@@ -11,7 +11,7 @@ import UiDialog from "@/ui/UiDialog.vue"
 import UdfPackageInstallDialog from "./UdfPackageInstallDialog.vue"
 import UdfMarkdown from "./UdfMarkdown.vue"
 import UiIcon from "@/ui/UiIcon.vue"
-import { formatUdfLocalTime } from "./udfDateTime"
+import { formatLocalDateTime } from "@/ui/localDateTime"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfPackage } from "./contracts"
 import "./udf-detail.scss"
@@ -64,7 +64,7 @@ const { t } = useI18n()
                     </div>
                     <div class="udf-detail-meta-item">
                         <dt>{{ t("scaffold.committedAt") }}</dt>
-                        <dd>{{ formatUdfLocalTime(details.committedAt) }}</dd>
+                        <dd>{{ formatLocalDateTime(details.committedAt) }}</dd>
                     </div>
                     <div class="udf-detail-meta-item">
                         <dt>{{ t("scaffold.authors") }}</dt>

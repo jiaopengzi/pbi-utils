@@ -80,6 +80,17 @@ try {
     Assert-Stop ([Console]::OutputEncoding.WebName -ceq $consoleEncoding) '停止后必须恢复控制台编码'
     $checked++
 
+    foreach ($arguments in @(
+        @('-Choice', 'checkDocumentation', '-NonInteractive'),
+        @('-Choice', 'prepareDocumentation', '-OutputPath', (Join-Path $sandbox 'catalog review.json'), '-NonInteractive'),
+        @('-Choice', 'mergeDocumentation', '-ReviewPath', (Join-Path $sandbox 'catalog review.json'), '-NonInteractive')
+    )) {
+        $review = Invoke-StoppedEntry (Join-Path $sandbox 'run.ps1') $arguments
+        Assert-Stop ($review.Code -eq 130) "$($arguments[1]) 被停止后必须以 130 结束, 实际 $($review.Code)"
+        Assert-Stop ($review.Error.Contains('已取消 (退出码 130).')) "$($arguments[1]) 被停止后必须输出取消提示"
+        $checked++
+    }
+
     foreach ($entry in $lowerEntries.GetEnumerator()) {
         $lower = Invoke-StoppedEntry (Join-Path $sandbox "scripts/$($entry.Key).ps1") $entry.Value
         Assert-Stop ($lower.Code -eq 130) "下层入口 $($entry.Key).ps1 被停止后必须以 130 结束, 实际 $($lower.Code)"

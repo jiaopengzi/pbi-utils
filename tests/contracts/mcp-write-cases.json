@@ -65,6 +65,20 @@
       "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
     },
     {
+      "name": "desktop_documentation_export",
+      "readOnly": false,
+      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
+      "testMethod": "PbiUtils.UnitTests.McpWriteDocumentationTests.ExportBindsDirectoryAndExplicitOverwrite",
+      "expectedCases": [
+        ""
+      ],
+      "assertions": [
+        "发布前没有输出, 发布后同版本四个 HTML 文件",
+        "未确认覆盖失败, 显式确认覆盖后记录已提交的可靠回执"
+      ],
+      "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
+    },
+    {
       "name": "desktop_learning_open",
       "readOnly": false,
       "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",

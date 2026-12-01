@@ -11,6 +11,25 @@ export const calendarRefreshWarning = "日期表数据尚未刷新；请在 Powe
 export const savedStageWarningPrefix = "当前 PBIP 文件已保存。临时目录尚未清理: "
 
 export const hostMessages: Record<string, string> = {
+    当前宿主未提供文档目录: "This host does not provide a documentation catalog.",
+    当前宿主无法选择文档目录: "This host cannot open the documentation folder picker.",
+    文档查询参数无效: "The documentation query parameters are invalid.",
+    请选择有效的本机文档输出目录: "Choose a valid local folder for the documentation export.",
+    请指定完整的本地输出目录: "Specify the full path to a local output folder.",
+    文档输出目录的父目录不存在: "The parent of the documentation output folder does not exist.",
+    "输出目录中已有同名 HTML 文件": "The output folder already contains HTML files with the same names.",
+    已取消覆盖文档: "Replacing existing documentation was canceled.",
+    已取消选择目录: "Folder selection was canceled.",
+    文档输出目录已被占用: "The documentation output folder is in use.",
+    文档文件名已被目录占用: "A folder already has the name of a documentation file.",
+    "文档输出目标已变化, 请重新导出": "The documentation output changed. Start the export again.",
+    文档输出目录发布后未能确认: "The published documentation output folder could not be verified.",
+    "导出失败, 本次写入已回滚": "The export failed. The changes made by this export were rolled back.",
+    "输出文件在恢复期间发生变化, 已保留暂存和原件": "The output files changed during recovery. The staged files and originals have been kept.",
+    随包文档目录格式或内容无效: "The bundled documentation catalog has an invalid format or invalid content.",
+    用户数据目录包含链接: "The user data folder contains a link.",
+    "另一实例正在更新用户数据, 请稍后重试": "Another instance is updating local user data. Try again later.",
+    未注册的方法: "This method is not registered.",
     "追加发布失败. 本轮修改已撤回, 原有文件及并发修改已保留.":
         "Appending sample data failed. The changes from this operation were rolled back. Existing files and concurrent changes were preserved.",
     "模型存在未应用的 Power Query 更改, 请先在 Desktop 中处理后再追加.":

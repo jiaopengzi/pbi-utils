@@ -22,6 +22,7 @@ const resultList = ref<HTMLElement>()
 const catalog = computed(() => [
     ["connections", "", t("app.connections"), t("app.connectionsDesc"), "plug"],
     ["format", "", t("app.format"), t("app.formatDesc"), "braces"],
+    ["documentation", "", t("documentation.title"), t("documentation.description"), "book-open"],
     ["new", "new", t("app.new"), t("app.newDesc"), "folder"],
     ["sample", "", t("app.sample"), t("app.sampleDesc"), "flask-conical"],
     ["model", "measures", t("app.measures"), t("app.measuresDesc"), "database"],

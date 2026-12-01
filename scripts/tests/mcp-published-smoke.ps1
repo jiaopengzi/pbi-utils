@@ -111,10 +111,19 @@ try {
     foreach ($method in @('resources/list', 'resources/templates/list', 'prompts/list', 'tasks/list', 'roots/list', 'ping')) {
         $null = Invoke-McpSmoke $method @{ _meta = $meta } -ExpectedProtocolError -32601
     }
-    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'sample_verify_time_intelligence', 'desktop_sample_verifyTimeIntelligence', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_configuration_apply')) {
+    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'sample_verify_time_intelligence', 'desktop_sample_verifyTimeIntelligence', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_documentation_query', 'desktop_documentation_export', 'desktop_configuration_apply')) {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
+    if ($names -contains 'desktop_documentation_refresh') { throw 'MCP 发布包仍公开已移除的文档在线更新工具' }
+    $null = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_refresh'; arguments = @{} } -ExpectedProtocolError -32602
     # 隔离只读发现与设置写授权, 不依赖真实外网或打开浏览器.
+    $docPage = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_query'; arguments = @{ parameters = @{ language = 'm'; view = 'alpha'; group = '#'; limit = 1 } } }
+    if ($docPage.isError -or @($docPage.structuredContent.rows).Count -ne 1 -or !$docPage.structuredContent.rows[0].name.StartsWith('#') -or
+        [string]::IsNullOrWhiteSpace($docPage.structuredContent.version) -or [string]::IsNullOrWhiteSpace($docPage.structuredContent.attribution)) {
+        throw 'MCP 发布包未能读取随包 M 目录及其更新时间和来源说明'
+    }
+    $docDenied = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_export'; arguments = @{ parameters = @{} } }
+    if (!$docDenied.isError -or $docDenied.structuredContent.error.code -cne 'MCP_WRITE_DISABLED') { throw '只读 MCP 未拒绝文档导出' }
     $updateTool = @($tools.tools | Where-Object name -CEQ 'updates_check')[0]
     if (!$updateTool.annotations.readOnlyHint -or $names -contains 'desktop_updates_open' -or $names -contains 'updates_install') { throw 'MCP 软件更新权限不符合约定' }
     $updateState = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_updates_status'; arguments = @{ parameters = @{} } }

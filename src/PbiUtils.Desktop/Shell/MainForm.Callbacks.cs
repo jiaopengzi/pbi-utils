@@ -52,6 +52,11 @@ public sealed partial class MainForm
             case "selectScaffold":
                 Empty(input);
                 return GuiHostJson.Element(new GuiPathSelection(await ChooseScaffoldDirectoryAsync(token)));
+            case "selectDocumentation":
+                var selection = input.Deserialize<DocumentationSelection>(GuiHostJson.Options) ?? throw InvalidCallback();
+                if (selection.Locale is not ("zh-cn" or "en-us")) throw InvalidCallback();
+                return GuiHostJson.Element(new GuiPathSelection(await ChooseFolderAsync(
+                    selection.Locale == "en-us" ? "Export DAX and M documentation" : "导出 DAX 和 M 文档", token)));
             case "selectExport":
                 var export = input.Deserialize<ModelTableExportRequest>(GuiHostJson.Options) ?? throw InvalidCallback();
                 return GuiHostJson.Element(new GuiPathSelection(await ChooseTableExportFileAsync(export, token)));
@@ -93,6 +98,7 @@ public sealed partial class MainForm
         foreach (var lease in leases) await lease.DisposeAsync();
     }
 
+    private sealed record DocumentationSelection(string Locale);
     private sealed record DirectoryInput(string Directory);
     private sealed record FocusInput(int ProcessId, DateTime Started);
     private static AppException InvalidCallback() => new("INVALID_GUI_CALLBACK", "前台交互字段无效", 3);

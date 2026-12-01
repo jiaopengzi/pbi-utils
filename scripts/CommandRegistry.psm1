@@ -14,8 +14,9 @@ $script:LinePrefix = ''
 . (Join-Path $PSScriptRoot 'NativeCommands.ps1')
 . (Join-Path $PSScriptRoot 'VerificationGate.ps1')
 $script:CliTestProject = 'tests/PbiUtils.Cli.Tests'
+$script:DocumentationReviewProject = 'scripts/DocumentationReview'
 $script:Projects = @('src/PbiUtils.Core', 'src/PbiUtils.Application', 'src/PbiUtils.Infrastructure', 'src/PbiUtils.Windows', 'src/PbiUtils.Host', 'src/PbiUtils.Cli', 'tests/PbiUtils.UnitTests', $script:CliTestProject)
-$script:WindowsProjects = @('src/PbiUtils.Desktop', 'tests/PbiUtils.Desktop.Tests')
+$script:WindowsProjects = @('src/PbiUtils.Desktop', 'tests/PbiUtils.Desktop.Tests', $script:DocumentationReviewProject)
 # 注册顺序决定菜单展示顺序.
 $script:Registry = @(
     @{ Name = 'help'; Parameters = @(); Script = ''; Description = '查看帮助'; Defaults = @{}; Requires = @() }
@@ -48,6 +49,9 @@ $script:Registry = @(
     @{ Name = 'release'; Parameters = @('DotNetMode'); Script = ''; Description = '检查、测试、构建 Release 并打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('dotnet', 'node', 'pnpm', 'makensis') }
     @{ Name = 'clean'; Parameters = @('WhatIf'); Script = 'clean.ps1'; Description = '清理白名单内的生成目录'; Defaults = @{ WhatIf = $false }; Requires = @() }
     @{ Name = 'updateSampleManifest'; Parameters = @(); Script = 'update-sample-manifest.ps1'; Description = '同步内嵌示例资源的文件清单'; Defaults = @{}; Requires = @() }
+    @{ Name = 'checkDocumentation'; Parameters = @('DiffPath', 'ShowProgress'); Script = ''; Description = '联网检查 DAX 与 M 文档并写入差异'; Defaults = @{ DiffPath = 'catalog.diff.json' }; Requires = @('dotnet') }
+    @{ Name = 'prepareDocumentation'; Parameters = @('DiffPath', 'OutputPath', 'ShowProgress'); Script = ''; Description = '离线生成 DAX 与 M 文档差异审阅文件'; Defaults = @{ DiffPath = 'catalog.diff.json' }; Requires = @('dotnet') }
+    @{ Name = 'mergeDocumentation'; Parameters = @('DiffPath', 'ReviewPath', 'ShowProgress'); Script = ''; Description = '校验并将已审阅的 DAX 与 M 文档差异合并到随包目录'; Defaults = @{ DiffPath = 'catalog.diff.json' }; Requires = @('dotnet') }
 )
 # 菜单编号按注册顺序从 0 自动生成.
 for ($index = 0; $index -lt $script:Registry.Count; $index++) { $script:Registry[$index].Id = $index }
@@ -55,7 +59,7 @@ for ($index = 0; $index -lt $script:Registry.Count; $index++) { $script:Registry
 <# .SYNOPSIS 返回单一动作注册表, 菜单和分发共享此数据. #>
 function Get-PbiRegistry { return $script:Registry }
 
-<# .SYNOPSIS 返回选定范围的固定项目清单, 不扫描文件系统. #>
+<# .SYNOPSIS 返回选定范围的固定项目清单, All 包括桌面及文档维护工具. #>
 function Get-PbiProjects([string]$Scope) {
     $script:Projects
     if ($Scope -eq 'All') { $script:WindowsProjects }
@@ -88,19 +92,25 @@ function Show-PbiHelp {
     Write-Host '  .\run.ps1 -Help                      查看帮助（也可用 -List）'
     Write-Host ''
     Write-Host '常用命令'
-    Write-Host '  .\run.ps1 -Choice setupAll                             # 首次还原依赖'
-    Write-Host '  .\run.ps1 -Choice setupLicense                         # 从已准备的依赖更新许可'
-    Write-Host '  .\run.ps1 -Choice updateSampleManifest                 # 同步示例资源清单'
-    Write-Host '  .\run.ps1 -Choice devDesktop                           # 启动桌面开发'
-    Write-Host '  .\run.ps1 -Choice devWeb                               # 浏览器模拟预览'
-    Write-Host '  .\run.ps1 -Choice checkAll                             # 只读检查'
-    Write-Host '  .\run.ps1 -Choice testAll                              # 测试 C#、Vue 和开发脚本'
-    Write-Host '  .\run.ps1 -Choice testScripts                          # 只运行脚本回归'
-    Write-Host '  .\run.ps1 -Choice verifyAndBuild                       # 完整验证并构建'
-    Write-Host '  .\run.ps1 -Choice buildAll -Configuration Debug        # 构建调试版本 F12打开开发者工具'
-    Write-Host '  .\run.ps1 -Choice registerExternalTool                 # 用已有桌面产物注册 pbi-utils-dev'
-    Write-Host '  .\run.ps1 -Choice cleanExternalTool                    # 清理当前仓库的 pbi-utils-dev 登记'
+    Write-Host '  .\run.ps1 -Choice setupAll                                                              # 首次还原依赖'
+    Write-Host '  .\run.ps1 -Choice setupLicense                                                          # 从已准备的依赖更新许可'
+    Write-Host '  .\run.ps1 -Choice updateSampleManifest                                                  # 同步示例资源清单'
+    Write-Host '  .\run.ps1 -Choice checkDocumentation -ShowProgress                                      # 联网检查dax和m文档并写入差异'
+    Write-Host '  .\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress  # 离线生成dax和m文档差异审阅文件'
+    Write-Host '  .\run.ps1 -Choice mergeDocumentation -ReviewPath ./catalog.review.json -ShowProgress    # 校验并合并已审阅dax和m文档差异'
+    Write-Host '  .\run.ps1 -Choice devDesktop                                                            # 启动桌面开发'
+    Write-Host '  .\run.ps1 -Choice devWeb                                                                # 浏览器模拟预览'
+    Write-Host '  .\run.ps1 -Choice checkAll                                                              # 只读检查'
+    Write-Host '  .\run.ps1 -Choice testAll                                                               # 测试 C#、Vue 和开发脚本'
+    Write-Host '  .\run.ps1 -Choice testScripts                                                           # 只运行脚本回归'
+    Write-Host '  .\run.ps1 -Choice verifyAndBuild                                                        # 完整验证并构建'
+    Write-Host '  .\run.ps1 -Choice buildAll -Configuration Debug                                         # 构建调试版本 F12打开开发者工具'
+    Write-Host '  .\run.ps1 -Choice registerExternalTool                                                  # 用已有桌面产物注册 pbi-utils-dev'
+    Write-Host '  .\run.ps1 -Choice cleanExternalTool                                                     # 清理当前仓库的 pbi-utils-dev 登记'
     Write-Host '  日常修改可先开发预览并执行相关检查和测试；需要交付安装包时再执行 release。'
+    Write-Host ''
+    Write-Host '  文档维护先执行 checkDocumentation。如果 catalog.diff.json 的 changes 为空，到此结束。'
+    Write-Host '  有差异时用 prepareDocumentation 生成 catalog.review.json，人工核对 changes、填写待补的 summaryZh 和 summaryEn 后，再用 mergeDocumentation 写入随包 catalog.json。'
     Write-Host ''
     Write-Host '生成轻量安装包'
     Write-Host '  .\run.ps1 -Choice package -DotNetMode without-dotnet    # 使用已有产物'
@@ -118,6 +128,11 @@ function Show-PbiHelp {
     Write-Host '  -Configuration  Debug（默认）或 Release'
     Write-Host '  -DotNetMode     Debug 默认 with-dotnet，Release 和打包动作默认 without-dotnet'
     Write-Host '  -WhatIf         预览 clean 将清理的目录'
+    Write-Host '  -DiffPath       文档差异文件路径，默认 ./catalog.diff.json'
+    Write-Host '  -OutputPath     prepareDocumentation 的必填审阅输出路径，生成成功时替换同名文件'
+    Write-Host '  -ReviewPath     mergeDocumentation 的必填已审阅文件路径'
+    Write-Host '  -ShowProgress   显示文档维护动作的处理进度及累计耗时'
+    Write-Host '  文档维护文件的相对路径以调用目录为准。'
     Write-Host ''
     Write-Host '  verifyAndBuild 在 All 范围交付后注册 Power BI 开发外部工具。注册和清理可能需要管理员权限，完成后请重启 Power BI Desktop。'
     Write-Host '  定向测试与产物路径见 .agents/skills/pbi-utils-development/references/validation-and-delivery.md。'
@@ -126,8 +141,8 @@ function Show-PbiHelp {
 <# .SYNOPSIS 严格解析参数数组, 未知、缺值和重复参数返回 2. #>
 function ConvertTo-PbiOptions([object[]]$Arguments) {
     $options = @{}
-    $switches = @('List', 'Help', 'NonInteractive', 'WhatIf')
-    $values = @('Choice', 'Scope', 'Configuration', 'DotNetMode')
+    $switches = @('List', 'Help', 'NonInteractive', 'WhatIf', 'ShowProgress')
+    $values = @('Choice', 'Scope', 'Configuration', 'DotNetMode', 'DiffPath', 'OutputPath', 'ReviewPath')
     for ($i = 0; $i -lt $Arguments.Count; $i++) {
         $token = [string]$Arguments[$i]
         if ($token -notmatch '^-(\w+)$') { Stop-Pbi 2 '未知参数格式, 请使用 -Help' }
@@ -145,13 +160,25 @@ function ConvertTo-PbiOptions([object[]]$Arguments) {
 <#
 .SYNOPSIS 校验动作参数, 补充默认值并规范构建配置与部署模式大小写.
 .PARAMETER Options 已解析的动作参数, 原位补充配置及模式默认值, 保证目录与清单命名一致.
+.PARAMETER PromptForDocumentationPath 从交互菜单选择动作时, 允许补充必填的审阅文件路径.
 .OUTPUTS 注册表动作; 参数无效返回边界错误 2, 平台不支持返回 3.
 #>
-function Resolve-PbiAction([hashtable]$Options) {
+function Resolve-PbiAction([hashtable]$Options, [switch]$PromptForDocumentationPath) {
     $item = $script:Registry | Where-Object { $_.Name -eq $Options.Choice -or [string]$_.Id -eq $Options.Choice } | Select-Object -First 1
     if (!$item) { Stop-Pbi 2 '未知或空 Choice, 请使用 -List' }
     foreach ($key in $Options.Keys) {
         if ($key -notin @('Choice', 'NonInteractive') -and $key -notin $item.Parameters) { Stop-Pbi 2 "动作 $($item.Name) 不接受参数 $key" }
+    }
+    $requiredPath = switch ($item.Name) {
+        'prepareDocumentation' { 'OutputPath' }
+        'mergeDocumentation' { 'ReviewPath' }
+    }
+    if ($requiredPath) {
+        if ($PromptForDocumentationPath -and !$Options.ContainsKey($requiredPath)) {
+            $prompt = if ($requiredPath -eq 'OutputPath') { '审阅文件输出路径' } else { '已审阅文件路径' }
+            $Options[$requiredPath] = Read-Host $prompt
+        }
+        if ([string]::IsNullOrWhiteSpace($Options[$requiredPath])) { Stop-Pbi 2 "$($item.Name) 需要 -$requiredPath" }
     }
     foreach ($key in $item.Defaults.Keys) { if (!$Options.ContainsKey($key)) { $Options[$key] = $item.Defaults[$key] } }
     if ('Scope' -in $item.Parameters -and !$Options.ContainsKey('Scope')) { $Options.Scope = 'All' }
@@ -503,6 +530,26 @@ function Get-PbiFormatTargets([string]$Scope) {
 }
 
 <#
+.SYNOPSIS 在仓库根调用文档审阅工具的检查、生成审阅或合并动作.
+.PARAMETER Options 已校验的动作、差异与审阅文件的绝对路径及可选进度开关.
+.NOTES 缺少工具还原资产返回 3, 审阅工具的诊断及退出码按原生命令传递.
+#>
+function Invoke-PbiDocumentationReview([hashtable]$Options) {
+    $project = $script:DocumentationReviewProject
+    if (!(Test-Path -LiteralPath (Join-Path $script:Root "$project/obj/project.assets.json") -PathType Leaf)) {
+        Stop-Pbi 3 "文档维护工具的依赖资产缺失. 请先运行 .\run.ps1 -Choice 'setupC#' -Scope All."
+    }
+    $arguments = @('run', '--project', "$project/DocumentationReview.csproj", '--no-restore', '--')
+    switch ($Options.Choice) {
+        'checkDocumentation' { $arguments += @('--check', $Options.DiffPath) }
+        'prepareDocumentation' { $arguments += @('--prepare', $Options.DiffPath, $Options.OutputPath) }
+        'mergeDocumentation' { $arguments += @('--merge', $Options.DiffPath, $Options.ReviewPath) }
+    }
+    if ($Options.ContainsKey('ShowProgress')) { $arguments += '--progress' }
+    Invoke-PbiNative dotnet $arguments
+}
+
+<#
 .SYNOPSIS 从维护注册表调用限定 handler, 检查必要的依赖资产, 禁止任意字符串执行.
 .PARAMETER Name 注册表中的动作名称.
 .PARAMETER Options 当前动作参数, 解析时补充范围及配置默认值.
@@ -537,7 +584,8 @@ function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$Afte
     try {
         if ($item.Name -eq 'registerExternalTool') { Invoke-PbiDevelopmentRegistration $Options; return }
         if ($item.Name -eq 'cleanExternalTool') { Invoke-PbiDevelopmentCleanup $Options; return }
-        . (Join-Path $PSScriptRoot $item.Script)
+        if ($item.Name -in @('checkDocumentation', 'prepareDocumentation', 'mergeDocumentation')) { Invoke-PbiDocumentationReview $Options }
+        else { . (Join-Path $PSScriptRoot $item.Script) }
         if ($leaf) {
             $completion = if ($Name -eq 'buildC#' -and $AfterCompile) { '构建与打包' } else { $Name }
             Write-PbiMessage ("完成 $completion ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success'
@@ -564,6 +612,7 @@ function Invoke-PbiEntry([object[]]$Arguments, [string]$Action = '', [switch]$La
     $savedPrefix = $script:LinePrefix
     $script:ValidatedTools = @{}
     $saved = Get-Location
+    $callerFileSystem = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
     $savedInputEncoding = [Console]::InputEncoding
     $savedOutputEncoding = [Console]::OutputEncoding
     $savedPipeEncoding = $OutputEncoding
@@ -613,14 +662,23 @@ function Invoke-PbiEntry([object[]]$Arguments, [string]$Action = '', [switch]$La
             if (@($options.Keys | Where-Object { $_ -notin @('List', 'Help', 'NonInteractive') }).Count) { Stop-Pbi 2 '元命令不接受动作参数' }
             Show-PbiHelp; $settled = $true; return 0
         }
-        if (!$options.ContainsKey('Choice')) {
+        $fromMenu = !$options.ContainsKey('Choice')
+        if ($fromMenu) {
             if ($options.ContainsKey('NonInteractive') -or $env:CI -or [Console]::IsInputRedirected) { Stop-Pbi 2 '非交互调用必须指定 -Choice, 或使用 -Help' }
             Show-PbiHelp
             $choice = Read-Host '选择动作 (q 退出)'
             if ($choice -eq 'q') { $settled = $true; return 0 }
             $options.Choice = $choice
         }
-        $item = Resolve-PbiAction $options
+        $item = Resolve-PbiAction $options -PromptForDocumentationPath:$fromMenu
+        foreach ($parameter in @('DiffPath', 'OutputPath', 'ReviewPath')) {
+            if (!$options.ContainsKey($parameter)) { continue }
+            if ([string]::IsNullOrWhiteSpace($options[$parameter])) { Stop-Pbi 2 "$parameter 必须为有效的文件路径" }
+            try { $options[$parameter] = [IO.Path]::GetFullPath($options[$parameter], $callerFileSystem) }
+            catch [ArgumentException], [NotSupportedException], [IO.PathTooLongException] {
+                Stop-Pbi 2 "$parameter 必须为有效的文件路径"
+            }
+        }
         Invoke-PbiAction $item.Name $options
         if ($item.Name -eq 'verifyAndBuild') { Write-PbiMessage ("verifyAndBuild 全部通过 ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success' }
         if ($item.Name -eq 'release') { Write-PbiMessage ("release 全部通过 ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success' }

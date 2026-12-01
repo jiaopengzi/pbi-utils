@@ -8,7 +8,7 @@
 import { expect, it, vi } from "vitest"
 import { readUdfPackagePage } from "@/features/scaffold/udfPackagePages"
 import { matchUdfName } from "@/features/scaffold/udfSearch"
-import { formatUdfLocalTime } from "@/features/scaffold/udfDateTime"
+import { formatLocalDateTime } from "@/ui/localDateTime"
 import type { UdfRequest } from "@/composables/features/scaffold/useUdfRequests"
 const baseline = "c".repeat(64)
 const invalid = () => new Error("invalid package page")
@@ -99,10 +99,10 @@ it("UTC以当前本地时区固定两位时间展示, 未知为短横线且没�
         [value.getFullYear(), String(value.getMonth() + 1).padStart(2, "0"), String(value.getDate()).padStart(2, "0")].join("-") +
         " " +
         [value.getHours(), value.getMinutes(), value.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":")
-    expect(formatUdfLocalTime("2026-10-23T02:03:04Z")).toBe(local)
-    expect(formatUdfLocalTime(null)).toBe("-")
-    expect(formatUdfLocalTime("invalid")).toBe("-")
-    expect(formatUdfLocalTime("2026-10-23T02:03:04Z")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    expect(formatLocalDateTime("2026-10-23T02:03:04Z")).toBe(local)
+    expect(formatLocalDateTime(null)).toBe("-")
+    expect(formatLocalDateTime("invalid")).toBe("-")
+    expect(formatLocalDateTime("2026-10-23T02:03:04Z")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
 })
 
 it("版本更新时间允许未知null和带时区绝对时间, 缺失当前契约字段时拒绝整页", async () => {

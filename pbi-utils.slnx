@@ -12,6 +12,9 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Folder Name="/scripts/">
+    <Project Path="scripts/DocumentationReview/DocumentationReview.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/PbiUtils.Application/PbiUtils.Application.csproj" />
     <Project Path="src/PbiUtils.Cli/PbiUtils.Cli.csproj" />

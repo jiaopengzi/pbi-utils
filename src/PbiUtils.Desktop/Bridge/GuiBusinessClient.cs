@@ -10,6 +10,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using PbiUtils.Application;
 using PbiUtils.Core;
+using PbiUtils.Core.Documentation;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Gui;
 using PbiUtils.Infrastructure.Hosting;
@@ -27,6 +28,10 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
     private readonly ConcurrentDictionary<string, long> requests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> hostDialogs = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> callbacks = new(StringComparer.Ordinal);
+    // 只接受已认证宿主交付的真实文档目录行. 授权按文档代际和快照版本隔离.
+    private readonly Lock documentationLock = new();
+    private readonly HashSet<string> documentationLinks = new(StringComparer.Ordinal);
+    private string? documentationVersion;
     private readonly SemaphoreSlim navigation = new(1, 1);
     private BusinessHostClient? connection;
     private long epoch;
@@ -162,6 +167,22 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
             var value = parameters.Deserialize<GuiHostMessage>(GuiHostJson.Options) ?? throw Invalid();
             if (!disposed && value.DocumentEpoch == DocumentEpoch)
             {
+                if (value.IsDocumentationPage)
+                {
+                    var page = value.Message.GetProperty("result").Deserialize<DocPage>(GuiHostJson.Options) ?? throw Invalid();
+                    lock (documentationLock)
+                    {
+                        if (value.DocumentEpoch != DocumentEpoch) return Task.CompletedTask;
+                        if (documentationVersion != page.Version) documentationLinks.Clear();
+                        documentationVersion = page.Version;
+                        foreach (var row in page.Rows)
+                        {
+                            documentationLinks.Add(row.ChineseUrl);
+                            documentationLinks.Add(row.EnglishUrl);
+                            if (row.GuideUrl is { } guide) documentationLinks.Add(guide);
+                        }
+                    }
+                }
                 if (value.Message.TryGetProperty("uiDialog", out var opened)) hostDialogs.TryAdd(opened.GetProperty("id").GetString()!, 0);
                 if (value.Message.TryGetProperty("uiDialogClosed", out var closed)) hostDialogs.TryRemove(closed.GetProperty("id").GetString()!, out _);
                 send(value.Message.GetRawText(), value.DocumentEpoch);
@@ -171,10 +192,28 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>真实用户从可信页面点击固定说明链接或当前目录的精确条目时, 允许交给系统浏览器.</summary>
+    /// <param name="source">WebView2 记录的实际发起 frame 地址.</param>
+    /// <param name="target">新窗口请求的完整目的地址, 使用序数相等核验.</param>
+    /// <param name="userInitiated">WebView2 对用户手势的判断.</param>
+    /// <returns>允许当前文档发起此次外链时返回 true.</returns>
+    public bool CanOpenDocumentation(string source, string target, bool userInitiated)
+    {
+        if (disposed || !userInitiated || !origin.Allows(source)) return false;
+        if (target == "https://jiaopengzi.com/p/19051044919050241") return true;
+        lock (documentationLock) return documentationLinks.Contains(target);
+    }
+
     /// <summary>导航撤销旧文档回调和弹窗, 发送顺序在同一门闩内固定.</summary>
     public async Task InvalidateDocumentAsync()
     {
-        var next = Interlocked.Increment(ref epoch);
+        long next;
+        lock (documentationLock)
+        {
+            next = Interlocked.Increment(ref epoch);
+            documentationLinks.Clear();
+            documentationVersion = null;
+        }
         localDialogs.CancelActive(); hostDialogs.Clear(); callbacks.Clear();
         await navigation.WaitAsync();
         try { await connection!.Peer.InvokeAsync("gui.invalidate", GuiHostJson.Element(new { documentEpoch = next })); }

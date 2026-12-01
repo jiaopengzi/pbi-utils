@@ -79,6 +79,36 @@ foreach ($argumentSet in $invalidArguments) {
     Assert-RejectedEntry $rootEntry $argumentSet
 }
 
+# 无 SDK 仍须先拒绝参数, 避免参数校验回归时误启动联网审阅.
+$documentationArguments = @(
+    @('-Choice', 'checkDocumentation', '-OutputPath', 'catalog.review.json'),
+    @('-Choice', 'checkDocumentation', '-Scope', 'All'),
+    @('-Choice', 'checkDocumentation', '-ShowProgress', '-ShowProgress'),
+    @('-Choice', 'checkDocumentation', '-DiffPath'),
+    @('-Choice', 'checkDocumentation', '-DiffPath', ' '),
+    @('-Choice', 'checkDocumentation', '-DiffPath', 'first.json', '-DiffPath', 'second.json'),
+    @('-Choice', 'checkVue', '-ShowProgress'),
+    @('-Choice', 'help', '-ShowProgress'),
+    @('-List', '-ShowProgress'),
+    @('-Choice', 'prepareDocumentation', '-NonInteractive'),
+    @('-Choice', 'prepareDocumentation', '-OutputPath'),
+    @('-Choice', 'prepareDocumentation', '-OutputPath', ' '),
+    @('-Choice', 'prepareDocumentation', '-OutputPath', 'a.json', '-OutputPath', 'b.json'),
+    @('-Choice', 'prepareDocumentation', '-ReviewPath', 'catalog.review.json'),
+    @('-Choice', 'mergeDocumentation', '-NonInteractive'),
+    @('-Choice', 'mergeDocumentation', '-ReviewPath'),
+    @('-Choice', 'mergeDocumentation', '-ReviewPath', ' '),
+    @('-Choice', 'mergeDocumentation', '-OutputPath', 'catalog.review.json')
+)
+$savedPath = $env:PATH
+try {
+    $env:PATH = ''
+    foreach ($argumentSet in $documentationArguments) {
+        Assert-RejectedEntry $rootEntry $argumentSet
+    }
+}
+finally { $env:PATH = $savedPath }
+
 # 数字越界用例远离当前菜单范围, 避免新增动作后误执行真实命令.
 $retiredActions = @('setup', 'build', 'testCore', 'format', 'check', 'hello', 'agentHello', 'doctor', 'publish', '-1', '99999', '2147483648')
 foreach ($action in $retiredActions) {
@@ -119,4 +149,4 @@ try {
     Remove-Item -LiteralPath $gateDirectory -Recurse -Force
 }
 
-Write-Output ("PASS command entry rejections: {0} invalid arguments, {1} retired actions, {2} lower entries, {3} lane arguments" -f $invalidArguments.Count, $retiredActions.Count, ($lowerScripts.Count + 2), $laneArguments.Count)
+Write-Output ("PASS command entry rejections: {0} invalid arguments, {1} retired actions, {2} lower entries, {3} lane arguments" -f ($invalidArguments.Count + $documentationArguments.Count), $retiredActions.Count, ($lowerScripts.Count + 2), $laneArguments.Count)

@@ -269,6 +269,48 @@
       "nonEmpty": []
     },
     {
+      "name": "desktop_documentation_export",
+      "readOnly": false,
+      "category": "write-denied",
+      "arguments": {},
+      "errorCode": "MCP_WRITE_DISABLED",
+      "fields": [],
+      "note": "只读客户端不能向本地目录导出文档",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
+      "name": "desktop_documentation_query",
+      "readOnly": true,
+      "category": "success",
+      "arguments": {
+        "parameters": {
+          "language": "m",
+          "view": "alpha",
+          "group": "#",
+          "limit": 1
+        }
+      },
+      "errorCode": "",
+      "fields": [
+        "attribution",
+        "groups",
+        "rows",
+        "total",
+        "version"
+      ],
+      "note": "离线查询随包 M 目录、更新时间及来源说明",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": [
+        "attribution",
+        "version",
+        "groups",
+        "rows"
+      ]
+    },
+    {
       "name": "desktop_learning_open",
       "readOnly": false,
       "category": "write-denied",

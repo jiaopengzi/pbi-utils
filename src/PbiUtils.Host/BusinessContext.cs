@@ -139,7 +139,7 @@ internal sealed partial class BusinessContext : IBusinessHostContext, IMcpDeskto
     /// <param name="message">宿主生成的完整 JSON, 入队时绑定当前请求的文档代际.</param>
     private void Send(string message)
     {
-        if (gui is not null) events.SendBridgeMessage(gui.CurrentEpoch ?? document.Epoch, message);
+        if (gui is not null) events.SendBridgeMessage(gui.CurrentEpoch ?? document.Epoch, message, gui.DocumentationQueryId);
     }
 
     /// <summary>EOF 只关闭本连接, 提交和回执排空后才释放账号、工作区及消息队列.</summary>

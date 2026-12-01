@@ -109,7 +109,8 @@ try {
         'help', 'setupAll', 'setupC#', 'setupVue', 'setupLicense', 'devDesktop', 'devWeb',
         'formatAll', 'formatC#', 'formatVue', 'checkAll', 'checkC#', 'checkVue',
         'testAll', 'testC#', 'testVue', 'testScripts', 'buildAll', 'buildC#', 'buildVue',
-        'verifyAndBuild', 'registerExternalTool', 'cleanExternalTool', 'package', 'release', 'clean', 'updateSampleManifest'
+        'verifyAndBuild', 'registerExternalTool', 'cleanExternalTool', 'package', 'release', 'clean', 'updateSampleManifest',
+        'checkDocumentation', 'prepareDocumentation', 'mergeDocumentation'
     )
     Assert (($registry.Name -join ',') -ceq ($expectedActions -join ',')) '注册表须按现有命令顺序展示动作'
     $releaseDefaults = @{ Choice = 'verifyAndBuild'; Configuration = 'Release' }
@@ -118,12 +119,22 @@ try {
     $coreProjects = @(Get-PbiProjects 'Core')
     Assert ($coreProjects -contains 'src/PbiUtils.Host' -and $coreProjects -contains 'src/PbiUtils.Windows') 'Core 必须包含无 UI 业务后台及 Windows 依赖'
     Assert ($coreProjects -notcontains 'src/PbiUtils.Desktop') 'Core 不得包含桌面 UI'
+    Assert ($coreProjects -notcontains 'scripts/DocumentationReview' -and @(Get-PbiProjects 'All') -contains 'scripts/DocumentationReview') '仅完整开发范围包含文档审阅项目'
     Assert (@(Get-PbiFormatTargets 'Core') -contains 'src/PbiUtils.Host/PbiUtils.Host.csproj') 'Core 格式检查必须覆盖业务后台'
     $expectedIds = 0..($expectedActions.Count - 1)
     Assert (($registry.Id -join ',') -eq ($expectedIds -join ',')) '注册编号须随动作顺序从 0 连续递增'
     $scriptTestAction = $registry | Where-Object Name -CEQ 'testScripts'
     Assert (($scriptTestAction.Parameters -join ',') -ceq 'Configuration') 'testScripts 只接受测试配置'
     Assert (($scriptTestAction.Requires -join ',') -ceq 'dotnet') 'testScripts 不要求前端工具或安装器编译器'
+    $checkDocumentation = $registry | Where-Object Name -CEQ 'checkDocumentation'
+    $prepareDocumentation = $registry | Where-Object Name -CEQ 'prepareDocumentation'
+    $mergeDocumentation = $registry | Where-Object Name -CEQ 'mergeDocumentation'
+    Assert (($checkDocumentation.Parameters -join ',') -ceq 'DiffPath,ShowProgress') '文档检查只接受差异路径和进度开关'
+    Assert (($prepareDocumentation.Parameters -join ',') -ceq 'DiffPath,OutputPath,ShowProgress') '生成审阅文件只接受差异、输出路径和进度开关'
+    Assert (($mergeDocumentation.Parameters -join ',') -ceq 'DiffPath,ReviewPath,ShowProgress') '合并文档只接受差异、审阅路径和进度开关'
+    foreach ($documentAction in @($checkDocumentation, $prepareDocumentation, $mergeDocumentation)) {
+        Assert (($documentAction.Requires -join ',') -ceq 'dotnet') '文档审阅只需要 .NET SDK'
+    }
     $registerAction = $registry | Where-Object Name -CEQ 'registerExternalTool'
     $cleanAction = $registry | Where-Object Name -CEQ 'cleanExternalTool'
     Assert (($registerAction.Parameters -join ',') -ceq 'Configuration,DotNetMode') '开发登记可选发布配置和部署模式'
@@ -182,12 +193,20 @@ try {
         })
         Assert (($menuEntries.Name -join ',') -ceq ($expectedActions -join ',')) '帮助中的动作须匹配注册顺序'
         Assert (($menuEntries.Id -join ',') -eq ($expectedIds -join ',')) '帮助中的编号须从 0 连续递增'
-        foreach ($action in @('registerExternalTool', 'cleanExternalTool', 'updateSampleManifest')) {
+        foreach ($action in @('registerExternalTool', 'cleanExternalTool', 'updateSampleManifest', 'checkDocumentation', 'prepareDocumentation', 'mergeDocumentation')) {
             Assert (@($helpLines -match "-Choice\s+$action(?:\s|$)").Count -ge 1) "常用命令须展示 $action"
         }
         foreach ($entry in $menuEntries) {
-            $numeric = Resolve-PbiAction @{ Choice = $entry.Id }
-            $named = Resolve-PbiAction @{ Choice = $entry.Name.ToUpperInvariant() }
+            $numericOptions = @{ Choice = $entry.Id }
+            $namedOptions = @{ Choice = $entry.Name.ToUpperInvariant() }
+            if ($entry.Name -ceq 'prepareDocumentation') {
+                $numericOptions.OutputPath = $namedOptions.OutputPath = Join-Path $sandbox 'catalog.review.json'
+            }
+            if ($entry.Name -ceq 'mergeDocumentation') {
+                $numericOptions.ReviewPath = $namedOptions.ReviewPath = Join-Path $sandbox 'catalog.review.json'
+            }
+            $numeric = Resolve-PbiAction $numericOptions
+            $named = Resolve-PbiAction $namedOptions
             Assert ($numeric.Name -ceq $entry.Name -and $numeric.Id -eq $named.Id) '显示的编号和名称须解析到同一个动作'
         }
         Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'all')) -eq 2) '旧动作 all 返回参数错误'
@@ -214,6 +233,88 @@ try {
     Assert (!(Test-Path -LiteralPath (Join-Path $sandbox 'src/PbiUtils.Core/obj/project.assets.json'))) 'clean 删除依赖资产'
     Assert (Test-Path -LiteralPath (Join-Path $sandbox 'user.txt')) '源码与用户文件保留'
     $module = Get-Module CommandRegistry
+    & $module {
+        $project = 'scripts/DocumentationReview/DocumentationReview.csproj'
+        $assetDirectory = Join-Path $script:Root 'scripts/DocumentationReview/obj'
+        $null = New-Item -ItemType Directory -Path $assetDirectory -Force
+        [IO.File]::WriteAllText((Join-Path $script:Root $project), '<Project />')
+        $caller = Join-Path $script:Root '审阅 目录'
+        $null = New-Item -ItemType Directory -Path $caller
+        $script:ReviewCalls = [Collections.Generic.List[object]]::new()
+        $script:ReviewExitCode = 0
+        $script:ReviewPrompts = 0
+        <# .SYNOPSIS 模拟菜单接受审阅文件路径, 不等待交互输入. #>
+        function Read-Host([string]$Prompt) {
+            Assert (![string]::IsNullOrWhiteSpace($Prompt)) '交互菜单应提示填写审阅文件路径'
+            $script:ReviewPrompts++
+            return 'menu review.json'
+        }
+        <# .SYNOPSIS 校验文档动作只申请 .NET SDK, 跳过真实工具检查. #>
+        function Assert-PbiTools([string[]]$Tools) { Assert (($Tools -join ',') -ceq 'dotnet') '文档审阅不应调用其他工具' }
+        <# .SYNOPSIS 记录原生命令参数与工作目录, 按测试场景传递编排边界的退出码. #>
+        function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
+            $script:ReviewCalls.Add(@{ File = $File; Arguments = $Arguments; Directory = (Get-Location).Path })
+            if ($script:ReviewExitCode) { Stop-Pbi $script:ReviewExitCode '文档工具模拟退出' }
+        }
+        Push-Location -LiteralPath $caller
+        try {
+            $menu = ConvertTo-PbiOptions @('-ShowProgress')
+            $menu.Choice = 'prepareDocumentation'
+            $null = Resolve-PbiAction $menu -PromptForDocumentationPath
+            Assert ($menu.OutputPath -ceq 'menu review.json' -and $script:ReviewPrompts -eq 1) '菜单准备动作补充审阅输出路径'
+            Assert ($menu.ShowProgress) '由交互菜单选择文档动作时须保留调用者指定的进度开关'
+            $menu = @{ Choice = 'mergeDocumentation' }
+            $null = Resolve-PbiAction $menu -PromptForDocumentationPath
+            Assert ($menu.ReviewPath -ceq 'menu review.json' -and $script:ReviewPrompts -eq 2) '菜单合并动作补充已审阅文件路径'
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'checkDocumentation', '-NonInteractive')) -eq 3) '缺失审阅工具还原资产应返回 3'
+            Assert ($script:ReviewCalls.Count -eq 0) '缺失资产时不得启动审阅工具'
+            [IO.File]::WriteAllText((Join-Path $assetDirectory 'project.assets.json'), '{}')
+
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'checkDocumentation', '-NonInteractive')) -eq 0) '检查动作应透传工具成功'
+            Assert ((Get-Location).Path -ceq $caller) '检查完成后应恢复发起目录'
+            $relative = 'candidate [草案].json'
+            $resolved = Join-Path $caller $relative
+            $absolute = Join-Path $script:Root 'absolute candidate.json'
+            foreach ($path in @($relative, $absolute)) {
+                Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'prepareDocumentation', '-OutputPath', $path, '-NonInteractive')) -eq 0) '审阅候选应接受含空格的相对或绝对路径'
+                Assert ((Get-Location).Path -ceq $caller) '准备完成后应恢复发起目录'
+            }
+            $defaultDiff = Join-Path $caller 'catalog.diff.json'
+            $relativeDiff = 'Learn [差异].json'
+            $customDiff = Join-Path $caller $relativeDiff
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'checkDocumentation', '-ShowProgress', '-NonInteractive')) -eq 0) '检查动作应接受显式进度开关'
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'checkDocumentation', '-DiffPath', $customDiff, '-NonInteractive')) -eq 0) '检查动作接受绝对差异路径'
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'prepareDocumentation', '-DiffPath', $relativeDiff, '-OutputPath', $relative, '-ShowProgress', '-NonInteractive')) -eq 0) '准备动作接受差异路径和进度开关'
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'mergeDocumentation', '-ReviewPath', $relative, '-NonInteractive')) -eq 0) '合并动作接受相对审阅路径'
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'mergeDocumentation', '-DiffPath', $relativeDiff, '-ReviewPath', $absolute, '-ShowProgress', '-NonInteractive')) -eq 0) '合并动作接受差异路径、绝对审阅路径和进度开关'
+            Assert ((Get-Location).Path -ceq $caller) '合并完成后应恢复发起目录'
+
+            Assert ($script:ReviewCalls.Count -eq 8) '每次文档动作只调用一次 C# 审阅工具'
+            Assert ($script:ReviewPrompts -eq 2) '显式指定动作和参数不得提示输入路径'
+            $common = @('run', '--project', $project, '--no-restore', '--')
+            $expected = @(
+                ($common + @('--check', $defaultDiff)),
+                ($common + @('--prepare', $defaultDiff, $resolved)),
+                ($common + @('--prepare', $defaultDiff, $absolute)),
+                ($common + @('--check', $defaultDiff, '--progress')),
+                ($common + @('--check', $customDiff)),
+                ($common + @('--prepare', $customDiff, $resolved, '--progress')),
+                ($common + @('--merge', $defaultDiff, $resolved)),
+                ($common + @('--merge', $customDiff, $absolute, '--progress'))
+            )
+            for ($i = 0; $i -lt $expected.Count; $i++) {
+                $call = $script:ReviewCalls[$i]
+                Assert ($call.File -ceq 'dotnet' -and $call.Directory -ceq $script:Root) '文档工具须从仓库根执行'
+                Assert ((ConvertTo-Json -InputObject $call.Arguments -Compress) -ceq (ConvertTo-Json -InputObject $expected[$i] -Compress)) '文档参数须独立传递, 相对路径基于发起目录, 仅显式请求时追加进度开关'
+            }
+            foreach ($code in @(3, 130)) {
+                $script:ReviewExitCode = $code
+                Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'mergeDocumentation', '-ReviewPath', $relative, '-NonInteractive')) -eq $code) '文档合并须保留审阅工具退出码'
+                Assert ((Get-Location).Path -ceq $caller) '失败或取消后应恢复发起目录'
+            }
+        }
+        finally { Pop-Location }
+    }
     & $module {
         $script:MakensisCalls = 0
         $script:MakensisCode = 0

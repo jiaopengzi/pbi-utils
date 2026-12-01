@@ -286,13 +286,15 @@ public sealed partial class MainForm : Form
         catch (Exception error) { LogReceiveFailure(error); }
     }
 
-    /// <summary>用户点击固定示例文档才交给系统浏览器, 其他新窗口仍阻断.</summary>
+    /// <summary>真实用户在可信文档中点击目录条目或固定说明时才交给系统浏览器.</summary>
+    /// <param name="sender">发起请求的 WebView2 实例.</param>
+    /// <param name="e">实际发起 frame、用户手势及精确目的地址; 始终阻止内嵌弹出窗口.</param>
     private void OpenDocumentation(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        if (!e.IsUserInitiated || e.Uri != "https://jiaopengzi.com/p/19051044919050241") return;
         try
         {
+            if (!CanReceiveMessage() || bridge?.CanOpenDocumentation(e.OriginalSourceFrameInfo.Source, e.Uri, e.IsUserInitiated) != true) return;
             using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = e.Uri, UseShellExecute = true });
         }
         catch (Exception error)
@@ -386,6 +388,7 @@ public sealed partial class MainForm : Form
             if (view.CoreWebView2 is { } core)
             {
                 core.WebMessageReceived -= MessageReceived;
+                core.NewWindowRequested -= OpenDocumentation;
                 core.NavigationStarting -= NavigationStarting;
                 core.FrameNavigationStarting -= NavigationStarting;
             }

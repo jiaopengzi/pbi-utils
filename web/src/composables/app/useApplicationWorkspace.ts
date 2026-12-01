@@ -27,6 +27,7 @@ export function useApplicationWorkspace() {
         ["connections", t("app.connections"), "plug"],
         ["model", t("app.model"), "database"],
         ["format", t("app.format"), "braces"],
+        ["documentation", t("documentation.title"), "book-open"],
         ["new", t("app.new"), "folder"],
         ["sample", t("app.sample"), "flask-conical"],
         ["learning", t("learning.title"), "globe"],

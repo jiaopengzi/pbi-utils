@@ -9,6 +9,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using PbiUtils.Core;
+using PbiUtils.Core.Documentation;
 using PbiUtils.Desktop;
 using PbiUtils.Infrastructure.Gui;
 using PbiUtils.Infrastructure.Hosting;
@@ -97,6 +98,42 @@ public sealed class GuiBusinessClientTests : IAsyncLifetime
         Assert.Equal(1, callbacks);
         Assert.Equal("STALE_GUI_CALLBACK", (await Assert.ThrowsAsync<AppException>(() => hostPeer!.InvokeAsync("gui.callback", Json(call with { CallbackId = new string('b', 64) })))).Code);
         Assert.Equal(1, callbacks);
+    }
+
+    /// <summary>仅真实手势、可信来源和本代际经宿主标记的精确目录条目可以打开系统浏览器.</summary>
+    [Fact]
+    public async Task DocumentationLinksRequireDeliveredCatalogPageAndCurrentDocument()
+    {
+        const string link = "https://learn.microsoft.com/en-us/dax/sum-function-dax?WT.mc_id=DP-MVP-5005257";
+        var row = new DocRow("SUM", "Aggregation", "Adds numbers", link.Replace("en-us", "zh-cn", StringComparison.Ordinal), link, "https://dax.guide/sum/");
+        var page = new DocPage("v1", 1, [], [row], "测试随包文档来源");
+        var delivered = Signal();
+        await ConnectAsync((_, peer) => async (method, input, token) =>
+        {
+            if (method == "gui.invalidate") return Json(new { completed = true });
+            var request = input.Deserialize<GuiHostRequest>(GuiHostJson.Options)!;
+            var result = Json(new { protocolVersion = 1, id = request.Message.GetProperty("id"), result = page });
+            var marked = request.Message.GetProperty("method").GetString() == "documentation.query";
+            await peer.SendEventAsync("bridge.message", Json(new GuiHostMessage(request.DocumentEpoch, result, marked)), token);
+            return Json(new { resetScheduled = false });
+        }, eventDelivered: () => delivered.TrySetResult());
+
+        const string source = OriginPolicy.Production;
+        await client!.ReceiveAsync(source, Request("other", "project.inspect"), 0);
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(client.CanOpenDocumentation(source, link, true));
+        delivered = Signal();
+        await client.ReceiveAsync(source, Request("doc", "documentation.query"), 0);
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(client.CanOpenDocumentation(source, link, true));
+        Assert.True(client.CanOpenDocumentation(source, row.GuideUrl!, true));
+        Assert.True(client.CanOpenDocumentation(source, "https://jiaopengzi.com/p/19051044919050241", true));
+        Assert.False(client.CanOpenDocumentation(source, "https://example.invalid/LICENSE", true));
+        Assert.False(client.CanOpenDocumentation(source, link + "&redirect=other", true));
+        Assert.False(client.CanOpenDocumentation("https://example.com", link, true));
+        Assert.False(client.CanOpenDocumentation(source, link, false));
+        await client.InvalidateDocumentAsync();
+        Assert.False(client.CanOpenDocumentation(source, link, true));
     }
 
     /// <summary>页面导航立即撤销旧请求原生回调并丢弃迟到业务消息.</summary>

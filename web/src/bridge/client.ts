@@ -162,7 +162,7 @@ export class BridgeClient {
             for (const listener of this.dialogClosedListeners) listener(id)
             return
         }
-        // 进度只服务同一在途导出, 不因通知重置超时, 原请求取消或终结后不再更新.
+        // 进度只服务同一在途模型导出, 不因通知重置超时, 原请求取消或终结后不再更新.
         if (message.requestProgress) {
             const entry = this.pending.get(message.requestProgress.requestId)
             if (entry?.method === "model.exportTables" && !entry.expiring && !entry.committing && entry.progress) {
@@ -227,6 +227,7 @@ export class BridgeClient {
                     "udf.sourceDelete",
                     "udf.daxlibPolicySave",
                     "udf.catalogRefresh",
+                    "documentation.export",
                 ].includes(entry.method) &&
                 !entry.committing &&
                 phase.phase === "committing"
@@ -319,7 +320,7 @@ export class BridgeClient {
         this.dialogClosedListeners.add(listener)
         return () => this.dialogClosedListeners.delete(listener)
     }
-    /** 创建白名单请求并返回ID/结果Promise; 回调接收事件、阶段与可选真实导出计数, 进度不改变原超时/取消排空. */
+    /** 创建白名单请求并返回 ID 和结果; 回调接收事件、阶段与可选模型导出计数, 进度不改变超时或取消排空. */
     request<M extends keyof Methods>(
         method: M,
         params: Methods[M]["params"],
@@ -357,6 +358,7 @@ export class BridgeClient {
                         "model.exportTables",
                         "model.tableStatistics",
                         "model.openExportDirectory",
+                        "documentation.export",
                         "sample.verifyTimeIntelligence",
                         "powerbi.serviceModelSummary",
                     ].includes(method)
@@ -385,6 +387,7 @@ export class BridgeClient {
                                 "powerbi.serviceSignIn",
                                 "model.edit",
                                 "model.save",
+                                "documentation.export",
                                 "model.formatMeasures",
                                 "model.exportTables",
                                 "model.tableStatistics",
@@ -412,7 +415,7 @@ export class BridgeClient {
                 timer,
                 event: onEvent,
                 phase: onPhase,
-                progress: onProgress,
+                progress: method === "model.exportTables" ? onProgress : undefined,
                 exportTotal: Array.isArray(tables) ? tables.length : 0,
                 sequence: 0,
                 method,

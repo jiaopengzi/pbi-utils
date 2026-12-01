@@ -31,6 +31,7 @@
 | 模型连接 | 打开本地 PBIP/PBIX，连接已运行的 Power BI Desktop，或只读连接 Power BI Service、SSAS / XMLA |
 | 度量值 | 查看、搜索、新增、编辑、删除和批量修改；在本地格式化 DAX |
 | 格式 | 无需连接模型，独立编辑和格式化 DAX、Power Query (M) 或 TMDL |
+| 文档 | 离线查阅 DAX 与 Power Query M 函数，按分类或首字母浏览、搜索、更新目录和导出网站四页 |
 | 表格模型 | 查看表统计和字段，导出 CSV 或 Excel，向当前模型添加辅助表或计算组 |
 | 模板度量值 | 管理可复用的度量配置，编辑文本值或 DAX 公式，选择 TMDL 或 Config 模式 |
 | 日期与时间智能 | 按需选择日期字段、农历、工作日和期间指标，预览生成的代码 |
@@ -38,6 +39,21 @@
 | 新建 PBIP | 从内置空白模板或自定义模板创建工程，组合模拟数据、度量值、日期与 UDF |
 | 示例数据 | 生成零售业务示例数据，查看统计并追加新的日期区间 |
 | 网站与设置 | 访问 pbi-utils 作者主站，切换界面语言、DAX 格式偏好，管理日志、更新与 MCP 连接 |
+
+## DAX 与 Power Query M 函数文档
+
+打开侧栏“文档”，选择 DAX 或 M 的分类、A–Z 视图。可按名称或简介搜索，函数名会高亮匹配的文字。点击目录项可查看该组函数。安装包自带一份目录，首次打开即可离线阅读。中文和英文原文链接在系统浏览器中打开；有已核实 SQLBI 文档的 DAX 函数还提供 DAX Guide 链接。
+
+安装包内置 pbi-utils 根据官方函数行为独立编写的中英文用途简介，例如输入“构造表”可查找 M 的 `#table`。页脚的更新时间和来源说明来自随包目录。开发者核对并审阅官方变化后，更新的目录随软件新版本交付。
+
+选择“导出 HTML”及本机目录，可将随包目录生成为四份可独立打开的网页：`dax-category.html`、`dax-sort.html`、`m-category.html`、`m-sort.html`。网页支持搜索高亮和返回顶部。目录更新时间按阅读设备的系统时区显示，精确到秒；禁用网页脚本时采用导出机器的时区。已有同名文件时会先询问覆盖，仅这四个名称参与导出。
+
+CLI 和 MCP 使用同一份随包目录。以下 PowerShell 示例分别演示离线查找 `#table` 和导出四页。请将输出位置换成本机目录；覆盖同名文件时在导出参数里加入 `"allowOverwrite":true`。
+
+```powershell
+'{"name":"desktop_documentation_query","arguments":{"parameters":{"language":"m","view":"alpha","search":"#table"}}}' | .\pbi-utils.exe desktop session --json
+'{"name":"desktop_documentation_export","arguments":{"parameters":{"outputPath":"C:/Reports/doc"}}}' | .\pbi-utils.exe desktop session --allow-write --json
+```
 
 ## 连接模型并开始使用
 

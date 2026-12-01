@@ -13,6 +13,7 @@ import { ConfigurationMock, MockAuxiliaryCollision } from "./configurationMock"
 import { MockWorkspace } from "./mockWorkspace"
 import { MockConnections } from "./mockConnections"
 import { MockSettings } from "./mockSettings"
+import { mockDocumentationQuery } from "./mockDocumentation"
 import { MockUpdates } from "./mockUpdates"
 
 /** 仅用于浏览器显式预览, 不代表 C# 或 WebView2 验收. */
@@ -117,6 +118,14 @@ export class MockTransport implements Transport {
     /** 模拟预览请求与取消, 绝不在生产自动启用. */
     postMessage(value: unknown) {
         const scaffoldRequest = value as { id: string; method: string; params: Record<string, unknown> }
+        if (scaffoldRequest.method === "documentation.query") {
+            this.send({ protocolVersion: 1, id: scaffoldRequest.id, result: mockDocumentationQuery(scaffoldRequest.params) })
+            return
+        }
+        if (scaffoldRequest.method === "documentation.export") {
+            this.send({ protocolVersion: 1, id: scaffoldRequest.id, error: { code: "PREVIEW_ONLY", message: "documentation.simulation" } })
+            return
+        }
         if (this.updates.handle(scaffoldRequest)) return
         if (["learning.update", "learning.close", "learning.open"].includes(scaffoldRequest.method)) {
             const result =

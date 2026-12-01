@@ -12,7 +12,7 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { UdfRequests } from "@/composables/features/scaffold/useUdfRequests"
 import type { UdfBulkImport } from "@/composables/features/scaffold/useUdfBulkImport"
-import { formatUdfLocalTime } from "./udfDateTime"
+import { formatLocalDateTime } from "@/ui/localDateTime"
 /** 只展示已核验的全量包与原始许可; 取消不更新外部选择. */
 const props = defineProps<{
     state: Pick<UdfState, "bulkImport" | "busy" | "cancelling" | "error">
@@ -42,7 +42,7 @@ const { t } = useI18n()
                 />
                 <template v-if="item.package">
                     <p v-if="item.package.fromCache" class="muted">
-                        {{ t("scaffold.cache") }} · {{ t("scaffold.retrievedAt") }}: {{ formatUdfLocalTime(item.package.retrievedAt) }}
+                        {{ t("scaffold.cache") }} · {{ t("scaffold.retrievedAt") }}: {{ formatLocalDateTime(item.package.retrievedAt) }}
                     </p>
                     <p v-if="item.package.dependencies.length">
                         {{ t("scaffold.declaredDependencies") }}:

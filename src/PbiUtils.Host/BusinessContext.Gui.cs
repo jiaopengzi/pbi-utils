@@ -29,7 +29,7 @@ internal sealed partial class BusinessContext
                 {
                     document.RequireRequest(input.DocumentEpoch, methodValue.GetString()!);
                     // ReceiveAsync 在首次异步等待前登记 Flight; 与关闭/导航同锁, 不留准入后尚未被排空看见的空隙.
-                    using (gui!.Enter(input.DocumentEpoch, id.GetString()!))
+                    using (gui!.Enter(input.DocumentEpoch, id.GetString()!, methodValue.GetString()!))
                         receiving = bridge!.ReceiveAsync(OriginPolicy.Production, input.Message.GetRawText(), token);
                 }
                 await receiving;

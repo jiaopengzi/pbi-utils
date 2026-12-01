@@ -183,7 +183,7 @@ public sealed class ExecutionJournal
     /// <param name="method">磁盘回执记录的方法名.</param>
     /// <returns>现行回执方法或允许核验的已停用操作返回 true.</returns>
     private static bool IsRecognizedReceipt(string method) =>
-        method is "change_apply" or "calendar.savePreferences" || BusinessOperationCatalog.IsRecordedMethod(method);
+        method is "change_apply" or "calendar.savePreferences" or "documentation.refresh" || BusinessOperationCatalog.IsRecordedMethod(method);
 
     /// <summary>摘要必须完整, 不接受空值或未经哈希的证据文本.</summary>
     private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
@@ -235,9 +235,10 @@ public sealed class ExecutionJournal
         public void Finish(bool succeeded, string? errorCode = null)
         {
             if (finished) return;
-            // 示例事务已回滚, 或验证工程的原子移动明确因目标已存在被拒绝. 其他提交后故障仍待核验.
+            // 文件事务已验证回滚, 或验证工程的原子移动明确因目标已存在被拒绝. 其他提交后故障仍待核验.
             if (!succeeded && (errorCode == SampleDataPublication.RolledBack &&
                 record.Method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear"
+                || record.CommitStarted && record.Method == "documentation.export" && errorCode == "DOCUMENTATION_EXPORT_ROLLED_BACK"
                 || record.CommitStarted && errorCode == "OUTPUT_EXISTS" && record.Method is "sample.verifyTimeIntelligence" or "sample_verify_time_intelligence"))
             {
                 FinishKnownFailure(errorCode);

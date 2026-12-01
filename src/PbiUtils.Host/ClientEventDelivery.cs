@@ -34,11 +34,15 @@ internal sealed class ClientEventDelivery
     /// <summary>排队当前 GUI 文档的结构化消息, 提交回调不等待前台 I/O.</summary>
     /// <param name="documentEpoch">本次请求绑定的文档代际.</param>
     /// <param name="message">宿主生成的完整 JSON 消息.</param>
+    /// <param name="documentationQueryId">仅当宿主正在处理文档查询时提供其 ID, 用于标记真实目录响应.</param>
     /// <exception cref="AppException">队列已满或已经关闭.</exception>
-    public void SendBridgeMessage(long documentEpoch, string message)
+    public void SendBridgeMessage(long documentEpoch, string message, string? documentationQueryId = null)
     {
         if (deliveryFailure is not null) return;
-        var value = new GuiHostMessage(documentEpoch, JsonSerializer.Deserialize<JsonElement>(message));
+        var envelope = JsonSerializer.Deserialize<JsonElement>(message);
+        var documentationPage = documentationQueryId is not null && envelope.TryGetProperty("id", out var id)
+            && id.GetString() == documentationQueryId && envelope.TryGetProperty("result", out _);
+        var value = new GuiHostMessage(documentEpoch, envelope, documentationPage);
         if (!outbound.Writer.TryWrite(new("bridge.message", GuiHostJson.Element(value))))
             throw new AppException("GUI_DELIVERY_BUSY", "前台消息未能及时送达, 请检查连接", 3);
     }

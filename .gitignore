@@ -31,3 +31,7 @@ web/coverage/
 .prototype
 .pbip-check
 .planning
+
+# dax 和 m 文档生成的临时对比文件
+catalog.diff.json
+catalog.review.json

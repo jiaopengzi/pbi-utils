@@ -9,7 +9,7 @@ namespace PbiUtils.Host.Bridge.Protocol;
 /// <summary>桥接会话内固定的业务分发职责. 取消由会话控制通道单独裁决.</summary>
 internal enum BridgeDomain
 {
-    Settings, Cancellation, McpConnections, Updates, Learning, Connections, Model, Sample, Scaffolding
+    Settings, Cancellation, McpConnections, Updates, Documentation, Learning, Connections, Model, Sample, Scaffolding
 }
 
 /// <summary>每个第一方方法在这里声明其精确名称和负责分发的领域.</summary>
@@ -36,6 +36,8 @@ public static class BridgeMethods
         { "updates.save", BridgeDomain.Updates },
         { "updates.check", BridgeDomain.Updates },
         { "updates.open", BridgeDomain.Updates },
+        { "documentation.query", BridgeDomain.Documentation },
+        { "documentation.export", BridgeDomain.Documentation },
         { "learning.update", BridgeDomain.Learning },
         { "learning.close", BridgeDomain.Learning },
         { "learning.open", BridgeDomain.Learning },

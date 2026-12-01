@@ -24,6 +24,8 @@ public sealed partial class BridgeSession
         {
             case BridgeDomain.Updates:
                 return DispatchUpdatesAsync(method, parameters, flight);
+            case BridgeDomain.Documentation:
+                return DispatchDocumentationAsync(method, parameters, id, flight);
             case BridgeDomain.Learning:
                 return DispatchLearningAsync(method, parameters, flight);
             case BridgeDomain.McpConnections:

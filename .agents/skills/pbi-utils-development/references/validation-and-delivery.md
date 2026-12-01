@@ -11,6 +11,9 @@
 | 首次使用或依赖有变时还原 C# 和 Vue 依赖 | `.\run.ps1 -Choice setupAll` |
 | 根据已还原的依赖同步第三方许可 | `.\run.ps1 -Choice setupLicense` |
 | 保存或替换内嵌示例资源后同步清单 | `.\run.ps1 -Choice updateSampleManifest` |
+| 联网检查 DAX 与 M 文档并写入差异文件 | `.\run.ps1 -Choice checkDocumentation -ShowProgress` |
+| 根据差异离线生成 DAX 与 M 文档审阅文件 | `.\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress` |
+| 离线校验已审阅的 DAX 与 M 文档差异并合并到随包目录 | `.\run.ps1 -Choice mergeDocumentation -ReviewPath ./catalog.review.json -ShowProgress` |
 | 启动真实桌面开发环境 | `.\run.ps1 -Choice devDesktop` |
 | 在浏览器中用模拟数据预览界面 | `.\run.ps1 -Choice devWeb` |
 | 按需格式化 C# 和 Vue 源码 | `.\run.ps1 -Choice formatAll` |
@@ -25,6 +28,8 @@
 | 清理当前仓库的开发版 Power BI 外部工具登记 | `.\run.ps1 -Choice cleanExternalTool` |
 
 `verifyAndBuild -Scope All` 交付后会注册 **pbi-utils (开发)**。`registerExternalTool` 校验已有的 All 桌面产物，默认使用 Debug 的 with-dotnet 产物，也可选择 `-Configuration Release` 或通过 `-DotNetMode` 指定部署模式。`cleanExternalTool` 只移除当前仓库的 `pbi-utils-dev.pbitool.json`，构建产物已删除时仍可使用。注册或清理可能需要管理员权限。使用 `-NonInteractive` 时，缺少写权限会直接报错。完成后重启 Power BI Desktop 使“外部工具”列表更新。
+
+文档维护先检查。`catalog.diff.json` 的 `changes` 为空时即可结束。有差异时先生成 `catalog.review.json`，人工审阅并填写待补的中英文简介，再合并到随包目录。三个命令默认使用调用目录下的 `catalog.diff.json`，也可用 `-DiffPath` 指定同一份差异文件。`-ShowProgress` 显示处理阶段和累计耗时（`HH:mm:ss`）。具体步骤见[更新随包 DAX 与 M 简介](release-and-updates.md#更新随包-dax-与-m-简介)。
 
 开发中可以用 `devDesktop` 或 `devWeb` 预览，再运行本次改动对应的检查和测试。需要核验整个应用时运行 `verifyAndBuild`，需要交付安装器时运行 `release`。C# 定向测试按修改范围选用单元、CLI 或桌面测试项目；Vue 文件路径相对于 `web/`。
 

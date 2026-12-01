@@ -1,5 +1,28 @@
 [
   {
+    "id": "documentation-query-contract",
+    "method": "documentation.query",
+    "params": {
+      "language": "m",
+      "view": "alpha",
+      "group": "#",
+      "limit": 1
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供文档目录"
+    }
+  },
+  {
+    "id": "documentation-export-contract",
+    "method": "documentation.export",
+    "params": {},
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供文档目录"
+    }
+  },
+  {
     "id": "sample-time-intelligence-unavailable-contract",
     "method": "sample.verifyTimeIntelligence",
     "params": {},

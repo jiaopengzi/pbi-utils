@@ -27,21 +27,19 @@ public sealed partial class MainForm
     }
 
     /// <summary>由原生选择器绑定示例数据根目录, 网页只显示选择结果.</summary>
-    private Task<string?> ChooseSampleDirectoryAsync(CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        using var dialog = new FolderBrowserDialog { Description = "选择示例存放目录", UseDescriptionForTitle = true };
-        using var cancellation = new OwnedDialogCancellation(Handle, dialog.Description, token);
-        var selected = dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
-        token.ThrowIfCancellationRequested();
-        return Task.FromResult(selected);
-    }
+    private Task<string?> ChooseSampleDirectoryAsync(CancellationToken token) => ChooseFolderAsync("选择示例存放目录", token);
 
     /// <summary>系统目录选择器只授权新建项目的父目录, 网页不提供路径.</summary>
-    private Task<string?> ChooseScaffoldDirectoryAsync(CancellationToken token)
+    private Task<string?> ChooseScaffoldDirectoryAsync(CancellationToken token) => ChooseFolderAsync("PBIP", token);
+
+    /// <summary>显示固定业务标题的所属系统目录选择器. 取消返回 null, 外部请求取消会关闭本次窗口.</summary>
+    /// <param name="title">由宿主按当前业务与语言选择的窗口标题.</param>
+    /// <param name="token">绑定本请求及此窗口的取消令牌.</param>
+    /// <returns>用户明确选择的目录或 null.</returns>
+    private Task<string?> ChooseFolderAsync(string title, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var dialog = new FolderBrowserDialog { Description = "PBIP", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = title, UseDescriptionForTitle = true };
         using var cancellation = new OwnedDialogCancellation(Handle, dialog.Description, token);
         var selected = dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
         token.ThrowIfCancellationRequested();
