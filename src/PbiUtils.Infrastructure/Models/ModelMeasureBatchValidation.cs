@@ -22,13 +22,15 @@ internal static class ModelMeasureBatchValidation
     /// <summary>先核验全部目标和顺序冲突, 再用最终属性扫描删除依赖, 任何失败均不修改原对象.</summary>
     /// <param name="model">专属连接或文件事务拥有的完整原模型.</param>
     /// <param name="batch">已经严格解析并绑定基线的操作集合.</param>
+    /// <param name="token">用于取消只读预检, 不打断同步 TOM 调用.</param>
     /// <exception cref="AppException">目标不存在、名称冲突或存活引用无法安全核实.</exception>
-    internal static void RequireValid(TOM.Model model, MeasureBatch batch)
+    internal static void RequireValid(TOM.Model model, MeasureBatch batch, CancellationToken token)
     {
         var definition = ModelConfigurationOwnership.Definition(model);
         var tables = definition["tables"]?.AsArray().OfType<JsonObject>().ToArray() ?? [];
         foreach (var item in batch.Items)
         {
+            token.ThrowIfCancellationRequested();
             var table = model.Tables.Find(item.Table) ?? throw new AppException("OBJECT_NOT_FOUND", "目标表不存在", 3);
             var tableDefinition = tables.Single(value => Text(value["name"]) == table.Name);
             var measures = tableDefinition["measures"]?.AsArray();
@@ -53,11 +55,7 @@ internal static class ModelMeasureBatchValidation
         }
         var removed = batch.Items.Where(item => item.Action == "delete")
             .Select(item => model.Tables[item.Table].Measures[item.Name]).ToArray();
-        try { ScaffoldPeriodProtection.RequireUnreferenced(model, removed, finalDefinition: definition); }
-        catch (AppException error) when (error.Code == "CONFIGURATION_PERIOD_REFERENCED")
-        {
-            throw new AppException("MEASURE_REFERENCED", "待删除的度量值仍被模型引用, 或其依赖无法安全核实; 请先处理引用后重试", 3);
-        }
+        ScaffoldPeriodProtection.RequireMeasureDeletionSafe(model, removed, definition, token);
     }
 
     /// <summary>读取扫描视图中的已知 SDK 名称, 不猜测未知节点结构.</summary>

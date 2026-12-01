@@ -8,6 +8,7 @@ using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Input;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Application.Logging;
+using PbiUtils.Application.Models.Editing;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -165,6 +166,8 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
             { return Result(new { error = new { code = receiptError.Code, message = receiptError.Message, causeCode = code } }, true); }
             if (error is OperationCanceledException) throw;
             var exitCode = error is AppException failure ? failure.ExitCode : error is JsonException ? 2 : 4;
+            if (code == MeasureDeletionDependencies.ErrorCode && error is AppException { Details: MeasureDeletionDependencies dependencies })
+                return Result(new { error = new { code, message, exitCode, measureDeletionDependencies = dependencies } }, true);
             return Result(new { error = new { code, message, exitCode } }, true);
         }
         finally

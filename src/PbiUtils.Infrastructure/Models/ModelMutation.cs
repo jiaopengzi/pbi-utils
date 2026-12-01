@@ -24,13 +24,17 @@ namespace PbiUtils.Infrastructure.Models;
 public static class ModelMutation
 {
     /// <summary>修改批准的单对象或度量值批次; UDF 由 TOM 验证兼容性, 不升级模型.</summary>
-    public static void Apply(TOM.Database db, ModelEditRequest request)
+    /// <param name="db">调用方拥有的原数据库或离线候选.</param>
+    /// <param name="request">已核验的编辑请求.</param>
+    /// <param name="token">度量批次预检取消令牌, 不打断同步 SDK 修改.</param>
+    public static void Apply(TOM.Database db, ModelEditRequest request, CancellationToken token = default)
     {
         var model = db.Model;
-        if (request.Operation == "configuration.apply") ModelConfigurationMutation.Apply(db, request.Configuration ?? throw new AppException("CONFIGURATION_PLAN_REQUIRED", "配置必须由宿主准备", 3));
-        else if (request.Operation == "measure.batch") ApplyMeasures(db, MeasureBatch.Parse(request.Value));
+        if (request.Operation == "configuration.apply") ModelConfigurationMutation.Apply(db, request.Configuration
+            ?? throw new AppException("CONFIGURATION_PLAN_REQUIRED", "配置必须由宿主准备", 3), token: CancellationToken.None);
+        else if (request.Operation == "measure.batch") ApplyMeasures(db, MeasureBatch.Parse(request.Value), token);
         else if (request.Operation == "measure.format") ApplyMeasures(db, request.FormattedMeasures
-            ?? throw new AppException("MEASURE_FORMAT_PLAN_REQUIRED", "批量格式化必须由宿主使用当前模型准备", 3));
+            ?? throw new AppException("MEASURE_FORMAT_PLAN_REQUIRED", "批量格式化必须由宿主使用当前模型准备", 3), token);
         else if (request.Operation == "table.deleteBatch") ApplyTableDeletion(model, TableDeleteBatch.Parse(request.Value));
         else if (request.Operation == "udf.deleteUnused") UdfModelLint.Delete(db, UdfDeleteBatch.Parse(request.Value));
         else if (request.Operation == "calendar.create") CalendarModelWriter.Calendar(model, request.ObjectName, CalendarTemplates.Parse<CalendarOptions>(request.Value));
@@ -92,10 +96,12 @@ public static class ModelMutation
     /// <summary>修改前按整批最终状态检查目标、重名和存活引用; 只读投影通过后才修改原对象.</summary>
     /// <param name="database">调用方拥有且尚未提交的完整模型, 不连接外部引擎.</param>
     /// <param name="batch">已解析的严格批次; null 属性不改, 空字符串明确清空.</param>
+    /// <param name="token">在只读预检和修改原对象前响应取消.</param>
     /// <exception cref="AppException">MEASURE_REFERENCED 表示仍有引用或不能证明安全; 其他错误保持原操作契约.</exception>
-    private static void ApplyMeasures(TOM.Database database, MeasureBatch batch)
+    private static void ApplyMeasures(TOM.Database database, MeasureBatch batch, CancellationToken token)
     {
-        ModelMeasureBatchValidation.RequireValid(database.Model, batch);
+        ModelMeasureBatchValidation.RequireValid(database.Model, batch, token);
+        token.ThrowIfCancellationRequested();
         ApplyMeasureItems(database.Model, batch);
     }
 

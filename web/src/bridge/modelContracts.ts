@@ -177,6 +177,19 @@ export interface MeasureChange {
     displayFolder?: string
     isHidden?: boolean
 }
+/** 删除预检中确认的一条依赖, 两端均为当前模型中的度量值身份. */
+export interface MeasureDeletionReference {
+    targetTable: string
+    targetName: string
+    referencingTable: string
+    referencingName: string
+}
+/** 由原模型预检返回的有界引用明细, 用于解释此次整批拒绝的原因. */
+export interface MeasureDeletionDependencies {
+    references: MeasureDeletionReference[]
+    hasOtherBlockers: boolean
+    truncated: boolean
+}
 /** 示例生成只传业务参数, 输出目录由原生宿主绑定. */
 export interface SampleDataOptions {
     locale: "zh-cn" | "en-us"

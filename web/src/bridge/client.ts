@@ -21,6 +21,8 @@ import { calendarEnvelopeAllowed } from "./calendarBudget"
 import { parseModelExportProgress } from "./modelExportProgress"
 import { usesWorkspace } from "./workspaceRevision"
 import { requestEnvelope } from "./requestEnvelope"
+import type { MeasureDeletionDependencies } from "./modelContracts"
+import { parseMeasureDeletionDependencies } from "./measureDeletionDependencies"
 
 export type * from "./modelContracts"
 export type * from "./loggingContracts"
@@ -52,10 +54,11 @@ interface Pending {
 }
 /** 类型化桥接错误. */
 export class BridgeError extends Error {
-    /** 保存稳定错误码与用户可读消息. */
+    /** 保存稳定错误码、用户可读消息及已核验的删除依赖明细. */
     constructor(
         public code: string,
         message: string,
+        public readonly measureDeletionDependencies?: MeasureDeletionDependencies,
     ) {
         super(message)
     }
@@ -280,8 +283,12 @@ export class BridgeClient {
             message.connectionRevision > this.connectionRevision
         )
             this.connectionRevision = message.connectionRevision
-        if (message.error) entry.reject(new BridgeError(message.error.code, message.error.message))
-        else entry.resolve(message.result)
+        if (message.error) {
+            const { code, message: reason, measureDeletionDependencies } = message.error
+            const dependencies =
+                entry.method === "model.edit" && code === "MEASURE_REFERENCED" ? parseMeasureDeletionDependencies(measureDeletionDependencies) : undefined
+            entry.reject(new BridgeError(code, reason, dependencies))
+        } else entry.resolve(message.result)
     }
     /** 保留最近 256 个已关闭或被替换身份, 阻止 UI 队列交错后的迟到打开; 不保存表单内容. */
     private retireDialog(id: string): void {

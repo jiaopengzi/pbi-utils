@@ -15,6 +15,8 @@ public sealed class AppException(string code, string message, int exitCode = 2) 
     public string Code { get; } = code;
     /// <summary>产品退出码.</summary>
     public int ExitCode { get; } = exitCode;
+    /// <summary>业务错误的结构化详情, 仅由调用入口按明确契约返回, 不写入日志.</summary>
+    public object? Details { get; init; }
 }
 
 /// <summary>由统一构建版本派生产品版本.</summary>

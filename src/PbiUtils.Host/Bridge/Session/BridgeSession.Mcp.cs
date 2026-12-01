@@ -49,7 +49,12 @@ public sealed partial class BridgeSession
             return result;
         }
         var error = JsonSerializer.SerializeToElement(responseError, json);
-        throw new AppException(error.GetProperty("code").GetString()!, error.GetProperty("message").GetString()!, exitCode);
+        var code = error.GetProperty("code").GetString()!;
+        throw new AppException(code, error.GetProperty("message").GetString()!, exitCode)
+        {
+            Details = code == MeasureDeletionDependencies.ErrorCode && error.TryGetProperty("measureDeletionDependencies", out var dependencies)
+                ? dependencies.Deserialize<MeasureDeletionDependencies>(json) : null
+        };
     }
 
     /// <summary>在正式业务之前冻结宿主绑定并准备精确参数回执, 不让模型自报批准字段授予权限.</summary>

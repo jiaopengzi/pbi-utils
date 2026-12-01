@@ -95,6 +95,59 @@ public sealed class ModelMeasureDeletionTests
         Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
     }
 
+    /// <summary>整批报告每个待删度量及实际存活的引用度量, 包括动态格式与跨表引用, 相同引用只出现一次.</summary>
+    [Fact]
+    public void DeletionIdentifiesSurvivingMeasuresForEachTarget()
+    {
+        using var database = Database();
+        var audit = database.Model.Tables[0];
+        var totals = new TOM.Table { Name = "Totals" };
+        database.Model.Tables.Add(totals);
+        totals.Measures.Add(new TOM.Measure
+        {
+            Name = "Visible consumer",
+            Expression = "'Audit'[AuditBase] + [AuditBase]",
+            FormatStringDefinition = new TOM.FormatStringDefinition { Expression = "IF ( [Unreferenced] > 0, \"0.00\", \"0\" )" }
+        });
+        totals.Measures.Add(new TOM.Measure { Name = "Text consumer", Expression = "\"[AuditBase]\" /* [Unreferenced] */" });
+        audit.Columns.Add(new TOM.CalculatedColumn { Name = "Binding cannot be confirmed", Expression = "SUM (", DataType = TOM.DataType.Int64 });
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+
+        var failure = Assert.Throws<AppException>(() => Apply(database, new("delete", "Audit", "Unreferenced"),
+            new("delete", "Audit", "AuditBase"), new("delete", "Audit", "AuditConsumer")));
+
+        Assert.Equal("MEASURE_REFERENCED", failure.Code);
+        var dependencies = Assert.IsType<MeasureDeletionDependencies>(failure.Details);
+        Assert.True(dependencies.HasOtherBlockers);
+        Assert.False(dependencies.Truncated);
+        Assert.Collection(dependencies.References,
+            reference => Assert.Equal(new("Audit", "AuditBase", "Totals", "Visible consumer"), reference),
+            reference => Assert.Equal(new("Audit", "Unreferenced", "Totals", "Visible consumer"), reference));
+        Assert.Contains("Audit · AuditBase ← Totals · Visible consumer", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Audit · Unreferenced ← Totals · Visible consumer", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AuditConsumer", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Text consumer", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>大量引用的报告明示有遗漏; 达到报告上限也不能删除目标.</summary>
+    [Fact]
+    public void DeletionDiagnosticReportsTruncationWithoutAllowingDeletion()
+    {
+        using var database = Database();
+        var table = database.Model.Tables[0];
+        for (var index = 0; index < MeasureDeletionDependencies.MaxReferences; index++)
+            table.Measures.Add(new TOM.Measure { Name = $"Consumer {index}", Expression = "[AuditBase]" });
+
+        var failure = Assert.Throws<AppException>(() => Apply(database, new MeasureChange("delete", "Audit", "AuditBase")));
+        var dependencies = Assert.IsType<MeasureDeletionDependencies>(failure.Details);
+
+        Assert.Equal(MeasureDeletionDependencies.MaxReferences, dependencies.References.Count);
+        Assert.True(dependencies.Truncated);
+        Assert.False(dependencies.HasOtherBlockers);
+        Assert.NotNull(table.Measures.Find("AuditBase"));
+    }
+
     /// <summary>本轮整体删除的内部依赖可以清理, 更新引用者使用最终值且不受条目顺序影响.</summary>
     [Theory]
     [InlineData("closure")]
@@ -141,6 +194,8 @@ public sealed class ModelMeasureDeletionTests
         var error = await Assert.ThrowsAsync<AppException>(() => edits.EditAndSaveAsync(Request(snapshot.BaselineId,
             new MeasureChange("delete", "Audit", "AuditBase")), default));
         Assert.Equal("MEASURE_REFERENCED", error.Code);
+        var dependency = Assert.Single(Assert.IsType<MeasureDeletionDependencies>(error.Details).References);
+        Assert.Equal(new("Audit", "AuditBase", "Audit", "AuditConsumer"), dependency);
         Assert.False(edits.HasPendingChanges);
         var actual = await reader.ReadAsync(fixture.Entry, default);
         Assert.Equal(snapshot.BaselineId, actual.BaselineId);

@@ -211,7 +211,10 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
                 OperationCanceledException => ("CANCELLED", "操作已取消"),
                 _ => ("EXECUTION_FAILED", "请求执行失败")
             };
-            error = new { code, message = ModelTableExportService.DecorateCleanupFailure(ex, UdfCleanupNotice.Decorate(ex, safeMessage)) };
+            var failureMessage = ModelTableExportService.DecorateCleanupFailure(ex, UdfCleanupNotice.Decorate(ex, safeMessage));
+            error = code == MeasureDeletionDependencies.ErrorCode && ex is AppException { Details: MeasureDeletionDependencies dependencies }
+                ? new { code, message = failureMessage, measureDeletionDependencies = dependencies }
+                : new { code, message = failureMessage };
         }
         finally
         {

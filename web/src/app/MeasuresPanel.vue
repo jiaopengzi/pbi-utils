@@ -15,6 +15,7 @@ import UiPanel from "@/ui/UiPanel.vue"
 import UiDialog from "@/ui/UiDialog.vue"
 import { measureExpressionForEditor } from "@/features/code/measureExpression"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
+import MeasureDeletionDependenciesDialog from "./MeasureDeletionDependenciesDialog.vue"
 import MeasureFields from "./MeasureFields.vue"
 import MeasureHierarchy from "./MeasureHierarchy.vue"
 import { useMeasuresEditor, type MeasuresEditorProps } from "@/composables/app/useMeasuresEditor"
@@ -54,6 +55,8 @@ const {
     deleteSelected,
     pendingDeletion,
     resolveDeletion,
+    deletionDependencies,
+    closeDeletionDependencies,
     format,
     t,
     hostText,
@@ -68,10 +71,6 @@ const listResize = useMeasureListResize(() => busy.value)
 const { width, resizing, minWidth, maxWidth, startResize, autoFit, onKeydown } = listResize
 useMessageNotices("measures-panel", () => [
     readOnly.value && !!current.value && !current.value.expression && { key: "dax-unavailable", message: t("model.daxUnavailable") },
-    !creating.value &&
-        !readOnly.value &&
-        !!chosen.value.length &&
-        !current.value && { key: "batch", once: true, message: t("model.batchNotice"), type: "info" },
     !!error.value && { key: "error", message: error.value, type: "error" },
     !!(props.project.hasPendingChanges || props.project.saveResult?.errorCode) && { key: "pending", message: t("model.pendingSave") },
 ])
@@ -100,7 +99,7 @@ useMessageNotices("measures-panel", () => [
                     :measures="project.model.measures"
                     :query="query"
                     :selected-count="chosen.length"
-                    :disabled="busy || confirming || !!pendingDeletion || locked"
+                    :disabled="busy || confirming || !!pendingDeletion || !!deletionDependencies || locked"
                     :current-key="current ? keyOf(current) : undefined"
                     @select="selectOne"
                     @select-all="selectVisible"
@@ -249,6 +248,7 @@ useMessageNotices("measures-panel", () => [
                 <el-button type="danger" @click="resolveDeletion(true)">{{ t("model.measureDeleteConfirm") }}</el-button>
             </template>
         </UiDialog>
+        <MeasureDeletionDependenciesDialog :details="deletionDependencies" @close="closeDeletionDependencies" />
     </UiPanel>
 </template>
 <style scoped lang="scss">

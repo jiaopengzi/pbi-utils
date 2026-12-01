@@ -9,7 +9,7 @@
 import { expect, it } from "vitest"
 import { MockTransport } from "@/bridge/mock"
 import fixtures from "../../../tests/contracts/bridge.json"
-import { BridgeClient, BridgeError, type Methods, type Transport } from "@/bridge/client"
+import { BridgeClient, type Methods, type Transport } from "@/bridge/client"
 import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 
 /** 与 C# dispatcher 共用的实际结果和错误样例, 旧基线仍允许声明字段. */
@@ -19,7 +19,7 @@ interface ContractFixture {
     params: unknown
     expectedField?: string
     result?: unknown
-    error?: { code: string; message: string }
+    error?: { code: string; message: string; measureDeletionDependencies?: unknown }
 }
 
 it("辅助表跨语言契约覆盖 Unit 和四个 M 对象及 RefreshTime 独立分组", () => {
@@ -74,7 +74,7 @@ it("C# 和 TS 使用相同请求字段、协议版本与响应关联契约", asy
         const request = bridge.request(method, fixture.params as Methods[typeof method]["params"])
         if (fixture.error) {
             // oxlint-disable-next-line no-await-in-loop -- 每个固定错误样例单独验证关联和稳定错误码.
-            await expect(request.promise).rejects.toMatchObject(new BridgeError(fixture.error.code, fixture.error.message))
+            await expect(request.promise).rejects.toMatchObject(fixture.error)
         } else {
             // oxlint-disable-next-line no-await-in-loop -- 同一传输按共享夹具串行进行实际往返.
             const result = await request.promise

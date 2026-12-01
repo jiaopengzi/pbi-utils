@@ -135,6 +135,26 @@
     }
   },
   {
+    "id": "edit-delete-referenced-measure-contract",
+    "method": "model.edit",
+    "params": {
+      "operation": "measure.batch",
+      "objectName": "度量值批量操作",
+      "property": "items",
+      "value": "{\"baselineId\":\"before\",\"items\":[{\"action\":\"delete\",\"table\":\"Sales\",\"name\":\"Total\"}]}",
+      "table": ""
+    },
+    "error": {
+      "code": "MEASURE_REFERENCED",
+      "message": "删除预检发现以下度量值引用, 请先处理引用后重试\n- Sales · Total ← Summary · Monthly Total",
+      "measureDeletionDependencies": {
+        "references": [{ "targetTable": "Sales", "targetName": "Total", "referencingTable": "Summary", "referencingName": "Monthly Total" }],
+        "hasOtherBlockers": false,
+        "truncated": false
+      }
+    }
+  },
+  {
     "id": "edit-contract",
     "method": "model.edit",
     "params": {

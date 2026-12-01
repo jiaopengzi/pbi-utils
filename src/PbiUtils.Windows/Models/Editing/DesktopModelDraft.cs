@@ -71,7 +71,7 @@ public sealed class DesktopModelDraft(ProjectSnapshot baseline, TOM.Database ori
         }
         token.ThrowIfCancellationRequested();
         var before = ModelConfigurationReadback.Fingerprint(original);
-        ModelMutation.Apply(original, request);
+        ModelMutation.Apply(original, request, token);
         var after = ModelConfigurationReadback.Fingerprint(original);
         token.ThrowIfCancellationRequested();
         if (request.Operation == "configuration.apply" && before == after

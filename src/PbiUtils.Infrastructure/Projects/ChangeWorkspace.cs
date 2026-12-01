@@ -66,7 +66,7 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
             var model = Path.Combine(staging, scope.Model);
             foreach (var edit in edits)
             {
-                MutateModel(edit, model, baseline.ModelFormat);
+                MutateModel(edit, model, baseline.ModelFormat, token);
                 if (edit.Configuration is { } configuration)
                 {
                     if (!string.Equals(configuration.AssetRoot, source, StringComparison.OrdinalIgnoreCase)) throw new AppException("CONFIGURATION_TARGET_CHANGED", "冻结配置不属于当前工程", 3);
@@ -238,11 +238,15 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
     }
 
     /// <summary>只修改被批准的单对象属性; 模型 UDF 由当前 TOM 验证兼容性, 不推断查询内函数能力.</summary>
-    private static void MutateModel(ModelEditRequest request, string modelPath, string format)
+    /// <param name="request">绑定工程基线的编辑请求.</param>
+    /// <param name="modelPath">本轮拥有的临时模型目录.</param>
+    /// <param name="format">当前模型文件格式.</param>
+    /// <param name="token">同步文件与 SDK 边界之外取消只读度量预检.</param>
+    private static void MutateModel(ModelEditRequest request, string modelPath, string format, CancellationToken token)
     {
         using var db = format == "TMDL" ? TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(modelPath, "definition"))
             : TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(modelPath, "model.bim")));
-        ModelMutation.Apply(db, request);
+        ModelMutation.Apply(db, request, token);
         if (format == "TMDL") TOM.TmdlSerializer.SerializeDatabaseToFolder(db, Path.Combine(modelPath, "definition"));
         else File.WriteAllText(Path.Combine(modelPath, "model.bim"), TOM.JsonSerializer.SerializeDatabase(db));
     }

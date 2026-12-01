@@ -32,6 +32,23 @@ it("打开度量值页面及选择对象不再自动弹删除说明", async () =
 })
 
 it.each([
+    ["zh-cn", "全选", "批量编辑 2 个度量值"],
+    ["en-us", "Select all", "Edit 2 measures"],
+] as const)("%s 下多选度量值直接进入批量编辑, 不弹说明", async (locale, selectLabel, heading) => {
+    const { wrapper, button, cleanup } = await setup()
+    try {
+        setLocale(locale)
+        await flushPromises()
+        await button(selectLabel).trigger("click")
+        await flushPromises()
+        expect(wrapper.get(".measure-editor h3").text()).toBe(heading)
+        expect(document.querySelector(".el-message--info")).toBeNull()
+    } finally {
+        cleanup()
+    }
+})
+
+it.each([
     ["zh-cn", "全选", "删除", "删除（2）"],
     ["en-us", "Select all", "Delete", "Delete (2)"],
 ] as const)("%s 下删除按钮使用纯文字, 仅批量删除显示所选数量", async (locale, selectLabel, singleLabel, batchLabel) => {
@@ -675,8 +692,8 @@ async function editDax(wrapper: VueWrapper, value: string, index = 0) {
     await flushPromises()
 }
 /** 在模拟桥接中建立两个实际可操作的对象, 页面和宿主快照保持一致. */
-async function setup() {
-    const bridge = markRaw(new BridgeClient(new MockTransport()))
+async function setup(transport = new MockTransport()) {
+    const bridge = markRaw(new BridgeClient(transport))
     const project = await bridge.request("model.edit", {
         operation: "measure.batch",
         objectName: "batch",
@@ -1202,6 +1219,70 @@ it("批量创建和删除通过单个保存请求, 取消新增没有写入", as
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(2)
     } finally {
         cleanup()
+    }
+})
+
+it.each([
+    ["zh-cn", "全选", "删除（2）", "确认删除", "无法删除度量值", "关闭", "其他模型依赖", "部分引用"],
+    ["en-us", "Select all", "Delete (2)", "Confirm deletion", "Measures could not be deleted", "Close", "other model dependencies", "some references"],
+] as const)("%s 下删除被引用的度量值后, 按目标列出引用者并保留原选择", async (locale, select, remove, confirm, title, close, other, truncated) => {
+    const transport = new MockTransport()
+    const subscribe = vi.spyOn(transport, "addEventListener")
+    const { wrapper, button, request, cleanup, project } = await setup(transport)
+    try {
+        setLocale(locale)
+        await flushPromises()
+        vi.spyOn(transport, "postMessage").mockImplementationOnce((value) => {
+            const { id } = value as { id: string }
+            subscribe.mock.calls[0]![1](
+                new MessageEvent("message", {
+                    data: {
+                        protocolVersion: 1,
+                        id,
+                        error: {
+                            code: "MEASURE_REFERENCED",
+                            message: "宿主错误",
+                            measureDeletionDependencies: {
+                                references: [
+                                    { targetTable: "销售", targetName: "销售额", referencingTable: "业务", referencingName: "同比" },
+                                    { targetTable: "销售", targetName: "销售额", referencingTable: "预测", referencingName: "<b>预测</b>" },
+                                    { targetTable: "销售", targetName: "利润", referencingTable: "业务", referencingName: "利润率" },
+                                ],
+                                hasOtherBlockers: true,
+                                truncated: true,
+                            },
+                        },
+                    },
+                }),
+            )
+        })
+        await button(select).trigger("click")
+        await button(remove).trigger("click")
+        await flushPromises()
+        await dialogButton(confirm).trigger("click")
+        await flushPromises()
+
+        const dismiss = dialogButton(close)
+        expect(dismiss).toBeDefined()
+        const dialog = dismiss.element.closest('[role="dialog"]')!
+        expect(dialog.textContent).toContain(title)
+        expect(dialog.textContent).toContain(other)
+        expect(dialog.textContent).toContain(truncated)
+        expect([...dialog.querySelectorAll("h3")].map((item) => item.textContent)).toEqual(["销售 · 销售额", "销售 · 利润"])
+        expect([...dialog.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["业务 · 同比", "预测 · <b>预测</b>", "业务 · 利润率"])
+        expect(dialog.querySelector("li b")).toBeNull()
+        expect(document.querySelector(".el-message--error")).toBeNull()
+        expect(request.mock.calls.map(([method]) => method)).toEqual(["model.edit", "project.inspect"])
+        expect(wrapper.emitted("updated")?.[0]?.[0]).toMatchObject({ model: { measures: project.model.measures } })
+
+        if (locale === "zh-cn") await dismiss.trigger("click")
+        else await wrapper.setProps({ project: { ...project, baselineId: "new-model-baseline" } })
+        await flushPromises()
+        expect(button(remove).attributes("disabled")).toBeUndefined()
+        expect(dialog.querySelectorAll("li")).toHaveLength(0)
+    } finally {
+        cleanup()
+        setLocale("zh-cn")
     }
 })
 

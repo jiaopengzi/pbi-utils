@@ -128,8 +128,18 @@ public sealed class BridgeTests
         private sealed class ContractDraft(ProjectSnapshot initial, ContractModel owner) : IModelDraft
         {
             public ProjectSnapshot Snapshot { get; private set; } = initial;
+            /// <summary>测试目标被引用时拒绝删除, 其他契约样例仍沿用本地保存流程.</summary>
             public Task ApplyAsync(ModelEditRequest request, CancellationToken token)
-            { Snapshot = Snapshot with { HasPendingChanges = true }; return Task.CompletedTask; }
+            {
+                if (request.Operation == "measure.batch")
+                {
+                    var item = Assert.Single(MeasureBatch.Parse(request.Value).Items);
+                    Assert.Equal(new MeasureChange("delete", "Sales", "Total"), item);
+                    throw new MeasureDeletionDependencies([new("Sales", "Total", "Summary", "Monthly Total")], false, false).ToError();
+                }
+                Snapshot = Snapshot with { HasPendingChanges = true };
+                return Task.CompletedTask;
+            }
             public Task<ProjectSnapshot> SaveAsync(Action? committing, CancellationToken token)
             { committing?.Invoke(); owner.snapshot = Snapshot with { BaselineId = "after", HasPendingChanges = false, SaveResult = new(true, true, true, "文件已保存") }; return Task.FromResult(owner.snapshot); }
             public void Dispose() { }

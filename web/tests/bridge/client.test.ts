@@ -50,6 +50,32 @@ function requestHarness() {
 }
 
 describe("类型化桥接", () => {
+    const deletionReference = { targetTable: "销售", targetName: "销售额", referencingTable: "业务", referencingName: "同比" }
+
+    it.each([
+        { method: "model.edit", code: "MEASURE_REFERENCED", references: [] },
+        { method: "model.edit", code: "MEASURE_REFERENCED", references: Array.from({ length: 129 }, () => deletionReference) },
+        { method: "model.edit", code: "MEASURE_REFERENCED", references: [{ ...deletionReference, referencingName: "名".repeat(513) }] },
+        { method: "model.edit", code: "MEASURE_REFERENCED", references: [{ ...deletionReference, targetName: null }] },
+        { method: "model.edit", code: "BUSY", references: [deletionReference] },
+        { method: "project.inspect", code: "MEASURE_REFERENCED", references: [deletionReference] },
+    ] as const)("保留 %s 的原错误并忽略不适用的删除引用明细", async ({ method, code, references }) => {
+        const { bridge, send } = requestHarness()
+        try {
+            const request =
+                method === "model.edit"
+                    ? bridge.request(method, { operation: "measure.batch", objectName: "batch", property: "items", value: "{}", table: "" })
+                    : bridge.request(method, {})
+            const message = "宿主原始错误"
+            send({
+                id: request.id,
+                error: { code, message, measureDeletionDependencies: { references, hasOtherBlockers: false, truncated: false } },
+            })
+            await expect(request.promise).rejects.toMatchObject({ code, message, measureDeletionDependencies: undefined })
+        } finally {
+            bridge.dispose()
+        }
+    })
     it.each(['"', "\\", "中"])("日期回复的%s转义或UTF-8膨胀仍受完整4MiB限制", async (character) => {
         const { bridge, send } = requestHarness()
         try {

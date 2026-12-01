@@ -13,6 +13,7 @@ import {
     type BridgeClient,
     type BridgePhase,
     type MeasureChange,
+    type MeasureDeletionDependencies,
     type MeasureFormatProgress,
     type MeasureFormatRequest,
     type OperationEvent,
@@ -95,6 +96,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     const drafts = ref<{ id: number; table: string; name: string; fields: Fields }[]>([])
     const orphaned = ref<Measure[]>([])
     const pendingDeletion = shallowRef<MeasureChange[]>()
+    const deletionDependencies = shallowRef<MeasureDeletionDependencies>()
     let draftId = 0
     let generation = 0,
         disposed = false,
@@ -104,14 +106,17 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     watch(
         () => props.locked,
         (locked) => {
-            if (locked) generation++
+            if (locked) {
+                generation++
+                closeDeletionDependencies()
+            }
         },
         { flush: "sync" },
     )
     // 草稿与用户选择时的完整权威定义绑定, 自动回读不能把旧输入静默改绑到外部新定义.
     const selectionProject = shallowRef(props.project)
     const operationBlocked = computed(() => busy.value || !!props.locked || hasPendingModelUpdate(props.project) || orphaned.value.length > 0)
-    const blocked = computed(() => operationBlocked.value || !!pendingDeletion.value)
+    const blocked = computed(() => operationBlocked.value || !!pendingDeletion.value || !!deletionDependencies.value)
     const measures = computed(() => filterHierarchyMeasures(props.project.model.measures, query.value))
     const chosen = computed(() => {
         const keys = new Set(selected.value)
@@ -156,6 +161,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             savedProject = undefined
             if (sameModelTarget(next, previous) && next.baselineId === previous.baselineId) return
             generation++
+            closeDeletionDependencies()
             // 先按旧权威选择判断用户输入, 避免把外部更新当编辑或在对象消失后丢失草稿.
             const before = selectionProject.value.model.measures.filter((measure) => selected.value.includes(keyOf(measure)))
             const beforeFields = before.length === 1 ? measureFields(before[0]!) : undefined
@@ -328,15 +334,27 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                 showFeedback({ message: t("model.formatNoChanges"), type: "info" })
                 return true
             }
-            error.value = e instanceof Error ? e.message : t("model.saveFailed")
+            const dependencies = action === "delete" && e instanceof BridgeError ? e.measureDeletionDependencies : undefined
+            if (!dependencies) error.value = e instanceof Error ? e.message : t("model.saveFailed")
+            let verified: ProjectSnapshot | undefined
             if (writing) {
                 try {
-                    const verified = await props.bridge.request("project.inspect", {}).promise
+                    verified = await props.bridge.request("project.inspect", {}).promise
                     if (!disposed && epoch === generation && sameModelTarget(original, props.project)) emit("updated", verified)
                 } catch {
                     /* 回读失败保留原输入和错误. */
                 }
             }
+            if (
+                dependencies &&
+                !disposed &&
+                !stopRequested &&
+                epoch === generation &&
+                sameModelTarget(original, props.project) &&
+                original.baselineId === props.project.baselineId &&
+                (!verified || modelBaselineKey(original) === modelBaselineKey(verified))
+            )
+                deletionDependencies.value = dependencies
             return false
         } finally {
             requestId.value = ""
@@ -386,6 +404,10 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         const items = pendingDeletion.value
         pendingDeletion.value = undefined
         if (confirmed && items && !disposed) void save(items, "delete")
+    }
+    /** 关闭只读依赖详情, 保留本次选择和草稿, 不继续或重试删除. */
+    function closeDeletionDependencies(): void {
+        deletionDependencies.value = undefined
     }
     /** 接收本请求的宿主计数, 忽略无效、倒退、迟到或取消后的进度, 不通过进度推断操作结束. */
     function onFormatProgress(event: OperationEvent): void {
@@ -533,6 +555,8 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         deleteSelected,
         pendingDeletion,
         resolveDeletion,
+        deletionDependencies,
+        closeDeletionDependencies,
         format,
         t,
         hostText,
