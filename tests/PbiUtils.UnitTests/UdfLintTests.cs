@@ -9,10 +9,12 @@ using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Code.Dax;
+using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 using PbiUtils.Infrastructure.Udf.Model;
 using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Infrastructure.Models;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PbiUtils.Application;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
@@ -177,18 +179,39 @@ public sealed class UdfLintTests
         var functions = db.Model.Functions.Select(f => new ResolvedUdfFunction(new(f.Name, f.Expression, "", new Dictionary<string, string>()), "local", f.Name, "1.0.0", "baseline", false)).ToArray();
         foreach (var function in db.Model.Functions) ModelConfigurationOwnership.Mark(function, function.Annotations);
         var installed = new UdfResolution(functions, []);
+        ModelConfigurationOwnership.SetRoles(db.Model, new(1, new() { ["T"] = "calendar" }, false, []));
+        ScaffoldPeriodConfiguration.Write(db.Model, new("T", "Date", "T", ["Value"], ["YTD"], "Periods"));
+        var periodOptions = ModelConfigurationOwnership.ReadSection(db.Model.Annotations, "TimeIntelligenceOptions")!.ToJsonString();
         ModelConfigurationUdfLocks.PersistModel(db.Model, installed);
-        var originalLock = db.Model.Annotations[ModelConfigurationUdfLocks.Annotation].Value;
+        var originalLock = ReadStoredLock(db.Model);
         UdfModelLint.Delete(db, new("p", "b", UdfModelLint.Analyze(db, Snapshot(db)).Unused));
-        Assert.Equal(originalLock, db.Model.Annotations[ModelConfigurationUdfLocks.Annotation].Value);
+        Assert.Equal(originalLock, ReadStoredLock(db.Model));
+        Assert.True(ModelConfigurationOwnership.HasSection(db.Model.Annotations, ModelConfigurationUdfLocks.LintRemovalSection));
         var remaining = ModelConfigurationUdfLocks.ExcludeLintRemoved(db.Model, ModelConfigurationUdfLocks.FromModel(db.Model));
         Assert.Empty(remaining.Functions);
         ModelConfigurationUdfLocks.PersistModel(db.Model, remaining);
-        Assert.Null(db.Model.Annotations.Find("PbiUtils.Configuration.UdfLintRemoved.v1"));
+        Assert.False(ModelConfigurationOwnership.HasSection(db.Model.Annotations, ModelConfigurationUdfLocks.LintRemovalSection));
+        Assert.Equal("calendar", ModelConfigurationOwnership.ReadRoles(db.Model).Roles["T"]);
+        Assert.Equal(periodOptions, ModelConfigurationOwnership.ReadSection(db.Model.Annotations, "TimeIntelligenceOptions")!.ToJsonString());
         db.Model.Functions.Add(new TOM.Function { Name = "External", Expression = "() => 1" });
         ModelConfigurationUdfLocks.PersistModel(db.Model, new([new(new("External", "() => 1", "", new Dictionary<string, string>()), "local", "External", "1.0.0", "b", false)], []));
         db.Model.Functions.Remove(db.Model.Functions[0]);
         Assert.Equal("CONFIGURATION_OBJECT_CONFLICT", Assert.Throws<AppException>(() => ModelConfigurationUdfLocks.VerifyInstalled(db.Model, ModelConfigurationUdfLocks.ExcludeLintRemoved(db.Model, ModelConfigurationUdfLocks.FromModel(db.Model)))).Code);
+    }
+
+    /// <summary>合并注解中的无效 UDF 字段拒绝导入, 不将损坏记录当作不存在.</summary>
+    [Theory]
+    [InlineData(ModelConfigurationUdfLocks.LockSection)]
+    [InlineData(ModelConfigurationUdfLocks.LintRemovalSection)]
+    public void InvalidMergedUdfStateIsRejected(string section)
+    {
+        using var db = Database();
+        ModelConfigurationUdfLocks.PersistModel(db.Model, new([], []));
+        ModelConfigurationOwnership.SetSection(db.Model.Annotations, section, JsonValue.Create("broken"));
+        var before = ModelConfigurationReadback.Fingerprint(db);
+        var error = Assert.Throws<AppException>(() => ModelConfigurationUdfLocks.ExcludeLintRemoved(db.Model, ModelConfigurationUdfLocks.FromModel(db.Model)));
+        Assert.Equal("CONFIGURATION_UDF_LOCK_INVALID", error.Code);
+        Assert.Equal(before, ModelConfigurationReadback.Fingerprint(db));
     }
 
     /// <summary>真实模型保留安装锁直到下轮精确导入; lint 删除的另一函数不会被旧模型锁复活.</summary>
@@ -214,7 +237,7 @@ public sealed class UdfLintTests
             string ReadLock()
             {
                 using var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(modelFile));
-                return database.Model.Annotations[ModelConfigurationUdfLocks.Annotation].Value;
+                return ReadStoredLock(database.Model);
             }
             var lockBefore = ReadLock();
             var preview = await edits.AnalyzeUdfsAsync(snapshot.ProjectId, snapshot.BaselineId, default);
@@ -229,6 +252,9 @@ public sealed class UdfLintTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    /// <summary>读取合并注解中的安装记录; 不以模型外文件替代实际持久化.</summary>
+    private static string ReadStoredLock(TOM.Model model) => ModelConfigurationOwnership.ReadSection(model.Annotations, ModelConfigurationUdfLocks.LockSection)!.ToJsonString();
 
     private sealed class NoPackages : IUdfPackageProvider
     {

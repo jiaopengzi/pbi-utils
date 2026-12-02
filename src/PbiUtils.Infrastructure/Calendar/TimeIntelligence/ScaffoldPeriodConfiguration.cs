@@ -13,13 +13,14 @@ using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 using PbiUtils.Application.Calendar.TimeIntelligence;
+using PbiUtils.Infrastructure.Models.Configuration;
 
 namespace PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 
 /// <summary>方案注解仅是读取提示, 必须由实际输出和完整归属共同证明; 人工修改后不返回陈旧方案.</summary>
 internal static class ScaffoldPeriodConfiguration
 {
-    private const string Annotation = "PbiUtils.TimeIntelligence.Options.v1";
+    private const string OptionsSection = "TimeIntelligenceOptions";
     private static readonly HashSet<string> TemplateIds = ScaffoldTimeIntelligence.Templates.Select(value => value.Id).ToHashSet(StringComparer.Ordinal);
     // 历史方案中的单位选项不回传. 对旧输出只从经过完整核验的角色读取名称和目录规则.
     private sealed record Stored(int SchemaVersion, ScaffoldPeriodOptions Options);
@@ -27,8 +28,7 @@ internal static class ScaffoldPeriodConfiguration
     /// <summary>在调用者私有模型完成集合变更后保存准确选项, 不写磁盘或提交引擎.</summary>
     internal static void Write(TOM.Model model, ScaffoldPeriodOptions options)
     {
-        if (model.Annotations.Find(Annotation) is { } prior) model.Annotations.Remove(prior);
-        model.Annotations.Add(new TOM.Annotation { Name = Annotation, Value = JsonSerializer.Serialize(new Stored(1, options)) });
+        ModelConfigurationOwnership.SetSection(model.Annotations, OptionsSection, JsonSerializer.SerializeToNode(new Stored(1, options)));
     }
 
     /// <summary>回读最近一次应用且仍可核验的设置; 无记录时从完整的统一生成集合推导.</summary>
@@ -40,9 +40,9 @@ internal static class ScaffoldPeriodConfiguration
         try
         {
             var owned = verifiedOutputs ?? ScaffoldPeriodMeasures.ReadOwned(model);
-            if (model.Annotations.Find(Annotation) is { } annotation)
+            if (ModelConfigurationOwnership.ReadSection(model.Annotations, OptionsSection) is { } payload)
             {
-                var stored = JsonSerializer.Deserialize<Stored>(annotation.Value);
+                var stored = payload.Deserialize<Stored>();
                 return stored is { SchemaVersion: 1, Options: not null } && Matches(model, stored.Options, owned, requireCompleteSet: false) ? stored.Options : null;
             }
             if (owned.Length == 0) return null;
@@ -75,9 +75,8 @@ internal static class ScaffoldPeriodConfiguration
     /// <summary>日期列改名后同步读取提示; 实际公式和归属仍须由调用方先安全更新, 下次读取重新完整证明.</summary>
     internal static void RenameDateBinding(TOM.Model model, string tableName, IReadOnlyDictionary<string, string> renames)
     {
-        if (model.Annotations.Find(Annotation) is not { } annotation) return;
         Stored? stored;
-        try { stored = JsonSerializer.Deserialize<Stored>(annotation.Value); }
+        try { stored = ModelConfigurationOwnership.ReadSection(model.Annotations, OptionsSection)?.Deserialize<Stored>(); }
         catch (JsonException) { return; }
         if (stored is { SchemaVersion: 1, Options: not null } && stored.Options.DateTable == tableName
             && renames.TryGetValue(stored.Options.DateColumn, out var next)) Write(model, stored.Options with { DateColumn = next });

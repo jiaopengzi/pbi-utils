@@ -27,18 +27,23 @@ namespace PbiUtils.Infrastructure.Calendar;
 /// <summary>现有表保留兼容列, 不破坏报表和 CalendarMirror 的既有字段引用.</summary>
 internal static partial class ScaffoldCalendarWriter
 {
-    internal const string OptionsAnnotation = "PbiUtils.Configuration.Calendar.v1";
+    internal const string OptionsSection = "Calendar";
     private sealed record CalendarMapping(string Name, string SourceColumn, string Field);
     private sealed record CalendarDocument(int SchemaVersion, ScaffoldCalendarOptions Options, string? StorageMode = null,
         string? GeneratorVersion = null, string? ResourceVersion = null, CalendarMapping[]? Columns = null,
         ModelConfigurationCalendarFunction? Function = null);
+
+    /// <summary>判断表是否声明日期配置. 损坏的归属记录仍交给严格回读处理.</summary>
+    /// <param name="table">需要检查的模型表.</param>
+    /// <returns>表已声明日期配置或共享注解无法验证时为 true.</returns>
+    internal static bool HasOptions(TOM.Table table) => ModelConfigurationOwnership.HasSection(table.Annotations, OptionsSection);
 
     /// <summary>选项和实际列映射由完整对象归属保护; 未知版本不推断为已停用CSV.</summary>
     private static CalendarDocument ReadDocument(TOM.Table table)
     {
         try
         {
-            var json = table.Annotations.Find(OptionsAnnotation)?.Value ?? "null";
+            var json = ModelConfigurationOwnership.ReadSection(table.Annotations, OptionsSection)?.ToJsonString() ?? "null";
             using var parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
             JsonInputValidation.RejectDuplicates(parsed.RootElement);
             var document = parsed.RootElement.Deserialize<CalendarDocument>();
@@ -105,11 +110,11 @@ internal static partial class ScaffoldCalendarWriter
         var mapping = document.Columns!.Select(column => new ScaffoldCalendarColumn(column.SourceColumn, column.Field)).ToArray();
         var program = ScaffoldCalendarM.Compile(options, mapping, binding.Locale, binding.FunctionName, token);
         ((TOM.MPartitionSource)table.Partitions[0].Source).Expression = program.InvocationExpression;
-        table.Annotations[OptionsAnnotation].Value = JsonSerializer.Serialize(document with
+        ModelConfigurationOwnership.SetSection(table.Annotations, OptionsSection, JsonSerializer.SerializeToNode(document with
         {
             Options = options,
             Function = binding with { InvocationHash = CalendarProgramPlanner.CodeHash(program.InvocationExpression) }
-        });
+        }));
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         return true;
     }
@@ -125,7 +130,7 @@ internal static partial class ScaffoldCalendarWriter
     /// <summary>读取真实列到语义的映射, 历史错号只按固定后缀解释.</summary>
     internal static IReadOnlyList<ScaffoldCalendarColumn> ReadMapping(TOM.Table table)
     {
-        var document = table.Annotations.Find(OptionsAnnotation) is null ? null : ReadDocument(table);
+        var document = HasOptions(table) ? ReadDocument(table) : null;
         return table.Columns.OfType<TOM.DataColumn>().Select(column => new ScaffoldCalendarColumn(column.SourceColumn,
             document?.Columns?.Single(value => value.Name == column.Name).Field ?? Semantic(column.Name))).ToArray();
     }
@@ -201,7 +206,7 @@ internal static partial class ScaffoldCalendarWriter
     {
         var expression = (table.Partitions[0].Source as TOM.MPartitionSource)?.Expression ?? "";
         var match = MyRegex().Match(expression);
-        var recorded = table.Annotations.Find(OptionsAnnotation) is null ? null : ReadOptions(table);
+        var recorded = HasOptions(table) ? ReadOptions(table) : null;
         if (recorded is null && !match.Success && calendar?.TableName != table.Name) throw new AppException("SCAFFOLD_CALENDAR_MAPPING", "模板日期角色没有明确年份", 2);
         var start = recorded?.StartYear ?? (match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : calendar!.StartYear);
         var end = recorded?.EndYear ?? (match.Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : calendar!.EndYear);
@@ -261,7 +266,7 @@ internal static partial class ScaffoldCalendarWriter
         var prior = table.Columns.OfType<TOM.DataColumn>().ToArray();
         IReadOnlyList<ModelConfigurationCalendarColumn> priorMapping = replacement is not null ? [replacement.Key] : CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
         IReadOnlySet<string>? required = null;
-        if (replacement is null && addSelected && table.Annotations.Find(OptionsAnnotation) is not null)
+        if (replacement is null && addSelected && HasOptions(table))
         {
             ModelConfigurationOwnership.Require(table, table.Annotations);
             required = CalendarColumnProtection.RequiredFields(table);
@@ -345,13 +350,9 @@ internal static partial class ScaffoldCalendarWriter
             column.SortByColumn = sort is null ? null : table.Columns[sort.Name];
         }
         CalendarGeneratedMirror.Apply(table, mirror, planned, applyFieldOrder, rename?.Renames);
-        if (table.Annotations.Find(OptionsAnnotation) is { } old) table.Annotations.Remove(old);
-        table.Annotations.Add(new TOM.Annotation
-        {
-            Name = OptionsAnnotation,
-            Value = JsonSerializer.Serialize(new CalendarDocument(3, normalized,
-            "function-m", ScaffoldCalendarM.FunctionGeneratorVersion, ScaffoldCalendar.LunarResourceVersion, [.. mapping], CalendarProgramPlanner.Capture(program)))
-        });
+        ModelConfigurationOwnership.SetSection(table.Annotations, OptionsSection, JsonSerializer.SerializeToNode(new CalendarDocument(3, normalized,
+            "function-m", ScaffoldCalendarM.FunctionGeneratorVersion, ScaffoldCalendar.LunarResourceVersion, [.. mapping], CalendarProgramPlanner.Capture(program))),
+            replaceInvalid: replacement is not null);
         rename?.Complete();
         if (stage is not null) results.Add(new(table.Name, new DateOnly(options.EndYear, 12, 31).DayNumber - new DateOnly(options.StartYear, 1, 1).DayNumber + 1, 0, "populated"));
     }

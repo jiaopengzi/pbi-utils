@@ -29,7 +29,7 @@ internal static class CalendarGeneratedLinguisticMetadata
     internal static IReadOnlyList<TOM.Culture> VerifiedCultures(TOM.Table table)
     {
         if (table.Name != "Calendar" || table.Model is not { } model
-            || table.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is null
+            || !ScaffoldCalendarWriter.HasOptions(table)
             || !ModelConfigurationOwnership.IsOwned(table, table.Annotations)) return [];
         if (!ModelConfigurationOwnership.ReadRoles(model).Roles.TryGetValue(table.Name, out var role) || role != "calendar") return [];
         var mapping = ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
@@ -57,7 +57,7 @@ internal static class CalendarGeneratedLinguisticMetadata
     {
         var calendar = model.Tables.Find("Calendar");
         // 一旦声明生成日历, 失败不得改走原文证明, 否则人工恢复不适配当前字段的资源全文也会被错误认领.
-        if (calendar?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null) return VerifiedCultures(calendar);
+        if (calendar is not null && ScaffoldCalendarWriter.HasOptions(calendar)) return VerifiedCultures(calendar);
         var result = new List<TOM.Culture>();
         foreach (var culture in model.Cultures)
         {

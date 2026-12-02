@@ -6,6 +6,7 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -16,7 +17,7 @@ namespace PbiUtils.Infrastructure.Udf.Model;
 
 internal static partial class ModelConfigurationUdfLocks
 {
-    private const string LintRemovalAnnotation = "PbiUtils.Configuration.UdfLintRemoved.v1";
+    internal const string LintRemovalSection = "UdfLintRemoved";
     private sealed record LintRemoval(string LockDigest, string[] Names);
 
     /// <summary>只有明确 lint 删除时记录准确旧锁摘要和名称; 既有锁与许可文件保持原样, 不把外部缺失自动追认为删除授权.</summary>
@@ -29,8 +30,7 @@ internal static partial class ModelConfigurationUdfLocks
         var previous = ReadLintRemoval(model);
         if (previous is not null && previous.LockDigest != digest) throw InvalidLintHistory();
         var value = new LintRemoval(digest, [.. (previous?.Names ?? []).Union(managed, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]);
-        if (model.Annotations.Find(LintRemovalAnnotation) is { } old) model.Annotations.Remove(old);
-        model.Annotations.Add(new TOM.Annotation { Name = LintRemovalAnnotation, Value = JsonSerializer.Serialize(value, JsonSerializerOptions.Web) });
+        ModelConfigurationOwnership.SetSection(model.Annotations, LintRemovalSection, JsonSerializer.SerializeToNode(value, JsonSerializerOptions.Web));
     }
 
     /// <summary>仅对相同完整旧锁排除已明确删除且仍缺失的函数; 其余缺失和修改仍由 VerifyInstalled 拒绝.</summary>
@@ -66,13 +66,14 @@ internal static partial class ModelConfigurationUdfLocks
     /// <summary>删除历史只接受严格 schema 和有界唯一名称, 损坏或未知版本不降级为自动修锁.</summary>
     private static LintRemoval? ReadLintRemoval(TOM.Model model)
     {
-        if (model.Annotations.Find(LintRemovalAnnotation) is not { } annotation) return null;
         try
         {
-            using var document = JsonDocument.Parse(annotation.Value);
-            var keys = document.RootElement.EnumerateObject().Select(item => item.Name).ToArray();
-            var value = JsonSerializer.Deserialize<LintRemoval>(annotation.Value, JsonSerializerOptions.Web);
-            if (keys.Length != 2 || !keys.Contains("lockDigest") || !keys.Contains("names") || value is null
+            var payload = ModelConfigurationOwnership.ReadSection(model.Annotations, LintRemovalSection);
+            if (payload is null) return null;
+            if (payload is not JsonObject fields || fields.Count != 2 || !fields.ContainsKey("lockDigest") || !fields.ContainsKey("names"))
+                throw InvalidLintHistory();
+            var value = payload.Deserialize<LintRemoval>(JsonSerializerOptions.Web);
+            if (value is null
                 || value.LockDigest is not { Length: 64 } || value.LockDigest.Any(c => !char.IsAsciiHexDigitLower(c))
                 || value.Names is not { Length: > 0 and <= 8192 } || value.Names.Any(name => string.IsNullOrWhiteSpace(name) || name.Length > 200)
                 || value.Names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != value.Names.Length) throw InvalidLintHistory();

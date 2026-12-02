@@ -10,6 +10,7 @@ using PbiUtils.Application.Udf;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Infrastructure.Models;
+using PbiUtils.Infrastructure.Udf.Model;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -80,13 +81,23 @@ public sealed class DesktopModelBaselineTests
     public void UdfLintReadbackRequiresExactRemovalHistory()
     {
         using var expected = Create(); using var stale = Create();
-        expected.Model.Annotations.Add(new TOM.Annotation { Name = "PbiUtils.Configuration.UdfLintRemoved.v1", Value = "accurate-history" });
+        foreach (var model in new[] { expected.Model, stale.Model })
+        {
+            ModelConfigurationOwnership.SetRoles(model, new(1, new() { ["T"] = "calendar" }, false, []));
+            ModelConfigurationUdfLocks.PersistModel(model, new([], []));
+        }
+        var history = new JsonObject { ["lockDigest"] = new string('a', 64), ["names"] = new JsonArray(JsonValue.Create("Local.Removed")) };
+        ModelConfigurationOwnership.SetSection(expected.Model.Annotations, ModelConfigurationUdfLocks.LintRemovalSection, history);
         ModelEditRequest[] edits = [new("udf.deleteUnused", "UDF", "items", JsonSerializer.Serialize(new UdfDeleteBatch("p", "b", ["Local.Removed"]), JsonSerializerOptions.Web))];
         var expectedModel = ModelSnapshotMapper.Map(expected); var staleModel = ModelSnapshotMapper.Map(stale);
+        var fingerprint = ModelConfigurationReadback.Fingerprint(expected);
         Assert.True(DesktopFileSync.EditsPersisted(expectedModel, staleModel, edits));
-        Assert.False(DesktopFileSync.EditsPersistedWithDefinition(expectedModel, staleModel, edits, ModelConfigurationReadback.Fingerprint(expected), ModelConfigurationReadback.Fingerprint(stale)));
-        stale.Model.Annotations.Add(new TOM.Annotation { Name = "PbiUtils.Configuration.UdfLintRemoved.v1", Value = "accurate-history" });
-        Assert.True(DesktopFileSync.EditsPersistedWithDefinition(expectedModel, ModelSnapshotMapper.Map(stale), edits, ModelConfigurationReadback.Fingerprint(expected), ModelConfigurationReadback.Fingerprint(stale)));
+        Assert.False(DesktopFileSync.EditsPersistedWithDefinition(expectedModel, staleModel, edits, fingerprint, ModelConfigurationReadback.Fingerprint(stale)));
+        ModelConfigurationOwnership.SetSection(stale.Model.Annotations, ModelConfigurationUdfLocks.LintRemovalSection, history);
+        Assert.True(DesktopFileSync.EditsPersistedWithDefinition(expectedModel, ModelSnapshotMapper.Map(stale), edits, fingerprint, ModelConfigurationReadback.Fingerprint(stale)));
+        // 相同清理历史也不能掩盖独立业务状态的变化.
+        ModelConfigurationOwnership.SetRoles(stale.Model, new(1, new() { ["T"] = "calendar" }, true, []));
+        Assert.False(DesktopFileSync.EditsPersistedWithDefinition(expectedModel, staleModel, edits, fingerprint, ModelConfigurationReadback.Fingerprint(stale)));
     }
 
     private static TOM.Database Create() => TOM.JsonSerializer.DeserializeDatabase("""{"name":"isolated","compatibilityLevel":1702,"model":{"culture":"en-US","tables":[{"name":"T","columns":[{"name":"V","sourceColumn":"V","dataType":"int64"}],"partitions":[{"name":"T","mode":"import","source":{"type":"m","expression":"#table({\"V\"}, {{42}})"}}]}]}}""");

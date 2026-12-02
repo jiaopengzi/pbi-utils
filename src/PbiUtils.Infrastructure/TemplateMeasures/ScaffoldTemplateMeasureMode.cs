@@ -184,7 +184,7 @@ internal static class ScaffoldTemplateMeasureMode
         var name = TemplateMeasureConfigurationStorage.DefaultTable;
         var suffix = 1;
         while (roles.TryGetValue(name, out var role) && role != "measure-config" || model.Expressions.ContainsName(name)
-            || model.Tables.Find(name)?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
+            || model.Tables.Find(name) is { } table && ScaffoldCalendarWriter.HasOptions(table))
             name = TemplateMeasureConfigurationStorage.DefaultTable + "_" + suffix++;
         return name;
     }

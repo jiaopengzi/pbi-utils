@@ -60,7 +60,7 @@ internal static partial class CalendarColumnProtection
             .Where(expression => Text(expression["kind"]) is "m" or "M").ToHashSet() ?? [];
         var mSources = tableDefinitions.SelectMany(value => (value["partitions"] as JsonArray)?.OfType<JsonObject>() ?? [])
             .Select(partition => partition["source"]).OfType<JsonObject>().Where(source => Text(source["type"]) is "m" or "M").ToHashSet();
-        var generated = table.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null;
+        var generated = ScaffoldCalendarWriter.HasOptions(table);
         if (generated && definition["tables"] is JsonArray tables)
             foreach (var item in tables.Where(item => item?["name"]?.GetValue<string>() == table.Name)) item!.AsObject().Remove("partitions");
         else if (generated) definition.Remove("partitions");

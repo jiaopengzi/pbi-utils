@@ -5,6 +5,7 @@
 // Description : 重用用户模板时显式覆盖模板度量及根参数, 保留未选日期对象与源工程字节.
 
 using PbiUtils.Infrastructure.Code.PowerQuery;
+using System.Text.Json.Nodes;
 using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Infrastructure.Scaffolding.Templates;
 using PbiUtils.Infrastructure.SampleData.Model;
@@ -61,13 +62,14 @@ public sealed class TemplateMeasureReusedTemplateTests : IDisposable
                 database.Model.Tables["Calendar"].Measures.Add(moved);
             }
             calendarBefore = ModelConfigurationOwnership.Fingerprint(database.Model.Tables["Calendar"]);
-            calendarStamp = database.Model.Tables["Calendar"].Annotations[ModelConfigurationOwnership.Stamp].Value;
+            calendarStamp = database.Model.Tables["Calendar"].Annotations[ModelConfigurationOwnership.Version].Value;
             if (missingState)
             {
-                database.Model.Annotations.Remove(ModelConfigurationOwnership.RolesStamp);
-                database.Model.Tables["Measure"].Annotations[TemplateMeasureConfigurationStorage.Annotation].Value = "{broken";
+                ModelConfigurationOwnership.SetSection(database.Model.Annotations, "Roles", null);
+                ModelConfigurationOwnership.SetSection(database.Model.Tables["Measure"].Annotations,
+                    TemplateMeasureConfigurationStorage.Section, JsonValue.Create("{broken"));
             }
-            if (corruptRoles) database.Model.Annotations[ModelConfigurationOwnership.RolesStamp].Value = "{broken";
+            if (corruptRoles) ModelConfigurationOwnership.SetSection(database.Model.Annotations, "Roles", JsonValue.Create("{broken"));
             TOM.TmdlSerializer.SerializeDatabaseToFolder(database, folder);
         }
         var info = Assert.Single(await catalog.ListAsync(default), item => item.Name == "manual");
@@ -80,7 +82,7 @@ public sealed class TemplateMeasureReusedTemplateTests : IDisposable
         using var saved = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(stage, "pbip", "Copy.SemanticModel", "definition"));
         Assert.Equal(mode, TemplateMeasureConfigurationStorage.Read(saved.Model)!.Mode);
         if (!crossTable) Assert.Equal(calendarBefore, ModelConfigurationOwnership.Fingerprint(saved.Model.Tables["Calendar"]));
-        Assert.Equal(calendarStamp, saved.Model.Tables["Calendar"].Annotations[ModelConfigurationOwnership.Stamp].Value);
+        Assert.Equal(calendarStamp, saved.Model.Tables["Calendar"].Annotations[ModelConfigurationOwnership.Version].Value);
         Assert.False(ModelConfigurationOwnership.IsOwned(saved.Model.Tables["Calendar"], saved.Model.Tables["Calendar"].Annotations));
         Assert.Equal("CONFIGURATION_OBJECT_CONFLICT", Assert.Throws<AppException>(() => ScaffoldCalendarWriter.IsSelfContained(saved.Model.Tables["Calendar"])).Code);
         Assert.StartsWith(PowerQueryLiterals.Text(final), saved.Model.Expressions["PbiUtilsProjectRoot"].Expression);

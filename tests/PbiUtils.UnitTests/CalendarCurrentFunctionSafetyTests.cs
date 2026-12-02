@@ -27,11 +27,12 @@ public sealed class CalendarCurrentFunctionSafetyTests
     private const string FixedName = "PbiUtilsCalendar";
     private const string LegacyHolidayColumn = "C56_Holiday";
 
-    /// <summary>连接模型允许显式替换无归属日期表, 保留原列和模型关系, 预览与冻结写入代码一致.</summary>
+    /// <summary>连接模型允许显式替换归属缺失或损坏的日期表, 保留原列和模型关系, 预览与冻结写入代码一致.</summary>
     [Theory]
-    [InlineData(TOM.ModeType.Import)]
-    [InlineData(TOM.ModeType.Default)]
-    public async Task UnownedImportCalendarCanBeExplicitlyReplacedInPlace(TOM.ModeType mode)
+    [InlineData(TOM.ModeType.Import, false)]
+    [InlineData(TOM.ModeType.Default, false)]
+    [InlineData(TOM.ModeType.Import, true)]
+    public async Task UnownedImportCalendarCanBeExplicitlyReplacedInPlace(TOM.ModeType mode, bool corruptOwnership)
     {
         using var database = new TOM.Database { Name = "current", CompatibilityLevel = 1606, Model = new TOM.Model { DefaultMode = TOM.ModeType.Import } };
         var table = new TOM.Table { Name = "Dates", DataCategory = "Time", LineageTag = "calendar-lineage" };
@@ -46,6 +47,12 @@ public sealed class CalendarCurrentFunctionSafetyTests
         table.Columns.Add(month);
         var partition = new TOM.Partition { Name = "Original query", Mode = mode, Source = new TOM.MPartitionSource { Expression = "#table({}, {})" } };
         table.Partitions.Add(partition);
+        if (corruptOwnership)
+        {
+            table.Annotations.Add(new TOM.Annotation { Name = ModelConfigurationOwnership.Version, Value = "{broken" });
+            Assert.True(ScaffoldCalendarWriter.HasOptions(table));
+            Assert.Equal("CONFIGURATION_CALENDAR_OPTIONS_REQUIRED", Assert.Throws<AppException>(() => ScaffoldCalendarWriter.ReadOptions(table)).Code);
+        }
         var fact = new TOM.Table { Name = "Facts" };
         database.Model.Tables.Add(fact);
         var factDate = new TOM.DataColumn { Name = "Date", SourceColumn = "Date", DataType = TOM.DataType.DateTime };
@@ -298,18 +305,28 @@ public sealed class CalendarCurrentFunctionSafetyTests
     [InlineData("function")]
     [InlineData("table")]
     [InlineData("binding")]
+    [InlineData("owner-missing")]
+    [InlineData("owner-unknown-field")]
     public void PreviewRejectsTamperedOwnership(string kind)
     {
         using var database = CurrentCalendar();
         var table = database.Model.Tables["Dates"];
         if (kind == "function") database.Model.Expressions[FixedName].Expression += "\n// user";
         else if (kind == "table") table.Description = "user";
+        else if (kind is "owner-missing" or "owner-unknown-field")
+        {
+            var function = database.Model.Expressions[FixedName];
+            var owner = ModelConfigurationOwnership.ReadSection(function.Annotations, ScaffoldCalendarWriter.FunctionSection)!;
+            owner["extra"] = "unexpected";
+            ModelConfigurationOwnership.SetSection(function.Annotations, ScaffoldCalendarWriter.FunctionSection, kind == "owner-missing" ? null : owner);
+            ModelConfigurationOwnership.Mark(function, function.Annotations);
+            Assert.Null(ScaffoldCalendarWriter.ReadReplacementBinding(table));
+        }
         else
         {
-            var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
-            var document = JsonNode.Parse(annotation.Value)!;
+            var document = ModelConfigurationOwnership.ReadSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection)!;
             document["Function"]!["DefinitionHash"] = new string('0', 64);
-            annotation.Value = document.ToJsonString();
+            ModelConfigurationOwnership.SetSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection, document);
             ModelConfigurationOwnership.Mark(table, table.Annotations);
         }
         var before = TOM.JsonSerializer.SerializeDatabase(database);
@@ -384,11 +401,10 @@ public sealed class CalendarCurrentFunctionSafetyTests
     {
         using var database = CurrentCalendar();
         var table = database.Model.Tables["Dates"];
-        var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
-        var document = JsonNode.Parse(annotation.Value)!;
+        var document = ModelConfigurationOwnership.ReadSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection)!;
         document["SchemaVersion"] = schema;
         document["GeneratorVersion"] = generator;
-        annotation.Value = document.ToJsonString();
+        ModelConfigurationOwnership.SetSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection, document);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         var before = TOM.JsonSerializer.SerializeDatabase(database);
         var error = Assert.Throws<AppException>(() => CalendarProgramPlanner.Preview(database, new("simple", 2024, 2024, "Dates"), "zh-cn", default));
@@ -452,8 +468,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
         var function = database.Model.Expressions[FixedName];
         function.Expression = definition;
         Assert.IsType<TOM.MPartitionSource>(table.Partitions[0].Source).Expression = invocation;
-        var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
-        var document = JsonNode.Parse(annotation.Value)!;
+        var document = ModelConfigurationOwnership.ReadSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection)!;
         document["Options"]!["Fields"] = JsonNode.Parse("""["Dates","Holiday","LunarYear","Status"]""");
         document["Options"]!["Overrides"] = JsonNode.Parse(legacyOverride ? """[{"Date":"2024-02-10","IsWorkday":false,"Name":"春假"}]""" : "[]");
         var savedColumn = document["Columns"]!.AsArray().Single(column => column!["Field"]!.GetValue<string>() == "Description")!;
@@ -468,7 +483,7 @@ public sealed class CalendarCurrentFunctionSafetyTests
         savedLunarYear["SourceColumn"] = LegacyLunarYearColumn;
         document["Function"]!["DefinitionHash"] = CalendarProgramPlanner.CodeHash(definition);
         document["Function"]!["InvocationHash"] = CalendarProgramPlanner.CodeHash(invocation);
-        annotation.Value = document.ToJsonString();
+        ModelConfigurationOwnership.SetSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection, document);
         ModelConfigurationOwnership.Mark(function, function.Annotations);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
         return database;

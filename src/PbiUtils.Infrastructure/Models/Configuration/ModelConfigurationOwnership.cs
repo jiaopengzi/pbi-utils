@@ -5,7 +5,6 @@
 // Description : 版本化生成归属和流式资产指纹, 模板显式覆盖使用独立的最小恢复入口.
 
 using PbiUtils.Infrastructure.Storage;
-using PbiUtils.Infrastructure.Input;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,10 +24,10 @@ namespace PbiUtils.Infrastructure.Models.Configuration;
 
 internal sealed record ConfigurationOwnership(int SchemaVersion, Dictionary<string, string> Roles, bool Retail, Dictionary<string, string> Assets);
 
-internal static class ModelConfigurationOwnership
+internal static partial class ModelConfigurationOwnership
 {
-    internal const string Stamp = "PbiUtils.Configuration.v1";
-    internal const string RolesStamp = "PbiUtils.Configuration.Roles.v1";
+    internal const string Version = "PbiUtils.Version";
+    private const string UdfSha256 = "PbiUtils.UDF.SHA-256";
 
     /// <summary>排除 SDK 明确标识的推导对象、属性和时间, 保留显式类型、推导策略、lineage 和业务注解.</summary>
     /// <param name="item">宿主持有的完整模型或归属核验对象, 本方法不修改其状态.</param>
@@ -75,29 +74,62 @@ internal static class ModelConfigurationOwnership
         _ => node?.DeepClone()
     };
 
+    /// <summary>以规范化 TOM 定义的 UTF-8 JSON 字节计算 SHA-256. 保留血缘、业务注解及版本记录中的业务字段.</summary>
+    /// <param name="item">需要比较的完整可写对象.</param>
+    /// <returns>64 个小写十六进制字符. UDF 继续使用原 v2: 前缀之后的摘要算法.</returns>
     internal static string Fingerprint(TOM.MetadataObject item)
     {
         var node = Definition(item);
-        static void Strip(JsonNode? current)
+        static void Strip(JsonNode? current, bool udf)
         {
             if (current is JsonObject obj)
             {
                 if (obj["annotations"] is JsonArray annotations)
                 {
-                    foreach (var annotation in annotations.Where(value => value?["name"]?.GetValue<string>() == Stamp).ToArray()) annotations.Remove(annotation);
+                    var canonicalOrderChanged = false;
+                    foreach (var annotation in annotations.OfType<JsonObject>().ToArray())
+                    {
+                        var name = annotation["name"]?.GetValue<string>();
+                        if (udf ? IsUdfMetadata(name) : IsVersion(name) && RemoveProvenance(annotation))
+                            annotations.Remove(annotation);
+                        else if (name != annotation["name"]?.GetValue<string>())
+                            canonicalOrderChanged = true;
+                    }
                     if (annotations.Count == 0) obj.Remove("annotations");
+                    else if (canonicalOrderChanged) obj["annotations"] = Canonical(annotations);
                 }
-                foreach (var child in obj.ToArray()) Strip(child.Value);
+                foreach (var child in obj.ToArray()) Strip(child.Value, udf);
             }
-            else if (current is JsonArray array) foreach (var child in array) Strip(child);
+            else if (current is JsonArray array) foreach (var child in array) Strip(child, udf);
         }
-        Strip(node); return Hash(Encoding.UTF8.GetBytes(node.ToJsonString()));
+        Strip(node, item is TOM.Function);
+        return Hash(Encoding.UTF8.GetBytes(node.ToJsonString()));
     }
 
+    /// <summary>识别函数生成元数据. 函数来源中的旧合并标记也排除, 保持同一定义的 UDF 指纹.</summary>
+    /// <param name="name">TOM 注解名称.</param>
+    /// <returns>应在计算定义摘要前移除时为 true.</returns>
+    private static bool IsUdfMetadata(string? name) => IsVersion(name)
+        || string.Equals(name, UdfSha256, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "PbiUtils.Configuration.v2", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>检查当前对象类型的归属注解是否与完整可写定义一致.</summary>
+    /// <param name="item">准备核验的完整 TOM 对象.</param>
+    /// <param name="annotations">同一对象的注解集合.</param>
+    /// <returns>当前注解中的摘要与定义匹配时为 true. 发布版本仅供追溯.</returns>
     internal static bool IsOwned(TOM.MetadataObject item, ICollection<TOM.Annotation> annotations)
     {
-        var stamp = annotations.SingleOrDefault(annotation => annotation.Name == Stamp)?.Value;
-        return stamp is not null && stamp == "v2:" + Fingerprint(item);
+        if (item is TOM.Function)
+        {
+            var digest = annotations.SingleOrDefault(annotation => annotation.Name == UdfSha256)?.Value;
+            return digest is not null && digest == Fingerprint(item);
+        }
+        try
+        {
+            return ReadSection(annotations, "SHA256") is JsonValue value && value.TryGetValue<string>(out var digest)
+                && digest == Fingerprint(item);
+        }
+        catch (JsonException) { return false; }
     }
 
     internal static void Require(TOM.MetadataObject item, ICollection<TOM.Annotation> annotations)
@@ -149,9 +181,24 @@ internal static class ModelConfigurationOwnership
             case TOM.Function function: function.LineageTag = Lineage(function.LineageTag, "function", function.Name); break;
             case TOM.NamedExpression expression: expression.LineageTag = Lineage(expression.LineageTag, "expression", expression.Name); break;
         }
-        if (annotations.SingleOrDefault(annotation => annotation.Name == Stamp) is { } old) annotations.Remove(old);
-        annotations.Add(new TOM.Annotation { Name = Stamp, Value = "v2:" + Fingerprint(item) });
+        if (item is TOM.Function)
+        {
+            // 此处已取得生成权限, 按 TOM 名称比较规则清除旧标记和源定义中的同名元数据.
+            foreach (var annotation in annotations.Where(value => IsUdfMetadata(value.Name)).ToArray())
+                annotations.Remove(annotation);
+            var fingerprint = Fingerprint(item);
+            // 构建从仓库根 version 把完整发布标签注入程序集, 通过 Product.ReleaseTag 记录本次生成版本.
+            annotations.Add(new TOM.Annotation { Name = Version, Value = Product.ReleaseTag });
+            annotations.Add(new TOM.Annotation { Name = UdfSha256, Value = fingerprint });
+            return;
+        }
+        SetSection(annotations, "SHA256", JsonValue.Create(Fingerprint(item)));
     }
+
+    /// <summary>判断模型是否带角色状态; 损坏的共享注解保留待核验状态.</summary>
+    /// <param name="model">宿主持有的模型, 仅读取其注解.</param>
+    /// <returns>存在角色状态或无法核验注解形状时为 true.</returns>
+    internal static bool HasRoles(TOM.Model model) => HasSection(model.Annotations, "Roles");
 
     /// <summary>从完整模型读取角色和资产归属; 损坏、重复键、未知字段或越界资产路径均拒绝使用.</summary>
     /// <param name="model">宿主持有的完整权威模型或私有候选.</param>
@@ -159,16 +206,14 @@ internal static class ModelConfigurationOwnership
     /// <exception cref="AppException">生成归属格式或内容无效.</exception>
     internal static ConfigurationOwnership ReadRoles(TOM.Model model)
     {
-        if (model.Annotations.Find(RolesStamp) is not { } annotation) return new(1, new(StringComparer.Ordinal), false, new(StringComparer.Ordinal));
         try
         {
-            if (Encoding.UTF8.GetByteCount(annotation.Value) > 4 * 1024 * 1024) throw new JsonException();
-            using var document = JsonDocument.Parse(annotation.Value);
-            JsonInputValidation.RejectDuplicates(document.RootElement);
-            if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
-            var keys = document.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
-            if (keys.Length != 4 || keys.Any(key => key is not ("SchemaVersion" or "Roles" or "Retail" or "Assets"))) throw new JsonException();
-            var value = document.RootElement.Deserialize<ConfigurationOwnership>()!;
+            var payload = ReadSection(model.Annotations, "Roles");
+            if (payload is null) return new(1, new(StringComparer.Ordinal), false, new(StringComparer.Ordinal));
+            if (payload is not JsonObject roles || roles.Count != 4
+                || roles.Any(property => property.Key is not ("SchemaVersion" or "Roles" or "Retail" or "Assets"))
+                || Encoding.UTF8.GetByteCount(roles.ToJsonString()) > 4 * 1024 * 1024) throw new JsonException();
+            var value = roles.Deserialize<ConfigurationOwnership>();
             if (value is null || value.SchemaVersion != 1 || value.Roles is null || value.Assets is null || value.Assets.Count > 10000
                 || value.Roles.Any(pair => string.IsNullOrEmpty(pair.Key) || string.IsNullOrEmpty(pair.Value))
                 || value.Assets.Any(pair => !IsAssetPath(pair.Key) || pair.Value is null || pair.Value.Length != 64
@@ -193,7 +238,7 @@ internal static class ModelConfigurationOwnership
     /// <param name="priorTables">写入前真实存在且本次已确认整表覆写的表名, 忽略大小写.</param>
     internal static void RemoveReplacedAuxiliaryRoles(TOM.Model model, IReadOnlySet<string> priorTables)
     {
-        if (priorTables.Count == 0 || model.Annotations.Find(RolesStamp) is null) return;
+        if (priorTables.Count == 0 || !HasRoles(model)) return;
         // 损坏的旧映射不授予权限, 也不阻止本次明确覆写; 空映射不触发重写, 未选中记录保持原样.
         var ownership = ReadForTemplate(model);
         var obsolete = ownership.Roles.Where(pair => priorTables.Contains(pair.Key)
@@ -211,10 +256,11 @@ internal static class ModelConfigurationOwnership
     /// <summary>将角色和完整资产摘要写入同一模型候选, 不产生附加配置文件.</summary>
     /// <param name="model">调用方独占的模型候选.</param>
     /// <param name="ownership">已由受信生成流程核验的角色和资产摘要.</param>
+    /// <exception cref="AppException">共享注解无法解析时保留其中可能存在的其他配置.</exception>
     internal static void SetRoles(TOM.Model model, ConfigurationOwnership ownership)
     {
-        if (model.Annotations.Find(RolesStamp) is { } old) model.Annotations.Remove(old);
-        model.Annotations.Add(new TOM.Annotation { Name = RolesStamp, Value = JsonSerializer.Serialize(ownership) });
+        try { SetSection(model.Annotations, "Roles", JsonSerializer.SerializeToNode(ownership)); }
+        catch (JsonException) { throw new AppException("CONFIGURATION_OWNERSHIP_INVALID", "模型版本注解损坏, 未覆盖其他业务字段", 3); }
     }
 
     /// <summary>只登记本轮明确生成的对象, 重用模板时未选表保留原归属而不追认人工变化.</summary>

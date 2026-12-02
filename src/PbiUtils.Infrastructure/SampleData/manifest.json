@@ -156,13 +156,13 @@
       "path": "pbip/demo/demo.SemanticModel/definition/database.tmdl"
     },
     {
-      "sha256": "83d6e2cf9c9a3d4de3874f1cc4102d19fce382024a704edd0cf3a11b72a5f5cb",
-      "bytes": 27203,
+      "sha256": "bcf39faa0ea92891ea9d106c0a5db0117dde9ebf0c60223d2990778ab1c70f59",
+      "bytes": 27186,
       "path": "pbip/demo/demo.SemanticModel/definition/expressions.tmdl"
     },
     {
-      "sha256": "e38cab687fb90ee05d6f49986e8a77e8aa63f36fe9f1a3bc9d7f899c8fb7cdc4",
-      "bytes": 1311,
+      "sha256": "e17e8d3f4bc0bb3a6e3f90759bac8031f88c1c0dd37e1f5d54de115f6d2d8974",
+      "bytes": 1303,
       "path": "pbip/demo/demo.SemanticModel/definition/model.tmdl"
     },
     {
@@ -171,13 +171,13 @@
       "path": "pbip/demo/demo.SemanticModel/definition/relationships.tmdl"
     },
     {
-      "sha256": "dc95c81053519ac88a716eb147f460a05bbe263a9ff18d58540438ce3f1bd92d",
-      "bytes": 9009,
+      "sha256": "4629e92d7b9cfd273e138b1f097312c5a821200bc8179841feeb7c53f354cf3c",
+      "bytes": 9174,
       "path": "pbip/demo/demo.SemanticModel/definition/tables/Measure.tmdl"
     },
     {
-      "sha256": "e1e7678d5c691caa2cb490fe866ea30699ac3310040cc6aa8bebf8128a488be4",
-      "bytes": 25696,
+      "sha256": "1c919970d848f63850ec4e9758c0d8084edaaa9a8382fa2e01be64fe2ebba552",
+      "bytes": 25677,
       "path": "pbip/demo/demo.SemanticModel/definition/tables/Calendar.tmdl"
     },
     {

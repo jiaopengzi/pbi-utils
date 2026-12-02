@@ -21,12 +21,12 @@ public static class ScaffoldCalendarCapabilities
     /// <summary>由完整 TOM 定义返回生成表、可替换日期表或结构不受支持的展示能力.</summary>
     public static ScaffoldCalendarCapability? Describe(TOM.Table table, bool freshBuiltin = false, bool allowReplacement = true)
     {
-        var annotation = table.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation);
-        if (!freshBuiltin && annotation is null && !table.Columns.Any(column => column.DataType == TOM.DataType.DateTime)) return null;
+        var hasOptions = ScaffoldCalendarWriter.HasOptions(table);
+        if (!freshBuiltin && !hasOptions && !table.Columns.Any(column => column.DataType == TOM.DataType.DateTime)) return null;
         var columns = table.Columns.OfType<TOM.DataColumn>().ToArray();
         ScaffoldCalendarColumn[] mapping = freshBuiltin
             ? [.. columns.Select(column => new ScaffoldCalendarColumn(column.Name, Semantic(column.Name)))] : [];
-        var verified = freshBuiltin || annotation is not null && ModelConfigurationOwnership.IsOwned(table, table.Annotations);
+        var verified = freshBuiltin || hasOptions && ModelConfigurationOwnership.IsOwned(table, table.Annotations);
         ScaffoldCalendarOptions? options = null;
         string? functionName = null;
         if (verified && !freshBuiltin)

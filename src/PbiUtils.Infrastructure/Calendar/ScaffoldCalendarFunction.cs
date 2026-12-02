@@ -5,6 +5,7 @@
 // Description : 日期表与独立M函数的归属、绑定及代码指纹联合核验.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
@@ -19,12 +20,12 @@ namespace PbiUtils.Infrastructure.Calendar;
 
 internal static partial class ScaffoldCalendarWriter
 {
-    private const string FunctionAnnotation = "PbiUtils.Configuration.CalendarFunction.v1";
+    internal const string FunctionSection = "CalendarFunction";
     private sealed record FunctionOwner(int SchemaVersion, string TableName, string GeneratorVersion, string Locale);
 
     /// <summary>只有表和函数全部事实仍有效才返回已记录绑定.</summary>
     internal static ModelConfigurationCalendarFunction? FunctionBinding(TOM.Table table) =>
-        table.Annotations.Find(OptionsAnnotation) is null ? null : ReadDocument(table).Function;
+        HasOptions(table) ? ReadDocument(table).Function : null;
 
     /// <summary>在显式替换前单独核实固定函数完整归属及实际调用, 旧表选项不授予覆盖任何查询的权限.</summary>
     internal static ModelConfigurationCalendarFunction? ReadReplacementBinding(TOM.Table table)
@@ -32,17 +33,28 @@ internal static partial class ScaffoldCalendarWriter
         if (table.Model?.Expressions.Find(ScaffoldCalendarM.FunctionName) is not { Kind: TOM.ExpressionKind.M } function
             || function.Name != ScaffoldCalendarM.FunctionName || function.QueryGroup?.Name != "functions"
             || function.Annotations.Find("PBI_ResultType")?.Value != "Function"
-            || function.Annotations.Find(FunctionAnnotation)?.Value is not { } ownerValue
             || !ModelConfigurationOwnership.IsOwned(function, function.Annotations)
             || table.Partitions[0].Source is not TOM.MPartitionSource partition
             || !PowerQueryFormatter.HasNamedInvocation(partition.Expression, function.Name)) return null;
-        FunctionOwner? owner;
-        try { owner = JsonSerializer.Deserialize<FunctionOwner>(ownerValue); }
-        catch (JsonException) { return null; }
-        if (owner is not { SchemaVersion: 1, Locale: "zh-cn" or "en-us" } || owner.TableName != table.Name
-            || string.IsNullOrEmpty(owner.GeneratorVersion) || ownerValue != JsonSerializer.Serialize(owner)) return null;
+        var owner = ReadFunctionOwner(function);
+        if (owner is null || owner.TableName != table.Name) return null;
         return new(function.Name, CalendarProgramPlanner.CodeHash(function.Expression), CalendarProgramPlanner.CodeHash(partition.Expression),
             owner.GeneratorVersion, ScaffoldCalendar.LunarResourceVersion, owner.Locale);
+    }
+
+    /// <summary>读取独立 M 函数的准确归属, 缺失、损坏或含未知字段时不承认绑定.</summary>
+    /// <param name="function">需要核实其生成来源和目标表的命名表达式.</param>
+    /// <returns>符合当前完整格式的记录; 不能核实时返回 null.</returns>
+    private static FunctionOwner? ReadFunctionOwner(TOM.NamedExpression function)
+    {
+        try
+        {
+            var payload = ModelConfigurationOwnership.ReadSection(function.Annotations, FunctionSection);
+            var owner = payload?.Deserialize<FunctionOwner>();
+            return owner is { SchemaVersion: 1, Locale: "zh-cn" or "en-us" } && !string.IsNullOrEmpty(owner.GeneratorVersion)
+                && JsonNode.DeepEquals(payload, JsonSerializer.SerializeToNode(owner)) ? owner : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>替换原数据源时, 如其他 M 查询仍依赖同一函数则保留原函数并拒绝整次替换.</summary>
@@ -75,7 +87,7 @@ internal static partial class ScaffoldCalendarWriter
             || binding.ResourceVersion != ScaffoldCalendar.LunarResourceVersion
             || function.QueryGroup?.Name != "functions"
             || binding.Locale is not ("zh-cn" or "en-us") || function.Annotations.Find("PBI_ResultType")?.Value != "Function"
-            || function.Annotations.Find(FunctionAnnotation)?.Value != JsonSerializer.Serialize(new FunctionOwner(1, table.Name, binding.GeneratorVersion, binding.Locale))
+            || ReadFunctionOwner(function) != new FunctionOwner(1, table.Name, binding.GeneratorVersion, binding.Locale)
             || !CalendarProgramPlanner.HasSingleImportPartition(table) || table.Partitions[0].Source is not TOM.MPartitionSource source
             || CalendarProgramPlanner.CodeHash(function.Expression) != binding.DefinitionHash || CalendarProgramPlanner.CodeHash(source.Expression) != binding.InvocationHash)
             throw FunctionConflict();
@@ -103,13 +115,10 @@ internal static partial class ScaffoldCalendarWriter
             model.QueryGroups.Add(group);
         }
         function.QueryGroup = group;
-        static void Set(TOM.NamedExpression item, string name, string value)
-        {
-            if (item.Annotations.Find(name) is { } prior) item.Annotations.Remove(prior);
-            item.Annotations.Add(new TOM.Annotation { Name = name, Value = value });
-        }
-        Set(function, "PBI_ResultType", "Function");
-        Set(function, FunctionAnnotation, JsonSerializer.Serialize(new FunctionOwner(1, table.Name, program.GeneratorVersion, program.Locale)));
+        if (function.Annotations.Find("PBI_ResultType") is { } prior) function.Annotations.Remove(prior);
+        function.Annotations.Add(new TOM.Annotation { Name = "PBI_ResultType", Value = "Function" });
+        ModelConfigurationOwnership.SetSection(function.Annotations, FunctionSection,
+            JsonSerializer.SerializeToNode(new FunctionOwner(1, table.Name, program.GeneratorVersion, program.Locale)));
         ModelConfigurationOwnership.Mark(function, function.Annotations);
     }
 

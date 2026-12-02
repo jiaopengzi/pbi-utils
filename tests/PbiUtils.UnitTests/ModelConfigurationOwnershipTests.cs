@@ -83,16 +83,75 @@ public sealed class ModelConfigurationOwnershipTests
         Assert.Throws<AppException>(() => ModelConfigurationOwnership.Require(target, annotations));
     }
 
-    /// <summary>没有当前 v2 前缀的旧 stamp 不再赋予覆盖权, 当前完整归属仍正常接受.</summary>
+    /// <summary>仅有发布标签或旧归属注解都不能授予普通对象覆盖权.</summary>
     [Fact]
     public void UnsupportedOwnershipStampDoesNotAuthorizeMutation()
     {
         using var database = Create();
         var table = database.Model.Tables["Owned"];
         ModelConfigurationOwnership.Mark(table, table.Annotations);
-        table.Annotations[ModelConfigurationOwnership.Stamp].Value = table.Annotations[ModelConfigurationOwnership.Stamp].Value[3..];
+        table.Annotations["PbiUtils.Version"].Value = Product.ReleaseTag;
+        table.Annotations.Add(new TOM.Annotation { Name = "PbiUtils.Configuration.v2", Value = "v2:" + ModelConfigurationOwnership.Fingerprint(table) });
         Assert.False(ModelConfigurationOwnership.IsOwned(table, table.Annotations));
         Assert.Throws<AppException>(() => ModelConfigurationOwnership.Require(table, table.Annotations));
+    }
+
+    /// <summary>通用对象与角色清单按各自 TOM 作用域使用同一注解, 保留发布标签和完整归属.</summary>
+    [Fact]
+    public void GeneralOwnershipAndRoleMapUseVersionAnnotation()
+    {
+        using var database = Create();
+        var model = database.Model;
+        var table = model.Tables["Owned"];
+        ModelConfigurationOwnership.SetSection(table.Annotations, "Calendar", new JsonObject { ["Field"] = "dates" });
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        ModelConfigurationOwnership.SetRoles(model, new(1, new() { [table.Name] = "calendar" }, false, []));
+
+        var tableVersion = JsonNode.Parse(table.Annotations["PbiUtils.Version"].Value)!;
+        Assert.Equal(Product.ReleaseTag, tableVersion["Version"]!.GetValue<string>());
+        Assert.Equal(ModelConfigurationOwnership.Fingerprint(table), tableVersion["SHA256"]!.GetValue<string>());
+        Assert.Null(table.Annotations.Find("PbiUtils.Configuration.v2"));
+        tableVersion["Version"] = "v1.9.0";
+        table.Annotations["PbiUtils.Version"].Value = tableVersion.ToJsonString();
+        ModelConfigurationOwnership.Require(table, table.Annotations);
+        tableVersion["Calendar"]!["Field"] = "changed";
+        table.Annotations["PbiUtils.Version"].Value = tableVersion.ToJsonString();
+        Assert.False(ModelConfigurationOwnership.IsOwned(table, table.Annotations));
+        table.Annotations.Remove(table.Annotations["PbiUtils.Version"]);
+        table.Annotations.Add(new TOM.Annotation { Name = "pbiutils.version", Value = tableVersion.ToJsonString() });
+        ModelConfigurationOwnership.Mark(table, table.Annotations);
+        ModelConfigurationOwnership.Require(table, table.Annotations);
+        var modelVersion = JsonNode.Parse(model.Annotations["PbiUtils.Version"].Value)!;
+        Assert.Equal(Product.ReleaseTag, modelVersion["Version"]!.GetValue<string>());
+        Assert.Equal(1, modelVersion["Roles"]!["SchemaVersion"]!.GetValue<int>());
+        Assert.Null(model.Annotations.Find("PbiUtils.Configuration.Roles.v2"));
+        Assert.Equal("calendar", ModelConfigurationOwnership.ReadRoles(model).Roles[table.Name]);
+    }
+
+    /// <summary>发布版本作为生成来源记录, 拆分注解和重新标记不改变同一 UDF 定义的指纹.</summary>
+    [Fact]
+    public void UdfOwnershipAnnotationsKeepTheOriginalFingerprint()
+    {
+        // 修改注解前用同一 TOM 定义生成, 固定原 v2: 之后的 64 位摘要用于比对.
+        const string fingerprint = "5a5a34900c96d78bf3f1cb69c595b01958b81b693724e9ccf4095a3f1670d3a9";
+        using var database = Create();
+        var function = new TOM.Function { Name = "Owned.Function", Expression = "() => 42", Description = "Original" };
+        database.Model.Functions.Add(function);
+        function.Annotations.Add(new TOM.Annotation { Name = "User.Note", Value = "keep" });
+        function.Annotations.Add(new TOM.Annotation { Name = "PbiUtils.Configuration.v2", Value = "v2:" + fingerprint });
+        function.Annotations.Add(new TOM.Annotation { Name = "pbiutils.version", Value = "source metadata" });
+        function.Annotations.Add(new TOM.Annotation { Name = "pbiutils.udf.sha-256", Value = "source metadata" });
+        ModelConfigurationOwnership.Mark(function, function.Annotations);
+        Assert.Equal(Product.ReleaseTag, function.Annotations["PbiUtils.Version"].Value);
+        Assert.Equal(fingerprint, function.Annotations["PbiUtils.UDF.SHA-256"].Value);
+        Assert.Null(function.Annotations.Find("PbiUtils.Configuration.v2"));
+        Assert.Equal("keep", function.Annotations["User.Note"].Value);
+
+        function.Annotations["PbiUtils.Version"].Value = "v1.9.0";
+        ModelConfigurationOwnership.Require(function, function.Annotations);
+        ModelConfigurationOwnership.Mark(function, function.Annotations);
+        Assert.Equal(Product.ReleaseTag, function.Annotations["PbiUtils.Version"].Value);
+        Assert.Equal(fingerprint, function.Annotations["PbiUtils.UDF.SHA-256"].Value);
     }
 
     private static TOM.Database Create()

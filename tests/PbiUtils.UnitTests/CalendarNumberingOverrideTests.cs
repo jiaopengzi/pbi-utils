@@ -19,7 +19,6 @@ using PbiUtils.Core;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Scaffolding;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
@@ -48,10 +47,9 @@ public sealed class CalendarNumberingOverrideTests : IDisposable
         var options = new ScaffoldCalendarOptions("full", 2021, 2024, table.Name, [new("2023-05-01", "假期", "Holiday")],
             ["Dates", "Year"], numbered, [0, 1, 3, 4]);
         ScaffoldCalendarWriter.Write(table, options, true, null, [], [], default, replacement: alias ? CalendarTableReplacement.Read(table) : null);
-        var annotation = table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation];
-        var document = JsonNode.Parse(annotation.Value)!;
+        var document = ModelConfigurationOwnership.ReadSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection)!;
         document["Options"]!["NumberedColumns"] = null;
-        annotation.Value = document.ToJsonString();
+        ModelConfigurationOwnership.SetSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection, document);
         ModelConfigurationOwnership.Mark(table, table.Annotations);
 
         var snapshot = ModelSnapshotMapper.Map(database);

@@ -5,6 +5,7 @@
 // Description : 显式模板配置不依赖历史归属, 就地覆盖并保留相邻业务对象及真实删除引用保护.
 
 using PbiUtils.Infrastructure.Code.PowerQuery;
+using System.Text.Json.Nodes;
 using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Infrastructure.SampleData.Model;
 using PbiUtils.Infrastructure.Models.Configuration;
@@ -60,7 +61,8 @@ public sealed class TemplateMeasureExplicitOverwriteTests
         database.Model.Tables["Measure"].Measures.Remove("author");
         database.Model.Tables.Remove(TemplateMeasureConfigurationStorage.DefaultTable);
         database.Model.Tables["Measure"].Description = "manual";
-        if (brokenState) database.Model.Tables["Measure"].Annotations[TemplateMeasureConfigurationStorage.Annotation].Value = "{broken";
+        if (brokenState) ModelConfigurationOwnership.SetSection(database.Model.Tables["Measure"].Annotations,
+            TemplateMeasureConfigurationStorage.Section, JsonValue.Create("{broken"));
         ScaffoldTemplateMeasureMode.Apply(database.Model, [Definition("author", "next")], "config", roles, configuration: true);
         Assert.Contains("CONCATENATEX", database.Model.Tables["Measure"].Measures["author"].Expression);
         ScaffoldTemplateMeasureMode.Apply(database.Model, [Definition("author", "last")], "tmdl", roles, configuration: true);

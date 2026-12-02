@@ -67,13 +67,25 @@ public sealed class ModelConfigurationLocalUdfVersionTests
         Assert.Equal("UDF_NAME_CONFLICT", Assert.Throws<AppException>(() => ModelConfigurationUdfLocks.Merge(new([old], []), new([next], []))).Code);
     }
 
-    /// <summary>人工改写旧函数后即使同逻辑包换 tag 也拒绝, 不以名称或旧锁补授覆盖权限.</summary>
-    [Fact]
-    public void ChangedOwnershipPreventsLocalTagReplacement()
+    /// <summary>人工改写或只保留旧归属注解均拒绝换 tag, 不以名称或旧锁补授覆盖权限.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("PbiUtils.Configuration.v1")]
+    [InlineData("PbiUtils.Configuration.v2")]
+    public void UnverifiedOwnershipPreventsLocalTagReplacement(string? oldAnnotationName)
     {
         using var original = Database();
         Apply(original, new([Function("Local.Answer", "1.0.0", new string('a', 32), "() => 1")], []));
-        original.Model.Functions[0].Expression = "() => 99";
+        var function = original.Model.Functions[0];
+        if (oldAnnotationName is not null)
+        {
+            var fingerprint = function.Annotations["PbiUtils.UDF.SHA-256"];
+            var legacyValue = "v2:" + fingerprint.Value;
+            function.Annotations.Remove(fingerprint);
+            function.Annotations.Remove(function.Annotations["PbiUtils.Version"]);
+            function.Annotations.Add(new TOM.Annotation { Name = oldAnnotationName, Value = legacyValue });
+        }
+        else function.Expression = "() => 99";
         var before = ModelConfigurationReadback.Fingerprint(original);
         var error = Assert.Throws<AppException>(() => Apply(original, new([Function("Local.Answer", "2.0.0", new string('b', 32), "() => 2")], [])));
         Assert.Equal("CONFIGURATION_OBJECT_CONFLICT", error.Code);

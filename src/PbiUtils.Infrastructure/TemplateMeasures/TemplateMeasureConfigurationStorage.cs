@@ -27,7 +27,7 @@ namespace PbiUtils.Infrastructure.TemplateMeasures;
 public static class TemplateMeasureConfigurationStorage
 {
     private const int MaximumJsonBytes = TemplateMeasureConfigurationFile.MaximumBytes;
-    internal const string Annotation = "PbiUtils.TemplateMeasures.v1";
+    internal const string Section = "TemplateMeasures";
     internal const string JsonPath = TemplateMeasureConfigurationFile.RelativePath;
     internal const string DefaultTable = "PbiUtilsTemplateMeasures";
     internal static readonly string[] Columns = ["name", "value", "dataCategory", "status", "description", "displayFolder"];
@@ -79,12 +79,12 @@ public static class TemplateMeasureConfigurationStorage
     internal static TemplateMeasureConfiguration? Read(TOM.Model model)
     {
         var table = model.Tables.Find("Measure");
-        if (table?.Annotations.Find(Annotation) is not { } annotation) return null;
+        if (table is null) return null;
         try
         {
-            using var document = JsonDocument.Parse(annotation.Value);
-            JsonInputValidation.RejectDuplicates(document.RootElement);
-            var configuration = document.RootElement.Deserialize<TemplateMeasureConfiguration>(InputJson.CreateStrict())
+            var payload = ModelConfigurationOwnership.ReadSection(table.Annotations, Section);
+            if (payload is null) return null;
+            var configuration = payload.Deserialize<TemplateMeasureConfiguration>(InputJson.CreateStrict())
                 ?? throw new JsonException();
             if (configuration.Measures is null) throw new JsonException();
             TemplateMeasureValidation.ValidateMode(configuration.Mode);
@@ -105,8 +105,12 @@ public static class TemplateMeasureConfigurationStorage
     internal static void WriteState(TOM.Model model, string mode, TemplateMeasureDefinition[] definitions)
     {
         var table = model.Tables["Measure"];
-        if (table.Annotations.Find(Annotation) is { } prior) table.Annotations.Remove(prior);
-        table.Annotations.Add(new TOM.Annotation { Name = Annotation, Value = JsonSerializer.Serialize(new TemplateMeasureConfiguration(mode, definitions), InputJson.CreateStrict()) });
+        try
+        {
+            ModelConfigurationOwnership.SetSection(table.Annotations, Section,
+                JsonSerializer.SerializeToNode(new TemplateMeasureConfiguration(mode, definitions), InputJson.CreateStrict()));
+        }
+        catch (JsonException) { throw new AppException("CONFIGURATION_OWNERSHIP_INVALID", "度量表的版本注解损坏, 未覆盖其他业务字段", 3); }
         ModelConfigurationOwnership.Mark(table, table.Annotations, includeChildren: false);
     }
 

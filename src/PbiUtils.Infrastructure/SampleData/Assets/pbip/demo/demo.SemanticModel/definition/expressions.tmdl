@@ -478,7 +478,6 @@ expression PbiUtilsCalendar =
 
 	annotation PBI_ResultType = Function
 
-	annotation 'PbiUtils.Configuration.CalendarFunction.v1' = {"SchemaVersion":1,"TableName":"Calendar","GeneratorVersion":"calendar-m-v5","Locale":"zh-cn"}
 
-	annotation 'PbiUtils.Configuration.v1' = v2:867ffc0525741cc76f32cbfa0f77c3371d2eab433a65fc4351d6058d7eae2141
+	annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"c7eed62a975765eb75d09acd15c8ebf4368dbd70ad7f6a6c17eb1792a07c3a16","CalendarFunction":{"SchemaVersion":1,"TableName":"Calendar","GeneratorVersion":"calendar-m-v5","Locale":"zh-cn"}}
 

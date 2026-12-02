@@ -74,7 +74,7 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             : TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(Path.Combine(modelDirectory, "model.bim"), cancellationToken).ConfigureAwait(false));
         var model = database.Model;
         var originalDocuments = tmdl ? database.ToTmdl().Select(document => document.LogicalPath + ".tmdl").ToArray() : [];
-        var generated = model.Annotations.Find(ModelConfigurationOwnership.RolesStamp) is not null;
+        var generated = ModelConfigurationOwnership.HasRoles(model);
         var templateOnly = request.Measures is not null && request.Sample is null && request.Calendar is null && request.Periods is null
             && request.Udfs is not { Length: > 0 };
         var previousOwnership = templateOnly ? ModelConfigurationOwnership.ReadForTemplate(model) : ModelConfigurationOwnership.ReadRoles(model);

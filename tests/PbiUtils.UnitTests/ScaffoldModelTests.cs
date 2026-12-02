@@ -177,7 +177,7 @@ public sealed class ScaffoldModelTests : IDisposable
             output => Assert.Equal(descriptions[output.TemplateId], measures[output.Name].Description));
     }
 
-    /// <summary>本地函数提升输出兼容级别并冻结基线, 源模板继续1606.</summary>
+    /// <summary>本地函数提升输出兼容级别, 在 TMDL 保存归属并冻结基线, 源模板继续1606.</summary>
     [Fact]
     public async Task LocalUdfIsFrozenAndDoesNotMutateSource()
     {
@@ -197,7 +197,18 @@ public sealed class ScaffoldModelTests : IDisposable
         var result = await new ScaffoldModelWriter(resolver).ComposeAsync(template, request, stage, Path.Combine(root, "final"), null, default);
         using var db = ReadDatabase(stage);
         Assert.Equal(1702, db.CompatibilityLevel);
-        Assert.Equal("() => 1", db.Model.Functions["Local.One"].Expression);
+        var function = db.Model.Functions["Local.One"];
+        Assert.Equal("() => 1", function.Expression);
+        Assert.DoesNotContain(function.Annotations, annotation => annotation.Name is "PbiUtils.Configuration.v1" or "PbiUtils.Configuration.v2");
+        Assert.Equal(Product.ReleaseTag, function.Annotations["PbiUtils.Version"].Value);
+        var fingerprint = function.Annotations["PbiUtils.UDF.SHA-256"].Value;
+        Assert.Matches(@"\A[0-9a-f]{64}\z", fingerprint);
+        var functionFile = Assert.Single(Directory.EnumerateFiles(stage, "functions.tmdl", System.IO.SearchOption.AllDirectories));
+        var functionLines = File.ReadLines(functionFile).Select(line => line.Trim()).ToArray();
+        Assert.Contains($"annotation 'PbiUtils.Version' = {Product.ReleaseTag}", functionLines);
+        Assert.Contains($"annotation 'PbiUtils.UDF.SHA-256' = {fingerprint}", functionLines);
+        var measure = Assert.Single(db.Model.Tables.SelectMany(table => table.Measures), item => item.Name == "ExistingValue");
+        Assert.Matches(@"\A[0-9a-f]{64}\z", ModelConfigurationOwnership.ReadSection(measure.Annotations, "SHA256")!.GetValue<string>());
         Assert.Equal(entry.Baseline, Assert.Single(result.UdfFunctions!).Baseline);
         Assert.Equal("Local.One", Assert.Single(ModelConfigurationUdfLocks.FromModel(db.Model).Functions).Function.Name);
         Assert.False(File.Exists(Path.Combine(stage, "config", "udf-lock.json")));
@@ -273,7 +284,8 @@ public sealed class ScaffoldModelTests : IDisposable
         using var db = ReadDatabase(stage);
         Assert.True(db.Model.Tables.ContainsName(name));
         Assert.Equal("PbiUtilsCalendar", ScaffoldCalendarWriter.FunctionBinding(db.Model.Tables[name])!.FunctionName);
-        Assert.Single(db.Model.Expressions, expression => expression.Annotations.Find("PbiUtils.Configuration.CalendarFunction.v1") is not null);
+        var function = Assert.Single(db.Model.Expressions, expression => ModelConfigurationOwnership.ReadSection(expression.Annotations, "CalendarFunction") is not null);
+        Assert.Equal(name, ModelConfigurationOwnership.ReadSection(function.Annotations, "CalendarFunction")?["TableName"]?.GetValue<string>());
         Assert.False(Directory.Exists(Path.Combine(root, "other")));
         Assert.Empty(Directory.GetFiles(stage, "table-*.csv", System.IO.SearchOption.AllDirectories));
     }
@@ -428,7 +440,7 @@ public sealed class ScaffoldModelTests : IDisposable
         using var database = ReadDatabase(final);
         Assert.Contains(final.Replace("#", "#(#)", StringComparison.Ordinal), database.Model.Expressions["PbiUtilsProjectRoot"].Expression, StringComparison.Ordinal);
         Assert.Equal("User preserved instructions", await File.ReadAllTextAsync(Path.Combine(final, "README.scaffold.txt")));
-        Assert.NotNull(database.Model.Annotations.Find(ModelConfigurationOwnership.RolesStamp));
+        Assert.True(ModelConfigurationOwnership.HasRoles(database.Model));
         Assert.False(File.Exists(Path.Combine(final, "pbi-utils.scaffold.json")));
         foreach (var file in before) Assert.Equal(file.Value, await File.ReadAllBytesAsync(Path.Combine(source, file.Key)));
         _ = await new ProjectReader().ReadAsync(result.ProjectPath, default);

@@ -4,6 +4,8 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证时间智能集合缩减、依赖保留与真实 PBIP 保存的原子保护.
 
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Application.Models.Editing;
@@ -36,8 +38,13 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
     {
         using var database = Database();
         var options = Options(["ΔPD", "MTD"]) with { NumberDigits = 3, PercentDigits = 1, Folder = "Configured" };
+        ModelConfigurationOwnership.SetRoles(database.Model, new(1, [], true, []));
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
         using var copy = TOM.JsonSerializer.DeserializeDatabase(TOM.JsonSerializer.SerializeDatabase(database));
+        using var modelMetadata = JsonDocument.Parse(copy.Model.Annotations["PbiUtils.Version"].Value);
+        var recordedOptions = modelMetadata.RootElement.GetProperty("TimeIntelligenceOptions");
+        Assert.Equal(1, recordedOptions.GetProperty("SchemaVersion").GetInt32());
+        Assert.True(ModelConfigurationOwnership.ReadRoles(copy.Model).Retail);
         var json = System.Text.Json.JsonSerializer.SerializeToElement(ModelSnapshotMapper.Map(copy), System.Text.Json.JsonSerializerOptions.Web);
         Assert.True(json.TryGetProperty("periods", out var periods));
         Assert.Equal("Dates", periods.GetProperty("dateColumn").GetString());
@@ -47,9 +54,11 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.False(periods.TryGetProperty("enableUnitMarker", out _));
         Assert.False(periods.TryGetProperty("unitMarker", out _));
         var output = copy.Model.Tables["销售"].Measures["销售额.02.ΔPD"];
-        using var origin = System.Text.Json.JsonDocument.Parse(output.Annotations["PbiUtils.TimeIntelligence.v1"].Value);
-        Assert.False(origin.RootElement.TryGetProperty("EnableUnitMarker", out _));
-        Assert.False(origin.RootElement.TryGetProperty("UnitMarker", out _));
+        using var metadata = JsonDocument.Parse(output.Annotations["PbiUtils.Version"].Value);
+        Assert.Equal(Product.ReleaseTag, metadata.RootElement.GetProperty("Version").GetString());
+        var origin = metadata.RootElement.GetProperty("TimeIntelligence");
+        Assert.False(origin.TryGetProperty("EnableUnitMarker", out _));
+        Assert.False(origin.TryGetProperty("UnitMarker", out _));
     }
 
     /// <summary>旧命名只在明确应用时原位更新, 发生新旧引用冲突前保留旧定义.</summary>
@@ -71,7 +80,8 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         output.Name = previousName;
         output.Description = "保留说明";
         if (schemaVersion == 1) output.DisplayFolder = "时间智能\\销售额.单位";
-        output.Annotations["PbiUtils.TimeIntelligence.v1"].Value = $$"""{"SchemaVersion":{{schemaVersion}},"BaseMeasure":"销售额.单位","TemplateId":"AC","UnitMarker":".单位","EnableUnitMarker":true}""";
+        ModelConfigurationOwnership.SetSection(output.Annotations, "TimeIntelligence",
+            JsonNode.Parse($$"""{"SchemaVersion":{{schemaVersion}},"BaseMeasure":"销售额.单位","TemplateId":"AC","UnitMarker":".单位","EnableUnitMarker":true}"""));
         ModelConfigurationOwnership.Mark(output, output.Annotations);
         var lineage = output.LineageTag;
         Assert.Equal(options.BaseMeasures, ModelSnapshotMapper.Map(database).Periods!.BaseMeasures);
@@ -105,17 +115,20 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         var table = database.Model.Tables["销售"];
         if (basis != "销售额") table.Measures["销售额"].Name = basis;
         var options = Options(["AC"]) with { BaseMeasures = [basis] };
+        ModelConfigurationOwnership.SetRoles(database.Model, new(1, [], true, []));
         ScaffoldPeriodMeasures.Apply(database.Model, options, configuration: true);
         const string previousName = "销售额.00.AC.Amount";
         var output = table.Measures[currentName];
         output.Name = previousName;
         output.DisplayFolder = "时间智能\\销售额";
-        output.Annotations["PbiUtils.TimeIntelligence.v1"].Value = $$"""{"SchemaVersion":3,"BaseMeasure":"{{basis}}","TemplateId":"AC","UnitMarker":".Amount","EnableUnitMarker":true}""";
+        ModelConfigurationOwnership.SetSection(output.Annotations, "TimeIntelligence",
+            JsonNode.Parse($$"""{"SchemaVersion":3,"BaseMeasure":"{{basis}}","TemplateId":"AC","UnitMarker":".Amount","EnableUnitMarker":true}"""));
         ModelConfigurationOwnership.Mark(output, output.Annotations);
-        var annotation = database.Model.Annotations["PbiUtils.TimeIntelligence.Options.v1"];
-        if (hasStoredOptions)
-            annotation.Value = $$$"""{"SchemaVersion":1,"Options":{"DateTable":"Dates","DateColumn":"Dates","MeasureTable":"销售","BaseMeasures":["{{{basis}}}"],"Templates":["AC"],"UnitMarker":".Amount","EnableUnitMarker":true}}""";
-        else database.Model.Annotations.Remove(annotation);
+        var storedOptions = hasStoredOptions
+            ? JsonNode.Parse($$$"""{"SchemaVersion":1,"Options":{"DateTable":"Dates","DateColumn":"Dates","MeasureTable":"销售","BaseMeasures":["{{{basis}}}"],"Templates":["AC"],"UnitMarker":".Amount","EnableUnitMarker":true}}""")
+            : null;
+        ModelConfigurationOwnership.SetSection(database.Model.Annotations, "TimeIntelligenceOptions", storedOptions);
+        Assert.True(ModelConfigurationOwnership.ReadRoles(database.Model).Retail);
 
         var snapshot = ModelSnapshotMapper.Map(database);
         Assert.Equal(previousName, Assert.Single(snapshot.PeriodMeasures!).Name);
@@ -420,11 +433,8 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         // 用旧版允许的链状输出作为现有模型数据, 验证仍保留之前建立的依赖保护.
         var chained = ScaffoldTimeIntelligence.Generate(period.Name, Options(["AC"]) with { BaseMeasures = [period.Name] }).Single();
         var retained = new TOM.Measure { Name = chained.Name, Expression = chained.Expression, FormatString = chained.FormatString, DisplayFolder = chained.Folder };
-        retained.Annotations.Add(new TOM.Annotation
-        {
-            Name = "PbiUtils.TimeIntelligence.v1",
-            Value = """{"SchemaVersion":3,"BaseMeasure":"销售额.01.PD","TemplateId":"AC","UnitMarker":".单位","EnableUnitMarker":false}"""
-        });
+        ModelConfigurationOwnership.SetSection(retained.Annotations, "TimeIntelligence",
+            JsonNode.Parse("""{"SchemaVersion":3,"BaseMeasure":"销售额.01.PD","TemplateId":"AC","UnitMarker":".单位","EnableUnitMarker":false}"""));
         model.Tables["销售"].Measures.Add(retained);
         ModelConfigurationOwnership.Mark(retained, retained.Annotations);
         Assert.Contains(ModelSnapshotMapper.Map(database).PeriodMeasures, value => value.Name == retained.Name);

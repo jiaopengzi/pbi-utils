@@ -96,7 +96,7 @@ internal static class ScaffoldSampleModel
         {
             if (calendar is null) return null;
             var field = name == "dates" ? "Dates" : name;
-            if (calendar.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
+            if (ScaffoldCalendarWriter.HasOptions(calendar))
             {
                 var mapping = ScaffoldCalendarWriter.ReadMapping(calendar).FirstOrDefault(value => value.Field == field);
                 return mapping is null ? null : calendar.Columns.OfType<TOM.DataColumn>().FirstOrDefault(column => column.SourceColumn == mapping.Name);

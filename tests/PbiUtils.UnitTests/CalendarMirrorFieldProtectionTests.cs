@@ -73,7 +73,7 @@ public sealed class CalendarMirrorFieldProtectionTests
         var table = database.Model.Tables["Calendar's data"];
         var mirror = database.Model.Tables["Mirror"];
         if (changed) mirror.Description = "用户修改";
-        else mirror.Annotations.Remove(mirror.Annotations[ModelConfigurationOwnership.Stamp]);
+        else mirror.Annotations.Remove(mirror.Annotations[ModelConfigurationOwnership.Version]);
         var before = TOM.JsonSerializer.SerializeObject(mirror);
         Assert.Null(CalendarGeneratedMirror.Find(table));
         ScaffoldCalendarWriter.Write(table, new("full", 2024, 2024, table.Name, Fields: [.. ScaffoldCalendarFields.Simple]), true, null, [], [], default);

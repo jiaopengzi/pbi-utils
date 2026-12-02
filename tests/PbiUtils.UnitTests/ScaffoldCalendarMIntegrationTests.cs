@@ -45,7 +45,7 @@ public sealed class ScaffoldCalendarMIntegrationTests : IDisposable
         Assert.DoesNotContain("DateTime.LocalNow", expression, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("PbiUtilsProjectRoot", expression, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(stage, "data", "Calendar.csv")));
-        Assert.Contains("function-m", table.Annotations.Single(annotation => annotation.Name == "PbiUtils.Configuration.Calendar.v1").Value, StringComparison.Ordinal);
+        Assert.Equal("function-m", ModelConfigurationOwnership.ReadSection(table.Annotations, "Calendar")?["StorageMode"]?.GetValue<string>());
     }
 
     /// <summary>新日期表按精确选择与编号偏好输出字段, 排序及源模板字节保持.</summary>
@@ -114,7 +114,8 @@ public sealed class ScaffoldCalendarMIntegrationTests : IDisposable
         Assert.Equal("calendar", ModelConfigurationOwnership.ReadRoles(database.Model).Roles["Independent"]);
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(database.Model.Tables["Independent"]));
         Assert.Equal("PbiUtilsCalendar", ScaffoldCalendarWriter.FunctionBinding(database.Model.Tables["Independent"])!.FunctionName);
-        Assert.Single(database.Model.Expressions, expression => expression.Annotations.Find("PbiUtils.Configuration.CalendarFunction.v1") is not null);
+        var function = Assert.Single(database.Model.Expressions, expression => ModelConfigurationOwnership.ReadSection(expression.Annotations, "CalendarFunction") is not null);
+        Assert.Equal("Independent", ModelConfigurationOwnership.ReadSection(function.Annotations, "CalendarFunction")?["TableName"]?.GetValue<string>());
     }
 
     /// <summary>只清理本测试生成的目录.</summary>

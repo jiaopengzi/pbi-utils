@@ -109,7 +109,7 @@ public sealed class ModelConfigurationCoverageTests : IDisposable
             if (change == "definition") ((TOM.MPartitionSource)table.Partitions[0].Source).Expression += "\n// manual";
             else
             {
-                table.Annotations.Remove(table.Annotations[ScaffoldCalendarWriter.OptionsAnnotation]);
+                ModelConfigurationOwnership.SetSection(table.Annotations, ScaffoldCalendarWriter.OptionsSection, null);
                 ModelConfigurationOwnership.Mark(table, table.Annotations);
             }
             TOM.TmdlSerializer.SerializeDatabaseToFolder(database, Path.Combine(modelRoot, "definition"));

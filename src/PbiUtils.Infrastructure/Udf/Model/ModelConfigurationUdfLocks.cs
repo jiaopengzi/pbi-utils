@@ -5,6 +5,7 @@
 // Description : 合并精确 UDF 安装锁、依赖与原始许可, 统一保存在完整模型注解.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -17,7 +18,7 @@ namespace PbiUtils.Infrastructure.Udf.Model;
 
 internal static partial class ModelConfigurationUdfLocks
 {
-    internal const string Annotation = "PbiUtils.Configuration.UdfLock.v1";
+    internal const string LockSection = "UdfLock";
     private sealed record LockDocument(int SchemaVersion, IReadOnlyList<ResolvedUdfFunction> Functions, IReadOnlyList<UdfPackageLock> Packages);
 
     /// <summary>读取当前安装锁并要求显式依赖数组; 可选目录摘要存在时必须为完整指纹.</summary>
@@ -37,8 +38,7 @@ internal static partial class ModelConfigurationUdfLocks
                     || item.CatalogBaseline is { } baseline && (baseline.Length != 64 || baseline.Any(character => !char.IsAsciiHexDigitLower(character))))) throw new JsonException();
             return new(value.Functions, value.Packages);
         }
-        catch (Exception error) when (error is JsonException or NotSupportedException)
-        { throw new AppException("CONFIGURATION_UDF_LOCK_INVALID", "既有 UDF 锁无效或版本未知, 原锁和许可保持", 3); }
+        catch (Exception error) when (error is JsonException or NotSupportedException) { throw InvalidLock(); }
     }
 
     /// <summary>合并已核验安装事实与本次精确闭包; 本地逻辑名换 tag 可更换内部 GUID, 不接管其他来源或未重解析的本地依赖.</summary>
@@ -113,7 +113,15 @@ internal static partial class ModelConfigurationUdfLocks
     /// <param name="model">宿主核验过的完整原模型或私有候选.</param>
     /// <returns>包含精确函数、版本、依赖与原始许可的安装锁; 未安装时为空.</returns>
     /// <exception cref="AppException">模型安装锁损坏或版本未知.</exception>
-    internal static UdfResolution FromModel(TOM.Model model) => model.Annotations.Find(Annotation) is { } value ? Read(value.Value) : new([], []);
+    internal static UdfResolution FromModel(TOM.Model model)
+    {
+        try
+        {
+            var value = ModelConfigurationOwnership.ReadSection(model.Annotations, LockSection);
+            return value is null ? new([], []) : Read(value.ToJsonString());
+        }
+        catch (JsonException) { throw InvalidLock(); }
+    }
 
     /// <summary>安装锁只证明已安装内容, 不授予恢复已删除、改名或人工改写函数的权限.</summary>
     internal static void VerifyInstalled(TOM.Model model, UdfResolution previous)
@@ -131,10 +139,12 @@ internal static partial class ModelConfigurationUdfLocks
     /// <param name="resolution">已核验来源、内容和依赖的精确安装集合.</param>
     internal static void PersistModel(TOM.Model model, UdfResolution resolution)
     {
-        if (model.Annotations.Find(LintRemovalAnnotation) is { } removal) model.Annotations.Remove(removal);
-        if (model.Annotations.Find(Annotation) is { } old) model.Annotations.Remove(old);
-        model.Annotations.Add(new TOM.Annotation { Name = Annotation, Value = Serialize(resolution) });
+        var payload = JsonNode.Parse(Serialize(resolution));
+        ModelConfigurationOwnership.SetSection(model.Annotations, LockSection, payload, removeSection: LintRemovalSection);
     }
 
     internal static string Serialize(UdfResolution resolution) => JsonSerializer.Serialize(new LockDocument(1, resolution.Functions, resolution.Packages), JsonSerializerOptions.Web);
+
+    /// <summary>报告无法核验的安装锁, 不以空锁继续覆盖函数或许可.</summary>
+    private static AppException InvalidLock() => new("CONFIGURATION_UDF_LOCK_INVALID", "既有 UDF 锁无效或版本未知, 原锁和许可保持", 3);
 }

@@ -299,7 +299,7 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.EndsWith("manual", File.ReadAllText(config), StringComparison.Ordinal);
     }
 
-    /// <summary>逐包安装将精确锁与原始许可保存在同一模型, 不产生附加配置文件或提交时重解析 latest.</summary>
+    /// <summary>逐包安装在同一模型持久化函数归属、精确锁与原始许可, 不生成附加配置文件或重解析 latest.</summary>
     [Fact]
     public async Task SequentialPackagesPreserveLocksLicensesAndNeverResolveLatestAtCommit()
     {
@@ -328,7 +328,16 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal(2, licenses.Length);
         Assert.Contains("License-PkgA", licenses); Assert.Contains("License-PkgB", licenses);
         using (var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(root, "project", "model", "model.bim"))))
-            Assert.Contains("License-PkgA", database.Model.Annotations["PbiUtils.Configuration.UdfLock.v1"].Value);
+        {
+            Assert.Contains("License-PkgA", ModelConfigurationOwnership.ReadSection(database.Model.Annotations, ModelConfigurationUdfLocks.LockSection)!.ToJsonString());
+            Assert.Null(database.Model.Annotations.Find("PbiUtils.Configuration.UdfLock.v1"));
+            Assert.All(database.Model.Functions, function =>
+            {
+                Assert.DoesNotContain(function.Annotations, annotation => annotation.Name is "PbiUtils.Configuration.v1" or "PbiUtils.Configuration.v2");
+                Assert.Equal(Product.ReleaseTag, function.Annotations["PbiUtils.Version"].Value);
+                Assert.Matches(@"\A[0-9a-f]{64}\z", function.Annotations["PbiUtils.UDF.SHA-256"].Value);
+            });
+        }
         Assert.False(Directory.Exists(Path.Combine(root, "project", "config")));
     }
 
@@ -521,7 +530,7 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(ModelSnapshotMapper.Map(current)), JsonSerializer.Serialize(ModelSnapshotMapper.Map(expected)));
         Assert.NotEqual(ModelConfigurationReadback.Fingerprint(expected), await ModelConfigurationReadback.FingerprintFileAsync(snapshot, default));
         ((TOM.MPartitionSource)expected.Model.Tables["销售"].Partitions[0].Source).Expression = ((TOM.MPartitionSource)current.Model.Tables["销售"].Partitions[0].Source).Expression;
-        expected.Model.Annotations.Add(new TOM.Annotation { Name = "PbiUtils.Configuration.UdfLock.v1", Value = "new-lock" });
+        ModelConfigurationUdfLocks.PersistModel(expected.Model, new([], []));
         Assert.NotEqual(ModelConfigurationReadback.Fingerprint(expected), await ModelConfigurationReadback.FingerprintFileAsync(snapshot, default));
     }
 
@@ -618,9 +627,14 @@ public sealed class ModelConfigurationTests : IDisposable
     {
         var entry = PbipFixture.Create(Path.Combine(root, "project"));
         var model = Path.Combine(root, "project", "model", "model.bim");
+        var lockPayload = ModelConfigurationUdfLocks.Serialize(new([], []));
         using (var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(model)))
         {
-            database.Model.Annotations.Add(new TOM.Annotation { Name = ModelConfigurationOwnership.RolesStamp, Value = text });
+            database.Model.Annotations.Add(new TOM.Annotation
+            {
+                Name = ModelConfigurationOwnership.Version,
+                Value = "{\"Version\":" + JsonSerializer.Serialize(Product.ReleaseTag) + ",\"Roles\":" + text + ",\"UdfLock\":" + lockPayload + "}"
+            });
             File.WriteAllText(model, TOM.JsonSerializer.SerializeDatabase(database));
         }
         var before = File.ReadAllBytes(model);
@@ -638,6 +652,7 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal("\n\"text\"", saved.Model.Measures.Single(measure => measure.Name == "owned").Expression);
         using var recovered = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(model));
         Assert.Empty(ModelConfigurationOwnership.ReadRoles(recovered.Model).Roles);
+        Assert.Equal(lockPayload, ModelConfigurationOwnership.ReadSection(recovered.Model.Annotations, ModelConfigurationUdfLocks.LockSection)!.ToJsonString());
     }
 
     /// <summary>外部删除/改名/编辑旧已装函数后刷新, 不能由旧锁在安装B时静默恢复A.</summary>
@@ -676,7 +691,7 @@ public sealed class ModelConfigurationTests : IDisposable
     private string ReadInstalledLock()
     {
         using var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(root, "project", "model", "model.bim")));
-        return database.Model.Annotations[ModelConfigurationUdfLocks.Annotation].Value;
+        return ModelConfigurationOwnership.ReadSection(database.Model.Annotations, ModelConfigurationUdfLocks.LockSection)!.ToJsonString();
     }
 
     private sealed class VersionPackages : IUdfPackageProvider

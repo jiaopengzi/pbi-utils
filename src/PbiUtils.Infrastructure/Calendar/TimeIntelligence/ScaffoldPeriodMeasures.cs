@@ -21,7 +21,7 @@ namespace PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 /// <summary>按每个所选基础度量替换已核验的期间输出, 缩减前核验确认及存活引用.</summary>
 internal static class ScaffoldPeriodMeasures
 {
-    private const string OriginAnnotation = "PbiUtils.TimeIntelligence.v1";
+    private const string OriginSection = "TimeIntelligence";
     private const int CurrentOriginSchemaVersion = 4;
     private sealed record StoredOrigin(int SchemaVersion, string BaseMeasure, string TemplateId, string? UnitMarker = null, bool EnableUnitMarker = false);
     /// <summary>经完整指纹和命名核验的输出角色, 供模型选项回读使用.</summary>
@@ -111,9 +111,8 @@ internal static class ScaffoldPeriodMeasures
             measure.DisplayFolder = value.Folder;
             // 已有非空说明作为度量元数据保留; 新建和重应用时统一补齐空白说明, 再核定归属指纹.
             if (string.IsNullOrWhiteSpace(measure.Description)) measure.Description = value.Description;
-            if (measure.Annotations.Find(OriginAnnotation) is { } old) measure.Annotations.Remove(old);
             var origin = new { SchemaVersion = CurrentOriginSchemaVersion, BaseMeasure = baseMeasure, value.TemplateId };
-            measure.Annotations.Add(new TOM.Annotation { Name = OriginAnnotation, Value = JsonSerializer.Serialize(origin) });
+            ModelConfigurationOwnership.SetSection(measure.Annotations, OriginSection, JsonSerializer.SerializeToNode(origin));
             if (configuration) ModelConfigurationOwnership.Mark(measure, measure.Annotations);
             changed.Add(table.Name);
         }
@@ -166,7 +165,7 @@ internal static class ScaffoldPeriodMeasures
     internal static OwnedPeriod[] ReadOwned(TOM.Model model) => [.. model.Tables.SelectMany(table => table.Measures)
         .Select(measure => ReadOrigin(measure)).OfType<OwnedPeriod>()];
 
-    /// <summary>角色注解必须包含在完整归属指纹内; 无角色注解的对象不推定为工具生成.</summary>
+    /// <summary>版本注解中的时间智能角色必须包含在完整归属指纹内; 缺少角色时不推定为工具生成.</summary>
     /// <param name="measure">当前模型具名度量.</param>
     /// <param name="inScope">写入时只要求核验本轮明确涉及的期间角色.</param>
     /// <param name="requireValid">明确请求的生成角色必须有效; 其他已失效的对象保留为普通度量.</param>
@@ -174,10 +173,8 @@ internal static class ScaffoldPeriodMeasures
     /// <exception cref="AppException">明确请求的归属指纹、模板、名称或版本失效.</exception>
     private static OwnedPeriod? ReadOrigin(TOM.Measure measure, Func<StoredOrigin, bool>? inScope = null, Func<StoredOrigin, bool>? requireValid = null)
     {
-        if (measure.Annotations.Find(OriginAnnotation) is not { Value: { } payload } || string.IsNullOrWhiteSpace(payload))
-            return null;
         StoredOrigin? origin;
-        try { origin = JsonSerializer.Deserialize<StoredOrigin>(payload); }
+        try { origin = ModelConfigurationOwnership.ReadSection(measure.Annotations, OriginSection)?.Deserialize<StoredOrigin>(); }
         catch (JsonException) { return null; }
         if (origin is null || string.IsNullOrWhiteSpace(origin.BaseMeasure) || inScope?.Invoke(origin) == false) return null;
         try

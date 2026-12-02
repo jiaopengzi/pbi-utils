@@ -36,10 +36,10 @@ public static class CalendarProgramPlanner
         }
         var prior = table is null ? [] : freshBuiltin && table.Name == "Calendar" ? BuiltinColumns(table, options)
             : replacement is not null ? [replacement.Key] : ScaffoldCalendarWriter.CaptureOutput(table, new HashSet<string>(StringComparer.Ordinal)).Columns;
-        var mapping = CalendarColumnPlanner.PlanColumns(options, prior,
-            requiredFields: replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null
-                ? CalendarColumnProtection.RequiredFields(table) : null);
-        if (replacement is null && table?.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null)
+        var required = replacement is null && table is not null && ScaffoldCalendarWriter.HasOptions(table)
+            ? CalendarColumnProtection.RequiredFields(table) : null;
+        var mapping = CalendarColumnPlanner.PlanColumns(options, prior, requiredFields: required);
+        if (required is not null && table is not null)
             _ = CalendarColumnRename.Prepare(table, options, prior, mapping, token);
         var binding = replacement is not null ? replacement.Binding : table is null ? null : ScaffoldCalendarWriter.FunctionBinding(table);
         var program = ScaffoldCalendarM.Compile(options, mapping.Select(value => new ScaffoldCalendarColumn(value.SourceColumn, value.Field)).ToArray(),
@@ -122,7 +122,7 @@ public static class CalendarProgramPlanner
     internal static void RequireSingleBinding(TOM.Model model, TOM.Table? table, ModelConfigurationCalendarFunction? binding, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (model.Tables.Any(value => value != table && value.Annotations.Find(ScaffoldCalendarWriter.OptionsAnnotation) is not null))
+        if (model.Tables.Any(value => value != table && ScaffoldCalendarWriter.HasOptions(value)))
             throw new AppException("CONFIGURATION_CALENDAR_FUNCTION_CONFLICT", "固定日期函数只能绑定一张日期表, 请配置已有日期表", 3);
         if (binding is not null && binding.FunctionName != ScaffoldCalendarM.FunctionName) throw Conflict();
     }

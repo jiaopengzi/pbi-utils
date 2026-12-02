@@ -210,7 +210,7 @@ internal static class ModelConfigurationMutation
             if (changedTables.Contains(table.Name))
                 ModelConfigurationOwnership.Mark(table, table.Annotations, includeChildren: request.Measures is null || priorTablesForSample?.Contains(table) == false);
         if (roles.Count > 0 || ownership.Roles.Count > 0 || plan.Assets.Count > 0
-            || ModelConfigurationOwnership.IsTemplateOnly(request) && model.Annotations.Find(ModelConfigurationOwnership.RolesStamp) is not null)
+            || ModelConfigurationOwnership.IsTemplateOnly(request) && ModelConfigurationOwnership.HasRoles(model))
         {
             var assets = new Dictionary<string, string>(ownership.Assets, StringComparer.Ordinal);
             foreach (var asset in plan.Assets)
