@@ -326,11 +326,11 @@ it("新增较低tag立即定位权威保存版本, 重复tag失败保留原记�
         },
         { flush: "sync" },
     )
-    await local.save()
+    expect(await local.save()).toBe("version")
     stop()
     expect(state.locals.value).toEqual(before)
     expect(state.editor.value).toBe(true)
     expect(state.definition.version).toBe("1.0.0")
     expect(state.lastErrorCode.value).toBe("UDF_LOCAL_VERSION_EXISTS")
-    expect(errors).toEqual([state.error.value])
+    expect(errors).toEqual([])
 })

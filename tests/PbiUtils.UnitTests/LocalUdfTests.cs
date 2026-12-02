@@ -15,6 +15,21 @@ namespace PbiUtils.UnitTests;
 /// <summary>隔离临时目录中的真实文件回归.</summary>
 public sealed class LocalUdfTests
 {
+    /// <summary>TOM 拒绝的定义以稳定的字段错误返回并且不写入本地函数.</summary>
+    [Fact]
+    public async Task InvalidTmdlReturnsDefinitionErrorBeforeWriting()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pbi-udf-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new LocalUdfStore(root);
+            var failure = await Assert.ThrowsAsync<AppException>(() => store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1\rInvalid continuation", "", []), default));
+            Assert.Equal("UDF_DEFINITION_INVALID", failure.Code);
+            Assert.Empty(await store.ListAsync(default));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     /// <summary>逐段校验精确 SemVer 后才创建或修改本地函数, 拒绝时保持已保存定义与目录内容.</summary>
     [Fact]
     public async Task ValidatesSemVerIdentifiersBeforeWriting()

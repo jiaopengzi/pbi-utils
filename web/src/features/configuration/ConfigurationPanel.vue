@@ -43,7 +43,6 @@ const {
     periodRemoval,
     finishPeriodRemoval,
     childBusy,
-    udfValid,
     dialog,
 } = useConfiguration(props, emit, root)
 </script>
@@ -121,16 +120,15 @@ const {
                     :measure-config-unavailable-reason="context?.measureConfigUnavailableReason"
                     model-configuration
                     @busy="childBusy = $event"
-                    @udf-validity="udfValid = $event"
                     @dialog="dialog = $event"
                     @measure-mode="selectMeasureMode"
                 >
                     <template #actions="{ operation, canSubmit }">
                         <el-button
                             type="primary"
-                            :disabled="!canApply(operation) || canSubmit === false"
+                            :disabled="!canApply(operation, canSubmit)"
                             :class="{ 'operation-lock': locked && canWrite }"
-                            @click="apply(operation)"
+                            @click="apply(operation, canSubmit)"
                             ><UiIcon v-if="operation === 'udfs'" name="upload" monochrome />{{
                                 t(`configuration.apply${operation[0]!.toUpperCase()}${operation.slice(1)}`)
                             }}</el-button

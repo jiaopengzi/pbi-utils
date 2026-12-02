@@ -71,8 +71,6 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
     const auxiliaryQueries = shallowRef<TemplateQueryDefinition[]>([])
     const definitions = ref<ScaffoldPeriodTemplate[]>([])
     const defaults = ref<TemplateMeasureDefinition[]>([])
-    // 目录刷新后的失效选择仅能重新核验, 不能借模型最终动作静默解析新稳定版本.
-    const udfValid = ref(false)
     const canWrite = computed(() => context.value?.canWrite === true && !hasPendingModelUpdate(context.value.project) && !hasPendingModelUpdate(props.project))
     /** 判定宿主上下文是否仍对应当前模型和保存事实, 不把模型基线相同推定为配置文件未变化. */
     function hasCurrentContext(): boolean {
@@ -97,7 +95,6 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
     }
     /** 按宿主目标隔离输入并返回是否撤销已生成的基础度量选择; replaceMeasures 仅供显式重读, submittedMode 仅供已核同目标的成功回执. */
     function bind(value: ConfigurationContext, replaceMeasures = false, submittedMode?: TemplateMeasureMode, applied?: ConfigurationOperation): boolean {
-        if (context.value?.targetId !== value.targetId) udfValid.value = false
         context.value = value
         contextRevision = cache.revision.value
         let saved = drafts.get(value.targetId)
@@ -149,7 +146,6 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         draft,
         auxiliaryQueries,
         definitions,
-        udfValid,
         canWrite,
         previewContext,
         revision: cache.revision,

@@ -17,6 +17,8 @@ import type { UdfSelection } from "@/features/scaffold/contracts"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
 import UdfLocalManager from "@/features/scaffold/UdfLocalManager.vue"
 import UdfFunctionRow from "@/features/scaffold/UdfFunctionRow.vue"
+import { t } from "@/i18n"
+import { expectConsoleWarnings } from "../../support/testDiagnostics"
 const cleanup: (() => void)[] = []
 afterEach(() => {
     cleanup.splice(0).forEach((close) => close())
@@ -166,4 +168,68 @@ it("本地描述使用 Markdown 编辑器, 保存与重开保留多行原文, �
     await dialogButton("取消").trigger("click")
     await flushPromises()
     expect((await bridge.request("udf.localGet", { id: saved.id }).promise).definition.description).toBe(description)
+})
+
+it("本地定义与依赖字段各自提示错误, 修正后才发送保存", async () => {
+    const { request, wrapper } = await fixture()
+    await dialogButton("新建本地函数").trigger("click")
+    await flushPromises()
+    const dialog = document.querySelector('[role="dialog"][aria-label="新建本地函数"]')!
+    await expectConsoleWarnings([["async-validator:", [t("scaffold.localNameFormat")]]], () =>
+        new DOMWrapper(dialog.querySelectorAll<HTMLInputElement>(".el-input__inner")[0]!).setValue("大事发生"),
+    )
+    await expectConsoleWarnings([["async-validator:", [t("scaffold.localVersionFormat")]]], () =>
+        new DOMWrapper(dialog.querySelectorAll<HTMLInputElement>(".el-input__inner")[1]!).setValue("1.0.0-01"),
+    )
+    await dialogButton("添加").trigger("click")
+    request.mockClear()
+    await expectConsoleWarnings(
+        ["localNameFormat", "localVersionFormat", "localExpressionRequired", "localDependencyPackage", "localVersionFormat", "localDependencyFunction"].map(
+            (key) => ["async-validator:", [t(`scaffold.${key}`)]],
+        ),
+        async () => {
+            await dialogButton("保存").trigger("click")
+            await flushPromises()
+        },
+    )
+    const invalidLabels = [...dialog.querySelectorAll(".el-form-item.is-error .el-form-item__label")].map((label) => label.textContent?.trim())
+    expect(invalidLabels).toEqual(["名称", "版本", "DAX 定义", "包 ID", "版本", "完整函数名"])
+    expect(request.mock.calls.some(([method]) => method === "udf.localSave")).toBe(false)
+    expect(document.querySelector(".el-message--error")).toBeNull()
+
+    await dialogButton(t("scaffold.remove")).trigger("click")
+    const inputs = dialog.querySelectorAll<HTMLInputElement>(".el-input__inner")
+    await new DOMWrapper(inputs[0]!).setValue("Local.FieldValidation")
+    await new DOMWrapper(inputs[1]!).setValue("1.0.0-rc.1+build.01")
+    await wrapper
+        .findAllComponents(CodeEditor)
+        .find((editor) => editor.props("language") === "dax")!
+        .setValue("() => 1")
+    await dialogButton("保存").trigger("click")
+    await flushPromises()
+    expect(request.mock.calls.filter(([method]) => method === "udf.localSave")).toHaveLength(1)
+    expect(request.mock.calls.find(([method]) => method === "udf.localSave")?.[1]).toMatchObject({
+        definition: { name: "Local.FieldValidation", version: "1.0.0-rc.1+build.01", description: "", dependencies: [] },
+    })
+})
+
+it("宿主拒绝同名同版本后在版本字段显示错误, 保留本地定义草稿", async () => {
+    const { request, wrapper } = await fixture()
+    await dialogButton("新建本地函数").trigger("click")
+    await flushPromises()
+    const dialog = document.querySelector('[role="dialog"][aria-label="新建本地函数"]')!
+    const [name, version] = dialog.querySelectorAll<HTMLInputElement>(".el-input__inner")
+    await new DOMWrapper(name!).setValue("Local.Managed")
+    await new DOMWrapper(version!).setValue("1.9.0")
+    await wrapper
+        .findAllComponents(CodeEditor)
+        .find((editor) => editor.props("language") === "dax")!
+        .setValue("() => 1")
+    request.mockClear()
+    await dialogButton("保存").trigger("click")
+    await flushPromises()
+    expect(request.mock.calls.filter(([method]) => method === "udf.localSave")).toHaveLength(1)
+    await vi.waitFor(() => expect(version!.closest(".el-form-item")?.querySelector(".el-form-item__error")?.textContent).toContain("已存在同名"))
+    expect(name!.value).toBe("Local.Managed")
+    expect(document.querySelector(".el-message--error")).toBeNull()
 })

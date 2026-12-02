@@ -97,16 +97,9 @@ export function useLocalUdfLibrary(state: UdfState, requests: UdfRequests, commi
         )
         editor.value = true
     }
-    /** 保存前检查 UTF-8 长度, 宿主独立执行严格 schema 和基线验证. */
-    async function save(): Promise<void> {
-        if (!definition.name.trim() || !definition.version.trim() || !definition.expression.trim()) {
-            error.value = t("scaffold.invalid")
-            return
-        }
-        if (new TextEncoder().encode(definition.expression).length > 32768) {
-            error.value = t("scaffold.functionSize")
-            return
-        }
+    /** 保存已通过表单校验的草稿; 宿主复核身份、定义和基线, 可定位的错误交回字段. */
+    async function save(): Promise<"version" | "expression" | undefined> {
+        if (!editor.value || state.busy.value || state.lifecycle.disposed) return undefined
         const value = await call(
             "udf.localSave",
             {
@@ -114,7 +107,7 @@ export function useLocalUdfLibrary(state: UdfState, requests: UdfRequests, commi
                 definition: JSON.parse(JSON.stringify(definition)) as LocalUdfDefinition,
             },
             false,
-            ["UDF_LOCAL_VERSION_EXISTS"],
+            ["UDF_LOCAL_VERSION_EXISTS", "UDF_DEFINITION_INVALID"],
         )
         if (value) {
             // 权威写入回执立即替换可用条目, 后续全量复读失败或延迟不能让旧版本继续可选.
@@ -124,7 +117,11 @@ export function useLocalUdfLibrary(state: UdfState, requests: UdfRequests, commi
             model.value = model.value.filter((item) => item.source !== "local" || item.packageId !== value.id)
             await nextTick()
             await listLocal()
-        } else if (state.lastErrorCode.value === "UDF_LOCAL_VERSION_EXISTS") error.value = t("scaffold.localVersionExists")
+        } else if (!state.lifecycle.disposed) {
+            if (state.lastErrorCode.value === "UDF_LOCAL_VERSION_EXISTS") return "version"
+            if (state.lastErrorCode.value === "UDF_DEFINITION_INVALID") return "expression"
+        }
+        return undefined
     }
     /** 删除仅使用确认时冻结的 ID/基线, 成功后取消相关选择. */
     async function remove(): Promise<void> {

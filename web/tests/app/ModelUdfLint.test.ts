@@ -8,9 +8,11 @@
 import { expect, it, vi } from "vitest"
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { markRaw } from "vue"
-import { BridgeClient, type ProjectSnapshot, type UdfLintResult } from "@/bridge/client"
+import { BridgeClient, type Methods, type ProjectSnapshot, type UdfLintResult } from "@/bridge/client"
+import { ConfigurationMock } from "@/bridge/configurationMock"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
+import ModelPanel from "@/app/ModelPanel.vue"
 import ModelUdfLint from "@/app/ModelUdfLint.vue"
 
 /** 建立可控宿主分析响应; desktop 启用同目标父级快照回传, 不分析真实模型也不调用真实保存. */
@@ -63,7 +65,7 @@ function setup(desktop = false) {
     }
 }
 
-it("分析只读展示准确候选, 取消预览没有模型修改", async () => {
+it("分析只读展示准确候选和删除确认, 取消预览没有模型修改", async () => {
     const { wrapper, request, reply, result, cleanup } = setup()
     try {
         expect(request).not.toHaveBeenCalled()
@@ -72,6 +74,8 @@ it("分析只读展示准确候选, 取消预览没有模型修改", async () =>
         await flushPromises()
         expect(request.mock.calls[0]).toEqual(["model.udfLint", { projectId: result.projectId, baselineId: result.baselineId }])
         expect(wrapper.findAll("li").map((item) => item.text())).toEqual(result.unused)
+        expect(wrapper.findAll("button").find((button) => button.text() === "确认删除并保存")?.element.disabled).toBe(false)
+        expect(document.querySelector(".el-message")).toBeNull()
         await wrapper
             .findAll("button")
             .find((button) => button.text() === "取消")!
@@ -80,6 +84,100 @@ it("分析只读展示准确候选, 取消预览没有模型修改", async () =>
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
     } finally {
         cleanup()
+    }
+})
+
+it("模型页 Lint 删除后保留来源草稿并可按新基线重新导入同一 UDF", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const catalog = await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
+    const names = ["Mock.Sample.First", "Mock.Sample.Second"]
+    const original: ProjectSnapshot = {
+        ...structuredClone(previewProject),
+        projectPath: "model://lint-reimport",
+        connection: { kind: "desktop", label: "Desktop", instanceId: "lint-reimport" },
+        model: { ...structuredClone(previewProject.model), functions: names.map((name) => ({ name, expression: "() => 1", description: "" })) },
+    }
+    const configuration = new ConfigurationMock()
+    let current = original
+    const fallback: BridgeClient["request"] = bridge.request.bind(bridge)
+    const intercept: BridgeClient["request"] = <M extends keyof Methods>(method: M, params: Methods[M]["params"]) => {
+        let result: unknown
+        if (method === "project.inspect") result = current
+        else if (method === "configuration.context") result = configuration.context("current", current)
+        else if (method === "model.udfLint")
+            result = { projectId: original.projectId, baselineId: original.baselineId, unused: names, totalCount: 2, complete: true }
+        else if (method === "model.edit") {
+            current = {
+                ...original,
+                baselineId: "lint-deleted",
+                model: { ...original.model, functions: [] },
+                saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: true, message: "Desktop model committed" },
+            }
+            result = current
+        } else if (method === "configuration.apply") {
+            current = { ...current, baselineId: "udf-reimported", model: original.model }
+            result = configuration.context("current", current)
+        } else return fallback(method, params)
+        return { id: method, promise: Promise.resolve(result as Methods[M]["result"]) }
+    }
+    const request = vi.spyOn(bridge, "request").mockImplementation(intercept)
+    const wrapper = mount(ModelPanel, {
+        attachTo: document.body,
+        props: { bridge, project: current, initialTab: "udf", onUpdated: (project) => void wrapper.setProps({ project }) },
+    })
+    const button = (label: string) => wrapper.findAll("button").find((item) => item.text() === label)!
+    const packageCheckbox = () => wrapper.get('.udf-library-card input[type="checkbox"]')
+    const importButton = () => button("导入所选 UDF")
+    try {
+        await flushPromises()
+        await packageCheckbox().setValue(true)
+        await flushPromises()
+        expect(
+            wrapper
+                .get(".udf-selected")
+                .findAll("li")
+                .map((item) => item.text()),
+        ).toEqual(names)
+        expect(importButton().attributes("disabled")).toBeUndefined()
+
+        await button("Lint · 清理未使用 UDF").trigger("click")
+        await flushPromises()
+        const dialog = new DOMWrapper(document.body).findAll('[role="dialog"]').find((item) => item.text().includes("预览未使用的 UDF"))!
+        expect(dialog.findAll("li").map((item) => item.text())).toEqual(names)
+        await dialog
+            .findAll("button")
+            .find((item) => item.text() === "确认删除并保存")!
+            .trigger("click")
+        await flushPromises()
+        const deletion = request.mock.calls.find(([method]) => method === "model.edit")?.[1] as { value: string } | undefined
+        expect(JSON.parse(deletion?.value ?? "null")).toEqual({ projectId: original.projectId, baselineId: original.baselineId, names })
+        expect(wrapper.props("project")).toMatchObject({ baselineId: "lint-deleted", model: { functions: [] } })
+        expect(
+            wrapper
+                .get(".udf-selected")
+                .findAll("li")
+                .map((item) => item.text()),
+        ).toEqual(names)
+
+        await packageCheckbox().setValue(false)
+        await flushPromises()
+        await packageCheckbox().setValue(true)
+        await flushPromises()
+        expect(importButton().attributes("disabled")).toBeUndefined()
+        expect(request.mock.calls.some(([method]) => method === "configuration.apply")).toBe(false)
+        await importButton().trigger("click")
+        await flushPromises()
+        const applications = request.mock.calls.filter(([method]) => method === "configuration.apply")
+        expect(applications).toHaveLength(1)
+        expect(applications[0]?.[1]).toMatchObject({
+            baselineId: "lint-deleted",
+            section: "udfs",
+            request: { udfs: [{ source: "daxlib", packageId: "mock.sample", functions: names, catalogBaseline: catalog.baseline }] },
+        })
+        expect(wrapper.props("project").model.functions.map(({ name }) => name)).toEqual(names)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
     }
 })
 

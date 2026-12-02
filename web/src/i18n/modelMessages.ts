@@ -15,7 +15,6 @@ export const modelMessages = {
         "model.udfLintNone": "没有发现模型内未使用的 UDF.",
         "model.udfLintTitle": "预览未使用的 UDF",
         "model.udfLintSummary": "模型共 {total} 个函数, 以下 {count} 个未被模型内 DAX 引用.",
-        "model.udfLintConfirm": "确认后将删除以上全部函数并直接更新当前模型或 TMDL，不自动备份或刷新数据。请先核实外部查询和报表是否仍使用它们。",
         "model.udfLintLimit": "完整清理集合超过单次请求的名称数量、字符或 64 KiB 安全上限, 已禁止提交, 未删除任何函数.",
         "model.udfLintDelete": "确认删除并保存",
         "model.udfLintProcessing": "正在分析 UDF",
@@ -275,8 +274,6 @@ export const modelMessages = {
         "model.udfLintNone": "No UDFs unused within this model were found.",
         "model.udfLintTitle": "Review unused UDFs",
         "model.udfLintSummary": "Total functions: {total}. Unreferenced by model DAX: {count}.",
-        "model.udfLintConfirm":
-            "Confirm to delete all functions listed and update the current model or TMDL directly, without automatic backups or data refresh. Check external queries and reports before continuing.",
         "model.udfLintLimit": "The complete cleanup set exceeds the name count, text or 64 KiB request limit. Submission is blocked. Nothing has been deleted.",
         "model.udfLintDelete": "Delete and save",
         "model.udfLintProcessing": "Analyzing UDFs",

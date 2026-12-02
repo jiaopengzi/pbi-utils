@@ -41,7 +41,6 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         draft,
         auxiliaryQueries,
         definitions,
-        udfValid,
         canWrite,
         previewContext,
         revision,
@@ -89,8 +88,12 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         const recovery = hasPendingModelUpdate(project) ? hostText(project?.saveResult?.message) || t(configurationRecoveryKey(project)) : ""
         return message === recovery ? "" : message
     })
-    /** 每个内部动作单独核验开启状态, 时间智能不借用日期表开关或其他段草稿. */
-    function canApply(operation: ConfigurationOperation): boolean {
+    /** 核验该段的开启状态与写入条件. UDF 直接使用步骤提供的目录有效性, 模型回读不重置目录校验.
+     * @param operation 本次应用的配置段.
+     * @param udfCanSubmit UDF 步骤当前的目录校验结果, 仅导入 UDF 时需要.
+     * @returns 当前动作可以发起时为 true.
+     */
+    function canApply(operation: ConfigurationOperation, udfCanSubmit?: boolean): boolean {
         return (
             (operation === props.section || (props.section === "calendar" && operation === "periods")) &&
             !locked.value &&
@@ -100,7 +103,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             (operation !== "auxiliary" ||
                 (hasCurrentContext() && !auxiliaryTableIssue({ ...draft.value, templateQueryDefinitions: auxiliaryQueries.value }))) &&
             (operation !== "measures" || canApplyMeasureMode(context.value)) &&
-            (operation !== "udfs" || !draft.value.udfs.some((item) => item.source !== "local") || udfValid.value) &&
+            (operation !== "udfs" || udfCanSubmit === true) &&
             (operation !== "sample" || context.value?.canGenerateSample === true)
         )
     }
@@ -249,10 +252,13 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             if (!disposed && own === generation) context.value = undefined
         }
     }
-    /** 应用 operation 对应的独立配置段, 先读权威上下文并核同目标和新目录; 其他草稿不参与校验, 刷新失败或取消不提交, 目标核验和提交后回读仍由宿主编排. */
-    async function apply(operation: ConfigurationOperation): Promise<void> {
+    /** 应用独立配置段. 先读取权威上下文并核验目标, 刷新失败或取消时结束本次操作.
+     * @param operation 本次应用的配置段, 其他草稿不参与校验.
+     * @param udfCanSubmit 发起动作时 UDF 步骤的目录校验结果, 宿主提交前再次核验精确选择.
+     */
+    async function apply(operation: ConfigurationOperation, udfCanSubmit?: boolean): Promise<void> {
         const previous = context.value
-        if (!previous || !canApply(operation)) return
+        if (!previous || !canApply(operation, udfCanSubmit)) return
         const requestedMeasureMode = draft.value.measuresMode
         const measureRevision = draft.value.measureConfigurationRevision
         const own = ++generation
@@ -503,7 +509,6 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         finish,
         t,
         childBusy,
-        udfValid,
         dialog,
     }
 }

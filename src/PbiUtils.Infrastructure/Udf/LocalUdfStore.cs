@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 本地函数的稳定 ID、跨进程锁、基线复核及原子存储.
 
+using Microsoft.AnalysisServices.Tabular.Tmdl;
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Diagnostics;
 using System.Security.Cryptography;
@@ -111,12 +112,21 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         UserDataStore.Write(path, bytes);
         return new(id, Hash(bytes), definition);
     }
+    /// <summary>校验本地定义及 TOM 元数据, 文档格式错误返回字段错误, 其他异常沿原路径反馈.</summary>
+    /// <param name="definition">待写入或读取的完整本地函数定义.</param>
     private static void Validate(LocalUdfDefinition definition)
     {
         UdfValidation.LocalDefinition(definition);
-        var parsed = DaxLibPackageReader.ParseFunctions("function '" + definition.Name.Replace("'", "''", StringComparison.Ordinal) + "' =\n" +
-            string.Join('\n', definition.Expression.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => "\t\t" + line)));
-        if (parsed.Count != 1 || parsed[0].Name != definition.Name) throw new AppException("UDF_DEFINITION_INVALID", "本地函数元数据格式无效");
+        try
+        {
+            var parsed = DaxLibPackageReader.ParseFunctions("function '" + definition.Name.Replace("'", "''", StringComparison.Ordinal) + "' =\n" +
+                string.Join('\n', definition.Expression.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => "\t\t" + line)));
+            if (parsed.Count != 1 || parsed[0].Name != definition.Name) throw new AppException("UDF_DEFINITION_INVALID", "本地函数元数据格式无效");
+        }
+        catch (Exception error) when (error is TmdlFormatException or TmdlSerializationException || error is AppException { Code: "UDF_PACKAGE_INVALID" })
+        {
+            throw new AppException("UDF_DEFINITION_INVALID", "本地函数元数据格式无效");
+        }
     }
     private static void CheckBaseline(LocalUdfEntry entry, string baseline) { if (entry.Baseline != baseline) throw new AppException("UDF_BASELINE_CHANGED", "本地函数已改变, 请重新读取"); }
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

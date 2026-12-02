@@ -17,7 +17,6 @@ useMessageNotices("model-udf-lint", () => [
     !!error.value && { key: "error", message: error.value, type: "error" },
     !!result.value && !result.value.complete && { key: "incomplete", message: t("model.udfLintUnknown") },
     !!result.value?.complete && !result.value.unused.length && { key: "none-unused", message: t("model.udfLintNone"), type: "info" },
-    dialog.value && { key: "confirm", message: t("model.udfLintConfirm") },
     dialog.value && !withinBudget.value && { key: "limit", message: t("model.udfLintLimit") },
 ])
 </script>
