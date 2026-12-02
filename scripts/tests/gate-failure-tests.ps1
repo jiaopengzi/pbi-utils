@@ -327,7 +327,7 @@ try {
                 $manifest = Get-Content -LiteralPath (Join-Path $case.Published 'manifest.json') -Raw | ConvertFrom-Json
                 $paths = @($manifest.files | ForEach-Object { $_.file } | Sort-Object)
                 $expectedPaths = @('pbi-utils.exe', 'pbi-utils.dll', 'pbi-utils.deps.json', 'pbi-utils.runtimeconfig.json', 'PbiUtils.Host.exe', 'PbiUtils.Host.dll', 'PbiUtils.Host.deps.json', 'PbiUtils.Host.runtimeconfig.json')
-                $expectedPaths += @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')
+                $expectedPaths += @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')
                 if ($dotNetMode -eq 'with-dotnet') { $expectedPaths += @('coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll') }
                 $expectedPaths = $expectedPaths | Sort-Object
                 Assert-Gate (($paths -join '|') -ceq ($expectedPaths -join '|')) "$mode 已交付清单必须包含选中模式的完整文件集合"

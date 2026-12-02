@@ -83,7 +83,7 @@ function New-Payload([string]$Directory) {
     }
     [IO.File]::WriteAllText((Join-Path $app 'web/index.html'), 'isolated page')
     $null = [IO.Directory]::CreateDirectory((Join-Path $app 'licenses'))
-    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         [IO.File]::WriteAllText((Join-Path $app $license), "isolated license $license")
     }
     foreach ($name in @('Install-Application.ps1', 'Installation.psm1', 'InstallationPayload.psm1', 'InstallationShell.psm1', 'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1')) { [IO.File]::WriteAllText((Join-Path $payload "maintenance/$name"), 'isolated maintenance') }
@@ -285,7 +285,7 @@ try {
     $null = Invoke-PbiApplicationInstallation -Operation Install -InstallRoot $scenario.Root -PayloadRoot $payload -Adapters $adapters
     Assert ([IO.File]::Exists((Join-Path $scenario.Root 'app/PbiUtils.Desktop.exe'))) '快捷方式冲突不得阻止真实文件事务交付程序'
     Assert ([IO.File]::Exists((Join-Path $scenario.Root 'maintenance/installation-state.json'))) '文件事务必须记录安装身份'
-    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         Assert ([IO.File]::ReadAllText((Join-Path $scenario.Root "app/$license")) -ceq "isolated license $license") '真实 Shell 事务完成后仍须保留完整许可文件供安装目录访问'
     }
     Assert ((Get-FileHash -LiteralPath $scenario.Start).Hash -ceq $foreignHash -and [IO.File]::Exists($scenario.Desktop)) '文件事务必须保留外部入口并创建自有入口'

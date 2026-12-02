@@ -167,7 +167,7 @@ function Update-PbiLicenseCatalog([string]$RepositoryRoot) {
     foreach ($key in $packages.Keys | Sort-Object) {
         $null = Get-PbiNugetLicenseComponent $root $key $packages[$key] $catalog
     }
-    $null = @(Get-PbiNpmLicenseComponents $root $catalog)
+    # 前端生产包的完整许可在构建取得实际模块记录后验证; 此处已核对用于生成运行时代码的工具原文.
     foreach ($entry in @($catalog.resources) + @($catalog.packages)) { $null = @(Get-PbiCatalogDocuments $root $entry) }
 
     $updated = $catalog | ConvertTo-Json -Depth 30

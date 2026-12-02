@@ -218,7 +218,7 @@ try {
     $sharedManifest = Get-Content -LiteralPath (Join-Path $published 'manifest.json') -Raw | ConvertFrom-Json
     $licenseCalls = @(Get-Content -LiteralPath (Join-Path $sandbox 'license-stub-calls.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
     Assert ($licenseCalls.Count -eq 1 -and $licenseCalls[0].scope -ceq 'All') 'Debug All 发布必须恰好一次按当前范围生成许可'
-    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         $entry = @($sharedManifest.files | Where-Object { $_.file -ceq $license })
         Assert ($entry.Count -eq 1 -and $entry[0].sha256 -ceq (Get-FileHash -LiteralPath (Join-Path $published $license)).Hash) 'Debug 发布须将本轮许可完整纳入交付清单'
     }
@@ -248,8 +248,15 @@ try {
         $null = Assert-PbiPublishedArtifacts $published
     } finally { $script:ConflictingDependency = $false }
     $script:IncludeRemovedResource = $false
+    $retiredLicenseDirectory = Join-Path $published 'licenses/unused-license/old-version'
+    $unrelatedDirectory = Join-Path $published 'unrelated-empty/child'
+    $null = New-Item -ItemType Directory -Path $retiredLicenseDirectory, $unrelatedDirectory -Force
+    Set-Content -LiteralPath (Join-Path $retiredLicenseDirectory 'license.txt') -Value 'superseded license'
     Build 'All'
     Assert (!(Test-Path -LiteralPath (Join-Path $published 'removed-resource.dll'))) '连续发布必须删除上一轮已移除资源'
+    Assert (!(Test-Path -LiteralPath (Join-Path $published 'licenses/unused-license'))) '成功交付应清除已空的多级许可子目录'
+    Assert (Test-Path -LiteralPath (Join-Path $published 'licenses/manifest.json') -PathType Leaf) '保留许可根目录和本轮许可文件'
+    Assert (Test-Path -LiteralPath $unrelatedDirectory -PathType Container) '空目录清理不得影响 licenses 以外的目录'
     Build 'Core' 'Debug'
     Assert (!(Test-Path -LiteralPath (Join-Path $published 'PbiUtils.Desktop.exe')) -and !(Test-Path -LiteralPath (Join-Path $published 'PbiUtils.Desktop.dll'))) 'All 到 Core 必须删除桌面入口与程序集'
     Assert (@(Get-PbiPublishFiles (Join-Path $published 'web')).Count -eq 0) 'All 到 Core 不得混入前端文件, 允许保留已打开的空目录'
@@ -383,20 +390,35 @@ public static class PbiPublishTestDirectoryLock
             $null = Assert-PbiPublishedArtifacts $published
         } finally { $directoryLock.Dispose() }
     }
+    $lockedLicenseDirectory = Join-Path $published 'licenses/locked-empty'
+    $null = New-Item -ItemType Directory -Path $lockedLicenseDirectory
+    $oldLicenseManifest = Get-Item -LiteralPath (Join-Path $published 'manifest.json')
+    $oldLicenseManifest.LastWriteTimeUtc = $unchangedStamp
+    $directoryLock = [PbiPublishTestDirectoryLock]::Open($lockedLicenseDirectory)
+    try {
+        try { Build 'Core'; throw '许可目录清理单独失败时应报错' }
+        catch { Assert ($_.Exception.Message -like '*发布文件已交付*许可空目录清理失败*') '许可目录清理失败应明确报告新发布文件状态' }
+        Assert (Test-Path -LiteralPath $lockedLicenseDirectory -PathType Container) '保留被占用的许可目录'
+        Assert ((Get-Item -LiteralPath (Join-Path $published 'manifest.json')).LastWriteTimeUtc -ne $unchangedStamp) '清理失败不得回滚已交付清单'
+        $null = Assert-PbiPublishedArtifacts $published
+    } finally { $directoryLock.Dispose() }
+    Build 'Core'
+    Assert (!(Test-Path -LiteralPath $lockedLicenseDirectory)) '占用解除后应在下一次交付清除残留许可目录'
     $manifestBefore = Get-Content -LiteralPath (Join-Path $published 'manifest.json') -Raw
 
     # 在写入新清单后注入失败, 验证已覆盖、已删除及新增文件均按旧快照恢复.
-    $retired = Join-Path $published 'retired.dll'
+    $retired = Join-Path $published 'licenses/retired-after-validation/retired.txt'
+    $null = New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($retired))
     Set-Content -LiteralPath $retired -Value 'old file restored on failure'
     $manifest = $manifestBefore | ConvertFrom-Json
-    $manifest.files += @{ file = 'retired.dll'; sha256 = (Get-FileHash -LiteralPath $retired).Hash }
+    $manifest.files += @{ file = 'licenses/retired-after-validation/retired.txt'; sha256 = (Get-FileHash -LiteralPath $retired).Hash }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $published 'manifest.json') -Encoding utf8
     $manifestBefore = Get-Content -LiteralPath (Join-Path $published 'manifest.json') -Raw
     $rollbackStage = Join-Path (Split-Path $published -Parent) ('.pbi-utils-publish-' + [Guid]::NewGuid().ToString('N'))
     Copy-Item -LiteralPath $published -Destination $rollbackStage -Recurse
     Set-Content -LiteralPath (Join-Path $rollbackStage 'coreclr.dll') -Value 'new runtime'
     Set-Content -LiteralPath (Join-Path $rollbackStage 'new.dll') -Value 'new file removed on failure'
-    Remove-Item -LiteralPath (Join-Path $rollbackStage 'retired.dll')
+    Remove-Item -LiteralPath (Join-Path $rollbackStage 'licenses/retired-after-validation/retired.txt')
     $manifest.files = @(Get-PbiPublishFiles $rollbackStage | Where-Object FullName -ne (Join-Path $rollbackStage 'manifest.json') | ForEach-Object {
         @{ file = [IO.Path]::GetRelativePath($rollbackStage, $_.FullName).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
     })
@@ -465,7 +487,7 @@ public static class PbiPublishTestDirectoryLock
         Assert ($_.Level -eq 'Info' -and $_.Message -cmatch '^构建计时 \[([a-z-]+)\] \d+\.\d{3}s$') '构建计时须使用固定点号和秒单位'
         $Matches[1]
     })
-    Assert (($phaseNames -join ',') -ceq 'prepare,sdk-publish,shared-layout,licenses,frontend-gate,manifest,delivery,cleanup') '成功构建须按执行顺序报告各段耗时, 许可先于前端等待'
+    Assert (($phaseNames -join ',') -ceq 'prepare,sdk-publish,shared-layout,frontend-gate,licenses,manifest,delivery,cleanup') '成功构建须按执行顺序报告各段耗时, 前端文件就绪后生成许可'
     foreach ($command in $script:NativeCommands) {
         Assert ($command.Arguments[[Array]::IndexOf($command.Arguments, '-c') + 1] -ceq 'Release') '配置必须传递给选中模式的所有入口'
         Assert ($command.Arguments[[Array]::IndexOf($command.Arguments, '--self-contained') + 1] -eq 'false') '默认 Release 必须只发布 without-dotnet'
@@ -551,7 +573,7 @@ public static class PbiPublishTestDirectoryLock
     Assert ($script:DeliveryStaging -and ![IO.Directory]::Exists($script:DeliveryStaging)) '交付完成后必须清理回调收到的 staging'
     Assert ((Get-Content -LiteralPath (Join-Path $published 'web/index.html') -Raw).Trim() -eq 'gated frontend') '回调通过后交付本轮产物'
     $phaseNames = @($script:Messages | Where-Object { $_.Message -clike '构建计时 *' } | ForEach-Object { if ($_.Message -cmatch '^构建计时 \[([a-z-]+)\] \d+\.\d{3}s$') { $Matches[1] } })
-    Assert (($phaseNames -join ',') -ceq 'prepare,sdk-publish,shared-layout,licenses,frontend-gate,manifest,verification-wait,delivery,cleanup') '交付前等待须单独计时并位于清单与交付之间'
+    Assert (($phaseNames -join ',') -ceq 'prepare,sdk-publish,shared-layout,frontend-gate,licenses,manifest,verification-wait,delivery,cleanup') '交付前等待须单独计时并位于清单与交付之间'
     $selectedBefore = Get-TestPublishSnapshot $published
     try {
         Build 'All' 'Release' { Set-Content -LiteralPath 'web/dist/index.html' -Value 'rejected frontend' } -BeforeDelivery { param([string]$Staging) throw '模拟并行测试失败' }

@@ -23,7 +23,7 @@
 - 逐个模式 (少于 16 个): checkC#、testC#、C# 发布与许可、checkVue、testVue、前端构建、清单与交付依次执行. 失败、取消与交付语义和并行模式相同.
 - 快速失败: 首个真实通道启动时在独立 runspace 启动看护, 每 100 毫秒检查通道进程. 通道以非 0 且非 130 退出, 或以 0 退出却没有一致的结果记录时, 看护记录首个失败来源并立即终止全部通道进程树 (`Process.Kill(true)` 作用于本轮启动并持有句柄的通道, 已退出的通道只清理仍挂在其下的子进程). 主流程在门禁中以持有根进程句柄的方式运行原生命令 (别名先解析到最终目标; `.exe` 直接启动, 批处理由 CreateProcess 经 cmd.exe 执行, `.ps1` 经当前 pwsh `-File` 执行; 函数等进程内命令保持原方式), 运行期间及输出结束后都每 100 毫秒检查门禁, 只结束本命令自有的进程树: 其他阶段失败时抛出带 `PbiGateTerminated` 标记的异常, 通道以 130 取消时抛出取消异常使门禁排空. 只有结束时根进程仍在运行且退出码为 -1 才判定为被结束, 此前已自行结束的命令按真实退出码汇总. 主流程以非取消失败结束时同样立即终止在途通道. 启动新通道、C# 编译、构建阶段之间及交付前回调前均检查已有失败, 看护未运行时检查点按门禁自身失败报告. 主流程正在执行 PowerShell 步骤时于下一个检查点退出, 最长延迟为该步骤剩余时间. 汇总时被终止的阶段单独列出, 真实失败按规范顺序报告首个. 检查点与收尾同样取消优先: 已结束通道中有以 130 取消的, 检查点按取消抛出, 门禁选择排空而不是终止. 取消时在同一把锁中设置排空标记, 看护不再终止, 入口等待各通道响应取消.
 - 优先级: 并行模式下 checkC# 为 BelowNormal, 其余通道为 Normal; Core 范围的 checkC# 逐项目格式检查本身最长, 保持 Normal; 逐个模式下各通道独占本机, 均为 Normal.
-- 计时输出: `构建计时` 依次为 prepare、sdk-publish、shared-layout、licenses、frontend-gate、manifest、verification-wait (仅有交付前回调时)、delivery、cleanup. `打包计时` 依次为 source-validation、payload-snapshot、payload-license、runtime-metadata、nsis-inputs、nsis-compile、release-wait (仅 release 预生成时)、delivery-verification、cleanup. 通道耗时输出为 `并行计时` 或 `通道计时`.
+- 计时输出: `构建计时` 依次为 prepare、sdk-publish、shared-layout、frontend-gate (仅有前端门禁时)、licenses、manifest、verification-wait (仅有交付前回调时)、delivery、cleanup. `打包计时` 依次为 source-validation、payload-snapshot、payload-license、runtime-metadata、nsis-inputs、nsis-compile、release-wait (仅 release 预生成时)、delivery-verification、cleanup. 通道耗时输出为 `并行计时` 或 `通道计时`.
 
 ## 优化方法
 
@@ -48,7 +48,7 @@ CPU 与内存用后台 ThreadJob 读取 `Win32_PerfFormattedData_PerfOS_Processo
 
 - CPU 有余量且阶段独立: 拆成继承控制台的子进程通道并行, 每行加阶段前缀, 结果经本轮私有目录回传, 缺失或损坏按失败处理. 任一失败立即终止其余在途通道与主流程在途原生命令, 不再启动新阶段, 按规范顺序报告首个真实失败; 取消优先并排空.
 - CPU 已饱和: 增加通道、Vitest worker 或测试并发是零和. 调低有余量的重型通道优先级, 关键路径通道保持 Normal; 降级后核对轻量通道是否被饿到逼近关键路径.
-- 尾部串行工作: 只依赖已确定输入的工作提前到等待期执行. 许可只读取本轮 deps、仓库许可来源和前端依赖元数据, 在前端等待前生成; 安装包从本轮已写清单的私有 staging 预先生成并持有打包锁, 全部通过且发布目录交付后才交付, 失败或取消时丢弃, 已有产物不变.
+- 尾部串行工作: 只依赖已确定输入的工作提前到等待期执行. 许可读取已完成共享布局的 deps、审核来源和适用的实际前端文件及模块记录. 安装包从本轮已写清单的私有 staging 预先生成并持有打包锁, 全部通过且发布目录交付后才交付, 失败或取消时丢弃, 已有产物不变.
 - 网络前置: 门禁开始时在后台预取只读公开数据, 只存本轮临时目录; 使用前复核输入 (如 SDK 绑定) 未变, 预取失败时回到原步骤在线读取, 保留原阶段和错误.
 - 重复工作: 仅在本轮内容哈希能证明结果相同时跳过, 例如 release staging 的许可输入与仓库一致时不重复生成安装许可. 不用修改时间或跨轮缓存判断, 跳过路径仍复核输入.
 - 并发读写冲突: 并行阶段不得读写同一输出. 测试构建传 `IncludePbiFrontend=false`, 不收集 `web/dist`; 非 RID 测试输出与 `-r win-x64` 发布输出分离, CLI 测试复制 Host 输出时排除 `win-x64/**`. 出现偶发缺文件或文件锁时, 先查 glob 与输出目录是否重叠.

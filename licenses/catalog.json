@@ -34,20 +34,6 @@
       "source": "https://www.nuget.org/packages/Microsoft.NETCore.App.Host.win-x64/10.0.15"
     },
     {
-      "license": "MIT",
-      "files": [
-        {
-          "sha256": "DD50E5C19EFCF0A482FFA2BE24B58FFC1D613C01E5678D5986AB26F9C0E3B4BA",
-          "source": "https://raw.githubusercontent.com/sql-bi/Bravo/fbc2b12950ddb4344ae71f16de8861407c32050e/LICENSE",
-          "path": "licenses/source/Bravo-MIT.txt"
-        }
-      ],
-      "version": "fbc2b12950ddb4344ae71f16de8861407c32050e",
-      "name": "Bravo-MIT",
-      "scope": "Core",
-      "source": "https://raw.githubusercontent.com/sql-bi/Bravo/fbc2b12950ddb4344ae71f16de8861407c32050e/LICENSE"
-    },
-    {
       "license": "ISC AND MIT",
       "files": [
         {
@@ -177,15 +163,15 @@
       "license": "ISC AND MIT",
       "files": [
         {
-          "sha256": "59E30698C9B70CBAE2C33A83EDC8138BD7C0D304F4B0F68F6E7AD2BA2128643C",
-          "source": "repository:web/public/icons/LICENSE.txt",
-          "path": "web/public/icons/LICENSE.txt"
+          "sha256": "E5AF86E958E015FE0E6C1508C579887DAF29BCF812D2E112BD37BB5937AD0FD9",
+          "source": "repository:licenses/source/Local-icon-provenance.txt",
+          "path": "licenses/source/Local-icon-provenance.txt"
         }
       ],
-      "version": "2026-11-16",
+      "version": "2026-12-01",
       "name": "Local icon provenance",
       "scope": "All",
-      "source": "repository:web/public/icons/LICENSE.txt"
+      "source": "repository:licenses/source/Local-icon-provenance.txt"
     },
     {
       "license": "MIT",
@@ -198,6 +184,7 @@
       ],
       "version": "8.3.8",
       "name": "Vite preload helpers",
+      "npmPackage": "vite",
       "scope": "All",
       "source": "https://github.com/vitejs/vite/tree/v8.3.8"
     },
@@ -212,6 +199,7 @@
       ],
       "version": "6.0.11",
       "name": "@vitejs/plugin-vue export helper",
+      "npmPackage": "@vitejs/plugin-vue",
       "scope": "All",
       "source": "https://www.npmjs.com/package/@vitejs/plugin-vue/v/6.0.11"
     },
@@ -231,6 +219,7 @@
       ],
       "version": "1.2.19",
       "name": "Rolldown runtime helpers",
+      "npmPackage": "rolldown",
       "scope": "All",
       "source": "https://github.com/rolldown/rolldown/tree/v1.2.19"
     }
@@ -478,6 +467,7 @@
         },
         {
           "path": "licenses/source/AnalysisServices.txt",
+          "displayOf": "AnalysisServices.rtf",
           "archiveEntry": "Eula/EulaText_1033.rtf",
           "finalUrl": "https://download.microsoft.com/download/5/9/B/59B84425-7CD4-469D-8044-C8047A46F651/AMO_Eula.zip",
           "source": "https://go.microsoft.com/fwlink/?linkid=852989",
@@ -494,6 +484,7 @@
         },
         {
           "path": "licenses/source/AnalysisServices.zh-CN.txt",
+          "displayOf": "AnalysisServices.zh-CN.rtf",
           "archiveEntry": "Eula/EulaText_2052.rtf",
           "finalUrl": "https://download.microsoft.com/download/5/9/B/59B84425-7CD4-469D-8044-C8047A46F651/AMO_Eula.zip",
           "source": "https://go.microsoft.com/fwlink/?linkid=852989",
@@ -519,6 +510,7 @@
         },
         {
           "path": "licenses/source/AnalysisServices.AdomdClient.txt",
+          "displayOf": "AnalysisServices.AdomdClient.rtf",
           "archiveEntry": "Eula/EulaText_1033.rtf",
           "finalUrl": "https://download.microsoft.com/download/E/C/8/EC87239D-30D1-4063-918D-CB0FE586643F/ADOMD_Eula.zip",
           "source": "https://go.microsoft.com/fwlink/?linkid=852895",
@@ -535,6 +527,7 @@
         },
         {
           "path": "licenses/source/AnalysisServices.AdomdClient.zh-CN.txt",
+          "displayOf": "AnalysisServices.AdomdClient.zh-CN.rtf",
           "archiveEntry": "Eula/EulaText_2052.rtf",
           "finalUrl": "https://download.microsoft.com/download/E/C/8/EC87239D-30D1-4063-918D-CB0FE586643F/ADOMD_Eula.zip",
           "source": "https://go.microsoft.com/fwlink/?linkid=852895",
@@ -601,16 +594,16 @@
       ]
     },
     {
-      "declaredLicense": "MIT",
-      "license": "MIT",
       "ecosystem": "npm",
-      "version": "1.0.3",
-      "name": "lodash-unified",
-      "files": [
+      "name": "dompurify",
+      "version": "3.4.18",
+      "declaredLicense": "(MPL-2.0 OR Apache-2.0)",
+      "license": "Apache-2.0 (selected from MPL-2.0 OR Apache-2.0)",
+      "files": [],
+      "omitPackageDocuments": [
         {
-          "sha256": "3DB2B59ED3E42AD2B8360F34208CB8908EBC50F6198FEA693B35867815893AAD",
-          "source": "https://registry.npmjs.org/lodash-unified/1.0.3; package MIT declaration and author; standard text https://licenses.nuget.org/MIT",
-          "path": "licenses/source/lodash-unified-MIT.txt"
+          "path": "LICENSE-MPL",
+          "sha256": "FAB3DD6BDAB226F1C08630B1DD917E11FCB4EC5E1E020E2C16F83A0A13863E85"
         }
       ]
     }

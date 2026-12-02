@@ -27,9 +27,34 @@ function Assert-Fails([scriptblock]$Action, [string]$Pattern) {
 <# .SYNOPSIS 创建包含必要入口 deps 的新发布夹具; 参数为场景名与范围, 返回目录. #>
 function New-Publish([string]$Name, [string]$Scope = 'Core') {
     $directory = Join-Path $sandbox $Name
-    $deps = @{ runtimeTarget = @{ name = 'net10.0/win-x64' }; targets = @{ 'net10.0/win-x64' = @{ 'Example/1.0.0' = @{ runtime = @{ 'Example.dll' = @{} } } } }; libraries = @{ 'Example/1.0.0' = @{ type = 'package'; sha512 = ''; path = 'example/1.0.0' } } }
+    $deps = @{
+        runtimeTarget = @{ name = 'net10.0/win-x64' }
+        targets = @{ 'net10.0/win-x64' = @{
+            'Example/1.0.0' = @{ runtime = @{ 'Example.dll' = @{} } }
+            'BuildOnly/1.0.0' = @{ runtime = @{ 'lib/_._' = @{} } }
+        } }
+        libraries = @{
+            'Example/1.0.0' = @{ type = 'package'; sha512 = ''; path = 'example/1.0.0' }
+            'BuildOnly/1.0.0' = @{ type = 'package'; path = 'buildonly/1.0.0' }
+        }
+    }
     foreach ($entry in @('pbi-utils', 'PbiUtils.Host')) { Write-Json (Join-Path $directory "$entry.deps.json") $deps }
-    if ($Scope -eq 'All') { Write-Json (Join-Path $directory 'PbiUtils.Desktop.deps.json') $deps }
+    if ($Scope -eq 'All') {
+        Write-Json (Join-Path $directory 'PbiUtils.Desktop.deps.json') $deps
+        $asset = 'static/js/fixture.js'
+        $path = Join-Path $directory "web/$asset"
+        $null = New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force
+        Set-Content -LiteralPath $path -Value 'export const value = 1;'
+        $packages = @('app/1.0.0', 'a/1.0.0', 'actual/1.0.0', 'shared/1.0.0', 'x/1.0.0', 'x/2.0.0', 'buildtool/99.0.0', 'dual/1.0.0') | ForEach-Object {
+            $name, $version = $_.Split('/')
+            @{ name = $name; version = $version }
+        }
+        Write-Json (Join-Path $directory 'web/frontend-licenses.json') @{
+            schemaVersion = 1
+            assets = @(@{ path = $asset; sha256 = (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() })
+            packages = @($packages)
+        }
+    }
     return $directory
 }
 <# .SYNOPSIS 创建已安装 npm 包, 不调用网络或安装器; 参数为相对目录与声明, 返回物理路径. #>
@@ -49,23 +74,36 @@ try {
     Set-Content -LiteralPath (Join-Path $package 'example.nuspec') -Value $spec
     $packageLicensePath = Join-Path $package 'LICENSE.txt'
     [IO.File]::WriteAllText($packageLicensePath, "`n  Original full license fixture`r`n`t`r`n`n  permission and warranty.`rFinal line.")
+    $equivalentLicensePath = Join-Path $package 'LICENSE-ALTERNATE.txt'
+    [IO.File]::WriteAllText($equivalentLicensePath, "  Original full license fixture`n`n  permission and warranty.`nFinal line.`n")
     Set-Content -LiteralPath (Join-Path $package 'NOTICE') -Value 'Upstream NOTICE must survive verbatim.'
     Write-Json (Join-Path $repository 'licenses/catalog.json') @{ schemaVersion = 1; packages = @(); resources = @() }
     Set-Content -LiteralPath (Join-Path $repository 'LICENSE') -Value 'Project MIT fixture.'
-    Set-Content -LiteralPath (Join-Path $repository 'THIRD-PARTY-NOTICES.md') -Value 'Source acknowledgments fixture.'
+    Set-Content -LiteralPath (Join-Path $repository 'THIRD-PARTY-NOTICES.md') -Value @'
+# Source acknowledgments fixture.
+
+| 用途 | 来源与许可 |
+| --- | --- |
+| **Fixture** | [Repository-only notes](docs/fixture.md) and [Upstream](https://example.invalid/fixture) |
+'@
 
     $core = New-Publish 'core'
     $manifest = Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot $core -Scope Core
     Assert ($manifest.components.Count -eq 1 -and $manifest.components[0].version -eq '1.0.0') 'Core package identity must be exact.'
     $text = Get-Content -LiteralPath (Join-Path $core 'THIRD-PARTY-NOTICES.txt') -Raw
+    Assert ([regex]::Matches($text, 'Original full license fixture').Count -eq 1) 'Exact normalized legal text must display once even when original bytes differ.'
     Assert ($text.Contains('Upstream NOTICE must survive verbatim.') -and $text.Contains('Project MIT fixture.') -and $text.Contains('Original Package Author')) 'Aggregate must preserve project license, upstream notice and copyright.'
     # 展示副本统一行尾及段间空行, 包内原文仍保留混合行尾、缩进和文件末尾状态.
     Assert ($text.Contains("PROJECT LICENSE / 项目许可证`r`n`r`nProject MIT fixture.`r`n`r`nTHIRD-PARTY LICENSES")) 'The project heading, its body and the next section must each be separated by one blank line.'
-    Assert ($text.Contains("Source acknowledgments fixture.`r`n`r`nINDEX / 索引`r`n`r`nnuget | Example")) 'Notices and the first index entry must have consistent section spacing.'
-    Assert ($text.Contains("] ---`r`n`r`n  Original full license fixture`r`n`r`n  permission and warranty.`r`nFinal line.`r`n`r`n--- NOTICE")) 'Document headings and paragraphs must have one blank line, preserving indentation and adjacent body lines.'
+    Assert ($text.Contains("Source acknowledgments fixture.`r`n`r`nFixture — Repository-only notes and Upstream (https://example.invalid/fixture)`r`n`r`nCOMPONENTS / 组件与许可`r`n`r`nnuget | Example")) 'Render the project overview as readable text, preserving external URLs and component section spacing.'
+    Assert ($text -cmatch '(?m)^  (\[L\d+\]) LICENSE-ALTERNATE\.txt\r\n  \1 LICENSE\.txt\r\n' -and
+        $text.Contains("[L01]`r`n`r`n  Original full license fixture`r`n`r`n  permission and warranty.`r`nFinal line.`r`n`r`n[L02]")) 'Both original names must use the same text reference and the complete text must preserve indentation and adjacent body lines.'
     Assert ($text -cnotmatch '(?<!\r)\n|\r(?!\n)|(?:\r\n){3}' -and $text.EndsWith("Upstream NOTICE must survive verbatim.`r`n")) 'The aggregate must use CRLF, one paragraph gap and a single final line ending.'
     $packagedLicense = $manifest.components[0].files | Where-Object sourceDocument -CEQ 'LICENSE.txt'
     Assert ((Get-FileHash $packageLicensePath).Hash -ceq (Get-FileHash (Join-Path $core $packagedLicense.path)).Hash) 'Display formatting must preserve original package document bytes.'
+    $equivalentLicense = $manifest.components[0].files | Where-Object sourceDocument -CEQ 'LICENSE-ALTERNATE.txt'
+    Assert ($equivalentLicense.path -cne $packagedLicense.path -and
+        (Get-FileHash $equivalentLicensePath).Hash -ceq (Get-FileHash (Join-Path $core $equivalentLicense.path)).Hash) 'Text deduplication must preserve the second raw document and its distinct hash.'
     $bytes = [IO.File]::ReadAllBytes((Join-Path $core 'THIRD-PARTY-NOTICES.txt'))
     Assert ($bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191) 'NSIS aggregate must be UTF-8 with BOM.'
     $count++
@@ -133,9 +171,36 @@ try {
     $cliDeps = Join-Path $unreviewedRuntime 'pbi-utils.deps.json'
     $runtimeDeps = Get-Content -LiteralPath $cliDeps -Raw | ConvertFrom-Json -AsHashtable
     $runtimeDeps.libraries["runtimepack.$windowsRuntime/$windowsRuntimeVersion"] = @{ type = 'runtimepack' }
+    $runtimeDeps.targets['net10.0/win-x64']["runtimepack.$windowsRuntime/$windowsRuntimeVersion"] = @{ runtime = @{ 'CoreLib.dll' = @{} } }
     Write-Json $cliDeps $runtimeDeps
     Assert-Fails { Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot $unreviewedRuntime -Scope Core } 'Unreviewed Windows runtime license'
     Assert (!(Test-Path -LiteralPath (Join-Path $unreviewedRuntime 'licenses'))) 'Unreviewed runtime must fail before license output is generated.'
+
+    # RTF 原件随包, 来自同一条款的可读文本进入聚合声明且不产生第二个独立文件.
+    $rtfRelative = 'licenses/source/Reviewed.rtf'
+    $displayRelative = 'licenses/source/Reviewed.txt'
+    $rtfSource = Join-Path $repository $rtfRelative
+    $displaySource = Join-Path $repository $displayRelative
+    $null = New-Item -ItemType Directory -Path (Split-Path $rtfSource -Parent) -Force
+    Set-Content -LiteralPath $rtfSource -Value '{\rtf1 Readable fixture terms.}'
+    Set-Content -LiteralPath $displaySource -Value 'Readable fixture terms.'
+    $rtfHash = (Get-FileHash -LiteralPath $rtfSource).Hash
+    $displayHash = (Get-FileHash -LiteralPath $displaySource).Hash
+    $origin = 'https://example.invalid/official/archive'
+    Write-Json (Join-Path $repository 'licenses/catalog.json') @{ schemaVersion = 1; packages = @(); resources = @(
+        @{ name = 'Reviewed Terms'; version = '1.0.0'; scope = 'Core'; license = 'reviewed'; source = $origin; files = @(
+            @{ path = $rtfRelative; source = $origin; sha256 = $rtfHash; archiveEntry = 'Original/Reviewed.rtf' },
+            @{ path = $displayRelative; source = $origin; sha256 = $displayHash; archiveEntry = 'Original/Reviewed.rtf'; displayOf = 'Reviewed.rtf' }
+        ) }
+    ) }
+    $displayPublish = New-Publish 'display-copy'
+    $reviewed = Export-PbiLicenseBundle $repository $displayPublish Core
+    $displayRecord = ($reviewed.components | Where-Object name -CEQ 'Reviewed Terms').files | Where-Object sourceDocument -CEQ 'Reviewed.txt'
+    Assert ($displayRecord['displayOf'] -ceq 'Reviewed.rtf' -and !$displayRecord.Contains('path') -and $displayRecord.sha256 -ceq $displayHash -and
+        $reviewed.files.sha256 -cnotcontains $displayHash -and $reviewed.files.sha256 -ccontains $rtfHash) 'Reviewed display export must link to an original without distributing its own file.'
+    Assert ((Get-Content -LiteralPath (Join-Path $displayPublish 'THIRD-PARTY-NOTICES.txt') -Raw).Contains('Readable fixture terms.')) 'Display-only export must keep all reader text.'
+    Assert-PbiLicenseBundle $displayPublish
+    $count++
 
     # 长组件身份和原文名保留在清单, 发布文件通过旧 Windows 文件 API 实际读取, 防止安装器 MAX_PATH 回归.
     $longSourceName = ('ThirdPartyDistributionLicense-' * 3) + '2026.txt'
@@ -162,33 +227,83 @@ try {
     $count++
 
     Write-Json (Join-Path $repository 'web/package.json') @{ dependencies = @{ app = '1.0.0' }; devDependencies = @{ buildtool = '99.0.0' } }
-    $null = New-Npm 'app' 'app' '1.0.0' @{ a = '1.0.0'; b = '1.0.0'; alias = 'npm:actual@1.0.0' }
+    $null = New-Npm 'app' 'app' '1.0.0' @{ a = '1.0.0'; b = '1.0.0'; alias = 'npm:actual@1.0.0'; dual = '1.0.0' }
     $null = New-Npm 'app/node_modules/a' 'a' '1.0.0' @{ shared = '1.0.0' }
-    $null = New-Npm 'app/node_modules/b' 'b' '1.0.0' @{ shared = '1.0.0' }
+    $unemitted = New-Npm 'app/node_modules/b' 'b' '1.0.0' @{ shared = '1.0.0' }
     $null = New-Npm 'app/node_modules/alias' 'actual' '1.0.0'
     $null = New-Npm 'app/node_modules/a/node_modules/shared' 'shared' '1.0.0' @{ x = '1.0.0' }
     $null = New-Npm 'app/node_modules/b/node_modules/shared' 'shared' '1.0.0' @{ x = '2.0.0' }
     $null = New-Npm 'app/node_modules/a/node_modules/shared/node_modules/x' 'x' '1.0.0'
     $x2 = New-Npm 'app/node_modules/b/node_modules/shared/node_modules/x' 'x' '2.0.0'
     $null = New-Npm 'buildtool' 'buildtool' '99.0.0'
-    $lock = "lockfileVersion: '9.0'`npackages:`n" + ((@('app@1.0.0', 'a@1.0.0', 'b@1.0.0', 'actual@1.0.0', 'shared@1.0.0', 'x@1.0.0', 'x@2.0.0', 'buildtool@99.0.0') | ForEach-Object { "  '${_}': {}" }) -join "`n")
+    $dual = New-Npm 'app/node_modules/dual' 'dual' '1.0.0'
+    $dualMetadata = Get-Content -LiteralPath (Join-Path $dual 'package.json') -Raw | ConvertFrom-Json -AsHashtable
+    $dualMetadata.license = '(MPL-2.0 OR Apache-2.0)'
+    Write-Json (Join-Path $dual 'package.json') $dualMetadata
+    $omittedPath = Join-Path $dual 'LICENSE-MPL'
+    Set-Content -LiteralPath $omittedPath -Value 'Unselected alternative terms fixture.'
+    Set-Content -LiteralPath (Join-Path $dual 'COPYRIGHT') -Value 'Original Cure53 attribution fixture.'
+    $lock = "lockfileVersion: '9.0'`npackages:`n" + ((@('app@1.0.0', 'a@1.0.0', 'b@1.0.0', 'actual@1.0.0', 'shared@1.0.0', 'x@1.0.0', 'x@2.0.0', 'buildtool@99.0.0', 'dual@1.0.0') | ForEach-Object { "  '${_}': {}" }) -join "`n")
     Set-Content -LiteralPath (Join-Path $repository 'web/pnpm-lock.yaml') -Value $lock
     $null = New-Item -ItemType Directory -Path (Join-Path $repository 'web/node_modules/.pnpm') -Force
     Set-Content -LiteralPath (Join-Path $repository 'web/node_modules/.pnpm/lock.yaml') -Value $lock
+    Remove-Item -LiteralPath (Join-Path $unemitted 'LICENSE')
+    $catalogPath = Join-Path $repository 'licenses/catalog.json'
+    $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json -AsHashtable
+    $helperFile = @{ path = $longSourceRelative; source = 'https://example.invalid/helper'; sha256 = $longHash }
+    $catalog.resources += @(
+        @{ scope = 'All'; name = 'Used helper'; npmPackage = 'buildtool'; version = '99.0.0'; license = 'MIT'; source = $helperFile.source; files = @($helperFile) },
+        @{ scope = 'All'; name = 'Unused helper'; npmPackage = 'not-used'; version = '99.0.0'; license = 'MIT'; source = $helperFile.source; files = @($helperFile) }
+    )
+    $catalog.packages += @{
+        ecosystem = 'npm'; name = 'dual'; version = '1.0.0'; declaredLicense = '(MPL-2.0 OR Apache-2.0)'; license = 'Apache-2.0'; files = @()
+        omitPackageDocuments = @(@{ path = 'LICENSE-MPL'; sha256 = (Get-FileHash -LiteralPath $omittedPath).Hash })
+    }
+    Write-Json $catalogPath $catalog
     $all = New-Publish 'all' 'All'
     $allManifest = Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot $all -Scope All
+    Assert (!(Test-Path -LiteralPath (Join-Path $all 'licenses/inputs'))) 'All must publish license evidence without copying any source inputs.'
+    foreach ($relative in @('licenses/catalog.json', 'web/package.json', 'web/pnpm-lock.yaml')) {
+        Assert ($allManifest.sourceHashes[$relative] -ceq (Get-FileHash -LiteralPath (Join-Path $repository $relative)).Hash) "The publish manifest must pin the source input: $relative"
+    }
+    Assert ('Unused helper' -cnotin $allManifest.catalogRequirements.name) 'Inactive resources must be excluded from projected license requirements.'
     $npm = @($allManifest.components | Where-Object ecosystem -EQ 'npm')
-    Assert ($npm.Count -eq 7 -and @($npm | Where-Object name -EQ 'buildtool').Count -eq 0) 'Production graph must exclude root development tools.'
+    Assert ($npm.Count -eq 7 -and @($npm | Where-Object name -In @('b', 'buildtool')).Count -eq 0) 'Only emitted npm packages may enter the license bundle.'
+    $dualComponent = $npm | Where-Object name -CEQ 'dual'
+    Assert ($dualComponent.license -ceq 'Apache-2.0' -and (($dualComponent.files.sourceDocument | Sort-Object) -join '|') -ceq 'COPYRIGHT|LICENSE') 'Only the selected package terms and attribution should be published.'
+    $unselectedSource = [IO.File]::ReadAllBytes($omittedPath)
+    Add-Content -LiteralPath $omittedPath -Value 'Changed alternative bytes.'
+    Assert-Fails { Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot (New-Publish 'unsupported-license-alternative' 'All') -Scope All } 'Unreviewed omitted npm license document'
+    [IO.File]::WriteAllBytes($omittedPath, $unselectedSource)
+    $helpers = @($allManifest.components | Where-Object name -In @('Used helper', 'Unused helper'))
+    Assert ($helpers.Count -eq 1 -and $helpers[0].name -ceq 'Used helper' -and $helpers[0].ecosystem -ceq 'resource') 'An emitted build helper needs exactly its reviewed resource license.'
     Assert (@($npm | Where-Object name -EQ 'x').Count -eq 2) 'Both peer-context physical instances must contribute their different transitive versions.'
     Assert (@($npm | Where-Object name -EQ 'actual').Count -eq 1) 'npm alias must retain the real package identity.'
     $shared = $npm | Where-Object name -EQ 'shared'
     Assert ($shared.dependencies -contains 'x/1.0.0' -and $shared.dependencies -contains 'x/2.0.0') 'Merged package identity must retain all transitive edges.'
+    Assert-PbiLicenseBundle -PublishRoot $all
+    $recordPath = Join-Path $all 'web/frontend-licenses.json'
+    $evidenceBytes = [IO.File]::ReadAllBytes($recordPath)
+    $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
+    $record.packages = @($record.packages | Where-Object name -CNE 'actual')
+    Write-Json $recordPath $record
+    Assert-Fails { Assert-PbiLicenseBundle -PublishRoot $all } 'Frontend (license evidence|emitted package)'
+    [IO.File]::WriteAllBytes($recordPath, $evidenceBytes)
+    $chunk = Join-Path $all 'web/static/js/fixture.js'
+    $chunkBytes = [IO.File]::ReadAllBytes($chunk)
+    Add-Content -LiteralPath $chunk -Value '// changed'
+    Assert-Fails { Assert-PbiLicenseBundle -PublishRoot $all } 'Frontend license asset hash mismatch'
+    [IO.File]::WriteAllBytes($chunk, $chunkBytes)
+    $missingEvidence = New-Publish 'npm-no-evidence' 'All'
+    Remove-Item -LiteralPath (Join-Path $missingEvidence 'web/frontend-licenses.json')
+    Assert-Fails { Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot $missingEvidence -Scope All } 'Frontend license evidence'
     $count++
     Remove-Item -LiteralPath (Join-Path $x2 'LICENSE')
     Assert-Fails { Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot (New-Publish 'npm-missing' 'All') -Scope All } 'Missing npm license'
     Set-Content -LiteralPath (Join-Path $x2 'LICENSE') -Value 'MIT fixture restored.'
     Set-Content -LiteralPath (Join-Path $repository 'web/pnpm-lock.yaml') -Value $lock.Replace("  'x@2.0.0': {}", '')
-    Assert-Fails { Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot (New-Publish 'npm-drift' 'All') -Scope All } 'Frontend license dependency discovery failed'
+    Assert-PbiLicenseBundle -PublishRoot $all
+    Assert-Fails { Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot (New-Publish 'npm-drift' 'All') -Scope All } 'Frontend emitted package is absent from the lockfile'
     Set-Content -LiteralPath (Join-Path $repository 'web/pnpm-lock.yaml') -Value $lock
 
     $external = Join-Path $sandbox 'outside'

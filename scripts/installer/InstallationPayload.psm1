@@ -98,7 +98,7 @@ function Read-PbiInstallPayload([string]$PayloadRoot) {
             if (!$files.ContainsKey("app/$entry.$suffix")) { throw '安装载荷产品入口缺失' }
         }
     }
-    foreach ($required in @('app/web/index.html', 'app/web/branding/logo.svg', 'app/LICENSE', 'app/THIRD-PARTY-NOTICES.md', 'app/THIRD-PARTY-NOTICES.txt', 'app/licenses/manifest.json', 'maintenance/Install-Application.ps1', 'maintenance/Installation.psm1', 'maintenance/InstallationPayload.psm1', 'maintenance/InstallationShell.psm1', 'maintenance/ExternalToolRegistration.psm1', 'maintenance/ExternalToolDescriptor.psm1', 'maintenance/ExternalToolFiles.psm1', 'maintenance/ExternalTool-Worker.ps1', 'uninstall.exe')) {
+    foreach ($required in @('app/web/index.html', 'app/web/branding/logo.svg', 'app/LICENSE', 'app/THIRD-PARTY-NOTICES.txt', 'app/licenses/manifest.json', 'maintenance/Install-Application.ps1', 'maintenance/Installation.psm1', 'maintenance/InstallationPayload.psm1', 'maintenance/InstallationShell.psm1', 'maintenance/ExternalToolRegistration.psm1', 'maintenance/ExternalToolDescriptor.psm1', 'maintenance/ExternalToolFiles.psm1', 'maintenance/ExternalTool-Worker.ps1', 'uninstall.exe')) {
         if (!$files.ContainsKey($required)) { throw "安装载荷必需文件缺失: $required" }
     }
     return @{ Root = $root; Version = $version.ToString(); ReleaseTag = $releaseTag; Files = $files }

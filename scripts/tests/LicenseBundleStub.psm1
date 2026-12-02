@@ -33,9 +33,7 @@ function Export-PbiLicenseBundle {
         $failure.Data['ExitCode'] = 53
         throw $failure
     }
-    foreach ($name in @('THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt')) {
-        [IO.File]::WriteAllText((Join-Path $publish $name), 'synthetic dependency notices')
-    }
+    [IO.File]::WriteAllText((Join-Path $publish 'THIRD-PARTY-NOTICES.txt'), 'synthetic dependency notices')
     $null = [IO.Directory]::CreateDirectory((Join-Path $publish 'licenses'))
     [IO.File]::WriteAllText((Join-Path $publish 'licenses/manifest.json'), '{"schemaVersion":1,"fixture":true}')
 }

@@ -138,10 +138,39 @@ function Remove-PbiPublishTemporary([string]$Path, [string]$Parent) {
 }
 
 <#
+.SYNOPSIS 从已校验的发布结果中自底向上删除空的许可子目录.
+.PARAMETER Destination 已持有交付锁的绝对发布目录, 仅检查其 licenses 子树.
+.OUTPUTS 无; 路径越界、链接、枚举或删除失败均抛错.
+#>
+function Remove-EmptyPublishLicenseDirectories([string]$Destination) {
+    $licenseRoot = Join-Path $Destination 'licenses'
+    Assert-PbiPublishPath $licenseRoot
+    if (![IO.Directory]::Exists($licenseRoot)) { return }
+    $licensePrefix = $licenseRoot + [IO.Path]::DirectorySeparatorChar
+
+    # 父目录在递归之后才检查自身的子项; 非递归删除也会拒绝并发新增内容.
+    function Remove-EmptyLicenseChildren([string]$Parent) {
+        Assert-PbiPublishPath $Parent
+        foreach ($directory in Get-ChildItem -LiteralPath $Parent -Directory -Force) {
+            $path = [IO.Path]::GetFullPath($directory.FullName)
+            if (!$path.StartsWith($licensePrefix, [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetDirectoryName($path) -ine $Parent) {
+                throw "发布许可空目录清理路径越界: $path"
+            }
+            Remove-EmptyLicenseChildren $path
+            if ($null -eq (Get-ChildItem -LiteralPath $path -Force | Select-Object -First 1)) {
+                Assert-PbiPublishPath $path
+                [IO.Directory]::Delete($path, $false)
+            }
+        }
+    }
+    Remove-EmptyLicenseChildren $licenseRoot
+}
+
+<#
 .SYNOPSIS 校验完整 staging 后按内容差异在原目录覆盖文件, 清理过期文件, 不重命名发布目录.
 .PARAMETER Staging 本轮已生成清单的同父临时目录.
-.PARAMETER Destination 固定发布目录, 允许资源管理器持有目录句柄, 拒绝文件占用和链接.
-.NOTES 全部旧文件仍检查占用; 仅备份变化和过期文件, 清单最后覆盖并完整校验. 捕获覆盖失败后恢复已触及文件; 恢复失败保留备份并明确报错, 不保证多文件崩溃原子性. 单独清理失败也抛错, 与主操作同时失败时保留首个错误.
+.PARAMETER Destination 固定发布目录, 文件覆盖允许资源管理器持有目录句柄, 拒绝文件占用和链接.
+.NOTES 全部旧文件仍检查占用; 仅备份变化和过期文件, 清单最后覆盖并完整校验. 捕获覆盖失败后恢复已触及文件; 恢复失败保留备份并明确报错, 不保证多文件崩溃原子性. 校验通过后在交付锁内清理空的许可子目录. 单独清理失败也抛错, 已校验的文件不回滚.
 .OUTPUTS 无返回值; 路径、占用、内容校验或覆盖失败时抛出错误.
 #>
 function Set-PbiPublishedArtifacts([string]$Staging, [string]$Destination) {
@@ -167,7 +196,7 @@ function Set-PbiPublishedArtifacts([string]$Staging, [string]$Destination) {
                 try { $leases.Add([IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Delete)) }
                 catch { throw '发布目录被占用或不可写; 已保留原产物, 请关闭应用后重试' }
             }
-            # 完成文件占用检查后释放, 后续只覆盖文件, 保留发布根和所有子目录身份.
+            # 完成文件占用检查后释放, 文件覆盖阶段保留发布根和所有子目录身份.
             foreach ($lease in $leases) { $lease.Dispose() }
             $leases.Clear()
         } elseif ([IO.File]::Exists($Destination)) { throw '发布目标不是目录' }
@@ -249,6 +278,8 @@ function Set-PbiPublishedArtifacts([string]$Staging, [string]$Destination) {
             if ($keepPrevious) { throw "发布文件覆盖失败且恢复未完成; 不应使用当前产物, 旧文件备份保留于: $previous. 原因: $($failure.Exception.Message)" }
             throw "发布文件覆盖失败, 已恢复本轮修改的文件; 请检查文件占用或权限后重试. 原因: $($failure.Exception.Message)"
         }
+        try { Remove-EmptyPublishLicenseDirectories $Destination }
+        catch { throw "发布文件已交付, 但许可空目录清理失败. 原因: $($_.Exception.Message)" }
     }
     catch {
         $operationFailure = $_

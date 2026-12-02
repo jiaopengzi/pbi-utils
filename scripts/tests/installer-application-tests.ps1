@@ -83,7 +83,7 @@ function New-Payload([string]$Name, [string]$Version, [string]$Extra = 'old.dll'
     }
     [IO.File]::WriteAllText((Join-Path $directory 'app/web/index.html'), $Version)
     $null = [IO.Directory]::CreateDirectory((Join-Path $directory 'app/licenses'))
-    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         if ($license -cne $OmitLicense) { [IO.File]::WriteAllText((Join-Path $directory "app/$license"), "$Version license fixture $license") }
     }
     $extraPath = Join-Path $directory "app/$Extra"
@@ -287,7 +287,7 @@ try {
         Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $badRelease -InstallRoot $bundledRoot -Adapters $adapters } '发布标签无效'
         Assert (!(Test-Path -LiteralPath $bundledRoot) -and $environment.Writes -eq $writesBefore) '非法或缺失的发布标签须在安装文件和系统入口写入前拒绝'
     }
-    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         $missing = New-Payload ('payload-missing-' + $license.Replace('/', '-')) '1.0.0' -OmitLicense $license
         $writesBefore = $environment.Writes
         Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $missing -InstallRoot $bundledRoot -Adapters $adapters } ('必需文件缺失: app/' + [Regex]::Escape($license))
@@ -301,7 +301,7 @@ try {
     $statePath = Join-Path $destination 'maintenance/installation-state.json'
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
     Assert ($state.productId -ceq 'pbi-utils-desktop' -and $state.version -ceq 'v1.0.0') '必须记录当前安装身份及完整正式版标签'
-    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+    foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         Assert ([IO.File]::ReadAllText((Join-Path $destination "app/$license")) -ceq "1.0.0 license fixture $license") '安装后许可原文必须可从应用目录读取'
         Assert (@($state.files | Where-Object { $_.file -ceq "app/$license" }).Count -eq 1) '安装身份必须记录许可文件以覆盖修复、回滚和卸载'
     }

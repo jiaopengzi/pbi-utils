@@ -249,6 +249,10 @@ MCP 的 `server_info` 和 `desktop_app_info` 返回与安装向导一致的完�
 
 报告问题时，请附上应用版本、复现步骤和界面错误信息；提交模型或报表前请移除不宜公开的数据。
 
+## 致谢
+
+感谢为 pbi-utils 提供实现和验证参考的项目，见 [致谢](ACKNOWLEDGMENTS.md)。
+
 ## 许可与参与开发
 
 项目自有代码采用 [MIT License](LICENSE)。第三方库、字体、图标与资源保留各自许可，见 [第三方来源说明](THIRD-PARTY-NOTICES.md)。安装包附带完整第三方声明及许可原文，可在安装目录的 `app` 子目录离线查看。

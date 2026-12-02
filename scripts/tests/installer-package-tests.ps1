@@ -85,6 +85,12 @@ function New-TestPackageSource([string]$Root) {
     foreach ($lock in @('web/pnpm-lock.yaml', 'web/node_modules/.pnpm/lock.yaml')) {
         "lockfileVersion: '9.0'`npackages:`n  license-fixture@1.0.0: {}`n  license-optional@1.0.0: {}" | Set-Content -LiteralPath (Join-Path $licenseInput $lock)
     }
+    $asset = Join-Path $Root 'web/fixture.js'
+    Set-Content -LiteralPath $asset -Value 'export const fixture = 1;'
+    $frontendPackages = @(@{ name = 'license-fixture'; version = '1.0.0' })
+    if ($Scenario -eq 'LicenseRefreshFailure') { $frontendPackages += @{ name = 'license-optional'; version = '1.0.0' } }
+    @{ schemaVersion = 1; packages = $frontendPackages; assets = @(@{ path = 'fixture.js'; sha256 = (Get-FileHash -LiteralPath $asset).Hash }) } |
+        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Root 'web/frontend-licenses.json')
     Import-Module (Join-Path $repositoryRoot 'scripts/ThirdPartyLicenses.psm1') -Force
     $null = Export-PbiLicenseBundle -RepositoryRoot $licenseInput -PublishRoot $Root -Scope All
     $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | ForEach-Object {
@@ -137,7 +143,7 @@ function Remove-TestPackageTemporaries([string]$Root) {
 
 try {
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts/installer') -Force
-    foreach ($sourceFile in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'package.ps1', 'PublishArtifacts.psm1', 'PublishRuntime.psm1', 'ReleaseAutomation.psm1', 'ThirdPartyLicenses.psm1', 'ThirdPartyLicenseSources.psm1', 'LicenseNpmDependencies.mjs')) {
+    foreach ($sourceFile in @('CommandRegistry.psm1', 'VerificationGate.ps1', 'NativeCommands.ps1', 'package.ps1', 'PublishArtifacts.psm1', 'PublishRuntime.psm1', 'ReleaseAutomation.psm1', 'ThirdPartyLicenses.psm1', 'ThirdPartyLicenseSources.psm1', 'LicenseNoticeText.psm1', 'LicenseNpmDependencies.mjs')) {
         Copy-Item -LiteralPath (Join-Path $repositoryRoot "scripts/$sourceFile") -Destination (Join-Path $sandbox 'scripts')
     }
     # 元数据生成已由独立行为测试覆盖; 此替身禁止联网, 保留维护清单的文件写入边界.
@@ -185,6 +191,7 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
             $payloadArgument = @($Arguments | Where-Object { $_.StartsWith('/DPBI_PAYLOAD=', [StringComparison]::Ordinal) })
             if ($payloadArgument.Count -ne 1) { throw '必须传递唯一载荷目录' }
             $appRoot = Join-Path $payloadArgument[0].Substring('/DPBI_PAYLOAD='.Length) 'app'
+            if (Test-Path -LiteralPath (Join-Path $appRoot 'licenses/inputs')) { throw '安装包载荷不应包含开发许可输入文件' }
             # 生产入口已经执行真实载荷及许可校验; 此处仅读取实际编译文件, 不重复扫描或模拟许可生成行为.
             if ($script:PackageTest.Scenario -like 'LicenseRefresh*' -or $script:PackageTest.Scenario -ceq 'DeferredPackage') {
                 $licenseArguments = @($Arguments | Where-Object { $_.StartsWith('/DPBI_LICENSE_TEXT=', [StringComparison]::Ordinal) })
@@ -194,9 +201,9 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
                 $licenseText = Get-Content -LiteralPath (Join-Path $appRoot 'LICENSE') -Raw
                 $aggregate = Get-Content -LiteralPath (Join-Path $appRoot 'THIRD-PARTY-NOTICES.txt') -Raw
                 if ([Text.Encoding]::UTF8.GetString($displayBytes, 3, $displayBytes.Length - 3) -cne $aggregate) { throw 'NSIS 许可页必须使用已验证的完整许可聚合文本' }
+                if (Test-Path -LiteralPath (Join-Path $appRoot 'THIRD-PARTY-NOTICES.md')) { throw '源声明 Markdown 不应重复分发' }
                 $script:PackageTest.Payload = @{
                     License = $licenseText
-                    Notices = Get-Content -LiteralPath (Join-Path $appRoot 'THIRD-PARTY-NOTICES.md') -Raw
                     Aggregate = $aggregate
                     ManifestHash = (Get-FileHash -LiteralPath (Join-Path $appRoot 'manifest.json')).Hash
                 }
@@ -358,7 +365,7 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
             $catalog | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $catalogPath -Encoding utf8
             Assert ((Invoke-TestPackage) -eq 0) ('只修改许可后重新打包应成功: ' + (($state.Messages | ForEach-Object Message) -join '; '))
             Assert ($state.Payload.License -ceq (Get-Content -LiteralPath (Join-Path $sandbox 'LICENSE') -Raw)) 'NSIS 载荷必须使用本次仓库 LICENSE, 不能沿用构建时旧副本'
-            Assert ($state.Payload.Notices -ceq (Get-Content -LiteralPath (Join-Path $sandbox 'THIRD-PARTY-NOTICES.md') -Raw)) '来源声明必须与当前仓库同步'
+            Assert ($state.Payload.Aggregate.Contains((Get-Content -LiteralPath (Join-Path $sandbox 'THIRD-PARTY-NOTICES.md') -Raw).Trim())) '聚合声明必须保留当前仓库来源声明'
             foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/nsis.txt')) {
                 Assert ($state.Payload.Aggregate.Contains("current license revision $revision - $name")) "完整聚合声明必须包含本轮许可: $name"
             }
@@ -414,8 +421,8 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
         try {
             foreach ($fileName in $optionalFiles.Keys) { Remove-Item -LiteralPath (Join-Path $optionalDirectory $fileName) }
             Remove-Item -LiteralPath $optionalDirectory
-            Assert ((Invoke-TestPackage) -ne 0) '根声明和锁不变但已安装 optional 闭包变化时必须拒绝旧构建产物'
-            Assert (@($state.Messages | Where-Object Message -Like '*依赖闭包已改变*重新构建*').Count -eq 1) '闭包漂移必须报告依赖变化及重新构建要求'
+            Assert ((Invoke-TestPackage) -ne 0) '根声明和锁不变但产物所需的可选依赖缺失时必须拒绝重新打包'
+            Assert (@($state.Messages | Where-Object Message -Like '*Frontend emitted packages are missing*license-optional*').Count -eq 1) '依赖缺失诊断必须报告实际分发身份'
             Assert ($state.Commands.Count -eq 0 -and (Get-TestPackageSnapshot $destination) -ceq $before) '闭包漂移不得编译或覆盖已有安装包'
             Assert ((Get-TestPublishedSnapshot $source) -ceq $publishedBefore) '闭包漂移不得修改原始发布目录'
             Assert-TestPackageReleased $destination

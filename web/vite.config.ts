@@ -18,6 +18,7 @@ import { ElementPlusResolver } from "unplugin-vue-components/resolvers"
 import { createBuildLogger } from "./scripts/build-logger.ts"
 import { createTestResultsReporter } from "./scripts/test-results.ts"
 import { createChunkSizeGuard, productionChunkGroups } from "./scripts/chunking.ts"
+import { createFrontendLicenseManifest } from "./scripts/frontend-licenses.ts"
 
 // 每次构建只生成一次样式授权标记, HTML 与编辑器使用同一值; 不放宽脚本或网络策略.
 const editorStyleNonce = randomBytes(16).toString("base64")
@@ -30,6 +31,7 @@ export default defineConfig(({ command, mode }) => {
         customLogger: buildLogger,
         plugins: [
             createChunkSizeGuard(),
+            createFrontendLicenseManifest(),
             vue({ template: { compilerOptions: { comments: false } } }),
             // 参考 blog-client v1.0.0, 按需加载组件和 SCSS; 显式保留 Vue API 导入.
             // 程序式消息和确认框与模板组件统一使用品牌 SCSS, 避免混入默认 CSS.
@@ -103,6 +105,8 @@ export default defineConfig(({ command, mode }) => {
         },
         server: { host: "127.0.0.1", port: 5173, strictPort: true },
         css: {
+            // 许可清单在 CSS 转换阶段读取来源映射, 发布仍不输出源码映射文件.
+            devSourcemap: command === "build",
             preprocessorOptions: {
                 scss: {
                     api: "modern-compiler",

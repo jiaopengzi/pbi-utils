@@ -123,7 +123,7 @@ if ($null -eq $pending) {
             throw '复制期间发布产物已改变配置、模式或版本, 未生成安装包; 请重试'
         }
         $inputManifestHash = (Get-FileHash -LiteralPath (Join-Path $app 'manifest.json') -Algorithm SHA256).Hash
-        $builtLicenses = Get-Content -LiteralPath (Join-Path $app 'licenses/manifest.json') -Raw | ConvertFrom-Json
+        $builtLicenses = Get-Content -LiteralPath (Join-Path $app 'licenses/manifest.json') -Raw | ConvertFrom-Json -AsHashtable
         $packagePhaseEnds.Add('payload-snapshot', $packageStopwatch.Elapsed)
         # 仅刷新许可, 不把当前前端依赖的声明套到旧构建的 JavaScript 上.
         $licenseInputs = @{}
@@ -132,18 +132,19 @@ if ($null -eq $pending) {
             Assert-PbiPublishPath $inputPath
             $licenseInputs[$inputPath] = (Get-FileHash -LiteralPath $inputPath -Algorithm SHA256).Hash
             if ($relative.StartsWith('web/', [StringComparison]::Ordinal)) {
-                $builtInput = Join-Path $app ('licenses/inputs/' + [IO.Path]::GetFileName($relative))
-                if ((Get-FileHash -LiteralPath $builtInput -Algorithm SHA256).Hash -cne $licenseInputs[$inputPath]) {
+                if ($builtLicenses.sourceHashes[$relative] -cne $licenseInputs[$inputPath]) {
                     Stop-Pbi 3 "前端依赖输入已改变: $relative; 请先重新构建对应 Release/All 产物再打包"
                 }
             }
         }
-        $catalog = Get-Content -LiteralPath (Join-Path $repository 'licenses/catalog.json') -Raw | ConvertFrom-Json
-        $builtCatalog = Get-Content -LiteralPath (Join-Path $app 'licenses/inputs/catalog.json') -Raw | ConvertFrom-Json
+        $catalogPath = Join-Path $repository 'licenses/catalog.json'
+        $catalogBytes = [IO.File]::ReadAllBytes($catalogPath)
+        if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($catalogBytes)) -cne $licenseInputs[$catalogPath]) {
+            throw "打包期间许可来源已改变: $catalogPath; 请重新打包"
+        }
+        $catalog = [Text.UTF8Encoding]::new($false, $true).GetString($catalogBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json -AsHashtable
         # 字体、图标及内嵌源码仍来自旧构建; 只允许同身份的许可修订. NSIS 是本轮实际编译输入.
-        $currentResources = @($catalog.resources | Where-Object name -CNE 'NSIS-COPYING' | ForEach-Object { "$($_.scope)|$($_.name)|$($_.version)" } | Sort-Object)
-        $builtResources = @($builtCatalog.resources | Where-Object name -CNE 'NSIS-COPYING' | ForEach-Object { "$($_.scope)|$($_.name)|$($_.version)" } | Sort-Object)
-        if (($currentResources -join "`n") -cne ($builtResources -join "`n")) {
+        if ((Get-PbiLicenseResourceIdentitySha256 $catalog) -cne $builtLicenses.resourceIdentitiesSha256) {
             Stop-Pbi 3 '内嵌第三方资源身份已改变; 请先重新构建对应 Release/All 产物再打包'
         }
         $catalogDocumentsMatch = $true
@@ -156,11 +157,11 @@ if ($null -eq $pending) {
                 if ($licenseInputs[$inputPath] -cne [string]$document.sha256) { $catalogDocumentsMatch = $false }
             }
         }
-        # release 的 staging 许可由本轮同一仓库状态生成: 根文档、来源清单与载荷副本一致且清单原文仍符合登记哈希时, 刷新结果相同.
-        $licensesCurrent = $freshSource -and $catalogDocumentsMatch
-        foreach ($pair in @(@('LICENSE', 'LICENSE'), @('THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.md'), @('licenses/catalog.json', 'licenses/inputs/catalog.json'))) {
-            if ($licensesCurrent -and (Get-FileHash -LiteralPath (Join-Path $app $pair[1]) -Algorithm SHA256).Hash -cne $licenseInputs[(Join-Path $repository $pair[0])]) { $licensesCurrent = $false }
-        }
+        # release 的 staging 许可由本轮同一仓库状态生成: 根文档与来源清单哈希均一致时, 刷新结果相同.
+        $licensesCurrent = $freshSource -and $catalogDocumentsMatch -and
+            $builtLicenses.noticeSourceSha256 -ceq $licenseInputs[(Join-Path $repository 'THIRD-PARTY-NOTICES.md')] -and
+            $builtLicenses.sourceHashes['licenses/catalog.json'] -ceq $licenseInputs[$catalogPath] -and
+            (Get-FileHash -LiteralPath (Join-Path $app 'LICENSE') -Algorithm SHA256).Hash -ceq $licenseInputs[(Join-Path $repository 'LICENSE')]
         if ($licensesCurrent) {
             Write-PbiMessage '本轮 staging 的许可输入与仓库一致, 不重复生成安装许可.'
             & $assertPackageLicenseInputs $licenseInputs
@@ -170,11 +171,8 @@ if ($null -eq $pending) {
                 !$licenseOutput.StartsWith([IO.Path]::GetFullPath($stage) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw '安装许可临时目录越界' }
             $null = @(Get-PbiPublishFiles $licenseOutput)
             Remove-Item -LiteralPath $licenseOutput -Recurse -Force
-            $currentLicenses = Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot $app -Scope All
-            # 声明及锁文件相同也可能缺少已安装 optional/peer 依赖, 不能丢掉旧前端实际闭包的许可.
-            $currentNpm = @($currentLicenses.components | Where-Object ecosystem -CEQ 'npm' | ForEach-Object { "$($_.name)/$($_.version)" } | Sort-Object)
-            $builtNpm = @($builtLicenses.components | Where-Object ecosystem -CEQ 'npm' | ForEach-Object { "$($_.name)/$($_.version)" } | Sort-Object)
-            if (($currentNpm -join "`n") -cne ($builtNpm -join "`n")) { Stop-Pbi 3 '前端实际依赖闭包已改变; 请先重新构建对应 Release/All 产物再打包' }
+            # 按已校验的原构建前端文件刷新, 任何仍随包分发的依赖缺少精确许可即失败.
+            $null = Export-PbiLicenseBundle -RepositoryRoot $repository -PublishRoot $app -Scope All
             & $assertPackageLicenseInputs $licenseInputs
             # 原始发布目录保持不变; 仅更新私有载荷清单中的文件身份, 保留原二进制构建元数据.
             $snapshotManifest.files = @(Get-PbiPublishFiles $app | Where-Object FullName -NE (Join-Path $app 'manifest.json') | Sort-Object FullName | ForEach-Object {

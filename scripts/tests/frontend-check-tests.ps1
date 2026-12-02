@@ -161,7 +161,7 @@ try {
         Assert ($licenseCalls.Count -eq 1 -and $licenseCalls[0].scope -ceq 'Core') 'verifyAndBuild 必须将当前范围传入许可生成器且仅调用一次'
         $publishedRoot = Join-Path $script:Root 'artifacts/build/release/win-x64/without-dotnet'
         $publishedManifest = Get-Content -LiteralPath (Join-Path $publishedRoot 'manifest.json') -Raw | ConvertFrom-Json
-        foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
+        foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
             $entry = @($publishedManifest.files | Where-Object { $_.file -ceq $license })
             Assert ($entry.Count -eq 1 -and $entry[0].sha256 -ceq (Get-FileHash -LiteralPath (Join-Path $publishedRoot $license)).Hash) '本轮许可生成结果必须进入真实发布清单及交付目录'
         }
