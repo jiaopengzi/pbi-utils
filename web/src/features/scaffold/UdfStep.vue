@@ -52,6 +52,10 @@ const { source, sources, busy, locked, error, query, catalogStatus } = state
 const { selectionFields } = catalog
 const browseSection = ref<HTMLElement>()
 const selectedSection = ref<HTMLElement>()
+// 已初始化的目录不受当前搜索结果影响; 本地条目可独立于远端目录浏览.
+const canBrowse = computed(() => state.locals.value.length > 0 || catalogStatus.value?.initialized === true)
+// 切换到空来源时仍允许查看和移除其他来源的已选草稿.
+const showSelection = computed(() => canBrowse.value || model.value.length > 0)
 const selectionCount = computed(() => model.value.reduce((total, item) => total + item.functions.length, 0))
 /** 页内跳转保留目录、草稿和请求; 焦点随目标移动, 在途不改变操作上下文. */
 function jumpTo(section: HTMLElement | undefined): void {
@@ -117,7 +121,7 @@ onMounted(async () => {
                     @click="cache.refresh"
                     ><UiIcon name="refresh-cw" monochrome />{{ t("scaffold.refreshSource") }}</el-button
                 >
-                <el-button :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="jumpTo(selectedSection)">
+                <el-button v-if="showSelection" :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="jumpTo(selectedSection)">
                     {{ t("scaffold.selectedFunctionsLink", { count: selectionCount }) }}
                 </el-button>
             </div>
@@ -137,17 +141,18 @@ onMounted(async () => {
                 {{ t("scaffold.lastUpdated") }}: {{ formatLocalDateTime(catalogStatus.retrievedAt) }}
                 <template v-if="source === 'daxlib' && catalogStatus.usedMirror"> · {{ t("scaffold.catalogMirrorSource") }}</template>
             </p>
+            <p v-else-if="catalogStatus?.initialized === false" class="muted">{{ t("scaffold.catalogFirstUse") }}</p>
             <section v-if="state.uncertain.value" class="udf-stale" role="status">
                 <p>{{ cache.failureMessage.value }}</p>
                 <el-button :disabled="busy" @click="cache.verify">{{ t("scaffold.verifyCatalog") }}</el-button>
             </section>
         </section>
-        <section ref="browseSection" tabindex="-1" class="udf-browse-section" :aria-label="t('scaffold.browseFunctions')">
+        <section v-if="canBrowse" ref="browseSection" tabindex="-1" class="udf-browse-section" :aria-label="t('scaffold.browseFunctions')">
             <h3>{{ t("scaffold.browseFunctions") }}</h3>
-            <template v-if="source && source !== 'local'">
+            <template v-if="source !== 'local'">
                 <UdfCatalogBrowser :state="state" :catalog="catalog" :local="local" :operation-locked="operationLocked" @select-source="bulk.prepare" />
             </template>
-            <template v-else-if="source === 'local'">
+            <template v-else>
                 <div class="scaffold-toolbar udf-search">
                     <el-input
                         v-model="query"
@@ -191,12 +196,11 @@ onMounted(async () => {
                     />
                 </section>
             </template>
-            <p v-else class="udf-empty">{{ t("scaffold.chooseSource") }}</p>
         </section>
-        <section ref="selectedSection" tabindex="-1" class="udf-selected" aria-live="polite">
+        <section v-if="showSelection" ref="selectedSection" tabindex="-1" class="udf-selected" aria-live="polite">
             <div class="udf-list-heading">
                 <h3>{{ t("scaffold.selected") }} <span class="muted">{{ selectionCount }}</span></h3>
-                <el-button :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="jumpTo(browseSection)">{{
+                <el-button v-if="canBrowse" :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="jumpTo(browseSection)">{{
                     t("scaffold.browseFunctions")
                 }}</el-button>
             </div>

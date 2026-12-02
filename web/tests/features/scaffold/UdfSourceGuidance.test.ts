@@ -14,7 +14,7 @@ import { MockTransport } from "@/bridge/mock"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
 import ConfigurationFields from "@/features/configuration/ConfigurationFields.vue"
 import { createConfigurationDraft } from "@/features/configuration/draft"
-import type { UdfSourceEntry } from "@/features/scaffold/contracts"
+import type { UdfSelection, UdfSourceEntry } from "@/features/scaffold/contracts"
 import * as messages from "@/ui/message"
 import { setLocale } from "@/i18n"
 
@@ -179,16 +179,84 @@ it("正常内置来源照常更新, 来源与本地管理集中折叠且所有�
         await management.get("summary").trigger("click")
         expect(management.attributes("open")).toBeDefined()
         expect(wrapper.get('[data-test="udf-refresh"]').text()).toBe("更新来源")
-        expect(wrapper.get(".udf-source-toolbar").text()).toContain("已选择 0")
-        expect(wrapper.get(".udf-browse-section h3").text()).toBe("浏览函数")
+        expect(wrapper.get(".udf-source-section").text()).toContain("尚未建立完整本地缓存")
+        expect(wrapper.get(".udf-source-toolbar").text()).not.toContain("已选择 0")
+        expect(wrapper.find(".udf-browse-section").exists()).toBe(false)
+        expect(wrapper.find(".udf-selected").exists()).toBe(false)
         await wrapper.get('[data-test="udf-refresh"]').trigger("click")
         await flushPromises()
+        expect(wrapper.get(".udf-source-toolbar").text()).toContain("已选择 0")
+        expect(wrapper.get(".udf-browse-section h3").text()).toBe("浏览函数")
+        expect(wrapper.find(".udf-selected").exists()).toBe(true)
         expect(request.mock.calls.filter(([method]) => method === "udf.catalogRefresh")).toHaveLength(1)
         expect(feedback.mock.calls.some(([message]) => message.includes("请先选择或设置更新来源"))).toBe(false)
     } finally {
         wrapper.unmount()
         bridge.dispose()
         feedback.mockRestore()
+    }
+})
+
+it("只有本地函数时可直接浏览, 空远端的预发行和全量选择入口隐藏", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const item = await bridge.request("udf.localSave", {
+        definition: { schemaVersion: 1, name: "Local.Example", version: "1.0.0", expression: "() => 1", description: "", dependencies: [] },
+    }).promise
+    const wrapper = mount(UdfStep, { props: { bridge, disabled: false, modelValue: [] } })
+    try {
+        await flushPromises()
+        expect(wrapper.get(".udf-browse-section").text()).toContain("Local.Example")
+        expect(wrapper.get(".udf-browse-section").text()).not.toContain("选择当前来源全部函数")
+        expect(wrapper.get(".udf-browse-section").text()).not.toContain("显示预发行")
+        expect(wrapper.find(".udf-selected").exists()).toBe(true)
+        const request = vi.spyOn(bridge, "request")
+        const search = wrapper.get(".udf-search input")
+        await search.setValue("Absent.Function")
+        await search.trigger("keydown.enter")
+        expect(wrapper.get(".udf-local-browser [role='status']").text()).toBe("没有匹配的函数。")
+        expect(request).not.toHaveBeenCalled()
+        const picker = wrapper.findComponent(ElSelect)
+        await picker.setValue("local")
+        picker.vm.$emit("change", "local")
+        await flushPromises()
+        expect(wrapper.get(".udf-browse-section").text()).toContain("Local.Example")
+        expect(wrapper.get(".udf-browse-section").text()).toContain("选择当前来源全部函数")
+        await bridge.request("udf.localDelete", { id: item.id, baseline: item.baseline, confirm: true }).promise
+        const localRefresh = wrapper.findAll(".udf-browse-section button").find((button) => button.text() === "刷新")!
+        await localRefresh.trigger("click")
+        await flushPromises()
+        expect(wrapper.find(".udf-browse-section").exists()).toBe(false)
+        expect(wrapper.find(".udf-selected").exists()).toBe(false)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
+it("切到无缓存来源后保留已选草稿的移除入口", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
+    const wrapper = mount(UdfStep, { props: { bridge, disabled: false, modelValue: [] } })
+    try {
+        await flushPromises()
+        await wrapper.get('.udf-library-card input[type="checkbox"]').setValue(true)
+        await flushPromises()
+        const selected = wrapper.emitted("update:modelValue")?.at(-1)?.[0] as UdfSelection[]
+        await wrapper.setProps({ modelValue: selected })
+        const picker = wrapper.findComponent(ElSelect)
+        await picker.setValue("local")
+        picker.vm.$emit("change", "local")
+        await flushPromises()
+        expect(wrapper.find(".udf-browse-section").exists()).toBe(false)
+        expect(wrapper.get(".udf-selected").text()).toContain(selected[0]!.packageId)
+        expect(wrapper.get(".udf-selected").text()).not.toContain("浏览函数")
+        await wrapper.get(".udf-selected-package-heading button").trigger("click")
+        expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([[]])
+        await wrapper.setProps({ modelValue: [] })
+        expect(wrapper.find(".udf-selected").exists()).toBe(false)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
     }
 })
 
@@ -283,6 +351,7 @@ it("已选与浏览页内跳转保留请求和选择, 锁定后不再跳转", as
     document.body.append(header)
     vi.spyOn(header, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 132))
     const bridge = new BridgeClient(new MockTransport())
+    await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
     const request = vi.spyOn(bridge, "request")
     const wrapper = mount(UdfStep, { props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })
     try {

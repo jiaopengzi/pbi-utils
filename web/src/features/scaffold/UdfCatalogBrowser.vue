@@ -44,7 +44,7 @@ const { t } = useI18n()
         <el-input
             v-model="query"
             :class="{ 'operation-lock': operationLocked || busy }"
-            :disabled="(locked && !searching) || uncertain || (!catalogStatus?.initialized && !locals.length)"
+            :disabled="(locked && !searching) || uncertain"
             :aria-label="t('scaffold.packageSearch')"
             :placeholder="t('scaffold.packageSearch')"
             clearable
@@ -53,6 +53,7 @@ const { t } = useI18n()
             @compositionend="catalog.compositionEnd"
         />
         <el-checkbox
+            v-if="catalogStatus?.initialized"
             :model-value="prerelease"
             :disabled="locked || uncertain"
             :class="{ 'operation-lock': operationLocked || busy }"
@@ -60,16 +61,12 @@ const { t } = useI18n()
             @change="catalog.search"
             >{{ t("scaffold.prerelease") }}</el-checkbox
         >
-        <el-button
-            :class="{ 'operation-lock': operationLocked || busy }"
-            :disabled="locked || uncertain || !currentSource || (catalogStatus?.initialized === false && !locals.length)"
-            @click="catalog.search"
+        <el-button :class="{ 'operation-lock': operationLocked || busy }" :disabled="locked || uncertain" @click="catalog.search"
             ><UiIcon name="search" monochrome />{{ t("scaffold.search") }}</el-button
         >
     </div>
     <section class="udf-browser">
-        <p v-if="catalogStatus && !catalogStatus.initialized" class="udf-empty">{{ t("scaffold.catalogFirstUse") }}</p>
-        <header class="udf-list-heading">
+        <header v-if="catalogStatus?.initialized" class="udf-list-heading">
             <h4>{{ currentSource?.name ?? "-" }}</h4>
             <el-button
                 :disabled="locked || uncertain || !currentSource || !catalogStatus?.initialized"
@@ -78,7 +75,7 @@ const { t } = useI18n()
                 >{{ t("scaffold.bulkImport") }}</el-button
             >
         </header>
-        <div class="udf-library-grid">
+        <div v-if="catalogStatus?.initialized" class="udf-library-grid">
             <UdfLibraryCard
                 v-for="item in packageItems"
                 :key="item.id"
@@ -128,7 +125,7 @@ const { t } = useI18n()
                 :busy="busy"
                 :operation-locked="operationLocked || busy"
                 embedded
-                :empty-label="catalogStatus?.initialized && !packageItems.length ? t('scaffold.noPackages') : undefined"
+                :empty-label="packageItems.length ? undefined : t(catalogStatus?.initialized ? 'scaffold.noPackages' : 'scaffold.noFunctions')"
                 @select="local.toggleLocal"
                 @change-version="local.changeVersion"
                 @select-page="local.selectPage"

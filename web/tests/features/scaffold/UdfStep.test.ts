@@ -277,9 +277,9 @@ it("未启用 UDF 时仍读取本地来源登记, 启用后不自动搜索网络
 it("取消接受或迟到取消失败均不提前解锁或污染下一次目录请求", async () => {
     const transport = new CatalogTransport(),
         bridge = new BridgeClient(transport)
-    transport.holdCatalog = true
     const wrapper = mount(UdfStep, { props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })
     await flushPromises()
+    transport.holdCatalog = true
     await button(wrapper, "搜索").trigger("click")
     await flushPromises()
     const first = transport.held!
@@ -692,6 +692,7 @@ it("已选函数按包展示有序列表, 保留精确版本且逐项可读", as
 
 it("已有模型导入说明明确独立升级确认, 新建说明只出现在新建场景", async () => {
     const bridge = markRaw(new BridgeClient(new MockTransport()))
+    await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
     const wrapper = mount(UdfStep, { props: { bridge, modelValue: [], disabled: false, modelConfiguration: true } })
     try {
         await flushPromises()

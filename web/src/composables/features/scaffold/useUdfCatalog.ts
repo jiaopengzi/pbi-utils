@@ -169,7 +169,7 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         state.searched.value = true
         return true
     }
-    /** 搜索排空前继续接收输入, 仅最新查询可更新列表; 其他业务禁用仍拒绝事件. */
+    /** 搜索排空前继续接收输入; 无远端目录时只过滤已读取的本地函数. */
     async function search(): Promise<void> {
         if (composing || state.lifecycle.disposed || state.uncertain.value) return
         if (state.busy.value) {
@@ -182,7 +182,7 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         searchPending = false
         state.page.value = 1
         state.searchQuery.value = state.query.value
-        if (state.source.value === "local") return
+        if (state.source.value === "local" || !state.catalogStatus.value?.initialized) return
         loadingQuery = state.query.value
         state.searching.value = true
         try {

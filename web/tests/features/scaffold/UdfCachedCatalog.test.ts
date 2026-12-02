@@ -198,6 +198,9 @@ it("共享模型动作插槽位于已选摘要末尾, 新建入口显示随创�
         slots: { actions: '<button data-test="model-import">Import selected UDF</button>' },
     })
     await flushPromises()
+    expect(wrapper.find('[data-test="model-import"]').exists()).toBe(false)
+    await wrapper.get('[data-test="udf-refresh"]').trigger("click")
+    await flushPromises()
     expect(wrapper.find('.udf-selected .udf-selected-actions [data-test="model-import"]').exists()).toBe(true)
     wrapper.unmount()
     const create = mount(UdfStep, { props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })

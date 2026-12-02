@@ -47,6 +47,7 @@ const emit = defineEmits<{
 }>()
 provideConnectionDraftTarget(() => props.project)
 const readOnly = computed(() => isReadOnlyProject(props.project))
+const hasModelFunctions = computed(() => props.project.model.functions.length > 0)
 const canGenerateSample = ref(false)
 const configurationSection = computed<ConfigurationSection>(() =>
     tab.value === "tables"
@@ -112,7 +113,7 @@ watch(
 </script>
 <template>
     <UiTabs v-model="tab" :aria-label="t('model.workflow')" :disabled="busy" :items="tabs" />
-    <div v-if="tab === 'udf' && !readOnly" class="model-function-shortcut">
+    <div v-if="tab === 'udf' && !readOnly && hasModelFunctions" class="model-function-shortcut">
         <el-button text :disabled="busy" @click="showFunctions">{{ t("model.currentFunctions", { count: project.model.functions.length }) }}</el-button>
     </div>
     <MeasuresPanel v-if="tab === 'measures'" :project="project" :bridge="bridge" :locked="externalLocked" @busy="onBusy" @updated="emit('updated', $event)" />
@@ -152,7 +153,7 @@ watch(
             @capability="canGenerateSample = $event"
         />
     </Teleport>
-    <UiPanel v-if="tab === 'udf'"
+    <UiPanel v-if="tab === 'udf' && (readOnly || hasModelFunctions)"
         ><h2 ref="functionsHeading" tabindex="-1">{{ t("model.currentFunctions", { count: project.model.functions.length }) }}</h2>
         <el-empty v-if="project.connection?.isLimited" :description="t('model.udfUnavailable')" :image-size="64" />
         <template v-else>
