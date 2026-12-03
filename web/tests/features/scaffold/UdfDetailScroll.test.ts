@@ -5,7 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 包详情和本地详情按精确身份重新从起点阅读, 同包语言与授权更新保留位置.
  */
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import UdfPackageDetailDialog from "@/features/scaffold/UdfPackageDetailDialog.vue"
 import UdfLocalBrowser from "@/features/scaffold/UdfLocalBrowser.vue"
@@ -98,24 +98,37 @@ it("本地详情复用正文时切函数和重新打开当前tag均归零", asyn
     const items: LocalUdfEntry[] = ["A", "B"].map((name) => ({
         id: name,
         baseline: name.repeat(64),
-        definition: { schemaVersion: 1, name: `Local.${name}`, version: "1.0.0", expression: "() => 1", description: "Documentation", dependencies: [] },
+        definition: {
+            schemaVersion: 1,
+            name: `Local.${name}`,
+            version: "1.0.0",
+            tmdl: `function 'Local.${name}' = () => 1`,
+            description: "Documentation",
+            dependencies: [],
+        },
     }))
-    const wrapper = mount(UdfLocalBrowser, { attachTo: document.body, props: { items, selections: [], query: "", disabled: false } })
+    const wrapper = mount(UdfLocalBrowser, {
+        global: { stubs: { transition: false } },
+        attachTo: document.body,
+        props: { items, selections: [], query: "", disabled: false },
+    })
     cleanup.push(() => wrapper.unmount())
-    await wrapper.get('[data-function="Local.A"] button').trigger("click")
+    await wrapper.get('[data-package="Local.A"] footer button').trigger("click")
     await flushPromises()
     const original = content()
     original.scrollTop = 400
     original.scrollLeft = 21
-    await new DOMWrapper(document.querySelector<HTMLButtonElement>(".udf-detail-dialog .el-dialog__footer button")!).trigger("click")
-    await wrapper.get('[data-function="Local.B"] button').trigger("click")
+    await new DOMWrapper(document.querySelector<HTMLButtonElement>(".udf-detail-dialog .el-dialog__headerbtn")!).trigger("click")
+    await vi.waitFor(() => expect(wrapper.getComponent(UdfPackageDetailDialog).props("modelValue")).toBe(false))
+    await wrapper.get('[data-package="Local.B"] footer button').trigger("click")
     await flushPromises()
     expect(content()).toBe(original)
     expect([original.scrollTop, original.scrollLeft]).toEqual([0, 0])
     original.scrollTop = 250
     original.scrollLeft = 10
-    await new DOMWrapper(document.querySelector<HTMLButtonElement>(".udf-detail-dialog .el-dialog__footer button")!).trigger("click")
-    await wrapper.get('[data-function="Local.B"] button').trigger("click")
+    await new DOMWrapper(document.querySelector<HTMLButtonElement>(".udf-detail-dialog .el-dialog__headerbtn")!).trigger("click")
+    await vi.waitFor(() => expect(wrapper.getComponent(UdfPackageDetailDialog).props("modelValue")).toBe(false))
+    await wrapper.get('[data-package="Local.B"] footer button').trigger("click")
     await flushPromises()
     expect([original.scrollTop, original.scrollLeft]).toEqual([0, 0])
 })

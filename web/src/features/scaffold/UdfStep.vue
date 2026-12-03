@@ -73,7 +73,7 @@ const selectionStarts = computed(() => {
     })
 })
 const { changeSource, openSources, sourceLabel, listSources } = sourceActions
-const { openManager, listLocal, toggleLocal } = local
+const { listLocal, toggleLocal } = local
 // 来源、编辑器和批量导入共享同一错误通道, 只在此处提示一次.
 useMessageNotices("scaffold.udf", () => [{ key: "error", message: error.value, type: "error" }])
 // 仅在当前来源确认为未初始化且页面可操作时提示; 同一来源配置不因搜索、切页或翻译重复提醒, 不自动发起更新.
@@ -121,21 +121,17 @@ onMounted(async () => {
                     @click="cache.refresh"
                     ><UiIcon name="refresh-cw" monochrome />{{ t("scaffold.refreshSource") }}</el-button
                 >
+                <el-button data-test="udf-manage-sources" :class="{ 'operation-lock': operationLocked || busy }" :disabled="locked" @click="openSources">{{
+                    t("scaffold.sourceManager")
+                }}</el-button>
+                <el-button data-test="udf-create-local" :class="{ 'operation-lock': operationLocked || busy }" :disabled="locked" @click="local.edit()"
+                    ><UiIcon name="plus" monochrome />{{ t("scaffold.newFunction") }}</el-button
+                >
                 <el-button v-if="showSelection" :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="jumpTo(selectedSection)">
                     {{ t("scaffold.selectedFunctionsLink", { count: selectionCount }) }}
                 </el-button>
             </div>
-            <details class="udf-management">
-                <summary>{{ t("scaffold.udfManagement") }}</summary>
-                <div class="scaffold-toolbar">
-                    <el-button :class="{ 'operation-lock': operationLocked || busy }" :disabled="locked" @click="openSources">{{
-                        t("scaffold.sourceManager")
-                    }}</el-button>
-                    <el-button :class="{ 'operation-lock': operationLocked || busy }" :disabled="locked" @click="openManager">{{
-                        t("scaffold.localManager")
-                    }}</el-button>
-                </div>
-            </details>
+
             <p v-if="catalogStatus?.initialized && source !== 'local'" class="muted" role="status">
                 {{ t("scaffold.catalogSummary", { packages: catalogStatus.packageCount, functions: catalogStatus.functionCount }) }} ·
                 {{ t("scaffold.lastUpdated") }}: {{ formatLocalDateTime(catalogStatus.retrievedAt) }}
@@ -190,9 +186,12 @@ onMounted(async () => {
                         :busy="busy"
                         :operation-locked="operationLocked || busy"
                         @select="toggleLocal"
-                        @change-version="local.changeVersion"
+                        @versions="local.openTags"
                         @select-page="local.selectPage"
                         @edit="local.edit"
+                        @create="local.edit()"
+                        :read-install-tmdl="local.readInstallTmdl"
+                        @delete="local.confirmRemoval"
                     />
                 </section>
             </template>
@@ -240,8 +239,14 @@ onMounted(async () => {
         </section>
     </div>
     <UdfRevalidationDialog :actions="cache" />
-    <UdfPackageDetailDialog v-model="state.detailOpen.value" :details="state.detail.value" :busy="busy" :read-install-tmdl="catalog.readInstallTmdl" />
-    <UdfTagDialog :state="state" :catalog="catalog" />
+    <UdfPackageDetailDialog
+        v-model="state.detailOpen.value"
+        :details="state.detail.value"
+        :readme-images="state.detailImages.value"
+        :busy="busy"
+        :read-install-tmdl="catalog.readInstallTmdl"
+    />
+    <UdfTagDialog :state="state" :catalog="catalog" :local="local" />
     <UdfSourceManager :state="state" :actions="sourceActions" />
     <UdfLocalManager :state="state" :actions="local" :source-label="sourceLabel" />
     <UdfBulkImportDialog :state="state" :actions="bulk" :cancel="requests.cancel" :source-label="sourceLabel(source)" />

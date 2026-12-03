@@ -1,0 +1,94 @@
+/**
+ * FilePath    : pbi-utils\web\src\features\scaffold\udf-definition.scss
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 本地函数页签编辑与同一弹窗的单字段全屏布局.
+ */
+.udf-definition-dialog {
+    // 页签切换时保持标题、导航和保存区位置, 较矮窗口沿用弹窗正文滚动.
+    &:not(.is-fullscreen) {
+        height: min(712px, calc(100dvh - 32px));
+        .el-dialog__body {
+            flex: 1;
+        }
+    }
+    .el-form-item {
+        margin-bottom: 0;
+    }
+    .el-form-item__error {
+        position: static;
+        flex-basis: 100%;
+        line-height: 1.4;
+    }
+    .udf-definition-name {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+        gap: 16px;
+        > * {
+            min-width: 0;
+            position: relative;
+        }
+    }
+    .udf-definition-editors {
+        position: relative;
+        .tabs {
+            margin: 0 130px 0 0;
+        }
+    }
+    &:not(.is-fullscreen) .udf-definition-editors .el-form-item__label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .udf-expand {
+        position: absolute;
+        right: 0;
+        top: 8px;
+        z-index: 1;
+        height: 24px;
+    }
+    .udf-definition-dependencies {
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        h3 {
+            margin: 0;
+        }
+        p {
+            color: var(--muted);
+            margin: 4px 0 0;
+        }
+    }
+    &.is-fullscreen {
+        max-height: 100dvh;
+        .udf-expand {
+            top: 0;
+        }
+        .el-dialog__body,
+        .scaffold-form,
+        .udf-definition-editors,
+        .udf-definition-editors > div,
+        .el-form-item,
+        .el-form-item__content,
+        .code-editor {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            flex: 1;
+            min-height: 0;
+        }
+        // 固定上下限暂时覆盖用户拖拽的内联高度, 退出全屏后恢复原尺寸.
+        .code-editor__surface {
+            min-height: 100%;
+            max-height: 100%;
+            resize: none;
+        }
+    }
+}

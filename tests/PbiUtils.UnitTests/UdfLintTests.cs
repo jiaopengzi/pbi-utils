@@ -223,8 +223,8 @@ public sealed class UdfLintTests
         {
             var entry = PbipFixture.Create(Path.Combine(root, "project")); var reader = new ProjectReader();
             using var runtime = new ScaffoldRuntime(Path.Combine(root, "user"));
-            var one = await runtime.Local.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
-            var two = await runtime.Local.CreateAsync(new(1, "Local.Two", "1.0.0", "() => 2", "", []), default);
+            var one = await runtime.Local.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
+            var two = await runtime.Local.CreateAsync(new(1, "Local.Two", "1.0.0", "function 'Local.Two' =\n\t\t() => 2", "", []), default);
             using var compiler = new ModelConfigurationCompiler(new UdfDependencyResolver(new NoPackages(), runtime.Local));
             using var workspace = new ChangeWorkspace(Path.Combine(root, "user")); using var edits = new ModelEditService(reader, workspace);
             var snapshot = await reader.ReadAsync(entry, default); edits.Select(snapshot);

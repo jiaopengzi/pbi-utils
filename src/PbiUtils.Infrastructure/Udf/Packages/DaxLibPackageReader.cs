@@ -101,14 +101,16 @@ public static class DaxLibPackageReader
             .ToDictionary(f => f.Key, f => Decode(f.Value), StringComparer.OrdinalIgnoreCase);
         if (root.TryGetProperty("license", out var license)) licenses["manifest.license"] = license.GetRawText();
         if (root.TryGetProperty("licenseUrl", out var licenseUrl)) licenses["manifest.licenseUrl"] = licenseUrl.GetString() ?? "";
+        var (readme, path) = Readme(root, files);
         return new(id, version, Convert.ToHexStringLower(SHA256.HashData(contentIdentity)),
             root.TryGetProperty("description", out var description) ? description.GetString() ?? "" : "",
-            Readme(root, files), licenses, dependencies, functions, DateTimeOffset.UtcNow,
-            Metadata: UdfPackageMetadataReader.Read(root, files), InstallTmdl: InstallScript(model));
+            readme, licenses, dependencies, functions, DateTimeOffset.UtcNow,
+            Metadata: UdfPackageMetadataReader.Read(root, files), InstallTmdl: InstallScript(model))
+        { ReadmeImages = UdfReadmeImages.Embedded(readme, path, files) };
     }
 
     /// <summary>读取 manifest 声明的包内 Markdown 文档, 未声明时采用规范默认 readme.md; 不接受外部地址、目录逃逸或缺失声明部件.</summary>
-    private static string Readme(JsonElement root, Dictionary<string, byte[]> files)
+    private static (string Markdown, string Path) Readme(JsonElement root, Dictionary<string, byte[]> files)
     {
         var path = "readme.md";
         var declared = root.TryGetProperty("readme", out var readme);
@@ -120,8 +122,8 @@ public static class DaxLibPackageReader
             path = path[1..];
             if (path.Split('/').Any(part => part is "" or "." or "..") || !path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) throw Invalid();
         }
-        if (files.TryGetValue(path, out var bytes)) return Decode(bytes);
-        return declared ? throw Invalid() : "";
+        if (files.TryGetValue(path, out var bytes)) return (Decode(bytes), path);
+        return declared ? throw Invalid() : ("", path);
     }
 
     /// <summary>校验本地函数的 TMDL 并返回定义; 非法对象或语法由解析器拒绝.</summary>
@@ -131,7 +133,10 @@ public static class DaxLibPackageReader
     private static UdfFunction[] ReadFunctions(TOM.Model model) => [.. model.Functions.Select(f =>
         new UdfFunction(f.Name, f.Expression, f.Description ?? "", f.Annotations.ToDictionary(a => a.Name, a => a.Value, StringComparer.Ordinal)))];
 
-    /// <summary>使用 TOM 序列化每个完整函数, 保留描述、属性及注解. createOrReplace 仅作用于本包列出的函数.</summary>
+    /// <summary>把已验证的本地单函数定义转换为同一种安装脚本.</summary>
+    internal static string InstallScript(string tmdl) => InstallScript(ParseFunctionModel(tmdl));
+
+    /// <summary>使用 TOM 序列化完整函数, 保留描述和注解.</summary>
     private static string InstallScript(TOM.Model model)
     {
         var definitions = model.Functions.Select(function => TOM.TmdlSerializer.SerializeObject(function, qualifyObject: false).TrimEnd('\r', '\n'));

@@ -20,14 +20,15 @@ afterEach(() => cleanup.splice(0).forEach((close) => close()))
 
 /** 直接使用列表的宿主条目契约, 不通过显示名称生成选择基线. */
 function entry(index: number): LocalUdfEntry {
+    const name = `Local.Fn${String(index).padStart(3, "0")}`
     return {
         id: `local-${index}`,
         baseline: "c".repeat(64),
         definition: {
             schemaVersion: 1,
-            name: `Local.Fn${String(index).padStart(3, "0")}`,
+            name,
             version: "1.0.0",
-            expression: "() => 1",
+            tmdl: `function '${name}' = () => 1`,
             description: "",
             dependencies: [],
         },
@@ -54,15 +55,16 @@ it.each([false, true])("本地嵌入模式%s复用页操作栏, 仅选择当前5
     expect(wrapper.emitted("selectPage")?.[1]).toEqual([items.slice(50)])
 })
 
-it("按当前版本的名称、描述、DAX 正文排序, 只高亮真实的名称命中", async () => {
+it("按当前版本的名称、描述、TMDL 正文排序, 只高亮真实的名称命中", async () => {
     const { wrapper, items } = fixture()
     const [body, description, name] = items.slice(0, 3) as [LocalUdfEntry, LocalUdfEntry, LocalUdfEntry]
-    body.definition.expression = '() => "Needle"'
+    body.definition.tmdl = `function '${body.definition.name}' = () => "Needle"`
     description.definition.description = "Needle"
     name.definition.name = "Local.Needle"
+    name.definition.tmdl = "function 'Local.Needle' = () => 1"
     await wrapper.setProps({ items: [body, description, name], query: "nEEdle" })
-    const rows = wrapper.findAll(".udf-function-row")
-    expect(rows.map((row) => row.attributes("data-function"))).toEqual([name, description, body].map((item) => item.definition.name))
+    const rows = wrapper.findAll(".udf-library-card")
+    expect(rows.map((row) => row.attributes("data-package"))).toEqual([name, description, body].map((item) => item.definition.name))
     expect(rows[0]!.find("mark").exists()).toBe(true)
     expect(rows[1]!.find("mark").exists()).toBe(false)
 })

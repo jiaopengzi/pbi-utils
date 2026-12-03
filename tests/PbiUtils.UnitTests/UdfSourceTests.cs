@@ -225,7 +225,7 @@ public sealed class UdfSourceTests : IDisposable
         await firstProvider.RefreshAsync(null, default);
         var secondStatus = await secondProvider.RefreshAsync(null, default);
         var local = new LocalUdfStore(root);
-        var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", [new(first.Id, "Team.Library", "1.0.0", "Second.One", SourceBaseline: first.Baseline)]), default);
+        var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", [new(first.Id, "Team.Library", "1.0.0", "Second.One", SourceBaseline: first.Baseline)]), default);
         var resolver = new UdfDependencyResolver(new RejectPackages(), local, router);
         var exception = await Assert.ThrowsAsync<AppException>(() => resolver.ResolveAsync([
             new(second.Id, "Team.Library", "1.0.0", ["Second.One"], SourceBaseline: second.Baseline, CatalogBaseline: secondStatus.Baseline),

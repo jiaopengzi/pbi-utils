@@ -12,7 +12,7 @@ import { ElMessage, ElPagination, ElSelect } from "element-plus"
 import { BridgeClient, type Transport } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
-import UdfFunctionRow from "@/features/scaffold/UdfFunctionRow.vue"
+import UdfLocalCard from "@/features/scaffold/UdfLocalCard.vue"
 import UdfLibraryCard from "@/features/scaffold/UdfLibraryCard.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
@@ -267,10 +267,11 @@ it("查看才读取整包详情, README安全渲染Markdown且复制精确完整
     })
     wrapper.findComponent(UdfLibraryCard).vm.$emit("details")
     await flushPromises()
-    expect(transport.requests.filter((item) => item.params.action === "package")).toHaveLength(1)
+    expect(transport.requests.filter((item) => item.params.action === "package" && !item.params.includeReadmeImages)).toHaveLength(1)
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-detail-dialog")!)
     expect(dialog.text()).toContain("Original Author")
-    expect(dialog.text()).toContain("<img src=https://example.invalid/track>")
+    expect(dialog.get(".udf-markdown").html()).not.toContain("https://example.invalid/track")
+    expect(dialog.text()).toContain("<script>alert(1)</script>")
     expect(dialog.find(".udf-markdown h1").text()).toBe("Library")
     expect(dialog.find(".udf-markdown img,.udf-markdown script").exists()).toBe(false)
     expect(transport.requests.some((item) => item.params.action === "tmdl")).toBe(false)
@@ -323,19 +324,19 @@ it("官方目录同时展示和搜索本地函数, 选择携带本地精确ID与
         schemaVersion: 1,
         name: "Local.Custom",
         version: "1.2.3",
-        expression: "() => 9",
+        tmdl: "function 'Local.Custom' = () => 9",
         description: "# Local documentation",
         dependencies: [],
     })
-    expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(2)
-    expect(wrapper.findAllComponents(UdfFunctionRow)).toHaveLength(1)
-    expect(wrapper.find('[data-function="Local.Custom"]').exists()).toBe(true)
+    expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(3)
+    expect(wrapper.findAllComponents(UdfLocalCard)).toHaveLength(1)
+    expect(wrapper.find('[data-package="Local.Custom"]').exists()).toBe(true)
     await wrapper.find(".udf-search input").setValue("lcus")
     await button("搜索").trigger("click")
     await flushPromises()
-    expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(0)
-    expect(wrapper.findAllComponents(UdfFunctionRow)).toHaveLength(1)
-    await wrapper.find('[data-function="Local.Custom"] input[type="checkbox"]').setValue(true)
+    expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(1)
+    expect(wrapper.findAllComponents(UdfLocalCard)).toHaveLength(1)
+    await wrapper.find('[data-package="Local.Custom"] input[type="checkbox"]').setValue(true)
     await flushPromises()
     const local = (await bridge.request("udf.localList", {}).promise).items[0]!
     expect(wrapper.props("modelValue")).toEqual([
@@ -651,7 +652,7 @@ it("未确认提交仅只读核验当前状态, 不重放更新或读取历史",
 it("仅保留当前缓存入口, 刷新仍保留包版本和本地函数", async () => {
     const { wrapper, bridge, transport, close } = await fixture()
     const local = await bridge.request("udf.localSave", {
-        definition: { schemaVersion: 1, name: "Local.Custom", version: "1.0.0", expression: "() => 9", description: "", dependencies: [] },
+        definition: { schemaVersion: 1, name: "Local.Custom", version: "1.0.0", tmdl: "function 'Local.Custom' = () => 9", description: "", dependencies: [] },
     }).promise
     await wrapper.find('[data-test="udf-refresh"]').trigger("click")
     await flushPromises()
@@ -710,11 +711,11 @@ it("包搜索隐藏本地函数后选择整包, 保留本地精确选择", async
         schemaVersion: 1,
         name: "Local.Keep",
         version: "1.0.0",
-        expression: "() => 1",
+        tmdl: "function 'Local.Keep' = () => 1",
         description: "",
         dependencies: [],
     })
-    await wrapper.find('[data-function="Local.Keep"] input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-package="Local.Keep"] input[type="checkbox"]').setValue(true)
     await flushPromises()
     const local = wrapper.props("modelValue")[0]!
     await wrapper.find(".udf-search input").setValue("SVG")

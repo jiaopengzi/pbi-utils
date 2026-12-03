@@ -60,18 +60,18 @@ internal static class UdfPackageMetadataReader
         if (path.Length is 0 or > 512 || path.Any(char.IsControl) || path.IndexOfAny(['\\', ':', '%', '?', '#']) >= 0) return null;
         if (path.StartsWith('/')) path = path[1..];
         if (path.Split('/').Any(part => part is "" or "." or "..") || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-            !files.TryGetValue(path, out var bytes) || !Png(bytes)) return null;
+            !files.TryGetValue(path, out var bytes) || !IsStaticPng(bytes)) return null;
         return "data:image/png;base64," + Convert.ToBase64String(bytes);
     }
 
-    /// <summary>验证静态 PNG 的实际签名、IHDR/尺寸、chunk 边界与 CRC; 最多 128 KiB/1024² 像素, 不解压或执行图片.</summary>
-    private static bool Png(byte[] bytes)
+    /// <summary>验证静态 PNG 的实际签名、IHDR/尺寸、chunk 边界与 CRC; 默认最多 128 KiB/1024² 像素, 不解压或执行图片.</summary>
+    internal static bool IsStaticPng(byte[] bytes, int maxBytes = 128 * 1024, int maxDimension = 1024)
     {
-        if (bytes.Length is < 45 or > 128 * 1024 || !bytes.AsSpan(0, 8).SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ||
+        if ((bytes.Length < 45 || bytes.Length > maxBytes) || !bytes.AsSpan(0, 8).SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ||
             BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(8, 4)) != 13 || !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8)) return false;
         var width = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4));
         var height = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4));
-        if (width is 0 or > 1024 || height is 0 or > 1024 || bytes[26] != 0 || bytes[27] != 0 || bytes[28] > 1 ||
+        if (width == 0 || width > maxDimension || height == 0 || height > maxDimension || bytes[26] != 0 || bytes[27] != 0 || bytes[28] > 1 ||
             !ValidColor(bytes[24], bytes[25])) return false;
         var offset = 8;
         var hasData = false;

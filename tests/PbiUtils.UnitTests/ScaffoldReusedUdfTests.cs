@@ -58,7 +58,7 @@ public sealed class ScaffoldReusedUdfTests : IDisposable
         UdfSelection selection;
         if (localSecond)
         {
-            var added = await local.CreateAsync(new(1, "Local.New", "1.0.0", "() => 3", "new local function", []), default);
+            var added = await local.CreateAsync(new(1, "Local.New", "1.0.0", "function 'Local.New' =\n\t\t() => 3", "new local function", []), default);
             selection = new("local", added.Id, "1.0.0", ["Local.New"], Baseline: added.Baseline);
         }
         else selection = new("daxlib", "NewPkg", "1.0.0", ["NewPkg.Answer"]);
@@ -102,7 +102,7 @@ public sealed class ScaffoldReusedUdfTests : IDisposable
         var catalog = new ScaffoldTemplateCatalog(userRoot);
         var builtin = await catalog.GetAsync("builtin:blank", default);
         var local = new LocalUdfStore(userRoot);
-        var installedLocal = await local.CreateAsync(new(1, "Local.Prior", "1.0.0", "() => 7", "installed local function", []), default);
+        var installedLocal = await local.CreateAsync(new(1, "Local.Prior", "1.0.0", "function 'Local.Prior' =\n\t\t() => 7", "installed local function", []), default);
         var writer = new ScaffoldModelWriter(new UdfDependencyResolver(new FixedPackages(), local));
         var source = Path.Combine(userRoot, "templates", "pbip", "GeneratedWithLocalUdf");
         Directory.CreateDirectory(source);

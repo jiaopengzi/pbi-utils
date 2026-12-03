@@ -195,18 +195,42 @@ public sealed class McpToolCoverageTests : IDisposable
     public async Task LocalUdfLifecyclePreservesBaselineAndDeleteConfirmation()
     {
         await using var runtime = new McpBusinessRuntime(true, root, NullLoggerFactory.Instance);
-        var definition = new { schemaVersion = 1, name = "Local.McpCoverage", version = "1.0.0", expression = "() => 1", description = "test", dependencies = Array.Empty<object>() };
+        var iconDataUrl = "data:image/svg+xml;base64," + Convert.ToBase64String("""<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>"""u8);
+        var definition = new
+        {
+            schemaVersion = 1,
+            name = "Local.McpCoverage",
+            version = "1.0.0",
+            tmdl = "function 'Local.McpCoverage' =\n\t\t() => 1",
+            description = "test",
+            dependencies = Array.Empty<object>(),
+            metadata = new { authors = "", description = "", tags = "", iconDataUrl }
+        };
         var created = Success(await CallAsync(runtime, "udf_local_create", new { definition }));
         var id = created.GetProperty("id").GetString();
         var baseline = created.GetProperty("baseline").GetString();
-        var updatedDefinition = definition with { expression = "() => 2" };
+        var updatedDefinition = definition with { tmdl = "function 'Local.McpCoverage' =\n\t\t() => 2" };
         AssertError(await CallAsync(runtime, "udf_local_update", new { id, baseline = new string('0', 64), definition = updatedDefinition }), "UDF_BASELINE_CHANGED");
         var updated = Success(await CallAsync(runtime, "udf_local_update", new { id, baseline, definition = updatedDefinition }));
         var nextBaseline = updated.GetProperty("baseline").GetString();
         Assert.NotEqual(baseline, nextBaseline);
         AssertError(await CallAsync(runtime, "udf_local_delete", new { id, baseline = nextBaseline }), "CONFIRMATION_REQUIRED");
         var read = Success(await CallAsync(runtime, "udf_local_show", new { id }));
-        Assert.Equal("() => 2", read.GetProperty("definition").GetProperty("expression").GetString());
+        Assert.Equal(updatedDefinition.tmdl, read.GetProperty("definition").GetProperty("tmdl").GetString());
+        Assert.Equal(iconDataUrl, read.GetProperty("definition").GetProperty("metadata").GetProperty("iconDataUrl").GetString());
+        Assert.StartsWith("createOrReplace\n", read.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Local.McpCoverage", read.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
+        var versionRequest = new { id, baseline = nextBaseline, definition = updatedDefinition with { version = "2.0.0" }, fork = true };
+        AssertError(await CallAsync(runtime, "udf_local_update", versionRequest with { fork = false }), "UDF_LOCAL_VERSION_IMMUTABLE");
+        AssertError(await CallAsync(runtime, "udf_local_update", versionRequest with { definition = updatedDefinition }), "UDF_LOCAL_FORK_VERSION_REQUIRED");
+        var version = Success(await CallAsync(runtime, "udf_local_update", versionRequest));
+        var versionId = version.GetProperty("id").GetString();
+        Assert.NotEqual(id, versionId);
+        AssertError(await CallAsync(runtime, "udf_local_update", versionRequest), "UDF_LOCAL_VERSION_EXISTS");
+        var old = Success(await CallAsync(runtime, "udf_local_show", new { id }));
+        Assert.Equal(nextBaseline, old.GetProperty("baseline").GetString());
+        Assert.Equal("1.0.0", old.GetProperty("definition").GetProperty("version").GetString());
+        Success(await CallAsync(runtime, "udf_local_delete", new { id = versionId, baseline = version.GetProperty("baseline").GetString(), confirm = true }));
         AssertError(await CallAsync(runtime, "udf_local_delete", new { id, baseline, confirm = true }), "UDF_BASELINE_CHANGED");
         Success(await CallAsync(runtime, "udf_local_delete", new { id, baseline = nextBaseline, confirm = true }));
         Assert.Empty(Success(await CallAsync(runtime, "udf_local_list", new { })).GetProperty("items").EnumerateArray());

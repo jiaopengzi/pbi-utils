@@ -107,6 +107,7 @@ export class UdfMock {
             if (params.action === "versions") return { versions: ["1.0.0", "0.9.0", "1.1.0-beta", "1.10.0", "1.2.0"] }
             const pkg: UdfPackage = {
                 id: String(params.packageId),
+                ...(source.id === "daxlib" ? { officialDocumentationUrl: `https://daxlib.org/package/${encodeURIComponent(String(params.packageId))}/` } : {}),
                 version: String(params.version),
                 hash: "c".repeat(64),
                 description: "Browser simulation",
@@ -166,26 +167,46 @@ export class UdfMock {
         if (method === "udf.localGet") {
             const item = this.locals.find((entry) => entry.id === params.id)
             if (!item) throw new Error("UDF_LOCAL_NOT_FOUND")
-            return copy(item)
+            return copy(
+                params.includeInstallTmdl
+                    ? {
+                          ...item,
+                          installTmdl:
+                              "createOrReplace\n" +
+                              item.definition.tmdl
+                                  .split("\n")
+                                  .map((line) => "\t" + line)
+                                  .join("\n"),
+                      }
+                    : item,
+            )
         }
         if (method === "udf.localSave") {
+            if (params.fork === true && (!params.id || !params.baseline)) throw new Error("INVALID_ARGUMENT")
             const previous = this.locals.find((entry) => entry.id === params.id)
             if (params.id && !previous) throw new Error("UDF_LOCAL_NOT_FOUND")
             if (previous && previous.baseline !== params.baseline) throw new Error("UDF_BASELINE_CHANGED")
             const definition = params.definition as LocalUdfDefinition
+            const fork = params.fork === true
+            if (previous) {
+                const sameVersion = previous.definition.version === definition.version
+                if (fork && sameVersion) throw new Error("UDF_LOCAL_FORK_VERSION_REQUIRED")
+                if (!fork && !sameVersion) throw new Error("UDF_LOCAL_VERSION_IMMUTABLE")
+            }
             if (
                 this.locals.some(
                     (entry) =>
-                        entry.id !== previous?.id &&
+                        (fork || entry.id !== previous?.id) &&
                         entry.definition.name.toLowerCase() === definition.name.toLowerCase() &&
                         entry.definition.version === definition.version,
                 )
             )
                 throw new Error("UDF_LOCAL_VERSION_EXISTS")
             const item = {
-                id: previous?.id ?? crypto.randomUUID().replaceAll("-", ""),
+                id: !fork && previous ? previous.id : crypto.randomUUID().replaceAll("-", ""),
                 baseline: `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`,
                 definition: copy(params.definition as LocalUdfDefinition),
+                updatedAt: new Date().toISOString(),
             }
             this.locals = [...this.locals.filter((entry) => entry.id !== item.id), item]
             return copy(item)

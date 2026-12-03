@@ -23,21 +23,6 @@
             margin-block: 8px 0;
         }
     }
-    .udf-management {
-        margin-top: 8px;
-        summary {
-            width: fit-content;
-            cursor: pointer;
-            color: var(--el-text-color-secondary);
-            &:focus-visible {
-                outline: 2px solid var(--el-color-primary);
-                outline-offset: 4px;
-            }
-        }
-        > .scaffold-toolbar {
-            margin-block: 12px 0;
-        }
-    }
     .udf-list-actions {
         justify-content: flex-end;
         margin: 0;
@@ -155,7 +140,8 @@
 
 .udf-library-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+    // 本地和远端保留同样的列宽, 少量结果也不撑满空列.
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
     gap: 16px;
     margin-bottom: 16px;
 }
@@ -265,53 +251,6 @@
     }
 }
 
-.udf-function-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
-    gap: 8px;
-}
-.udf-function-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    padding: 10px 12px;
-    border: 1px solid var(--el-border-color);
-    border-radius: var(--el-border-radius-base);
-    .el-checkbox {
-        margin-right: 0;
-    }
-    .udf-function-name {
-        flex: 1;
-        min-width: 0;
-        overflow-wrap: anywhere;
-        font-size: 13px;
-    }
-    .udf-function-tag {
-        flex: 0 1 auto;
-        max-width: 170px;
-        min-width: 70px;
-        overflow: hidden;
-        justify-content: flex-start;
-        > span {
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-    }
-    .udf-function-icon {
-        width: 20px;
-        height: 20px;
-        object-fit: contain;
-        flex: 0 0 20px;
-    }
-    .udf-local-tag {
-        color: var(--el-text-color-secondary);
-    }
-    mark {
-        background: var(--el-color-warning-light-8);
-        color: var(--el-text-color-primary);
-    }
-}
 .udf-page-actions {
     display: flex;
     flex-wrap: wrap;

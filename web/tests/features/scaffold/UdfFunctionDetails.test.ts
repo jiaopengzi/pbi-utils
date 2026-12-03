@@ -92,6 +92,26 @@ it("包详情在完整 README 前提供安装入口, 保留元数据且不展开
     expect(value.functions[0]!.expression).toBe("() =>\n    UNION(\n        First(),\n        Second()\n    )")
 })
 
+it("官方文档使用宿主给出的包链接, 忙时不可跳转, 自定义来源不复用同名包链接", async () => {
+    const officialDocumentationUrl = "https://daxlib.org/package/PQL.Assert/"
+    const wrapper = mount(UdfPackageDetailDialog, {
+        props: { modelValue: true, details: { ...details(), officialDocumentationUrl }, readInstallTmdl: async () => undefined },
+        attachTo: document.body,
+    })
+    cleanup.push(() => wrapper.unmount())
+    await flushPromises()
+    const hero = document.querySelector<HTMLElement>(".udf-detail-hero")!
+    const link = () => hero.querySelector<HTMLAnchorElement>("a")
+    expect(link()?.textContent).toContain("访问官方文档")
+    expect(link()?.href).toBe(officialDocumentationUrl)
+    expect(link()?.target).toBe("_blank")
+    expect(link()?.rel).toContain("noopener")
+    await wrapper.setProps({ busy: true })
+    expect(link()?.hasAttribute("href")).toBe(false)
+    await wrapper.setProps({ busy: false, details: details() })
+    expect(link()).toBeNull()
+})
+
 it("没有README时渲染包说明, 右上角关闭详情", async () => {
     const value = { ...details(), readme: "" }
     const wrapper = mount(UdfPackageDetailDialog, {

@@ -5,7 +5,8 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 以真实新建/模型配置父级验证本地详情关闭到编辑的锁交接和卸载保护.
  */
-import { afterEach, expect, it } from "vitest"
+import { localAction } from "./udfLocalActions"
+import { afterEach, expect, it, vi } from "vitest"
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { markRaw } from "vue"
 import { ElSelect } from "element-plus"
@@ -49,7 +50,7 @@ class RecordingTransport extends MockTransport {
 }
 
 /** 两个真实父级按业务界面进入 UDF, 保留 busy→父级locked→子级disabled 完整反向链路. */
-async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | "local" | "custom") {
+async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | "local" | "custom", realTransition = false) {
     const transport = new RecordingTransport(),
         bridge = markRaw(new BridgeClient(transport))
     await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
@@ -58,8 +59,17 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
             schemaVersion: 1,
             name: "Local.Handoff",
             version: "1.2.3",
-            expression: "() => 7",
+            tmdl: "function 'Local.Handoff' = () => 7",
             description: "**Original local description**",
+            metadata: {
+                authors: "Example Author",
+                tags: "Finance, Sample",
+                description: "Example summary",
+                releaseNotes: "",
+                projectUrl: "",
+                repositoryUrl: "",
+                iconDataUrl: "",
+            },
             dependencies: [],
         },
     }).promise
@@ -69,6 +79,7 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
     // 真实 CodeMirror 行为由编辑器套件覆盖, 本用例仍保留全部诊断门禁.
     const global = {
         stubs: {
+            transition: !realTransition,
             CodeEditor: {
                 props: { modelValue: String, language: { type: String, default: "dax" } },
                 template: "<pre>{{ modelValue }}</pre>",
@@ -106,13 +117,79 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
         picker.vm.$emit("change", id)
         await flushPromises()
     }
-    await udf.get('[data-function="Local.Handoff"] button').trigger("click")
+    await udf.get('button[aria-label="函数包详情 Local.Handoff"]').trigger("click")
     await flushPromises()
-    expect(localDialog().exists()).toBe(true)
+    expect(localDialog().get(".udf-detail-hero").text()).toContain(local.definition.version)
+    expect(localDialog().get(".udf-detail-hero").text()).toContain("Example Author")
+    expect(localDialog().get(".udf-detail-hero").text()).toContain("Example summary")
+    expect(
+        localDialog()
+            .findAll(".udf-detail-tags .el-tag")
+            .map((tag) => tag.text()),
+    ).toEqual(["Finance", "Sample"])
+    expect(localDialog().get(".udf-detail-document").text()).toContain("Original local description")
+    expect(localDialog().text()).not.toContain(local.definition.tmdl)
+    expect(localDialog().text()).not.toContain("复制 TMDL")
+    expect(localDialog().text()).not.toContain("官方文档")
     expect(udf.props("disabled")).toBe(true)
     transport.requests = []
     return { wrapper, udf, transport, bridge, local, dialog: localDialog, close }
 }
+
+it("详情按当前本地条目读取安装脚本, 只展示脚本且不提交模型", async () => {
+    const { dialog, transport, local } = await fixture("configuration", "local")
+    await dialog()
+        .findAll("button")
+        .find((button) => button.text() === "添加到 Power BI")!
+        .trigger("click")
+    await flushPromises()
+    expect(transport.requests.map(({ method, params }) => ({ method, params }))).toEqual([
+        { method: "udf.localGet", params: { id: local.id, includeInstallTmdl: true } },
+    ])
+    const script = document.querySelector(".udf-install-dialog pre")?.textContent
+    expect(script).toContain("createOrReplace")
+    expect(script).toContain("Local.Handoff")
+})
+
+it("详情打开后本地基线已变更, 不展示或允许复制另一版安装脚本", async () => {
+    const { dialog, bridge, local } = await fixture("configuration", "local")
+    await bridge.request("udf.localSave", {
+        id: local.id,
+        baseline: local.baseline,
+        definition: { ...local.definition, tmdl: "function 'Local.Handoff' = () => 9" },
+    }).promise
+    await dialog().get(".udf-install-action").trigger("click")
+    await flushPromises()
+    const install = new DOMWrapper(document.querySelector<HTMLElement>(".udf-install-dialog")!)
+    expect(install.get('[role="alert"]').text()).toContain("未能读取此版本")
+    expect(install.find("pre").exists()).toBe(false)
+    expect(install.get(".el-dialog__footer .el-button--primary").attributes("disabled")).toBeDefined()
+})
+
+it("详情新建打开空白定义, 不沿用当前函数身份", async () => {
+    const { dialog, transport } = await fixture("scaffold", "daxlib")
+    await dialog().get('button[aria-label="新建本地函数"]').trigger("click")
+    await flushPromises()
+    const create = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="新建本地函数"]')!)
+    expect(create.get<HTMLInputElement>(".udf-definition-name input").element.value).toBe("")
+    expect(transport.requests.some(({ method }) => method === "udf.localGet")).toBe(false)
+})
+
+it("详情删除交接精确条目, 确认前没有删除请求", async () => {
+    const { dialog, transport, local } = await fixture("configuration", "custom")
+    await dialog().get('button[aria-label="删除"]').trigger("click")
+    await flushPromises()
+    const confirmation = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="删除本地函数"]')!)
+    expect(confirmation.text()).toContain(local.definition.name)
+    expect(confirmation.text()).toContain(local.definition.version)
+    expect(transport.requests.some(({ method }) => method === "udf.localDelete")).toBe(false)
+    await confirmation
+        .findAll("button")
+        .find((button) => button.text() === "确认删除")!
+        .trigger("click")
+    await flushPromises()
+    expect(transport.requests.find(({ method }) => method === "udf.localDelete")?.params).toEqual({ id: local.id, baseline: local.baseline, confirm: true })
+})
 
 it.each([
     { parent: "scaffold", source: "daxlib" },
@@ -120,10 +197,7 @@ it.each([
     { parent: "configuration", source: "custom" },
 ] as const)("$parent 的 $source 入口关闭本地详情后重新读取当前基线并打开编辑器", async ({ parent, source }) => {
     const { udf, transport, local, dialog } = await fixture(parent, source)
-    await dialog()
-        .findAll("button")
-        .find((button) => button.text() === "编辑")!
-        .trigger("click")
+    await dialog().get('button[aria-label="编辑"]').trigger("click")
     await flushPromises()
     expect(transport.requests.filter((request) => request.method === "udf.localGet").map((request) => request.params)).toEqual([{ id: local.id }])
     const editor = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="编辑"]')!)
@@ -135,10 +209,7 @@ it.each([
 it("父级真实外部锁在详情交接时保持, 不读取或打开编辑器", async () => {
     const { wrapper, transport, dialog } = await fixture("configuration", "daxlib")
     await wrapper.setProps({ externalLocked: true })
-    await dialog()
-        .findAll("button")
-        .find((button) => button.text() === "编辑")!
-        .trigger("click")
+    await dialog().get('button[aria-label="编辑"]').trigger("click")
     await flushPromises()
     expect(transport.requests.filter((request) => request.method === "udf.localGet")).toEqual([])
     expect(document.querySelector('[role="dialog"][aria-label="编辑"]')).toBeNull()
@@ -147,8 +218,7 @@ it("父级真实外部锁在详情交接时保持, 不读取或打开编辑器",
 it("关闭详情到下一渲染之间卸载不再发读取, 不产生迟到编辑弹窗", async () => {
     const { transport, dialog, close } = await fixture("scaffold", "local")
     dialog()
-        .findAll("button")
-        .find((button) => button.text() === "编辑")!
+        .get('button[aria-label="编辑"]')
         .element.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     close()
     await flushPromises()
@@ -159,10 +229,7 @@ it("关闭详情到下一渲染之间卸载不再发读取, 不产生迟到编�
 it("交接已发读取后卸载, 取消排空与迟到响应不能重新打开编辑器", async () => {
     const { transport, dialog, close } = await fixture("configuration", "custom")
     transport.holdLocalGet = true
-    await dialog()
-        .findAll("button")
-        .find((button) => button.text() === "编辑")!
-        .trigger("click")
+    await dialog().get('button[aria-label="编辑"]').trigger("click")
     await flushPromises()
     expect(transport.held?.method).toBe("udf.localGet")
     close()
@@ -173,63 +240,44 @@ it("交接已发读取后卸载, 取消排空与迟到响应不能重新打开�
 })
 
 it("真实新建父级管理本地函数后立即更新可用行, 新建、编辑和删除均不依赖重开来源", async () => {
-    const { udf, dialog } = await fixture("scaffold", "daxlib")
-    await dialog()
-        .findAll("button")
-        .find((button) => button.text() === "关闭")!
-        .trigger("click")
-    await flushPromises()
-    await udf
-        .findAll("button")
-        .find((button) => button.text() === "管理本地函数")!
-        .trigger("click")
-    await flushPromises()
-    const manager = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="管理本地函数"]')!)
-    await manager
-        .findAll("button")
-        .find((button) => button.text() === "新建本地函数")!
-        .trigger("click")
+    const { udf, dialog } = await fixture("scaffold", "daxlib", true)
+    await dialog().get(".el-dialog__headerbtn").trigger("click")
+    await vi.waitFor(() => expect(udf.props("disabled")).toBe(false))
+    await udf.get('[data-test="udf-create-local"]').trigger("click")
     await flushPromises()
     const create = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="新建本地函数"]')!)
     await create.findAll("input")[0]!.setValue("Local.Instant")
     udf.findAllComponents(CodeEditor)
-        .find((editor) => editor.props("language") === "dax")!
-        .vm.$emit("update:modelValue", "() => 8")
+        .find((editor) => editor.props("language") === "tmdl")!
+        .vm.$emit("update:modelValue", "function 'Local.Instant' = () => 8")
     await create
         .findAll("button")
         .find((button) => button.text() === "保存")!
         .trigger("click")
     await flushPromises()
-    expect(udf.find('[data-function="Local.Instant"]').exists()).toBe(true)
-    const row = manager.findAll(".udf-local-package-row").find((item) => item.text().includes("Local.Instant"))!
-    await row
-        .findAll("button")
-        .find((button) => button.text() === "编辑")!
-        .trigger("click")
-    await flushPromises()
+    expect(udf.find('[data-package="Local.Instant"]').exists()).toBe(true)
+    await localAction(udf, "Local.Instant", "编辑")
     const edit = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="编辑"]')!)
     await edit.findAll("input")[0]!.setValue("Local.InstantRenamed")
-    await edit.findAll("input")[1]!.setValue("1.1.0")
+    expect(edit.findAll("input")[1]!.element.readOnly).toBe(true)
+    udf.findAllComponents(CodeEditor)
+        .find((editor) => editor.props("language") === "tmdl")!
+        .vm.$emit("update:modelValue", "function 'Local.InstantRenamed' = () => 8")
     await edit
         .findAll("button")
         .find((button) => button.text() === "保存")!
         .trigger("click")
     await flushPromises()
-    expect(udf.find('[data-function="Local.Instant"]').exists()).toBe(false)
-    expect(udf.get('[data-function="Local.InstantRenamed"]').text()).toContain("1.1.0")
-    const updated = manager.findAll(".udf-local-package-row").find((item) => item.text().includes("Local.InstantRenamed"))!
-    await updated
-        .findAll("button")
-        .find((button) => button.text() === "删除")!
-        .trigger("click")
-    await flushPromises()
+    expect(udf.find('[data-package="Local.Instant"]').exists()).toBe(false)
+    expect(udf.get('[data-package="Local.InstantRenamed"]').text()).toContain("1.0.0")
+    await localAction(udf, "Local.InstantRenamed", "删除")
     const confirmation = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="删除本地函数"]')!)
     await confirmation
         .findAll("button")
         .find((button) => button.text() === "确认删除")!
         .trigger("click")
     await flushPromises()
-    expect(udf.find('[data-function="Local.InstantRenamed"]').exists()).toBe(false)
-    expect(udf.find('[data-function="Local.Handoff"]').exists()).toBe(true)
+    expect(udf.find('[data-package="Local.InstantRenamed"]').exists()).toBe(false)
+    expect(udf.find('[data-package="Local.Handoff"]').exists()).toBe(true)
     expect(udf.getComponent(ElSelect).props("modelValue")).toBe("daxlib")
 })

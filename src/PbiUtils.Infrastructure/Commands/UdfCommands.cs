@@ -31,9 +31,10 @@ internal static class UdfCommands
                 "show" => ["--package", "--version", "--source", "--source-baseline"],
                 _ => ["--source", "--source-baseline"]
             };
-            var options = CommandInput.Options(args, 3, catalogOptions, action == "search" ? ["--prerelease"] : []);
+            var options = CommandInput.Options(args, 3, catalogOptions, action switch { "search" => ["--prerelease"], "show" => ["--readme-images"], _ => [] });
             using var sources = new UdfSourceProvider(userRoot, logger: logs.CreateLogger<UdfSourceProvider>());
-            var provider = await sources.GetProviderAsync(options.GetValueOrDefault("--source") ?? "daxlib", options.GetValueOrDefault("--source-baseline"), token);
+            var source = options.GetValueOrDefault("--source") ?? "daxlib";
+            var provider = await sources.GetProviderAsync(source, options.GetValueOrDefault("--source-baseline"), token);
             if (action is "status" or "refresh")
             {
                 var catalog = provider as IUdfCatalogProvider ?? throw new AppException("UNSUPPORTED", "当前来源不支持完整目录", 3);
@@ -43,7 +44,8 @@ internal static class UdfCommands
                 return await catalog.RefreshAsync(null, deadline.Token, committing);
             }
             if (action == "search") return new { packages = await provider.SearchAsync(options.GetValueOrDefault("--query") ?? "", options.ContainsKey("--prerelease"), token) };
-            return new { package = await provider.GetAsync(CommandInput.Required(options, "--package"), CommandInput.Required(options, "--version"), token) };
+            var package = await provider.GetAsync(CommandInput.Required(options, "--package"), CommandInput.Required(options, "--version"), token);
+            return new { package = await provider.WithDocumentationAsync(package, source, options.ContainsKey("--readme-images"), token) };
         }
         if (args[1] != "local" || action is not ("list" or "show" or "create" or "update" or "delete")) throw CommandInput.Invalid();
         string[] valueNames = action switch
@@ -54,13 +56,13 @@ internal static class UdfCommands
             "update" => ["--id", "--baseline", "--request"],
             _ => ["--id", "--baseline"]
         };
-        var values = CommandInput.Options(args, 3, valueNames, action == "delete" ? ["--confirm"] : []);
+        var values = CommandInput.Options(args, 3, valueNames, action switch { "delete" => ["--confirm"], "update" => ["--fork"], _ => [] });
         var store = new LocalUdfStore(userRoot);
         if (action == "list") return new { items = await store.ListAsync(token) };
-        if (action == "show") return await store.GetAsync(CommandInput.Required(values, "--id"), token);
+        if (action == "show") return LocalUdfStore.WithInstallTmdl(await store.GetAsync(CommandInput.Required(values, "--id"), token));
         if (action == "create") return await store.CreateAsync(await CommandInput.RequestAsync<LocalUdfDefinition>(CommandInput.Required(values, "--request"), token), token, committing);
         if (action == "update") return await store.UpdateAsync(CommandInput.Required(values, "--id"), CommandInput.Required(values, "--baseline"),
-            await CommandInput.RequestAsync<LocalUdfDefinition>(CommandInput.Required(values, "--request"), token), token, committing);
+            await CommandInput.RequestAsync<LocalUdfDefinition>(CommandInput.Required(values, "--request"), token), token, committing, values.ContainsKey("--fork"));
         if (!values.ContainsKey("--confirm")) throw new AppException("INVALID_ARGUMENT", "删除本地函数需要 --confirm");
         await store.DeleteAsync(CommandInput.Required(values, "--id"), CommandInput.Required(values, "--baseline"), token, committing);
         return new { deleted = true };

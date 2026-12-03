@@ -23,7 +23,7 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var failure = await Assert.ThrowsAsync<AppException>(() => store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1\rInvalid continuation", "", []), default));
+            var failure = await Assert.ThrowsAsync<AppException>(() => store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1\rInvalid continuation", "", []), default));
             Assert.Equal("UDF_DEFINITION_INVALID", failure.Code);
             Assert.Empty(await store.ListAsync(default));
         }
@@ -38,7 +38,7 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var saved = await store.CreateAsync(new(1, "Local.One", "1.0.0-rc.1", "() => 1", "", []), default);
+            var saved = await store.CreateAsync(new(1, "Local.One", "1.0.0-rc.1", "function 'Local.One' =\n\t\t() => 1", "", []), default);
             foreach (var tag in new[] { "1.0.0-rc.01", "1.0.0-rc..1", "1.0.0-01", "1.0.0-.rc", "1.0.0+build.", "1.0.0+build..01" })
             {
                 var invalid = saved.Definition with { Version = tag };
@@ -64,7 +64,7 @@ public sealed class LocalUdfTests
         {
             var store = new LocalUdfStore(root);
             foreach (var tag in new[] { "1.0.0-beta", "1.0.0-BETA", "1.0.0+build", "1.0.0+BUILD" })
-                await store.CreateAsync(new(1, "Local.One", tag, "() => 1", "", []), default);
+                await store.CreateAsync(new(1, "Local.One", tag, "function 'Local.One' =\n\t\t() => 1", "", []), default);
             Assert.Equal(4, (await store.ListAsync(default)).Count);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -78,9 +78,9 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
+            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
             var second = await store.CreateAsync(first.Definition with { Version = "2.0.0" }, default);
-            var path = Path.Combine(root, "udf", "local", second.Id + ".json");
+            var path = Path.Combine(root, "udf", "local-packages", second.Id + ".json");
             var duplicate = (await File.ReadAllTextAsync(path)).Replace("2.0.0", "1.0.0", StringComparison.Ordinal);
             await File.WriteAllTextAsync(path, duplicate);
             Assert.Equal("UDF_STORE_INVALID", (await Assert.ThrowsAsync<AppException>(() => store.ListAsync(default))).Code);
@@ -98,9 +98,9 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
+            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
             var second = await store.CreateAsync(first.Definition with { Version = "2.0.0" }, default);
-            var failure = await Assert.ThrowsAsync<AppException>(() => store.CreateAsync(first.Definition with { Name = "LOCAL.one", Expression = "() => 9" }, default));
+            var failure = await Assert.ThrowsAsync<AppException>(() => store.CreateAsync(first.Definition with { Name = "LOCAL.one", Tmdl = "function 'LOCAL.one' =\n\t\t() => 9" }, default));
             Assert.Equal("UDF_LOCAL_VERSION_EXISTS", failure.Code);
             Assert.NotEqual(first.Id, second.Id);
             Assert.Equal(first.Baseline, (await store.GetAsync(first.Id, default)).Baseline);
@@ -117,12 +117,12 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
+            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
             var second = await store.CreateAsync(first.Definition with { Version = "2.0.0" }, default);
-            var failure = await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(second.Id, second.Baseline, first.Definition with { Name = "local.ONE" }, default));
+            var failure = await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(second.Id, second.Baseline, first.Definition with { Name = "local.ONE", Tmdl = "function 'local.ONE' =\n\t\t() => 1" }, default, fork: true));
             Assert.Equal("UDF_LOCAL_VERSION_EXISTS", failure.Code);
             Assert.Equal(first.Baseline, (await store.GetAsync(first.Id, default)).Baseline); Assert.Equal(second.Baseline, (await store.GetAsync(second.Id, default)).Baseline);
-            var updated = await store.UpdateAsync(first.Id, first.Baseline, first.Definition with { Expression = "() => 3" }, default);
+            var updated = await store.UpdateAsync(first.Id, first.Baseline, first.Definition with { Tmdl = "function 'Local.One' =\n\t\t() => 3" }, default);
             Assert.Equal(first.Id, updated.Id); Assert.Equal("1.0.0", updated.Definition.Version);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -137,12 +137,12 @@ public sealed class LocalUdfTests
         {
             async Task<bool> Create(string name)
             {
-                try { await new LocalUdfStore(root).CreateAsync(new(1, name, "1.0.0", "() => 1", "", []), default); return true; }
+                try { await new LocalUdfStore(root).CreateAsync(new(1, name, "1.0.0", $"function '{name}' =\n\t\t() => 1", "", []), default); return true; }
                 catch (AppException) { return false; }
             }
             var results = await Task.WhenAll(Create("Local.One"), Create("local.ONE"));
             Assert.Single(results, value => value); Assert.Single(await new LocalUdfStore(root).ListAsync(default));
-            Assert.Equal("UDF_LOCAL_VERSION_EXISTS", (await Assert.ThrowsAsync<AppException>(() => new LocalUdfStore(root).CreateAsync(new(1, "LOCAL.ONE", "1.0.0", "() => 1", "", []), default))).Code);
+            Assert.Equal("UDF_LOCAL_VERSION_EXISTS", (await Assert.ThrowsAsync<AppException>(() => new LocalUdfStore(root).CreateAsync(new(1, "LOCAL.ONE", "1.0.0", "function 'LOCAL.ONE' =\n\t\t() => 1", "", []), default))).Code);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -155,11 +155,11 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
-            var damaged = Path.Combine(root, "udf", "local", Guid.NewGuid().ToString("N") + ".json");
+            var first = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
+            var damaged = Path.Combine(root, "udf", "local-packages", Guid.NewGuid().ToString("N") + ".json");
             await File.WriteAllTextAsync(damaged, "{\"schemaVersion\":999}");
-            await Assert.ThrowsAnyAsync<Exception>(() => store.CreateAsync(first.Definition with { Name = "Local.New" }, default));
-            await Assert.ThrowsAnyAsync<Exception>(() => store.UpdateAsync(first.Id, first.Baseline, first.Definition with { Expression = "() => 2" }, default));
+            await Assert.ThrowsAnyAsync<Exception>(() => store.CreateAsync(first.Definition with { Name = "Local.New", Tmdl = "function 'Local.New' =\n\t\t() => 1" }, default));
+            await Assert.ThrowsAnyAsync<Exception>(() => store.UpdateAsync(first.Id, first.Baseline, first.Definition with { Tmdl = "function 'Local.One' =\n\t\t() => 2" }, default));
             Assert.Equal(first.Baseline, (await store.GetAsync(first.Id, default)).Baseline); Assert.Equal("{\"schemaVersion\":999}", await File.ReadAllTextAsync(damaged));
             Assert.Equal(2, Directory.GetFiles(Path.GetDirectoryName(damaged)!, "*.json").Length);
         }
@@ -173,8 +173,8 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var one = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "说明", []), default);
-            var two = await store.UpdateAsync(one.Id, one.Baseline, one.Definition with { Expression = "() => 2" }, default);
+            var one = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "说明", []), default);
+            var two = await store.UpdateAsync(one.Id, one.Baseline, one.Definition with { Tmdl = "function 'Local.One' =\n\t\t() => 2" }, default);
             Assert.Equal(one.Id, two.Id); Assert.NotEqual(one.Baseline, two.Baseline);
             await Assert.ThrowsAnyAsync<Exception>(() => store.DeleteAsync(one.Id, one.Baseline, default));
             await store.DeleteAsync(two.Id, two.Baseline, default);
@@ -193,8 +193,8 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var one = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
-            var path = Path.Combine(root, "udf", "local", one.Id + ".json");
+            var one = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
+            var path = Path.Combine(root, "udf", "local-packages", one.Id + ".json");
             var original = await File.ReadAllTextAsync(path);
             await File.WriteAllTextAsync(path, original.Replace("\"dependencies\":[]", "\"dependencies\":[null]", StringComparison.Ordinal));
             Assert.Equal("UDF_STORE_INVALID", (await Assert.ThrowsAsync<AppException>(() => store.GetAsync(one.Id, default))).Code);
@@ -214,10 +214,10 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
+            var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
             async Task<bool> Update(string expression)
             {
-                try { await new LocalUdfStore(root).UpdateAsync(entry.Id, entry.Baseline, entry.Definition with { Expression = expression }, default); return true; }
+                try { await new LocalUdfStore(root).UpdateAsync(entry.Id, entry.Baseline, entry.Definition with { Tmdl = $"function 'Local.One' =\n\t\t{expression}" }, default); return true; }
                 catch (PbiUtils.Core.AppException) { return false; }
             }
             var results = await Task.WhenAll(Update("() => 2"), Update("() => 3"));
@@ -234,9 +234,9 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var definition = new LocalUdfDefinition(1, "Local.One", "1.0.0", "() => 1", "", []);
+            var definition = new LocalUdfDefinition(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.CreateAsync(definition, new CancellationToken(true)));
-            await Assert.ThrowsAnyAsync<Exception>(() => store.CreateAsync(definition with { Expression = "() => \"" + new string('中', 11000) + "\"" }, default));
+            await Assert.ThrowsAnyAsync<Exception>(() => store.CreateAsync(definition with { Tmdl = "function 'Local.One' =\n\t\t() => \"" + new string('中', 11000) + "\"" }, default));
             Assert.Empty(await store.ListAsync(default));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -249,8 +249,8 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "", []), default);
-            var path = Path.Combine(root, "udf", "local", entry.Id + ".json");
+            var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "", []), default);
+            var path = Path.Combine(root, "udf", "local-packages", entry.Id + ".json");
             var json = await File.ReadAllTextAsync(path);
             await File.WriteAllTextAsync(path, json.Replace("1.0.0", "1.0.1", StringComparison.Ordinal));
             await Assert.ThrowsAnyAsync<Exception>(() => store.DeleteAsync(entry.Id, entry.Baseline, default));
@@ -266,14 +266,14 @@ public sealed class LocalUdfTests
         try
         {
             var store = new LocalUdfStore(root);
-            var dependency = await store.CreateAsync(new(1, "Local.Two", "1.0.0", "() => 2", "", []), default);
-            var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "() => Local.Two()", "", [new("local", dependency.Id, "1.0.0", "Local.Two", dependency.Baseline)]), default);
+            var dependency = await store.CreateAsync(new(1, "Local.Two", "1.0.0", "function 'Local.Two' =\n\t\t() => 2", "", []), default);
+            var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => Local.Two()", "", [new("local", dependency.Id, "1.0.0", "Local.Two", dependency.Baseline)]), default);
             using var sources = new UdfSourceProvider(root, _ => throw new InvalidOperationException("Local-only resolution must not request HTTP"));
             var provider = sources.DefaultProvider;
             var resolver = new UdfDependencyResolver(provider, store);
             PbiUtils.Application.Udf.UdfSelection[] selection = [new("local", entry.Id, "1.0.0", ["Local.One"], Baseline: entry.Baseline)];
             Assert.Equal(2, (await resolver.ResolveAsync(selection, default)).Functions.Count);
-            await store.UpdateAsync(dependency.Id, dependency.Baseline, dependency.Definition with { Expression = "() => 3" }, default);
+            await store.UpdateAsync(dependency.Id, dependency.Baseline, dependency.Definition with { Tmdl = "function 'Local.Two' =\n\t\t() => 3" }, default);
             await Assert.ThrowsAnyAsync<Exception>(() => resolver.ResolveAsync(selection, default));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

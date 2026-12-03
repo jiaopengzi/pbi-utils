@@ -224,6 +224,9 @@ export interface UdfPackageSummary {
 }
 export interface UdfPackage {
     id: string
+    /** 仅内置 DAXLib 详情由宿主提供固定官网地址. */
+    officialDocumentationUrl?: string
+    readmeImages?: Record<string, string>
     version: string
     hash: string
     description: string
@@ -284,14 +287,26 @@ export interface LocalUdfDefinition {
     schemaVersion: 1
     name: string
     version: string
-    expression: string
+    tmdl: string
     description: string
     dependencies: LocalUdfDependency[]
+    metadata?: LocalUdfMetadata
+}
+export interface LocalUdfMetadata {
+    authors: string
+    description: string
+    tags: string
+    releaseNotes?: string
+    projectUrl?: string
+    repositoryUrl?: string
+    iconDataUrl?: string
 }
 export interface LocalUdfEntry {
     id: string
     baseline: string
     definition: LocalUdfDefinition
+    updatedAt?: string | null
+    installTmdl?: string
 }
 export interface DraftIdentity {
     draftId: string
@@ -339,6 +354,7 @@ export interface ScaffoldMethods {
             sourceBaseline?: string | null
             query?: string
             includePrerelease?: boolean
+            includeReadmeImages?: boolean
             packageId?: string
             version?: string
             packageVersions?: Record<string, string>
@@ -371,7 +387,7 @@ export interface ScaffoldMethods {
     }
     "udf.sourceDelete": { params: { id: string; baseline: string; confirm: true }; result: { deleted: boolean } }
     "udf.localList": { params: Record<string, never>; result: { items: LocalUdfEntry[] } }
-    "udf.localGet": { params: { id: string }; result: LocalUdfEntry }
-    "udf.localSave": { params: { id?: string; baseline?: string; definition: LocalUdfDefinition }; result: LocalUdfEntry }
+    "udf.localGet": { params: { id: string; includeInstallTmdl?: boolean }; result: LocalUdfEntry }
+    "udf.localSave": { params: { id?: string; baseline?: string; fork?: boolean; definition: LocalUdfDefinition }; result: LocalUdfEntry }
     "udf.localDelete": { params: { id: string; baseline: string; confirm: true }; result: { deleted: boolean } }
 }

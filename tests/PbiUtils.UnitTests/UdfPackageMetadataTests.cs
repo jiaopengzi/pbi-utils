@@ -107,6 +107,101 @@ public sealed class UdfPackageMetadataTests
         Assert.Equal("1.0.0", package.Version);
     }
 
+    /// <summary>声明的嵌套 README 只解析包内相对静态 PNG, 保留原文, 不跟随外部路径.</summary>
+    [Fact]
+    public void ReadsRelativeReadmeImagesWithoutChangingMarkdown()
+    {
+        const string markdown = "![chart](../images/chart.png)\n<img src='other.svg'>\n![outside](../../images/chart.png)";
+        var png = Png(1111, 642);
+        var package = DaxLibPackageReader.Read(Package(new() { ["readme"] = "/docs/guide.md" },
+            ("docs/guide.md", Encoding.UTF8.GetBytes(markdown)), ("images/chart.png", png)), "Example.Test", "1.0.0");
+        Assert.Equal(markdown, package.Readme);
+        var image = Assert.Single(package.ReadmeImages!);
+        Assert.Equal("../images/chart.png", image.Key);
+        Assert.Equal("data:image/png;base64," + Convert.ToBase64String(png), image.Value);
+    }
+
+    /// <summary>官网同款 HTML 与 Markdown 引用去重, 仅下载固定主机静态 PNG. 坏图和重定向不阻止其他图片.</summary>
+    [Fact]
+    public async Task CachesOnlyVerifiedReadmePngAndHonorsCancellation()
+    {
+        const string root = "https://raw.githubusercontent.com/owner/assets/main/";
+        var package = DaxLibPackageReader.Read(Package([]), "Example.Test", "1.0.0") with
+        {
+            Readme = $"""
+                <img width="1100" alt="chart" src="{root}chart.png" />
+                ![same]({root}chart.png)
+                ![bad]({root}bad.png)
+                ![large]({root}large.png)
+                ![redirect]({root}redirect.png)
+                ![unregistered](https://other.invalid/path.png)
+                ![query]({root}query.png?token=1)
+                """
+        };
+        var requests = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var handler = new ImageHandler(request =>
+        {
+            requests.Add(request.RequestUri!.AbsoluteUri);
+            return request.RequestUri.AbsoluteUri switch
+            {
+                root + "chart.png" => new() { Content = new ByteArrayContent(Png(1111, 642)) },
+                root + "bad.png" => new() { Content = new ByteArrayContent("<svg/>"u8.ToArray()) },
+                root + "large.png" => new() { Content = new ByteArrayContent(new byte[512 * 1024 + 1]) },
+                root + "redirect.png" => new(System.Net.HttpStatusCode.Redirect),
+                _ => throw new InvalidOperationException("Unexpected image request")
+            };
+        });
+        HttpClient Client() => new(handler, disposeHandler: false);
+        var folder = Directory.CreateTempSubdirectory("udf-readme-");
+        try
+        {
+            var cached = await UdfReadmeImages.ReadAsync(package, folder.FullName, Client, default);
+            Assert.Equal(4, requests.Count);
+            Assert.Equal(root + "chart.png", Assert.Single(cached!).Key);
+            Assert.Null(package.ReadmeImages);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => UdfReadmeImages.ReadAsync(package, folder.FullName, Client, new(true)));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    /// <summary>复现 Windows 收到 200 后复制响应正文时的 TLS 断流, 下一次必须重新读取并验证完整图片.</summary>
+    [Fact]
+    public async Task RetriesInterruptedImageBodyAfterSuccessfulHeaders()
+    {
+        const string url = "https://raw.githubusercontent.com/owner/assets/main/chart.png";
+        var package = DaxLibPackageReader.Read(Package([]), "Example.Test", "1.0.0") with { Readme = $"<img src=\"{url}\" />" };
+        var attempts = 0;
+        var png = Png(1111, 642);
+        using var handler = new ImageHandler(_ => new HttpResponseMessage
+        {
+            Content = ++attempts == 1 ? new InterruptedImage() : new ByteArrayContent(png)
+        });
+        var folder = Directory.CreateTempSubdirectory("udf-readme-");
+        try
+        {
+            var cached = await UdfReadmeImages.ReadAsync(package, folder.FullName, () => new(handler, disposeHandler: false), default);
+            Assert.Equal(2, attempts);
+            Assert.Equal("data:image/png;base64," + Convert.ToBase64String(png), cached![url]);
+            var offline = await UdfReadmeImages.ReadAsync(package, folder.FullName, () => throw new InvalidOperationException("Unexpected network"), default);
+            Assert.Equal(cached[url], offline![url]);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    /// <summary>保留成功响应头, 在 HttpContent 缓冲阶段模拟底层 TLS 读取失败.</summary>
+    private sealed class InterruptedImage : HttpContent
+    {
+        protected override bool TryComputeLength(out long length) { length = 1024; return true; }
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            Task.FromException(new IOException("Body interrupted", new System.Security.Authentication.AuthenticationException()));
+    }
+
+    /// <summary>固定响应替身只处理测试传入的图片请求, 无外部网络.</summary>
+    private sealed class ImageHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
+    }
+
     /// <summary>合法 PNG 只从包内 manifest 指定部件读取, 不改变完整输入摘要或原许可.</summary>
     [Theory]
     [InlineData("/assets/icon.png", "assets/icon.png", 1)]

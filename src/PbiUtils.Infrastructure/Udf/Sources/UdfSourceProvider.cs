@@ -26,7 +26,7 @@ public sealed class UdfSourceProvider : IUdfSourceProvider, IDisposable
 
     /// <summary>只组合固定配置, 构造不读取磁盘、不创建 HTTP 客户端或联网.</summary>
     /// <param name="userDataRoot">宿主绑定的应用数据根.</param>
-    /// <param name="clientFactory">可选受控传输工厂, 刷新时才调用.</param>
+    /// <param name="clientFactory">可选受控传输工厂, 仅刷新仓库或显式读取详情缺图时调用.</param>
     /// <param name="logger">共享宿主日志, 未提供时不输出诊断.</param>
     public UdfSourceProvider(string userDataRoot, Func<UdfSourceEntry, HttpClient>? clientFactory = null, ILogger? logger = null)
     {

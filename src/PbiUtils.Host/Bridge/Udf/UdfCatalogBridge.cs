@@ -23,7 +23,9 @@ internal sealed partial class UdfCatalogBridge(IUdfPackageProvider? packages, IU
         var action = String(input, "action");
         var fields = Fields(action);
         if (input.EnumerateObject().Any(property => !fields.Contains(property.Name, StringComparer.Ordinal))) throw Invalid();
-        var provider = await ProviderAsync(input, token);
+        if (input.TryGetProperty("includeReadmeImages", out var images) && images.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw Invalid();
+        var (source, provider) = await ProviderAsync(input, token);
+        var origin = provider;
         if (action is "packages" or "icon") return await ReadBrowserAsync(input, provider, action, token);
         if (action == "status") return new { status = await (provider as IUdfCatalogProvider ?? throw Unsupported()).GetStatusAsync(token) };
         UdfCatalogStatus? status;
@@ -80,24 +82,25 @@ internal sealed partial class UdfCatalogBridge(IUdfPackageProvider? packages, IU
             package.Hash,
             tmdl = package.InstallTmdl ?? throw new AppException("UDF_PACKAGE_INVALID", "函数包缺少安装脚本", 3)
         };
-        return new { package = package with { InstallTmdl = null }, status };
+        return new { package = await origin.WithDocumentationAsync(package with { InstallTmdl = null }, source, images.ValueKind == JsonValueKind.True, token), status };
     }
 
     /// <summary>仅显式更新访问远端, 参数仍只接受宿主持久来源身份, 发布边界交给目录存储负责.</summary>
     internal async Task<object> RefreshAsync(JsonElement input, IProgress<ScaffoldProgress>? progress, CancellationToken token, Action? committing = null)
     {
         if (input.EnumerateObject().Any(property => property.Name is not ("source" or "sourceBaseline"))) throw Invalid();
-        var provider = await ProviderAsync(input, token) as IUdfCatalogProvider ?? throw Unsupported();
+        var provider = (await ProviderAsync(input, token)).Provider as IUdfCatalogProvider ?? throw Unsupported();
         return await provider.RefreshAsync(progress is null ? null : new CatalogProgress(progress), token, committing);
     }
 
     /// <summary>只路由已登记且基线匹配的来源, 网页无法指定网络地址或存储路径.</summary>
-    private async Task<IUdfPackageProvider> ProviderAsync(JsonElement input, CancellationToken token)
+    private async Task<(string Source, IUdfPackageProvider Provider)> ProviderAsync(JsonElement input, CancellationToken token)
     {
         var source = input.TryGetProperty("source", out _) ? String(input, "source") : "daxlib";
         var sourceBaseline = input.TryGetProperty("sourceBaseline", out var baseline) && baseline.ValueKind != JsonValueKind.Null ? String(input, "sourceBaseline") : null;
         if (!UdfValidation.IsSourceId(source) || source == "local" || sourceBaseline is not null && (sourceBaseline.Length != 64 || sourceBaseline.Any(character => !char.IsAsciiHexDigitLower(character)))) throw Invalid();
-        return source == "daxlib" && packages is not null ? packages : await (sources ?? throw Unsupported()).GetProviderAsync(source, sourceBaseline, token);
+        var provider = source == "daxlib" && packages is not null ? packages : await (sources ?? throw Unsupported()).GetProviderAsync(source, sourceBaseline, token);
+        return (source, provider);
     }
 
     /// <summary>有界分页只接受 JSON 整数, 不把负值、浮点或过大偏移解释成有效页.</summary>

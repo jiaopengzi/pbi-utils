@@ -20,8 +20,15 @@ public static class ScaffoldCommands
         pbi-utils new create --request <配置.json> --output <新目录> --approve <digest> [--git] [--json]
         pbi-utils udf catalog status|refresh [--source <ID>] [--source-baseline <摘要>] [--json]
         pbi-utils udf catalog search [--query <文本>] [--prerelease] [--json]
-        pbi-utils udf catalog show --package <ID> --version <版本> [--json]
-        pbi-utils udf local list|show|create|update|delete [--id <ID>] [--request <函数.json>] [--baseline <摘要>] [--confirm] [--json]
+        pbi-utils udf catalog show --package <ID> --version <版本> [--readme-images] [--json]
+            DAXLib 包详情包含官方文档链接 officialDocumentationUrl.
+            --readme-images 读取该包的 README 静态 PNG, 按需下载支持的缺失图片.
+        pbi-utils udf local list|show|create|delete [--id <ID>] [--request <函数.json>] [--baseline <摘要>] [--confirm] [--json]
+        pbi-utils udf local update --id <ID> --baseline <摘要> --request <函数.json> [--fork] [--json]
+            普通编辑可改名, 版本号和 ID 保持不变. 使用 --fork 派生时必须提供不同版本号, 保留来源并分配新 ID.
+            同名同版本冲突时拒绝保存. 后续操作使用返回的 id 和 baseline.
+            metadata.iconDataUrl 接受静态 PNG 或自包含 UTF-8 静态 SVG 的 Base64 数据地址.
+            原图不超过 16 KiB, 显式宽高各不超过 512 像素. SVG 可仅提供 viewBox, 仅用于图片显示.
         """;
 
     /// <summary>请求文件与 Git 选项必须和已预览摘要完整一致.</summary>

@@ -217,7 +217,8 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
             if (entry.Baseline != baseline) throw Failure("UDF_BASELINE_CHANGED", "本地函数已改变, 请重新预览");
             UdfValidation.LocalDefinition(entry.Definition);
             _locals.Add(id, entry);
-            Add(new(new(entry.Definition.Name, entry.Definition.Expression, entry.Definition.Description, new Dictionary<string, string>()), "local", id, entry.Definition.Version, entry.Baseline));
+            var function = entry.Function ?? throw Failure("UDF_DEFINITION_INVALID", "本地函数 TMDL 尚未解析");
+            Add(new(function, "local", id, entry.Definition.Version, entry.Baseline));
             foreach (var dependency in entry.Definition.Dependencies)
             {
                 if (dependency.Source != "local") await LoadPackageAsync(dependency.Source, dependency.PackageId, dependency.Version, dependency.SourceBaseline).ConfigureAwait(false);

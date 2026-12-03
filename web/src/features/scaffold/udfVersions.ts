@@ -3,8 +3,20 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 单函数与全量 UDF 选择共用的 SemVer 标签排序和最新稳定版选择.
+ * Description : 单函数与全量 UDF 选择共用的 SemVer 标签校验、排序和最新稳定版选择.
  */
+const numericIdentifier = "(?:0|[1-9][0-9]*)"
+const prereleaseIdentifier = `(?:${numericIdentifier}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)`
+const buildIdentifier = "[0-9A-Za-z-]+"
+const exactVersion = new RegExp(
+    String.raw`^${numericIdentifier}\.${numericIdentifier}\.${numericIdentifier}(?:-${prereleaseIdentifier}(?:\.${prereleaseIdentifier})*)?(?:\+${buildIdentifier}(?:\.${buildIdentifier})*)?$`,
+    "u",
+)
+/** 按宿主同一规则检查用户输入的精确 SemVer 标签, 不改写用户输入. */
+export function isExactUdfVersion(value: string): boolean {
+    return value.length <= 100 && value === value.trim() && exactVersion.test(value)
+}
+
 /** 比较宿主已核验的数字标识, 避免超过 JavaScript 安全整数时精度丢失.
  * @param first 第一个十进制数字标识.
  * @param second 第二个十进制数字标识.

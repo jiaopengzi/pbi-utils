@@ -184,7 +184,7 @@ public sealed class ScaffoldModelTests : IDisposable
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         var source = template.Files.Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f.Content))).ToArray();
         var local = new LocalUdfStore(root);
-        var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "() => 1", "说明", []), default);
+        var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "说明", []), default);
         using var sources = new UdfSourceProvider(root, _ => throw new InvalidOperationException("Local-only resolution must not request HTTP"));
         var provider = sources.DefaultProvider;
         var resolver = new UdfDependencyResolver(provider, local);

@@ -7,7 +7,6 @@
  */
 import { afterEach, expect, it } from "vitest"
 import { mount } from "@vue/test-utils"
-import { ElSelect } from "element-plus"
 import UdfLocalBrowser from "@/features/scaffold/UdfLocalBrowser.vue"
 import type { LocalUdfEntry, UdfSelection } from "@/features/scaffold/contracts"
 const cleanup: (() => void)[] = []
@@ -17,7 +16,14 @@ function entry(id: string, version: string, name = "Local.Calc"): LocalUdfEntry 
     return {
         id,
         baseline: id.repeat(64).slice(0, 64),
-        definition: { schemaVersion: 1, name, version, expression: `() => ${id.length}`, description: "# Local documentation", dependencies: [] },
+        definition: {
+            schemaVersion: 1,
+            name,
+            version,
+            tmdl: `function '${name}' = () => ${id.length}`,
+            description: "# Local documentation",
+            dependencies: [],
+        },
     }
 }
 const old = entry("a", "1.9.0"),
@@ -41,40 +47,36 @@ function fixture(selections: UdfSelection[] = []) {
 it.each([false, true])("同名不同tag在embedded=%s只显示一个包, 默认最新稳定且本页只发当前tag", async (embedded) => {
     const wrapper = fixture()
     await wrapper.setProps({ embedded })
-    expect(wrapper.findAll(".udf-function-row")).toHaveLength(1)
-    const picker = wrapper.findComponent(ElSelect)
-    expect(picker.props("modelValue")).toBe(latest.id)
-    expect(picker.findAllComponents({ name: "ElOption" }).map((option) => option.props("label"))).toEqual(["2.0.0-beta", "1.10.0", "1.9.0"])
+    expect(wrapper.findAll(".udf-library-card")).toHaveLength(1)
+    expect(wrapper.get(".udf-package-version button").text()).toBe(latest.definition.version)
     await wrapper.get(".udf-page-actions button").trigger("click")
     expect(wrapper.emitted("selectPage")?.at(-1)).toEqual([[latest]])
 })
-it("已选旧tag优先; 失败无新选择时tag保持旧值, 成功受控更新后才切换", async () => {
+it("已选旧版本优先, 点击只交给父级打开版本弹窗, 受控更新后展示新版本", async () => {
     const wrapper = fixture([selection(old)])
-    const picker = wrapper.findComponent(ElSelect)
-    expect(picker.props("modelValue")).toBe(old.id)
-    await picker.setValue(latest.id)
-    expect(wrapper.emitted("changeVersion")?.at(-1)).toEqual([latest, old])
-    expect(picker.props("modelValue")).toBe(old.id)
+    expect(wrapper.get(".udf-package-version button").text()).toBe(old.definition.version)
+    await wrapper.get(".udf-package-version button").trigger("click")
+    expect(wrapper.emitted("versions")).toEqual([[old]])
+    expect(wrapper.get(".udf-package-version button").text()).toBe(old.definition.version)
     await wrapper.setProps({ selections: [selection(latest)] })
-    expect(picker.props("modelValue")).toBe(latest.id)
+    expect(wrapper.get(".udf-package-version button").text()).toBe(latest.definition.version)
 })
-it("未选包允许独立tag草稿, 删除当前tag保留同名包并回退存活版本", async () => {
+it("未选包允许独立版本草稿, 删除当前版本保留同名包并回退存活版本", async () => {
     const wrapper = fixture()
-    await wrapper.findComponent(ElSelect).setValue(old.id)
-    expect(wrapper.findComponent(ElSelect).props("modelValue")).toBe(old.id)
+    await wrapper.setProps({ activeVersions: { "local.calc": old.id } })
+    expect(wrapper.get(".udf-package-version button").text()).toBe(old.definition.version)
     await wrapper.get(".udf-page-actions button").trigger("click")
     expect(wrapper.emitted("selectPage")?.at(-1)).toEqual([[old]])
     await wrapper.setProps({ items: [latest, beta] })
-    expect(wrapper.findAll(".udf-function-row")).toHaveLength(1)
-    expect(wrapper.findComponent(ElSelect).props("modelValue")).toBe(latest.id)
+    expect(wrapper.findAll(".udf-library-card")).toHaveLength(1)
+    expect(wrapper.get(".udf-package-version button").text()).toBe(latest.definition.version)
 })
-it("本地详情全宽1200且不重复显示依赖元数据, 禁用拒绝迟到tag事件", async () => {
+it("本地详情全宽1200且不重复显示依赖元数据, 禁用拒绝迟到版本事件", async () => {
     const wrapper = fixture()
-    await wrapper.get('[data-function="Local.Calc"] button').trigger("click")
+    await wrapper.get('[data-package="Local.Calc"] footer button').trigger("click")
     expect(wrapper.findComponent({ name: "UiDialog" }).props("width")).toBe("min(1200px, calc(100vw - 32px))")
     expect(wrapper.text()).not.toContain("声明依赖")
     await wrapper.setProps({ disabled: true })
-    wrapper.findComponent(ElSelect).vm.$emit("update:modelValue", old.id)
-    wrapper.findComponent(ElSelect).vm.$emit("change", old.id)
-    expect(wrapper.emitted("changeVersion")).toBeUndefined()
+    await wrapper.get(".udf-package-version button").trigger("click")
+    expect(wrapper.emitted("versions")).toBeUndefined()
 })

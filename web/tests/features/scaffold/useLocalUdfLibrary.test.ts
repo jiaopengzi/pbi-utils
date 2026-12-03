@@ -16,13 +16,13 @@ import { useUdfCatalog } from "@/composables/features/scaffold/useUdfCatalog"
 import { useLocalUdfLibrary, type LocalUdfLibrary } from "@/composables/features/scaffold/useLocalUdfLibrary"
 import { useUdfBulkImport, type UdfBulkImport } from "@/composables/features/scaffold/useUdfBulkImport"
 import type { UdfRequests } from "@/composables/features/scaffold/useUdfRequests"
-import type { LocalUdfDefinition, UdfSelection } from "@/features/scaffold/contracts"
+import type { LocalUdfDefinition, LocalUdfEntry, UdfSelection } from "@/features/scaffold/contracts"
 
 type Request = { id: string; method: string; params: Record<string, unknown> }
 const cleanup: (() => void)[] = []
 afterEach(() => cleanup.splice(0).forEach((close) => close()))
 
-/** 只暂停本地全量复读, 写入仍由既有模拟宿主产生真实协议回执. */
+/** 可暂停本地全量复读或指定身份的读取, 写入仍由既有模拟宿主产生真实协议回执. */
 class LocalRefreshTransport extends MockTransport {
     holdList = false
     holdGetId?: string
@@ -57,6 +57,11 @@ class LocalRefreshTransport extends MockTransport {
             )
         this.held = undefined
     }
+    /** 将暂停的读取以指定条目完成, 用于核验迟到回复和身份不匹配. */
+    finishRead(result: LocalUdfEntry): void {
+        for (const receiver of this.receivers) receiver(new MessageEvent("message", { data: { protocolVersion: 1, id: this.held!.id, result } }))
+        this.held = undefined
+    }
 }
 
 /** 挂载真实请求串行和目录核验器; 外层选择仍由独立 ref 持有. */
@@ -86,7 +91,7 @@ function fixture() {
 
 /** 构造宿主接受的本地定义, 不读取用户资料. */
 function definition(name: string, dependencies: LocalUdfDefinition["dependencies"] = []): LocalUdfDefinition {
-    return { schemaVersion: 1, name, version: "1.0.0", expression: "() => 1", description: "", dependencies }
+    return { schemaVersion: 1, name, version: "1.0.0", tmdl: `function '${name}' = () => 1`, description: "", dependencies }
 }
 
 it("新增及编辑回执立即同步可用函数, 不等全量复读且复读失败保留已保存定义", async () => {
@@ -107,11 +112,12 @@ it("新增及编辑回执立即同步可用函数, 不等全量复读且复读�
     expect(state.model.value[0]).toMatchObject({ packageId: original.id, baseline: original.baseline })
     state.target.value = original
     state.editor.value = true
-    Object.assign(state.definition, definition("Local.Renamed"), { version: "1.1.0" })
+    Object.assign(state.definition, definition("Local.Renamed"))
     const editing = local.save()
     await flushPromises()
     expect(state.locals.value).toHaveLength(1)
-    expect(state.locals.value[0]).toMatchObject({ id: original.id, definition: { name: "Local.Renamed", version: "1.1.0" } })
+    expect(state.locals.value[0]).toMatchObject({ id: original.id, definition: { name: "Local.Renamed", version: "1.0.0" } })
+    expect(transport.requests.findLast((item) => item.method === "udf.localSave")?.params.fork).not.toBe(true)
     expect(state.locals.value[0]!.baseline).not.toBe(original.baseline)
     expect(state.model.value).toEqual([])
     transport.failRead()
@@ -141,7 +147,8 @@ it("写入基线冲突保留原条目、已选项和编辑草稿, 不以未提�
     await local.listLocal()
     await local.toggleLocal(entry, true)
     const before = JSON.parse(JSON.stringify(state.model.value)) as UdfSelection[]
-    await bridge.request("udf.localSave", { id: entry.id, baseline: entry.baseline, definition: { ...entry.definition, version: "2.0.0" } }).promise
+    await bridge.request("udf.localSave", { id: entry.id, baseline: entry.baseline, definition: { ...entry.definition, description: "Concurrent update" } })
+        .promise
     state.target.value = entry
     state.editor.value = true
     Object.assign(state.definition, definition("Local.Uncommitted"))
@@ -157,6 +164,62 @@ it("写入基线冲突保留原条目、已选项和编辑草稿, 不以未提�
     expect(state.deleteTarget.value).toEqual(entry)
 })
 
+it("派生保留嵌套草稿且只清空一次版本, 来源被并发修改时保留草稿并拒绝写入", async () => {
+    const { state, local, bridge } = fixture()
+    const original = await bridge.request("udf.localSave", {
+        definition: definition("Local.Source", [{ source: "daxlib", packageId: "Example", version: "1.0.0", function: "Example.Test", baseline: null }]),
+    }).promise
+    await local.edit(original)
+    state.definition.dependencies[0]!.version = "2.0.0"
+    state.definition.metadata!.tags = "Draft"
+    local.fork()
+    expect(state.definition.version).toBe("")
+    state.definition.version = "2.0.0"
+    local.fork()
+    expect(state.target.value).toEqual(original)
+    const current = await bridge.request("udf.localSave", {
+        id: original.id,
+        baseline: original.baseline,
+        definition: { ...original.definition, description: "Concurrent" },
+    }).promise
+    await local.save()
+    expect(state.lastErrorCode.value).toBe("UDF_BASELINE_CHANGED")
+    expect(state.editor.value).toBe(true)
+    expect(state.forking.value).toBe(true)
+    expect(state.definition).toMatchObject({ version: "2.0.0", metadata: { tags: "Draft" }, dependencies: [{ version: "2.0.0" }] })
+    expect((await bridge.request("udf.localList", {}).promise).items).toEqual([current])
+})
+
+it.each(["读取失败", "错误 ID", "名称变化", "版本变化", "关闭重开", "卸载"])("切换编辑版本时%s不会覆盖旧草稿或修改选择", async (scenario) => {
+    const { state, local, bridge, transport, wrapper } = fixture()
+    const first = await bridge.request("udf.localSave", { definition: definition("Local.Read") }).promise
+    const next = await bridge.request("udf.localSave", { definition: { ...first.definition, version: "2.0.0" } }).promise
+    await local.listLocal()
+    await local.toggleLocal(first, true)
+    await local.edit(first)
+    state.definition.description = "# Draft"
+    transport.holdGetId = next.id
+    const reading = local.switchEditVersion(next.id)
+    await flushPromises()
+    expect(transport.held?.params).toEqual({ id: next.id })
+    expect(state.target.value).toEqual(first)
+    expect(state.definition.description).toBe("# Draft")
+    if (scenario === "关闭重开") {
+        state.editor.value = false
+        state.editor.value = true
+    }
+    if (scenario === "卸载") wrapper.unmount()
+    if (scenario === "读取失败") transport.failRead()
+    else if (scenario === "错误 ID") transport.finishRead({ ...next, id: first.id })
+    else if (scenario === "名称变化") transport.finishRead({ ...next, definition: { ...next.definition, name: "Local.Other" } })
+    else if (scenario === "版本变化") transport.finishRead({ ...next, definition: { ...next.definition, version: "3.0.0" } })
+    else transport.finishRead(next)
+    expect(await reading).toBe(false)
+    expect(state.target.value).toEqual(first)
+    expect(state.definition).toMatchObject({ version: first.definition.version, description: "# Draft" })
+    expect(state.model.value).toMatchObject([{ packageId: first.id, baseline: first.baseline }])
+})
+
 it("本页选择一次合并精确 ID 和基线, 保留隐藏及其他来源选择", async () => {
     const { state, local, bridge, transport } = fixture()
     const a = await bridge.request("udf.localSave", { definition: definition("Local.A") }).promise
@@ -164,7 +227,8 @@ it("本页选择一次合并精确 ID 和基线, 保留隐藏及其他来源选�
     const hidden = await bridge.request("udf.localSave", { definition: definition("Local.Hidden") }).promise
     await local.toggleLocal(hidden, true)
     await local.toggleLocal(a, true)
-    const updated = await bridge.request("udf.localSave", { id: a.id, baseline: a.baseline, definition: { ...a.definition, version: "1.2.0" } }).promise
+    const updated = await bridge.request("udf.localSave", { id: a.id, baseline: a.baseline, fork: true, definition: { ...a.definition, version: "1.2.0" } })
+        .promise
     await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
     const status = (await bridge.request("udf.catalog", { action: "status", source: "daxlib" }).promise).status!
     const pkg = (await bridge.request("udf.catalog", { action: "package", source: "daxlib", packageId: "mock.sample", version: "1.0.0" }).promise).package!
@@ -189,7 +253,9 @@ it("本页选择一次合并精确 ID 和基线, 保留隐藏及其他来源选�
         baseline: hidden.baseline,
         functions: [hidden.definition.name],
     })
-    expect(state.model.value.find((item) => item.packageId === a.id)).toMatchObject({ version: "1.2.0", baseline: updated.baseline })
+    expect(updated.id).not.toBe(a.id)
+    expect(state.model.value.some((item) => item.packageId === a.id)).toBe(false)
+    expect(state.model.value.find((item) => item.packageId === updated.id)).toMatchObject({ version: "1.2.0", baseline: updated.baseline })
     expect(transport.requests.filter((item) => item.method === "udf.localGet")).toHaveLength(3)
 })
 
@@ -209,10 +275,10 @@ it("同页本地函数的冲突整批拒绝, 锁定和空页不读取且不修�
     expect(state.model.value).toEqual([])
 })
 
-it("同逻辑名切换tag原子替换旧GUID, 未选包只记录当前tag且管理器模态仍可切换", async () => {
+it("同逻辑名切换tag原子替换旧GUID, 未选包只记录当前tag且禁用时拒绝切换", async () => {
     const { state, local, bridge, transport, disabled } = fixture()
     const first = await bridge.request("udf.localSave", { definition: definition("Local.Versioned") }).promise
-    const second = await bridge.request("udf.localSave", { definition: { ...first.definition, name: "LOCAL.versioned", version: "2.0.0" } }).promise
+    const second = await bridge.request("udf.localSave", { definition: { ...definition("LOCAL.versioned"), version: "2.0.0" } }).promise
     await local.listLocal()
     transport.requests = []
     await local.changeVersion(first, second)
@@ -220,8 +286,10 @@ it("同逻辑名切换tag原子替换旧GUID, 未选包只记录当前tag且管�
     expect(state.model.value).toEqual([])
     expect(transport.requests).toEqual([])
     await local.toggleLocal(first, true)
-    state.manager.value = true
     disabled.value = true
+    await local.changeVersion(second, first)
+    expect(state.model.value[0]?.packageId).toBe(first.id)
+    disabled.value = false
     await local.changeVersion(second, first)
     expect(state.model.value).toHaveLength(1)
     expect(state.model.value[0]).toMatchObject({ packageId: second.id, version: "2.0.0", baseline: second.baseline })
@@ -258,16 +326,22 @@ it("同名新tag依赖失败和取消保留旧选择、当前tag及编辑草稿"
     expect(state.definition.name).toBe("Draft.Keep")
 })
 
-it("模拟宿主拒绝同名同tag的新建和更新, 保留原精确GUID和内容", async () => {
+it("模拟宿主拒绝重复版本、直接改版本和无有效来源的派生, 保留原精确GUID和内容", async () => {
     const { bridge } = fixture()
     const first = await bridge.request("udf.localSave", { definition: definition("Local.Unique") }).promise
     const second = await bridge.request("udf.localSave", { definition: { ...first.definition, version: "2.0.0" } }).promise
-    await expect(bridge.request("udf.localSave", { definition: { ...first.definition, name: "LOCAL.unique" } }).promise).rejects.toMatchObject({
+    await expect(bridge.request("udf.localSave", { definition: { ...definition("LOCAL.unique") } }).promise).rejects.toMatchObject({
         code: "UDF_LOCAL_VERSION_EXISTS",
     })
-    await expect(bridge.request("udf.localSave", { id: second.id, baseline: second.baseline, definition: first.definition }).promise).rejects.toMatchObject({
-        code: "UDF_LOCAL_VERSION_EXISTS",
-    })
+    const source = { id: second.id, baseline: second.baseline }
+    const next = { ...second.definition, version: "3.0.0" }
+    const invalid = [
+        [{ ...source, definition: next }, "UDF_LOCAL_VERSION_IMMUTABLE"],
+        [{ ...source, fork: true, definition: first.definition }, "UDF_LOCAL_VERSION_EXISTS"],
+        [{ ...source, fork: true, definition: second.definition }, "UDF_LOCAL_FORK_VERSION_REQUIRED"],
+        [{ fork: true, definition: next }, "INVALID_ARGUMENT"],
+    ] as const
+    await Promise.all(invalid.map(([params, code]) => expect(bridge.request("udf.localSave", params).promise).rejects.toMatchObject({ code })))
     expect((await bridge.request("udf.localList", {}).promise).items).toEqual([first, second])
 })
 

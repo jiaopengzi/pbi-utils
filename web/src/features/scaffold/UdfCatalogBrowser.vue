@@ -113,9 +113,17 @@ const { t } = useI18n()
             @change-page="catalog.changePage"
             @change-size="catalog.changePageSize"
         />
-        <section v-if="locals.length" class="udf-local-browser" :aria-label="t('scaffold.local')">
-            <h4>{{ t("scaffold.local") }}</h4>
+        <p v-if="catalogStatus?.initialized && !packageItems.length" class="udf-empty" role="status">{{ t("scaffold.noPackages") }}</p>
+        <section class="udf-local-browser" :aria-label="t('scaffold.local')">
+            <header class="udf-list-heading">
+                <h4>{{ t("scaffold.local") }}</h4>
+                <el-button :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="local.listLocal">{{
+                    t("scaffold.refresh")
+                }}</el-button>
+            </header>
+            <p v-if="!locals.length" class="udf-empty">{{ t("scaffold.localFunctionsEmpty") }}</p>
             <UdfLocalBrowser
+                v-else
                 v-model:details-open="state.localDetailOpen.value"
                 :items="locals"
                 :selections="model"
@@ -125,13 +133,15 @@ const { t } = useI18n()
                 :busy="busy"
                 :operation-locked="operationLocked || busy"
                 embedded
-                :empty-label="packageItems.length ? undefined : t(catalogStatus?.initialized ? 'scaffold.noPackages' : 'scaffold.noFunctions')"
+                :empty-label="t('scaffold.noFunctions')"
                 @select="local.toggleLocal"
-                @change-version="local.changeVersion"
+                @versions="local.openTags"
                 @select-page="local.selectPage"
                 @edit="local.edit"
+                @create="local.edit()"
+                :read-install-tmdl="local.readInstallTmdl"
+                @delete="local.confirmRemoval"
             />
         </section>
-        <p v-if="catalogStatus?.initialized && !packageItems.length && !locals.length" class="udf-empty" role="status">{{ t("scaffold.noPackages") }}</p>
     </section>
 </template>

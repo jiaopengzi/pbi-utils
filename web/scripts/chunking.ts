@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 按稳定依赖层和纯语言文案拆分生产资源, 保持共享运行时单份及原页面生命周期.
+ * Description : 按稳定依赖层、语言文案和独立业务模块拆分生产资源, 保持共享运行时单份及原页面生命周期.
  */
 import { Buffer } from "node:buffer"
 import type { Plugin } from "vite"
@@ -61,6 +61,12 @@ export const productionChunkGroups = [
     { name: "element-plus", test: isElementPlus, priority: 10 },
     // 字典均为纯数据; 偏好状态和翻译入口仍沿用原模块与静态导入, 不引入异步切换.
     { name: "locales", test: /[\\/]src[\\/]i18n[\\/][^\\/]+Messages\.ts$/, priority: 5 },
+    // UDF 目录、版本和选择规则不依赖页面实例, 保留同步导入与弹窗生命周期.
+    {
+        name: "udf-catalog",
+        test: /[\\/]src[\\/](?:features[\\/]scaffold[\\/]udf[A-Z]\w*|composables[\\/]features[\\/]scaffold[\\/]useLocalUdfLibrary)\.ts$/,
+        priority: 5,
+    },
 ]
 
 /** 按所有压缩后chunk的UTF-8字节核验实际阈值, 返回build专用post插件; 超限在写盘前以具体文件/字节原因失败. */

@@ -5,6 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 精确包的整包选择、版本变更与只读详情, 复用同源依赖和一次取消边界.
  */
+import { nextTick, onBeforeUnmount, watch } from "vue"
 import type { UdfCatalogPackage, UdfPackage, UdfSelection } from "@/features/scaffold/contracts"
 import { latestStableUdfVersion } from "@/features/scaffold/udfVersions"
 import { validateUdfSelections } from "@/features/scaffold/udfSelectionValidation"
@@ -138,6 +139,48 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         if (state.locked.value || state.uncertain.value || !state.packageItems.value.length) return
         await selectPackages(state.packageItems.value)
     }
+    let pictureRequestId: string | undefined
+    /** 关闭详情时取消当前包的图片读取. 迟到回执也无法写入别的详情. */
+    function cancelDetailImages(): void {
+        if (!pictureRequestId) return
+        const requestId = pictureRequestId
+        pictureRequestId = undefined
+        void state.bridge.request("request.cancel", { requestId }).promise.catch(() => undefined)
+    }
+    watch(
+        state.detailOpen,
+        (open) => {
+            if (!open) cancelDetailImages()
+        },
+        { flush: "sync" },
+    )
+    onBeforeUnmount(cancelDetailImages)
+
+    /** 正文先显示, 已打开的精确包才按需取图. 可选图片失败时仍展示正文与说明文字. */
+    async function loadDetailImages(pkg: UdfPackage, ctx: ReturnType<typeof context>): Promise<void> {
+        if (!pkg.readme.trim()) return
+        await nextTick()
+        const isCurrent = () => ctx.current() && state.detailOpen.value && state.detail.value === pkg
+        if (!isCurrent()) return
+        const request = state.bridge.request("udf.catalog", {
+            action: "package",
+            ...ctx.origin,
+            packageId: pkg.id,
+            version: pkg.version,
+            includeReadmeImages: true,
+        })
+        pictureRequestId = request.id
+        try {
+            const loaded = (await request.promise).package
+            if (pictureRequestId === request.id && isCurrent() && loaded?.id === pkg.id && loaded.version === pkg.version && loaded.hash === pkg.hash)
+                state.detailImages.value = loaded.readmeImages
+        } catch {
+            // 图片为可选内容; 关闭、网络失败或旧目录变化均不影响正文或安装脚本.
+        } finally {
+            if (pictureRequestId === request.id) pictureRequestId = undefined
+        }
+    }
+
     /** 只读完整包详情, 复核精确身份与请求开始的来源/目录, 不改变已选草稿. */
     async function openPackage(item: UdfCatalogPackage): Promise<void> {
         if (state.locked.value || state.uncertain.value) return
@@ -146,8 +189,10 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
                 checkPackage((await request("udf.catalog", { action: "package", ...ctx.origin, packageId: item.id, version: item.version })).package, item),
             )
         if (!result || !ctx.current()) return
+        state.detailImages.value = undefined
         state.detail.value = result
         state.detailOpen.value = true
+        void loadDetailImages(result, ctx)
     }
     /** 在同代目录读取打开包的安装脚本; 精确身份不一致、取消或关闭详情时不提供可复制文本. */
     async function readInstallTmdl(pkg: UdfPackage): Promise<string | undefined> {

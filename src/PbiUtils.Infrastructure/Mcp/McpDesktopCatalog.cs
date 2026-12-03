@@ -15,6 +15,7 @@ public sealed record McpDesktopOperation(string Method, string Description, bool
 /// <summary>显式业务白名单, 不开放弹窗答复、凭据输入、页面几何或宿主销毁控制通道.</summary>
 public static class McpDesktopCatalog
 {
+    internal const string LocalIconHelp = "Optional metadata.iconDataUrl accepts a base64 data URL for static PNG or self-contained static UTF-8 SVG (16 KiB, explicit dimensions up to 512 px, SVG may use viewBox alone). Render as an image only.";
     private static readonly string[] DirectoryFields = ["path"];
     private static readonly string[] RemoteAddressFields = ["server", "database"];
     private static readonly Dictionary<string, McpDesktopOperation> Operations = Load();
@@ -141,7 +142,7 @@ public static class McpDesktopCatalog
         Add("configuration.discard", "Discard uncommitted model configuration after authoritative reread.");
         Add("calendar.parseWorkdays", "Parse and validate custom calendar overrides in CSV/TSV with date, status and description columns. Status must be 工作日, 周末, 补班, 调休 or 假期.");
         Add("calendar.preview", "Preview the date table function and invocation for the exact template or model baseline. For a model replacement, relationshipConflicts includes both endpoints, the full date field catalog and the original relationship definitionTmdl for backup. Newly chosen endpoint fields are included in the date table output.");
-        Add("udf.catalog", "Search cached UDF packages by function name, description or DAX. Use action tmdl with packageId and version to read a Power BI createOrReplace script for that exact package.");
+        Add("udf.catalog", "Search cached UDF packages by function name, description or DAX. Use action package for details including officialDocumentationUrl for DAXLib. includeReadmeImages can download missing supported images for the requested package. Use action tmdl with packageId and version to read a Power BI createOrReplace script for that exact package.");
         Add("udf.catalogRefresh", "Explicitly refresh the selected UDF source over the network. DAXLib defaults to Gitee. The GitHub preference tries GitHub first, with Gitee fallback on eligible network or access failures. usedMirror identifies Gitee content. fellBackToMirror identifies a fallback in this refresh. A failed refresh retains the current snapshot.");
         Add("udf.sources", "Read configured UDF sources, their baselines, and the saved DAXLib GitHub preference.");
         Add("udf.daxlibPolicySave", "Save the DAXLib download preference. Set preferGitHub to true to try GitHub before Gitee fallback, or false to use Gitee directly. Applies to subsequent explicit refreshes.");
@@ -149,7 +150,7 @@ public static class McpDesktopCatalog
         Add("udf.sourceDelete", "Delete a UDF source after baseline validation.");
         Add("udf.localList", "List stored local UDF definitions.");
         Add("udf.localGet", "Read a local UDF and its exact baseline.");
-        Add("udf.localSave", "Create or update a local UDF through the shared store and baseline checks.");
+        Add("udf.localSave", "Save a local TMDL UDF. Edits require the source ID and baseline. Editing or renaming keeps the version and ID. Set fork=true with a different exact version to preserve the source and create a new ID. Conflicting versions are rejected. Use the returned ID and baseline. " + LocalIconHelp);
         Add("udf.localDelete", "Delete a local UDF after exact baseline validation.");
         return result;
     }

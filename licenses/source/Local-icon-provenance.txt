@@ -19,11 +19,16 @@ https://raw.githubusercontent.com/lucide-icons/lucide/0.468.0/LICENSE
 Lucide 衍生自 Feather 的部分适用 MIT 许可. Feather 原文保存在仓库的 licenses/source/Feather-MIT.txt.
 https://raw.githubusercontent.com/feathericons/feather/v4.29.2/LICENSE
 
+repo-forked.svg 来自 GitHub Octicons 的 repo-forked-16 图标, 保留原始 SVG 字节.
+原始 SVG: https://raw.githubusercontent.com/primer/octicons/3373ca66d742139a82ba6cac8e25bde287b79c15/icons/repo-forked-16.svg
+SHA-256: EA62E08956F1BFF77863417F2D6C866297F06F60294FAB042C3596032B0A4BDD
+许可为 MIT, Copyright (c) 2026 GitHub Inc. 原文保存在仓库的 licenses/source/Octicons-MIT.txt.
+
 power-bi.svg 来自 Iconify 收录的 VSCode Icons 图标集, 固定提交 e397afa6e0e4a0d6a892d31a001a1df5efe8b436, 原始 SVG 保持不变 (2026-10-15 引入).
 目录: https://icon-sets.iconify.design/vscode-icons/
 原始 SVG: https://raw.githubusercontent.com/vscode-icons/vscode-icons/e397afa6e0e4a0d6a892d31a001a1df5efe8b436/icons/file_type_powerbi.svg
 许可为 MIT, Copyright (c) 2016 Roberto Huertas. 原文保存在仓库的 licenses/source/vscode-icons-MIT.txt.
 Power BI 名称和图形的商标权归各自权利人所有.
 
-安装后的三份许可全文见 app/THIRD-PARTY-NOTICES.txt.
+安装后的许可全文见 app/THIRD-PARTY-NOTICES.txt.
 J 品牌图标的来源见仓库根目录 BRANDING.md.

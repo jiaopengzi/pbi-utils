@@ -51,6 +51,7 @@ public sealed class McpCatalogWriteTests : IDisposable
         Assert.NotEmpty(versions.GetProperty("versions").EnumerateArray());
         var package = Success(await CallAsync(runtime, "udf_catalog_show", new { arguments.source, arguments.sourceBaseline, packageId = "Example.One", version = "1.0.0" }));
         var script = package.GetProperty("installTmdl").GetString();
+        Assert.False(package.TryGetProperty("officialDocumentationUrl", out _));
         Assert.StartsWith("createOrReplace\n", script, StringComparison.Ordinal);
         Assert.Contains("Example.Helper", script, StringComparison.Ordinal);
         Assert.Equal(countAfterRefresh, requests);

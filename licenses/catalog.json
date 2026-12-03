@@ -65,6 +65,20 @@
       "license": "MIT",
       "files": [
         {
+          "sha256": "DA259C8BD0DE62713CCDCF88910AEBCA810644F98C2C912BAD814FC79EA778DF",
+          "source": "https://raw.githubusercontent.com/primer/octicons/3373ca66d742139a82ba6cac8e25bde287b79c15/LICENSE",
+          "path": "licenses/source/Octicons-MIT.txt"
+        }
+      ],
+      "version": "3373ca66d742139a82ba6cac8e25bde287b79c15",
+      "name": "GitHub Octicons repo-forked",
+      "scope": "All",
+      "source": "https://github.com/primer/octicons/blob/3373ca66d742139a82ba6cac8e25bde287b79c15/icons/repo-forked-16.svg"
+    },
+    {
+      "license": "MIT",
+      "files": [
+        {
           "sha256": "014FC3C610FD0F63137E3A7B82C0008E766F2DD61224A8057A5AC211330208B0",
           "source": "https://raw.githubusercontent.com/jiaopengzi/Power-BI-custom-sample-data/197aaf4b6c3fac28990814851640c21796d49263/LICENSE",
           "path": "licenses/source/Power-BI-custom-sample-data-MIT.txt"
@@ -163,12 +177,12 @@
       "license": "ISC AND MIT",
       "files": [
         {
-          "sha256": "E5AF86E958E015FE0E6C1508C579887DAF29BCF812D2E112BD37BB5937AD0FD9",
+          "sha256": "92DA1B4956F665D95A73FE8E2BB1FE61995160CCB908B7F2DDFCA54E2199BF93",
           "source": "repository:licenses/source/Local-icon-provenance.txt",
           "path": "licenses/source/Local-icon-provenance.txt"
         }
       ],
-      "version": "2026-12-01",
+      "version": "2026-12-03",
       "name": "Local icon provenance",
       "scope": "All",
       "source": "repository:licenses/source/Local-icon-provenance.txt"

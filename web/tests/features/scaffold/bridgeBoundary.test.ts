@@ -32,7 +32,16 @@ it.each(["udf.localSave", "udf.localDelete"] as const)("%s 提交后超过原超
             method === "udf.localSave"
                 ? bridge.request(
                       method,
-                      { definition: { schemaVersion: 1, name: "Local.Test", version: "1.0.0", expression: "() => 1", description: "", dependencies: [] } },
+                      {
+                          definition: {
+                              schemaVersion: 1,
+                              name: "Local.Test",
+                              version: "1.0.0",
+                              tmdl: "function 'Local.Test' = () => 1",
+                              description: "",
+                              dependencies: [],
+                          },
+                      },
                       undefined,
                       onPhase,
                   )
@@ -52,7 +61,14 @@ it.each(["udf.localSave", "udf.localDelete"] as const)("%s 提交后超过原超
                 ? {
                       id: "new-stable-id",
                       baseline: "committed",
-                      definition: { schemaVersion: 1, name: "Local.Test", version: "1.0.0", expression: "() => 1", description: "", dependencies: [] },
+                      definition: {
+                          schemaVersion: 1,
+                          name: "Local.Test",
+                          version: "1.0.0",
+                          tmdl: "function 'Local.Test' = () => 1",
+                          description: "",
+                          dependencies: [],
+                      },
                   }
                 : { deleted: true }
         send({ id: pending.id, result: authoritative })
@@ -60,7 +76,14 @@ it.each(["udf.localSave", "udf.localDelete"] as const)("%s 提交后超过原超
         const failing =
             method === "udf.localSave"
                 ? bridge.request(method, {
-                      definition: { schemaVersion: 1, name: "Local.Other", version: "1.0.0", expression: "() => 2", description: "", dependencies: [] },
+                      definition: {
+                          schemaVersion: 1,
+                          name: "Local.Other",
+                          version: "1.0.0",
+                          tmdl: "function 'Local.Other' = () => 2",
+                          description: "",
+                          dependencies: [],
+                      },
                   })
                 : bridge.request(method, { id: "second", baseline: "baseline", confirm: true })
         const failure = failing.promise.then(

@@ -52,9 +52,11 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         tagOptions = ref<Record<string, string[]>>({}),
         icons = ref<Record<string, string | null>>({}),
         detail = shallowRef<UdfPackage>(),
+        detailImages = shallowRef<UdfPackage["readmeImages"]>(),
         detailOpen = ref(false),
         localDetailOpen = ref(false),
         tagPickerOpen = ref(false),
+        localTagEntry = shallowRef<LocalUdfEntry>(),
         tagPickerId = ref(""),
         tagPickerValue = ref("latest"),
         operation = ref<"read" | "refresh">("read"),
@@ -68,10 +70,10 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         bulkImport = ref(false),
         revalidation = ref(false),
         editor = ref(false),
-        manager = ref(false)
+        forking = ref(false)
     const target = shallowRef<LocalUdfEntry>(),
         deleteTarget = shallowRef<LocalUdfEntry>()
-    const definition = reactive<LocalUdfDefinition>({ schemaVersion: 1, name: "", version: "1.0.0", expression: "", description: "", dependencies: [] })
+    const definition = reactive<LocalUdfDefinition>({ schemaVersion: 1, name: "", version: "1.0.0", tmdl: "", description: "", dependencies: [] })
     const locked = computed(() => disabled() || busy.value)
     const currentSource = computed(() => sources.value.find((item) => item.id === source.value))
     const catalogOrigin = computed(() => ({
@@ -113,9 +115,11 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         tagOptions,
         icons,
         detail,
+        detailImages,
         detailOpen,
         localDetailOpen,
         tagPickerOpen,
+        localTagEntry,
         tagPickerId,
         tagPickerValue,
         operation,
@@ -129,7 +133,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         bulkImport,
         revalidation,
         editor,
-        manager,
+        forking,
         target,
         deleteTarget,
         definition,

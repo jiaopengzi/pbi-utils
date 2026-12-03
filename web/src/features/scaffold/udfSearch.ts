@@ -5,9 +5,8 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 本地函数名称大小写无关匹配, 与宿主共用连续优先的有序子序列规则.
  */
-import type { LocalUdfDefinition } from "./contracts"
-/** 对当前版本按名称、描述和 DAX 正文取最高命中; 高亮区间仅对应函数名, 未命中返回 null. */
-export function matchUdfFunction(fn: Pick<LocalUdfDefinition, "name" | "description" | "expression">, query: string) {
+/** 对当前版本按名称、描述和代码正文取最高命中; 高亮区间仅对应函数名, 未命中返回 null. */
+export function matchUdfFunction(fn: { name: string; description: string; expression: string }, query: string) {
     const needle = query.trim()
     const ranges = matchUdfName(fn.name, needle)
     if (ranges !== null) return { rank: ranges.length > 1 ? 1 : 0, ranges }

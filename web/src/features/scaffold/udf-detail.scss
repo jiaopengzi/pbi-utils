@@ -18,10 +18,6 @@
     .el-dialog__body {
         padding-block: 20px;
     }
-    .el-dialog__footer {
-        padding-top: 16px;
-        border-top: 1px solid var(--el-border-color-lighter);
-    }
     .udf-detail-hero {
         padding: 20px 24px;
         margin-bottom: 28px;
@@ -49,8 +45,17 @@
         flex: 0 0 44px;
         color: var(--el-color-primary);
     }
-    .udf-install-action {
+    .udf-package-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
         margin-bottom: 20px;
+        .udf-documentation-link {
+            gap: 6px;
+            text-decoration: none;
+        }
     }
     .udf-detail-document {
         font-size: 14px;

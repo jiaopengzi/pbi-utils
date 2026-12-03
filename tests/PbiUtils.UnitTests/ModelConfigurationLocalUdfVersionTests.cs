@@ -113,9 +113,9 @@ public sealed class ModelConfigurationLocalUdfVersionTests
         try
         {
             var store = new LocalUdfStore(root);
-            var old = await store.CreateAsync(new(1, "Local.Answer", "1.0.0", "() => 1", "", []), default);
-            var next = await store.CreateAsync(old.Definition with { Version = "2.0.0", Expression = "() => 2" }, default);
-            var caller = await store.CreateAsync(new(1, "Local.Caller", "1.0.0", "() => Local.Answer()", "",
+            var old = await store.CreateAsync(new(1, "Local.Answer", "1.0.0", "function 'Local.Answer' =\n\t\t() => 1", "", []), default);
+            var next = await store.CreateAsync(old.Definition with { Version = "2.0.0", Tmdl = "function 'Local.Answer' =\n\t\t() => 2" }, default);
+            var caller = await store.CreateAsync(new(1, "Local.Caller", "1.0.0", "function 'Local.Caller' =\n\t\t() => Local.Answer()", "",
                 [new("local", old.Id, old.Definition.Version, old.Definition.Name, old.Baseline)]), default);
             var resolver = new UdfDependencyResolver(new NoPackages(), store);
             var installed = await resolver.ResolveAsync([Select(caller)], default);
@@ -149,14 +149,14 @@ public sealed class ModelConfigurationLocalUdfVersionTests
         try
         {
             var store = new LocalUdfStore(root);
-            var answer = await store.CreateAsync(new(1, "Local.Answer", "1.0.0", "() => 1", "", []), default);
-            var caller = await store.CreateAsync(new(1, "Local.Caller", "1.0.0", "() => 42", "",
+            var answer = await store.CreateAsync(new(1, "Local.Answer", "1.0.0", "function 'Local.Answer' =\n\t\t() => 1", "", []), default);
+            var caller = await store.CreateAsync(new(1, "Local.Caller", "1.0.0", "function 'Local.Caller' =\n\t\t() => 42", "",
                 [new("local", answer.Id, answer.Definition.Version, answer.Definition.Name, answer.Baseline)]), default);
             var resolver = new UdfDependencyResolver(new NoPackages(), store);
             using var model = Database();
             Apply(model, await resolver.ResolveAsync([Select(caller)], default));
             var before = ModelConfigurationReadback.Fingerprint(model);
-            answer = await store.UpdateAsync(answer.Id, answer.Baseline, answer.Definition with { Expression = "() => 2" }, default);
+            answer = await store.UpdateAsync(answer.Id, answer.Baseline, answer.Definition with { Tmdl = "function 'Local.Answer' =\n\t\t() => 2" }, default);
             var nextOnly = await resolver.ResolveAsync([Select(answer)], default);
 
             Assert.Equal("UDF_VERSION_CONFLICT", Assert.Throws<AppException>(() => Apply(model, nextOnly)).Code);

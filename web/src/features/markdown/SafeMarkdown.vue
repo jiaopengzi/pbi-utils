@@ -10,9 +10,11 @@ import { computed, onMounted, ref, watch } from "vue"
 import { paintCode } from "@/features/code/highlight"
 import { renderMarkdown } from "./markdown"
 /** 显示原文及可选的局部锚点前缀, HTML 输出仅来自净化入口; 不发起请求、不执行代码或授予外链导航. */
-const props = withDefaults(defineProps<{ source: string; headingPrefix?: string }>(), { headingPrefix: "markdown-heading-" })
+const props = withDefaults(defineProps<{ source: string; headingPrefix?: string; images?: Readonly<Record<string, string>> }>(), {
+    headingPrefix: "markdown-heading-",
+})
 const documentElement = ref<HTMLElement>()
-const content = computed(() => renderMarkdown(props.source, props.headingPrefix))
+const content = computed(() => renderMarkdown(props.source, props.headingPrefix, props.images))
 /** 净化后的代码围栏复用本地语法树着色, 未知语言和超长内容按共享边界保持完整原文.
  * 仅改写当前文档中的代码节点, 不执行代码或访问原始 HTML/外部媒体.
  */
@@ -57,6 +59,10 @@ function preventNavigation(event: MouseEvent): void {
     overflow-wrap: anywhere;
     min-width: 0;
     color: var(--el-text-color-primary);
+    :deep(img) {
+        max-width: 100%;
+        height: auto;
+    }
     :deep(> :first-child) {
         margin-top: 0;
     }

@@ -37,10 +37,12 @@ public sealed class UdfPrereleaseResolutionTests
     public async Task NestedLocalDependenciesAutomaticallyIncludeExactRemotePrerelease()
     {
         var childId = new string('2', 32);
-        var child = new LocalUdfEntry(childId, Hash('b'), new(1, "Local.Child", "1.0.0", "() => Remote.One()", "",
-            [new("daxlib", "Remote", "2.0.0-rc.1", "Remote.One")]));
-        var parent = new LocalUdfEntry(new string('1', 32), Hash('a'), new(1, "Local.Parent", "3.0.0-beta", "() => Local.Child()", "",
-            [new("local", childId, "1.0.0", "Local.Child", child.Baseline)]));
+        var child = new LocalUdfEntry(childId, Hash('b'), new(1, "Local.Child", "1.0.0", "function 'Local.Child' =\n\t\t() => Remote.One()", "",
+            [new("daxlib", "Remote", "2.0.0-rc.1", "Remote.One")]))
+        { Function = new("Local.Child", "() => Remote.One()", "", new Dictionary<string, string>()) };
+        var parent = new LocalUdfEntry(new string('1', 32), Hash('a'), new(1, "Local.Parent", "3.0.0-beta", "function 'Local.Parent' =\n\t\t() => Local.Child()", "",
+            [new("local", childId, "1.0.0", "Local.Child", child.Baseline)]))
+        { Function = new("Local.Parent", "() => Local.Child()", "", new Dictionary<string, string>()) };
         var remote = Package("Remote", "2.0.0-rc.1", [], "Remote.One", "() => 7");
 
         var result = await new UdfDependencyResolver(new Packages(remote), new Local(parent, child)).ResolveAsync(
@@ -116,7 +118,7 @@ public sealed class UdfPrereleaseResolutionTests
         }
         public Task<IReadOnlyList<LocalUdfEntry>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
-        public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
+        public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null, bool fork = false) => throw new NotSupportedException();
         public Task DeleteAsync(string id, string baseline, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
     }
 }

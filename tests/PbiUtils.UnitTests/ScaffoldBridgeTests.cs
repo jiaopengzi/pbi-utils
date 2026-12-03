@@ -447,14 +447,45 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     {
         await bridge!.ShutdownAsync();
         bridge = new(new Catalog(), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root), local: new LocalUdfStore(root));
-        var definition = new { schemaVersion = 1, name = "Local.Strict", version = "1.0.0", expression = "() => 1", description = "", dependencies = Array.Empty<object>() };
+        var iconDataUrl = "data:image/svg+xml;base64," + Convert.ToBase64String("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>"""u8);
+        var definition = new
+        {
+            schemaVersion = 1,
+            name = "Local.Strict",
+            version = "1.0.0",
+            tmdl = "function 'Local.Strict' =\n\t\t() => 1",
+            description = "",
+            dependencies = Array.Empty<object>(),
+            metadata = new { authors = "", description = "", tags = "", iconDataUrl }
+        };
         var created = await Call("udf.localSave", new { definition });
         var id = created.GetProperty("id").GetString();
         Assert.False(string.IsNullOrWhiteSpace(id));
         Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => Call("udf.localSave", new { id, definition }))).Code);
         var actual = await Call("udf.localGet", new { id });
         Assert.Equal(created.GetProperty("baseline").GetString(), actual.GetProperty("baseline").GetString());
+        Assert.False(actual.TryGetProperty("installTmdl", out _));
+        Assert.False(actual.TryGetProperty("function", out _));
+        var detail = await Call("udf.localGet", new { id, includeInstallTmdl = true });
+        Assert.Equal(definition.tmdl, detail.GetProperty("definition").GetProperty("tmdl").GetString());
+        Assert.Equal(iconDataUrl, detail.GetProperty("definition").GetProperty("metadata").GetProperty("iconDataUrl").GetString());
+        Assert.StartsWith("createOrReplace\n", detail.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Local.Strict", detail.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
+        Assert.Equal(actual.GetProperty("baseline").GetString(), detail.GetProperty("baseline").GetString());
+        var baseline = actual.GetProperty("baseline").GetString();
+        var changed = definition with { version = "1.1.0" };
+        Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => Call("udf.localSave", new { definition = changed, fork = true }))).Code);
+        Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => Call("udf.localSave", new { id, definition = changed, fork = true }))).Code);
+        Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => Call("udf.localSave", new { baseline, definition = changed, fork = true }))).Code);
+        Assert.Equal("UDF_LOCAL_VERSION_IMMUTABLE", (await Assert.ThrowsAsync<AppException>(() => Call("udf.localSave", new { id, baseline, definition = changed }))).Code);
+        Assert.Equal("UDF_LOCAL_FORK_VERSION_REQUIRED", (await Assert.ThrowsAsync<AppException>(() => Call("udf.localSave", new { id, baseline, definition, fork = true }))).Code);
+        var next = await Call("udf.localSave", new { id, baseline, definition = changed, fork = true });
+        Assert.NotEqual(id, next.GetProperty("id").GetString());
+        Assert.Equal(2, (await Call("udf.localList", new { })).GetProperty("items").GetArrayLength());
         await Call("udf.localDelete", new { id, baseline = actual.GetProperty("baseline").GetString(), confirm = true });
+        var remaining = Assert.Single((await Call("udf.localList", new { })).GetProperty("items").EnumerateArray());
+        Assert.Equal(next.GetProperty("id").GetString(), remaining.GetProperty("id").GetString());
+        Assert.Equal("1.1.0", remaining.GetProperty("definition").GetProperty("version").GetString());
     }
 
     /// <summary>来源管理通过真实持久库, 所有变更严格字段并绑定当前配置基线.</summary>

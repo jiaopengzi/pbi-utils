@@ -55,7 +55,7 @@ const withoutUrl: UdfSourceEntry = { id: "daxlib", name: "DAXLib", kind: "builti
 /** 等待管理来源弹窗实例显示并读取已保存偏好. */
 async function openDaxLibPolicy(wrapper: ReturnType<typeof mount<typeof UdfStep>>): Promise<HTMLElement> {
     await flushPromises()
-    await wrapper.get(".udf-management button").trigger("click")
+    await wrapper.get("[data-test=udf-manage-sources]").trigger("click")
     await flushPromises()
     return document.querySelector<HTMLElement>('[data-test="udf-daxlib-prefer-github"]')!
 }
@@ -155,7 +155,7 @@ it.each([
         expect(refresh.attributes("disabled")).toBeUndefined()
         await refresh.trigger("click")
         await flushPromises()
-        expect(feedback).toHaveBeenCalledWith("请先选择或设置更新来源。可在“来源与本地管理”中打开“管理来源”；本地函数无需远端更新。", "warning")
+        expect(feedback).toHaveBeenCalledWith("请先选择或设置更新来源。可打开“管理来源”；本地函数无需远端更新。", "warning")
         expect(request.mock.calls.filter(([method]) => method === "udf.catalogRefresh")).toHaveLength(0)
     } finally {
         wrapper.unmount()
@@ -164,20 +164,17 @@ it.each([
     }
 })
 
-it("正常内置来源照常更新, 来源与本地管理集中折叠且所有入口保留", async () => {
+it("正常内置来源照常更新, 来源管理和本地新建直接可用", async () => {
     const feedback = vi.spyOn(messages, "showMessage")
     const bridge = new BridgeClient(new MockTransport())
     const request = vi.spyOn(bridge, "request")
     const wrapper = mount(UdfStep, { props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })
     try {
         await flushPromises()
-        const management = wrapper.get("details.udf-management")
+        const management = wrapper.get(".udf-source-toolbar")
         expect(feedback).toHaveBeenCalledWith("当前来源尚未完成首次更新。请点击“更新来源”，完成后即可浏览和搜索函数。", "warning")
-        expect(management.attributes("open")).toBeUndefined()
-        expect(management.get("summary").text()).toBe("来源与本地管理")
-        expect(management.findAll("button").map((button) => button.text())).toEqual(["管理来源", "管理本地函数"])
-        await management.get("summary").trigger("click")
-        expect(management.attributes("open")).toBeDefined()
+        expect(management.text()).toContain("管理来源")
+        expect(management.get('[data-test="udf-create-local"]').text()).toBe("新建本地函数")
         expect(wrapper.get('[data-test="udf-refresh"]').text()).toBe("更新来源")
         expect(wrapper.get(".udf-source-section").text()).toContain("尚未建立完整本地缓存")
         expect(wrapper.get(".udf-source-toolbar").text()).not.toContain("已选择 0")
@@ -200,7 +197,14 @@ it("正常内置来源照常更新, 来源与本地管理集中折叠且所有�
 it("只有本地函数时可直接浏览, 空远端的预发行和全量选择入口隐藏", async () => {
     const bridge = markRaw(new BridgeClient(new MockTransport()))
     const item = await bridge.request("udf.localSave", {
-        definition: { schemaVersion: 1, name: "Local.Example", version: "1.0.0", expression: "() => 1", description: "", dependencies: [] },
+        definition: {
+            schemaVersion: 1,
+            name: "Local.Example",
+            version: "1.0.0",
+            tmdl: "function 'Local.Example' = () => 1",
+            description: "",
+            dependencies: [],
+        },
     }).promise
     const wrapper = mount(UdfStep, { props: { bridge, disabled: false, modelValue: [] } })
     try {
@@ -270,14 +274,14 @@ it("DAXLib 开关的标签和仓库地址随宿主偏好切换并在重开后恢
         expect(toggle.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false")
         expect(toggle.textContent).toBe("Gitee")
         expect(toggle.closest(".udf-source-row")?.textContent).toContain("https://gitee.com/jiaopengzi/daxlib-mirror")
-        expect(toggle.closest(".udf-source-row")?.textContent).toContain("仅从 Gitee 下载。")
+        expect(toggle.closest(".udf-source-row")?.textContent).toContain("仅从 Gitee 下载函数目录。")
         toggle.click()
         await flushPromises()
         expect(request).toHaveBeenCalledWith("udf.daxlibPolicySave", { preferGitHub: true }, expect.any(Function), expect.any(Function))
         expect(toggle.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true")
         expect(toggle.textContent).toBe("GitHub")
         expect(toggle.closest(".udf-source-row")?.textContent).toContain("https://github.com/daxlib/daxlib")
-        expect(toggle.closest(".udf-source-row")?.textContent).toContain("优先从 GitHub 下载，连接失败、超时或访问受限时改用 Gitee。")
+        expect(toggle.closest(".udf-source-row")?.textContent).toContain("优先从 GitHub 下载函数目录，连接失败、超时或访问受限时改用 Gitee。")
         wrapper.unmount()
         wrapper = mount(UdfStep, { attachTo: document.body, props })
         const reopened = await openDaxLibPolicy(wrapper)
@@ -286,14 +290,14 @@ it("DAXLib 开关的标签和仓库地址随宿主偏好切换并在重开后恢
         setLocale("en-us")
         await flushPromises()
         expect(reopened.closest(".udf-source-row")?.textContent).toContain(
-            "Downloads from GitHub first, with Gitee as a fallback for connection failures, timeouts or access restrictions.",
+            "Downloads the catalog from GitHub first, with Gitee as a fallback for connection failures, timeouts or access restrictions.",
         )
         reopened.click()
         await flushPromises()
         expect(request).toHaveBeenCalledWith("udf.daxlibPolicySave", { preferGitHub: false }, expect.any(Function), expect.any(Function))
         expect(reopened.textContent).toBe("Gitee")
         expect(reopened.closest(".udf-source-row")?.textContent).toContain("https://gitee.com/jiaopengzi/daxlib-mirror")
-        expect(reopened.closest(".udf-source-row")?.textContent).toContain("Downloads from Gitee only.")
+        expect(reopened.closest(".udf-source-row")?.textContent).toContain("Downloads the catalog from Gitee only.")
         expect(request.mock.calls.some(([method]) => method === "udf.catalogRefresh")).toBe(false)
     } finally {
         wrapper.unmount()
@@ -312,10 +316,10 @@ it("英文来源提示与分组随语言切换显示, 不额外发送更新", as
         setLocale("en-us")
         await flushPromises()
         expect(wrapper.get(".udf-source-section").attributes("aria-label")).toBe("Source and updates")
-        expect(wrapper.get(".udf-management summary").text()).toBe("Source and local management")
+        expect(wrapper.get("[data-test=udf-manage-sources]").text()).toBe("Manage sources")
         await wrapper.get('[data-test="udf-refresh"]').trigger("click")
         expect(feedback).toHaveBeenCalledWith(
-            "Choose or configure an update source first. Open Manage sources under Source and local management. Local functions do not require remote updates.",
+            "Choose or configure an update source first. Open Manage sources. Local functions do not require remote updates.",
             "warning",
         )
         expect(request.mock.calls.filter(([method]) => method === "udf.catalogRefresh")).toHaveLength(0)

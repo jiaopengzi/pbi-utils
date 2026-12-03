@@ -588,7 +588,7 @@ public sealed class ModelConfigurationTests : IDisposable
         using var workspace = new ChangeWorkspace(Path.Combine(root, "user")); using var edits = new ModelEditService(reader, workspace);
         var snapshot = await reader.ReadAsync(entry, default); edits.Select(snapshot);
 
-        var local = await runtime.Local.CreateAsync(new(1, "Local.Caller", "1.0.0", dependency ? "() => PkgA.One()" : "() => 42", "caller",
+        var local = await runtime.Local.CreateAsync(new(1, "Local.Caller", "1.0.0", "function 'Local.Caller' =\n\t\t" + (dependency ? "() => PkgA.One()" : "() => 42"), "caller",
             dependency ? [new("daxlib", "PkgA", "1.0.0", "PkgA.One")] : []), default);
         var localSelection = new UdfSelection("local", local.Id, local.Definition.Version, [local.Definition.Name], Baseline: local.Baseline);
         var prepared = await compiler.PrepareAsync(new(Udfs: [new("daxlib", "PkgA", "1.0.0", ["PkgA.One"]), localSelection], AllowCompatibilityUpgrade: true), snapshot, default);

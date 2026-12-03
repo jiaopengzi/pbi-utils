@@ -14,7 +14,7 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfPackage } from "./contracts"
 
 /** 读者由当前目录提供并复核身份; 读取失败保留错误状态, 不能复制部分脚本. */
-const props = defineProps<{ pkg: UdfPackage; readInstallTmdl: (pkg: UdfPackage) => Promise<string | undefined> }>()
+const props = defineProps<{ pkg: Pick<UdfPackage, "id" | "version" | "dependencies">; readInstallTmdl: () => Promise<string | undefined> }>()
 const open = defineModel<boolean>({ required: true })
 const { t } = useI18n()
 const { showFeedback } = useFeedback()
@@ -27,7 +27,7 @@ onBeforeUnmount(() => {
 })
 onMounted(async () => {
     try {
-        const result = await props.readInstallTmdl(props.pkg)
+        const result = await props.readInstallTmdl()
         if (!disposed) script.value = result
     } finally {
         if (!disposed) loading.value = false

@@ -42,7 +42,6 @@ export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => vo
         committed,
         error,
         editor,
-        manager,
         deleteTarget,
         sourceManager,
         sourceDeleteTarget,
@@ -62,7 +61,6 @@ export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => vo
     watch(
         () =>
             busy.value ||
-            manager.value ||
             editor.value ||
             !!deleteTarget.value ||
             sourceManager.value ||
@@ -108,7 +106,6 @@ export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => vo
             busy.value ||
             (disabled() &&
                 !allowDisabled &&
-                !manager.value &&
                 !editor.value &&
                 !deleteTarget.value &&
                 !sourceManager.value &&

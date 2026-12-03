@@ -52,3 +52,15 @@ export function preferredLocalUdfEntry(group: LocalUdfPackage, selectedId?: stri
     if (!result) throw new RangeError("Local UDF package has no versions")
     return result
 }
+
+/** 从清单的逗号分隔字段提取去空的展示标签, 供卡片与详情共用. */
+export function localUdfTags(tags?: string): string[] {
+    return [
+        ...new Set(
+            (tags ?? "")
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean),
+        ),
+    ]
+}

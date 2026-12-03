@@ -243,6 +243,7 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
     /** 仅展开版本列表时读取一次精确标签, 不在初始列表逐库加载. */
     async function loadTags(id: string): Promise<void> {
         if (state.locked.value) return
+        state.localTagEntry.value = undefined
         state.tagPickerId.value = id
         state.tagPickerValue.value =
             state.packageTags.value[id] ??

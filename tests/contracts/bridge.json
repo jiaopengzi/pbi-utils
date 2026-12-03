@@ -481,6 +481,20 @@
     }
   },
   {
+    "id": "udf-readme-images-contract",
+    "method": "udf.catalog",
+    "params": {
+      "action": "package",
+      "packageId": "AminGhr.SVG",
+      "version": "0.1.0",
+      "includeReadmeImages": true
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "udf-tmdl-contract",
     "method": "udf.catalog",
     "params": {
@@ -511,6 +525,66 @@
       "action": "packages",
       "limit": 500,
       "source": "daxlib"
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-manifest-save",
+    "method": "udf.localSave",
+    "params": {
+      "definition": {
+        "schemaVersion": 1,
+        "name": "Local.Example",
+        "version": "1.0.0",
+        "tmdl": "function 'Local.Example' =\n\t\t() => 1",
+        "description": "# Example",
+        "dependencies": [],
+        "metadata": {
+          "authors": "Example",
+          "description": "A local function",
+          "tags": "Local, Example",
+          "releaseNotes": "Initial version",
+          "projectUrl": "https://example.org/",
+          "repositoryUrl": "https://example.org/source",
+          "iconDataUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGNpcmNsZSBjeD0iOCIgY3k9IjgiIHI9IjYiLz48L3N2Zz4="
+        }
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-fork",
+    "method": "udf.localSave",
+    "params": {
+      "id": "0123456789abcdef0123456789abcdef",
+      "baseline": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fork": true,
+      "definition": {
+        "schemaVersion": 1,
+        "name": "Local.Example",
+        "version": "2.0.0",
+        "tmdl": "function 'Local.Example' = () => 2",
+        "description": "# Example",
+        "dependencies": []
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-install-read",
+    "method": "udf.localGet",
+    "params": {
+      "id": "0123456789abcdef0123456789abcdef",
+      "includeInstallTmdl": true
     },
     "error": {
       "code": "UNSUPPORTED",

@@ -5,6 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 验证精确版本选择, 显式预发行, 本地函数基线 CRUD 和确认边界.
  */
+import { localAction } from "./udfLocalActions"
 import { expect, it, vi } from "vitest"
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from "@vue/test-utils"
 import { markRaw } from "vue"
@@ -122,39 +123,34 @@ it("本地新增, 基线更新和取消删除不会删除条目, 明确确认后
     const bridge = new BridgeClient(new CachedMockTransport())
     const wrapper = mount(UdfStep, { attachTo: document.body, props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })
     await flushPromises()
-    await button(wrapper, "管理本地函数").trigger("click")
-    await flushPromises()
-    await dialogButton("新建本地函数").trigger("click")
+    await button(wrapper, "新建本地函数").trigger("click")
     await flushPromises()
     const inputs = [...document.querySelectorAll<HTMLInputElement>(".el-dialog .scaffold-form .el-input__inner")]
     await new DOMWrapper(inputs[0]!).setValue("Local.First")
     await wrapper
         .findAllComponents(CodeEditor)
-        .find((editor) => editor.props("language") === "dax")!
-        .setValue("() => 1")
+        .find((editor) => editor.props("language") === "tmdl")!
+        .setValue("function 'Local.First' = () => 1")
     await dialogButton("保存").trigger("click")
     await flushPromises()
     let list = await bridge.request("udf.localList", {}).promise
     expect(list.items[0]!.definition.name).toBe("Local.First")
     const original = list.items[0]!
-    await dialogButton("编辑").trigger("click")
-    await flushPromises()
+    await localAction(wrapper, "Local.First", "编辑")
     await wrapper
         .findAllComponents(CodeEditor)
-        .find((editor) => editor.props("language") === "dax")!
-        .setValue("() => 2")
+        .find((editor) => editor.props("language") === "tmdl")!
+        .setValue("function 'Local.First' = () => 2")
     await dialogButton("保存").trigger("click")
     await flushPromises()
     list = await bridge.request("udf.localList", {}).promise
     expect(list.items[0]!.id).toBe(original.id)
     expect(list.items[0]!.baseline).not.toBe(original.baseline)
-    await dialogButton("删除").trigger("click")
-    await flushPromises()
+    await localAction(wrapper, "Local.First", "删除")
     await dialogButton("取消").trigger("click")
     await flushPromises()
     expect((await bridge.request("udf.localList", {}).promise).items).toHaveLength(1)
-    await dialogButton("删除").trigger("click")
-    await flushPromises()
+    await localAction(wrapper, "Local.First", "删除")
     await dialogButton("确认删除").trigger("click")
     await flushPromises()
     expect((await bridge.request("udf.localList", {}).promise).items).toHaveLength(0)
@@ -406,7 +402,7 @@ it("全量导入重新读取当前来源全部稳定库, 独立于搜索并在�
     const bridge = new BridgeClient(transport),
         request = vi.spyOn(bridge, "request")
     const local = await bridge.request("udf.localSave", {
-        definition: { schemaVersion: 1, name: "Local.Keep", version: "1.0.0", expression: "() => 1", description: "", dependencies: [] },
+        definition: { schemaVersion: 1, name: "Local.Keep", version: "1.0.0", tmdl: "function 'Local.Keep' = () => 1", description: "", dependencies: [] },
     }).promise
     const kept: UdfSelection = {
         source: "local",
@@ -513,7 +509,7 @@ it("全量读取取消后等待当前请求终态, 不加入先前已读取的�
 it("本地全量导入重新读取全部宿主条目并保留精确基线", async () => {
     const bridge = new BridgeClient(new CachedMockTransport())
     const local = await bridge.request("udf.localSave", {
-        definition: { schemaVersion: 1, name: "Local.One", version: "1.0.0-beta", expression: "() => 1", description: "", dependencies: [] },
+        definition: { schemaVersion: 1, name: "Local.One", version: "1.0.0-beta", tmdl: "function 'Local.One' = () => 1", description: "", dependencies: [] },
     }).promise
     const wrapper = mount(UdfStep, {
         attachTo: document.body,

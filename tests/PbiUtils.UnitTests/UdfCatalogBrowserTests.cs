@@ -148,8 +148,78 @@ public sealed class UdfCatalogBrowserTests : IDisposable
         var detail = JsonSerializer.SerializeToElement(await bridge.ReadAsync(JsonSerializer.SerializeToElement(new
         { action = "package", packageId = "Lib.One", version = "1.0.0", catalogBaseline = page.Status.Baseline }), default), JsonSerializerOptions.Web);
         Assert.Equal(2, detail.GetProperty("package").GetProperty("functions").GetArrayLength());
+        Assert.Equal("https://daxlib.org/package/Lib.One/", detail.GetProperty("package").GetProperty("officialDocumentationUrl").GetString());
         await Assert.ThrowsAsync<AppException>(() => bridge.ReadAsync(JsonSerializer.SerializeToElement(new { action = "status" }), default));
         await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.GetAsync("Lib.Two", "1.0.0", default));
+    }
+
+    /// <summary>包详情按需返回已发布图片, 普通选择不传输大字段, 相邻安装脚本动作拒绝图片开关.</summary>
+    [Fact]
+    public async Task ReadmeImagesAreOptInAndOffline()
+    {
+        const string data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        Publish(Package("Lib.One", "1.0.0", "Lib.Alpha") with
+        {
+            Readme = "![chart](chart.png)",
+            ReadmeImages = new Dictionary<string, string> { ["chart.png"] = data }
+        });
+        using var router = Router();
+        var bridge = new UdfCatalogBridge(router.DefaultProvider, null);
+        async Task<JsonElement> Read(object input) => JsonSerializer.SerializeToElement(
+            await bridge.ReadAsync(JsonSerializer.SerializeToElement(input), default), JsonSerializerOptions.Web).GetProperty("package");
+        var plain = await Read(new { action = "package", packageId = "Lib.One", version = "1.0.0" });
+        Assert.False(plain.TryGetProperty("readmeImages", out _));
+        var detail = await Read(new { action = "package", packageId = "Lib.One", version = "1.0.0", includeReadmeImages = true });
+        Assert.Equal(data, detail.GetProperty("readmeImages").GetProperty("chart.png").GetString());
+        await Assert.ThrowsAsync<AppException>(() => Read(new { action = "tmdl", packageId = "Lib.One", version = "1.0.0", includeReadmeImages = true }));
+        await Assert.ThrowsAsync<AppException>(() => Read(new { action = "package", packageId = "Lib.One", version = "1.0.0", includeReadmeImages = "true" }));
+    }
+
+    /// <summary>从仅有一张图的快照打开详情, 保留成功图片, 后续仅补缺图. 目录基线和包文件不变.</summary>
+    [Fact]
+    public async Task DetailFillsMissingImagesWithoutChangingCatalogOrDownloadingOtherPackages()
+    {
+        const string prefix = "https://raw.githubusercontent.com/owner/assets/main/";
+        const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        var package = Package("Lib.One", "1.0.0", "Lib.Alpha") with
+        {
+            Readme = $"<img src=\"{prefix}first.png\">\n![chart]({prefix}second.png)\n![other]({prefix}third.png)",
+            ReadmeImages = new Dictionary<string, string> { [prefix + "third.png"] = "data:image/png;base64," + png }
+        };
+        Publish(package, Package("Lib.Two", "1.0.0", "Lib.Beta") with { Readme = $"![other]({prefix}unrelated.png)" });
+        var requests = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var handler = new DetailImages(request =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url == prefix + "second.png" && requests.Count(item => item == url) == 1) return new(System.Net.HttpStatusCode.NotFound);
+            return new() { Content = new ByteArrayContent(Convert.FromBase64String(png)) };
+        });
+        using var router = new UdfSourceProvider(root, _ => new HttpClient(handler, disposeHandler: false));
+        var bridge = new UdfCatalogBridge(router.DefaultProvider, null);
+        var baseline = (await router.DefaultProvider.GetStatusAsync(default)).Baseline;
+        async Task<JsonElement> Read(bool images) => JsonSerializer.SerializeToElement(await bridge.ReadAsync(
+            JsonSerializer.SerializeToElement(new { action = "package", packageId = package.Id, version = package.Version, includeReadmeImages = images, catalogBaseline = baseline }), default),
+            JsonSerializerOptions.Web).GetProperty("package");
+        Assert.False((await Read(false)).TryGetProperty("readmeImages", out _));
+        Assert.Empty(requests);
+        Assert.Equal(2, (await Read(true)).GetProperty("readmeImages").EnumerateObject().Count());
+        Assert.Equal(3, (await Read(true)).GetProperty("readmeImages").EnumerateObject().Count());
+        Assert.Equal(3, (await Read(true)).GetProperty("readmeImages").EnumerateObject().Count());
+        Assert.Equal([prefix + "first.png", prefix + "second.png", prefix + "second.png"], requests.Order(StringComparer.Ordinal));
+        Assert.Equal(baseline, (await router.DefaultProvider.GetStatusAsync(default)).Baseline);
+        Assert.Single((await router.DefaultProvider.GetAsync(package.Id, package.Version, default)).ReadmeImages!);
+        // 同一内容重新发布目录后仍使用独立缓存, 不依赖旧代中恰好附带的图片.
+        Publish(package with { ReadmeImages = null });
+        using var offline = Router();
+        var fresh = await offline.DefaultProvider.GetAsync(package.Id, package.Version, default);
+        Assert.Equal(3, (await offline.DefaultProvider.WithDocumentationAsync(fresh, "daxlib", true, default)).ReadmeImages!.Count);
+    }
+
+    /// <summary>记录实际请求目标并返回确定的图片响应, 不访问外部网络.</summary>
+    private sealed class DetailImages(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
     }
 
     /// <summary>包图标按宿主身份读取, 过期目录基线和伪造图标不可复用.</summary>

@@ -153,6 +153,9 @@ export const hostMessages: Record<string, string> = {
         "The file was exported successfully, but cleanup of the original destination backup failed. Check the destination folder.",
     "Excel 不支持非有限数值": "Excel does not support non-finite numeric values.",
     "数据超过 Excel 行数、列数或单元格长度上限, 请使用 CSV": "The data exceeds Excel's row, column or cell length limits. Use CSV.",
+    "本地函数包图标须为不超过 16 KiB 的静态 PNG 或自包含静态 SVG": "Choose a static PNG or self-contained static SVG of up to 16 KiB.",
+    "编辑本地函数不能修改版本号, 请派生新版本": "Fork a new version to change the version number.",
+    派生本地函数时请输入与来源不同的版本号: "Enter a version number different from the source version.",
     "本地函数已存在同名同版本, 请编辑已有版本或使用不同版本号":
         "A local function with this name and version already exists. Edit that version or use a different tag.",
     本地函数不存在或已删除: "The local function does not exist or has been deleted.",

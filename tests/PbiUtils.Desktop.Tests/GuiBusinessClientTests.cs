@@ -128,6 +128,13 @@ public sealed class GuiBusinessClientTests : IAsyncLifetime
         Assert.True(client.CanOpenDocumentation(source, link, true));
         Assert.True(client.CanOpenDocumentation(source, row.GuideUrl!, true));
         Assert.True(client.CanOpenDocumentation(source, "https://jiaopengzi.com/p/19051044919050241", true));
+        const string official = "https://daxlib.org/package/AminGhr.SVG/";
+        Assert.True(client.CanOpenDocumentation(source, official, true));
+        Assert.False(client.CanOpenDocumentation(source, official, false));
+        Assert.False(client.CanOpenDocumentation("https://example.com", official, true));
+        Assert.False(client.CanOpenDocumentation(source, official + "?redirect=other", true));
+        Assert.False(client.CanOpenDocumentation(source, "https://daxlib.org/package/../", true));
+        Assert.False(client.CanOpenDocumentation(source, "https://daxlib.org.example.com/package/AminGhr.SVG/", true));
         Assert.False(client.CanOpenDocumentation(source, "https://example.invalid/LICENSE", true));
         Assert.False(client.CanOpenDocumentation(source, link + "&redirect=other", true));
         Assert.False(client.CanOpenDocumentation("https://example.com", link, true));

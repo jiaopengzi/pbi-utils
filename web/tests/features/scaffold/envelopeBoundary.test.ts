@@ -111,12 +111,19 @@ it("本地UDF转义和多字段累加也受同一完整信封预算约束, 错�
     vi.useFakeTimers()
     const { bridge, messages } = harness()
     try {
-        const definition = { schemaVersion: 1 as const, name: "Local.Test", version: "1.0.0", expression: '"'.repeat(32768), description: "", dependencies: [] }
+        const definition = {
+            schemaVersion: 1 as const,
+            name: "Local.Test",
+            version: "1.0.0",
+            tmdl: "function 'Local.Test' = () => ".padEnd(32768, '"'),
+            description: "",
+            dependencies: [],
+        }
         const escaped = await bridge.request("udf.localSave", { definition }).promise.catch((cause: unknown) => cause)
         expect(escaped).toMatchObject({ code: "MESSAGE_TOO_LARGE" })
         const combined = {
             ...definition,
-            expression: "a".repeat(32000),
+            tmdl: "function 'Local.Test' = () => 1 //".padEnd(32000, "a"),
             description: "中".repeat(2000),
             dependencies: Array.from({ length: 80 }, (_, index) => ({
                 source: "local",

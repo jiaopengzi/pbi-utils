@@ -80,25 +80,37 @@ public sealed class McpWriteScaffoldUdfTests
     public async Task LocalSaveUpdatesDefinitionAndDeleteRemovesOnlyExactEntry()
     {
         await using var fixture = new McpWriteScaffoldFixture();
-        var retained = await fixture.Local.CreateAsync(new(1, "Local.Keep", "1.0.0", "() => 9", "保留", []), default);
-        LocalUdfDefinition definition = new(1, "Local.McpValue", "1.0.0", "() => 1", "MCP 实际写入", []);
+        var retained = await fixture.Local.CreateAsync(new(1, "Local.Keep", "1.0.0", "function 'Local.Keep' =\n\t\t() => 9", "保留", []), default);
+        LocalUdfDefinition definition = new(1, "Local.McpValue", "1.0.0", "function 'Local.McpValue' =\n\t\t() => 1", "MCP 实际写入", []);
         var saved = (await fixture.WriteAsync("udf.localSave", new { definition }, commitStarted: true)).Deserialize<LocalUdfEntry>(JsonSerializerOptions.Web)!;
-        var path = Path.Combine(fixture.UserRoot, "udf", "local", saved.Id + ".json");
+        var path = Path.Combine(fixture.UserRoot, "udf", "local-packages", saved.Id + ".json");
         Assert.True(File.Exists(path));
-        Assert.Equal(definition.Expression, (await new LocalUdfStore(fixture.UserRoot).GetAsync(saved.Id, default)).Definition.Expression);
+        Assert.Equal(definition.Tmdl, (await new LocalUdfStore(fixture.UserRoot).GetAsync(saved.Id, default)).Definition.Tmdl);
         var updated = (await fixture.WriteAsync("udf.localSave", new
         {
             id = saved.Id,
             baseline = saved.Baseline,
-            definition = definition with { Expression = "() => 2", Description = "MCP 更新" }
+            definition = definition with { Tmdl = "function 'Local.McpValue' =\n\t\t() => 2", Description = "MCP 更新" }
         }, commitStarted: true)).Deserialize<LocalUdfEntry>(JsonSerializerOptions.Web)!;
         Assert.Equal(saved.Id, updated.Id);
         Assert.NotEqual(saved.Baseline, updated.Baseline);
         var reread = await new LocalUdfStore(fixture.UserRoot).GetAsync(updated.Id, default);
         Assert.Equal(updated.Baseline, reread.Baseline);
-        Assert.Equal("() => 2", reread.Definition.Expression);
+        Assert.Equal(updated.Definition.Tmdl, reread.Definition.Tmdl);
+        Assert.Equal("() => 2", reread.Function!.Expression);
         var mcpRead = Json(await fixture.Session.InvokeMcpAsync("udf.localGet", Json(new { id = updated.Id }), default) ?? throw new InvalidOperationException());
-        Assert.Equal("() => 2", mcpRead.GetProperty("definition").GetProperty("expression").GetString());
+        Assert.Equal(updated.Definition.Tmdl, mcpRead.GetProperty("definition").GetProperty("tmdl").GetString());
+        var next = (await fixture.WriteAsync("udf.localSave", new
+        {
+            id = updated.Id,
+            baseline = updated.Baseline,
+            fork = true,
+            definition = updated.Definition with { Version = "2.0.0" }
+        }, commitStarted: true)).Deserialize<LocalUdfEntry>(JsonSerializerOptions.Web)!;
+        Assert.NotEqual(updated.Id, next.Id);
+        Assert.Equal(updated.Baseline, (await fixture.Local.GetAsync(updated.Id, default)).Baseline);
+        Assert.Equal("2.0.0", (await fixture.Local.GetAsync(next.Id, default)).Definition.Version);
+        Assert.True((await fixture.WriteAsync("udf.localDelete", new { id = next.Id, baseline = next.Baseline, confirm = true }, commitStarted: true)).GetProperty("deleted").GetBoolean());
         Assert.True((await fixture.WriteAsync("udf.localDelete", new { id = updated.Id, baseline = updated.Baseline, confirm = true }, commitStarted: true)).GetProperty("deleted").GetBoolean());
         Assert.False(File.Exists(path));
         var survivor = Assert.Single(await new LocalUdfStore(fixture.UserRoot).ListAsync(default));

@@ -6,6 +6,7 @@
 
 using PbiUtils.Infrastructure.Input;
 using PbiUtils.Application.Connections;
+using PbiUtils.Application.Udf;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using PbiUtils.Application;
@@ -200,7 +201,7 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
     public bool CanOpenDocumentation(string source, string target, bool userInitiated)
     {
         if (disposed || !userInitiated || !origin.Allows(source)) return false;
-        if (target == "https://jiaopengzi.com/p/19051044919050241") return true;
+        if (target == "https://jiaopengzi.com/p/19051044919050241" || UdfValidation.IsDocumentationUrl(target)) return true;
         lock (documentationLock) return documentationLinks.Contains(target);
     }
 

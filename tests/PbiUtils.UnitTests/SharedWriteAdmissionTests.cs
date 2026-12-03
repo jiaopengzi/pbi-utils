@@ -31,7 +31,7 @@ namespace PbiUtils.UnitTests;
 public sealed class SharedWriteAdmissionTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-shared-write-" + Guid.NewGuid().ToString("N"));
-    private static readonly LocalUdfDefinition Definition = new(1, "Local.Admission", "1.0.0", "() => 1", "", []);
+    private static readonly LocalUdfDefinition Definition = new(1, "Local.Admission", "1.0.0", "function 'Local.Admission' =\n\t\t() => 1", "", []);
 
     /// <summary>GUI真实保存后回读失败留下待核验, 独立GUI、模型MCP、核心MCP与CLI均不能继续写入.</summary>
     [Fact]
@@ -139,7 +139,8 @@ public sealed class SharedWriteAdmissionTests : IDisposable
             arguments, root, NullLoggerFactory.Instance, default, workingDirectory: root));
         Assert.Equal(code, cliError.Code);
         Assert.Equal(before, new LocalUiSettingsStore(root).Read());
-        Assert.Equal(localBefore, await new LocalUdfStore(root).ListAsync(default));
+        // 每次读取都会重新解析函数和注解字典, 按完整内容比较, 不依赖引用身份.
+        Assert.Equivalent(localBefore, await new LocalUdfStore(root).ListAsync(default), strict: true);
         if (code == "EXECUTION_NEEDS_VERIFICATION")
         {
             var journal = new ExecutionJournal(root);

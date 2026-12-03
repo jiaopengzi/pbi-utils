@@ -3,19 +3,17 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 本地同名逻辑包的名称模糊分页、当前tag选择与按需只读查看, 编辑继续使用独立本地管理器.
+ * Description : 本地同名逻辑包的名称模糊分页、当前版本选择、详情和就地管理.
 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
-import UiDialog from "@/ui/UiDialog.vue"
-import CodeBlock from "@/features/code/CodeBlock.vue"
-import UdfFunctionRow from "./UdfFunctionRow.vue"
+import UdfPackageDetailDialog from "./UdfPackageDetailDialog.vue"
+import UdfLocalActions from "./UdfLocalActions.vue"
+import UdfLocalCard from "./UdfLocalCard.vue"
 import { groupLocalUdfPackages, preferredLocalUdfEntry, type LocalUdfPackage } from "./udfLocalPackages"
 import UdfFunctionPageActions from "./UdfFunctionPageActions.vue"
-import UdfMarkdown from "./UdfMarkdown.vue"
 import { matchUdfFunction } from "./udfSearch"
-import "./udf-detail.scss"
 import type { LocalUdfEntry, UdfSelection } from "./contracts"
 /** 本地数据和远端快照分离; 过滤/分页不修改稳定ID、定义和隐藏选择. */
 const props = defineProps<{
@@ -28,19 +26,21 @@ const props = defineProps<{
     embedded?: boolean
     emptyLabel?: string
     activeVersions?: Record<string, string>
+    readInstallTmdl?: (entry: LocalUdfEntry) => Promise<string | undefined>
 }>()
 const emit = defineEmits<{
     select: [item: LocalUdfEntry, checked: boolean]
     selectPage: [items: LocalUdfEntry[]]
     edit: [item: LocalUdfEntry]
-    changeVersion: [next: LocalUdfEntry, previous: LocalUdfEntry]
+    create: []
+    delete: [item: LocalUdfEntry]
+    versions: [current: LocalUdfEntry]
 }>()
 const detailsOpen = defineModel<boolean>("detailsOpen", { default: false })
 const { t } = useI18n(),
     page = ref(1),
     size = ref(50),
-    detail = shallowRef<LocalUdfEntry>(),
-    localTags = ref<Record<string, string>>({})
+    detail = shallowRef<LocalUdfEntry>()
 let disposed = false
 onBeforeUnmount(() => {
     disposed = true
@@ -48,27 +48,21 @@ onBeforeUnmount(() => {
 /** 显式展示tag优先; 没有展示草稿时使用已选GUID和包默认规则, 不由展示变化替换已选项. */
 function current(group: LocalUdfPackage): LocalUdfEntry {
     const selected = props.selections.find((selection) => selection.source === "local" && group.versions.some((item) => item.id === selection.packageId))
-    return preferredLocalUdfEntry(group, (props.activeVersions ?? localTags.value)[group.key] ?? selected?.packageId)
+    return preferredLocalUdfEntry(group, props.activeVersions?.[group.key] ?? selected?.packageId)
 }
 const filtered = computed(() =>
     groupLocalUdfPackages(props.items)
         .flatMap((group) => {
             const item = current(group)
-            const match = matchUdfFunction(item.definition, props.query)
+            const { name, description, tmdl, metadata } = item.definition
+            const match = matchUdfFunction(
+                { name, description: [metadata?.description, metadata?.authors, metadata?.tags, description].join("\n"), expression: tmdl },
+                props.query,
+            )
             return match ? [{ group, item, match }] : []
         })
         .toSorted((first, second) => first.match.rank - second.match.rank),
 )
-/** 版本变化只发精确next/previous, 已选包等父级依赖核验成功才改变受控tag; 失败保持原值. */
-function changeVersion(group: LocalUdfPackage, id: string): void {
-    if (props.disabled) return
-    const previous = current(group),
-        next = group.versions.find((item) => item.id === id)
-    if (!next || next.id === previous.id) return
-    const selected = props.selections.some((selection) => selection.source === "local" && group.versions.some((item) => item.id === selection.packageId))
-    if (!selected && props.activeVersions === undefined) localTags.value = { ...localTags.value, [group.key]: id }
-    emit("changeVersion", next, previous)
-}
 const visible = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
 watch(
     () => props.query,
@@ -101,12 +95,15 @@ function view(item: LocalUdfEntry): void {
     }
 }
 /** 先关闭详情并等待父级释放该模态的锁, 再按当前真实禁用状态交接编辑; 卸载/重复事件不发请求. */
-async function edit(): Promise<void> {
+async function actOnDetail(action: "create" | "edit" | "delete"): Promise<void> {
     const item = detail.value
     if (props.busy || !detailsOpen.value || !item) return
     detailsOpen.value = false
     await nextTick()
-    if (!disposed && !props.disabled && !props.busy && !detailsOpen.value && detail.value === item) emit("edit", item)
+    if (disposed || props.disabled || props.busy || detailsOpen.value || detail.value !== item) return
+    if (action === "edit") emit("edit", item)
+    if (action === "delete") emit("delete", item)
+    if (action === "create") emit("create")
 }
 function changePage(value: number): void {
     if (!props.disabled && Number.isInteger(value) && value > 0) page.value = value
@@ -119,13 +116,12 @@ function changeSize(value: number): void {
 }
 </script>
 <template>
-    <div class="udf-function-grid">
-        <UdfFunctionRow
+    <div class="udf-library-grid">
+        <UdfLocalCard
             v-for="entry in visible"
             :key="entry.group.key"
-            :group="entry.group"
             :entry="entry.item"
-            :matches="entry.match.ranges"
+            :query="query"
             :disabled="disabled"
             :operation-locked="operationLocked"
             :checked="
@@ -139,7 +135,7 @@ function changeSize(value: number): void {
                 )
             "
             @select="select(entry.item, $event)"
-            @change-version="changeVersion(entry.group, $event)"
+            @versions="!disabled && emit('versions', entry.item)"
             @details="view(entry.item)"
         />
     </div>
@@ -156,22 +152,9 @@ function changeSize(value: number): void {
         @change-page="changePage"
         @change-size="changeSize"
     />
-    <UiDialog
-        v-model="detailsOpen"
-        class="udf-detail-dialog"
-        width="min(1200px, calc(100vw - 32px))"
-        :title="detail?.definition.name ?? t('scaffold.functionDetailTitle')"
-        :busy="busy"
-        :scroll-reset-key="detail ? JSON.stringify([detail.id, detail.definition.version, detail.baseline]) : undefined"
-    >
-        <template v-if="detailsOpen && detail"
-            ><p class="muted">{{ detail.definition.version }}</p>
-            <UdfMarkdown :source="detail.definition.description" />
-            <CodeBlock :code="detail.definition.expression" language="dax" />
+    <UdfPackageDetailDialog v-if="detail" v-model="detailsOpen" :local="detail" :busy="busy" :read-local-install-tmdl="readInstallTmdl">
+        <template #local-actions>
+            <UdfLocalActions :disabled="busy" :operation-locked="operationLocked" @action="actOnDetail" />
         </template>
-        <template #footer
-            ><el-button :disabled="busy" @click="detailsOpen = false">{{ t("scaffold.closeDetails") }}</el-button
-            ><el-button :disabled="busy" @click="edit">{{ t("scaffold.edit") }}</el-button></template
-        >
-    </UiDialog>
+    </UdfPackageDetailDialog>
 </template>

@@ -115,6 +115,7 @@ internal sealed partial class UdfCatalogSnapshotStore
             var bytes = ReadBounded(Path.Combine(generation, item.Digest + ".json"), MaxBytes);
             if (Digest(bytes) != item.Digest) throw Invalid();
             var package = Deserialize<UdfPackage>(bytes);
+            if (!UdfReadmeImages.Valid(package.ReadmeImages)) throw Invalid();
             if (package.Id != item.Id || package.Version != item.Version || item.Hash is not null && package.Hash != item.Hash
                 || package.Functions is not { Count: > 0 and <= 128 } || package.Dependencies is null || package.LicenseFiles is null
                 || package.Description is null || package.Readme is null || package.Metadata is { Tags: null } || package.CommittedAt is { } committed && committed.Offset != TimeSpan.Zero) throw Invalid();
@@ -140,11 +141,20 @@ internal sealed partial class UdfCatalogSnapshotStore
         try
         {
             var files = new List<PackageFile>(); long total = 0;
+            var imageBudget = ImageBudget(packages, token);
             foreach (var package in packages.OrderBy(item => item.Id, StringComparer.Ordinal).ThenBy(item => item.Version, StringComparer.Ordinal))
             {
                 token.ThrowIfCancellationRequested();
-                var normalized = package with { RetrievedAt = DateTimeOffset.UnixEpoch, FromCache = false, CommittedAt = package.CommittedAt?.ToUniversalTime() };
+                var normalized = Normalize(package);
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(normalized, Json);
+                if (normalized.ReadmeImages is not null)
+                {
+                    // 只给仓库随包附带的图片分配额外空间, 不挤占包正文. 独立下载的图片不进入快照.
+                    var plain = JsonSerializer.SerializeToUtf8Bytes(normalized with { ReadmeImages = null }, Json);
+                    var extra = bytes.Length - plain.Length;
+                    if (extra > imageBudget) bytes = plain;
+                    else imageBudget -= extra;
+                }
                 if ((total += bytes.Length) > MaxBytes) throw new AppException("UDF_CATALOG_LIMIT", "完整函数目录超出 256 MiB 限制");
                 var digest = Digest(bytes);
                 UserDataStore.Write(Path.Combine(generation, digest + ".json"), bytes);
@@ -211,6 +221,27 @@ internal sealed partial class UdfCatalogSnapshotStore
         foreach (var item in Directory.EnumerateFileSystemEntries(target))
         { UserDataStore.Check(item); if (Directory.Exists(item)) throw Invalid(); }
         Directory.Delete(target, true);
+    }
+
+    /// <summary>规范化快照包, 预算测量和落盘使用相同时间表示.</summary>
+    private static UdfPackage Normalize(UdfPackage package) => package with
+    {
+        RetrievedAt = DateTimeOffset.UnixEpoch,
+        FromCache = false,
+        CommittedAt = package.CommittedAt?.ToUniversalTime()
+    };
+
+    /// <summary>先为全部包正文留足空间, 可选图片最多使用剩余空间中的 32 MiB. 无图时跳过额外测量.</summary>
+    private static long ImageBudget(IReadOnlyList<UdfPackage> packages, CancellationToken token)
+    {
+        if (!packages.Any(package => package.ReadmeImages is not null)) return 0;
+        long remaining = MaxBytes;
+        foreach (var package in packages)
+        {
+            token.ThrowIfCancellationRequested();
+            remaining -= JsonSerializer.SerializeToUtf8Bytes(Normalize(package) with { ReadmeImages = null }, Json).Length;
+        }
+        return Math.Min(remaining, 32 * 1024 * 1024);
     }
 
     /// <summary>建立无表达式的受摘要保护索引, 图标本体仍留在精确包文件.</summary>

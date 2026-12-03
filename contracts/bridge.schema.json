@@ -2788,6 +2788,9 @@
                   "icon"
                 ]
               },
+              "includeReadmeImages": {
+                "type": "boolean"
+              },
               "query": {
                 "maxLength": 256,
                 "type": "string"
@@ -2992,6 +2995,20 @@
                     "iconKey"
                   ]
                 }
+              },
+              {
+                "if": {
+                  "required": [
+                    "includeReadmeImages"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "action": {
+                      "const": "package"
+                    }
+                  }
+                }
               }
             ]
           }
@@ -3031,6 +3048,9 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "includeInstallTmdl": {
+                "type": "boolean"
+              },
               "id": {
                 "type": "string",
                 "minLength": 1,
@@ -3055,9 +3075,14 @@
       "then": {
         "properties": {
           "params": {
+            "description": "编辑和派生都需要来源 id 和 baseline。普通编辑可改名，保持版本号和 ID。fork 为 true 时须指定不同版本号，保留来源并分配新 ID。目标冲突时拒绝保存，后续操作使用返回的 id 和 baseline。",
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "fork": {
+                "type": "boolean",
+                "default": false
+              },
               "id": {
                 "type": "string",
                 "minLength": 1,
@@ -3079,14 +3104,14 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 128
                   },
                   "version": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100
                   },
-                  "expression": {
+                  "tmdl": {
                     "maxLength": 32768,
                     "type": "string",
                     "minLength": 1
@@ -3095,8 +3120,64 @@
                     "maxLength": 8192,
                     "type": "string"
                   },
+                  "metadata": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "authors": {
+                        "type": "string",
+                        "maxLength": 128
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "tags": {
+                        "type": "string",
+                        "maxLength": 128
+                      },
+                      "releaseNotes": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 1000
+                      },
+                      "projectUrl": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 256
+                      },
+                      "repositoryUrl": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 256
+                      },
+                      "iconDataUrl": {
+                        "description": "本地静态 PNG 或自包含 UTF-8 静态 SVG 的 Base64 数据地址。原始图标不超过 16 KiB，显式宽高各不超过 512 像素。SVG 可仅指定 viewBox。仅用于图片显示。",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^(?:data:image/(?:png|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2})?$",
+                        "maxLength": 21874
+                      }
+                    },
+                    "required": [
+                      "authors",
+                      "description",
+                      "tags"
+                    ]
+                  },
                   "dependencies": {
-                    "maxItems": 512,
+                    "maxItems": 128,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -3109,7 +3190,7 @@
                         "packageId": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 200
+                          "maxLength": 128
                         },
                         "version": {
                           "type": "string",
@@ -3119,7 +3200,7 @@
                         "function": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 200
+                          "maxLength": 128
                         },
                         "baseline": {
                           "maxLength": 64,
@@ -3175,7 +3256,7 @@
                   "schemaVersion",
                   "name",
                   "version",
-                  "expression",
+                  "tmdl",
                   "description",
                   "dependencies"
                 ]
@@ -3184,9 +3265,28 @@
             "required": [
               "definition"
             ],
+            "if": {
+              "required": [
+                "fork"
+              ],
+              "properties": {
+                "fork": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "id",
+                "baseline"
+              ]
+            },
             "dependentRequired": {
               "id": [
                 "baseline"
+              ],
+              "baseline": [
+                "id"
               ]
             }
           }

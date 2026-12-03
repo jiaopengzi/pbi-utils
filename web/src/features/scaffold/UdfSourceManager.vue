@@ -39,6 +39,7 @@ const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"
                 </template>
                 <template v-if="item.id === 'daxlib' && preferGitHub !== undefined">
                     <br /><span class="muted">{{ t(preferGitHub ? "scaffold.daxLibGitHubPolicy" : "scaffold.daxLibGiteePolicy") }}</span>
+                    <br /><span class="muted">{{ t("scaffold.daxLibImageCache") }}</span>
                 </template>
             </span>
             <el-button v-if="item.kind === 'custom'" :class="{ 'operation-lock': busy }" :disabled="busy" @click="sourceDeleteTarget = item"

@@ -39,6 +39,21 @@ it("原始HTML保持文本, 图片仅显示说明, 不产生脚本/事件/媒体
     expect(node.querySelector("[onerror], [onload], [style], [src]")).toBeNull()
 })
 
+it("包文档仅用已缓存的 PNG 替换 HTML 与 Markdown 图片, 丢弃原始属性且保留代码示例", () => {
+    const url = "https://raw.githubusercontent.com/owner/assets/main/chart.png"
+    const png = "data:image/png;base64,iVBORw0KGgo="
+    const source = `<img width="1100" alt="Bullet chart" src="${url}" onerror="bad()" />\n\n![Local](chart.png)\n\n![Unknown](other.png)\n\n\`<img src="${url}">\``
+    const wrapper = mount(UdfMarkdown, { props: { source, images: { [url]: png, "chart.png": png, "other.png": "https://example.invalid/other.png" } } })
+    expect(wrapper.findAll("img").map((image) => [image.attributes("src"), image.attributes("alt")])).toEqual([
+        [png, "Bullet chart"],
+        [png, "Local"],
+    ])
+    expect(wrapper.find("[onerror]").exists()).toBe(false)
+    expect(wrapper.text()).toContain("Unknown")
+    expect(wrapper.find("code").text()).toContain("<img")
+    wrapper.unmount()
+})
+
 it.each([
     "javascript:alert%281%29",
     "data:text/html,payload",

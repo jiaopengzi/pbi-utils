@@ -10,7 +10,11 @@ import { groupLocalUdfPackages, localUdfPackageKey, preferredLocalUdfEntry } fro
 import type { LocalUdfEntry } from "@/features/scaffold/contracts"
 /** 构造不同精确宿主ID的同名版本. */
 function entry(id: string, name: string, version: string): LocalUdfEntry {
-    return { id, baseline: "a".repeat(64), definition: { schemaVersion: 1, name, version, expression: "() => 1", description: "", dependencies: [] } }
+    return {
+        id,
+        baseline: "a".repeat(64),
+        definition: { schemaVersion: 1, name, version, tmdl: `function '${name}' = () => 1`, description: "", dependencies: [] },
+    }
 }
 it("同名大小写合并, tag按SemVer降序且不修改输入", () => {
     const items = [

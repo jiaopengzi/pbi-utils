@@ -20,7 +20,7 @@ namespace PbiUtils.Infrastructure.Udf;
 /// <summary>所有路径均从宿主用户根与内部稳定 ID 构造.</summary>
 public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
 {
-    private readonly string _root = Path.Combine(userDataRoot ?? RuntimeEnvironment.UserDataDirectory(), "udf", "local");
+    private readonly string _root = Path.Combine(userDataRoot ?? RuntimeEnvironment.UserDataDirectory(), "udf", "local-packages");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
     /// <inheritdoc />
     public Task<IReadOnlyList<LocalUdfEntry>> ListAsync(CancellationToken cancellationToken) => Run<IReadOnlyList<LocalUdfEntry>>(() =>
@@ -33,14 +33,28 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
     /// <inheritdoc />
     public Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => Run(() =>
     {
-        using var gate = Gate(); Validate(definition); EnsureUnique(definition, null, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested(); var id = Guid.NewGuid().ToString("N"); return Write(id, definition, committing);
+        using var gate = Gate(); var function = Validate(definition); EnsureUnique(definition, null, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested(); return Write(null, definition, function, committing);
     }, cancellationToken);
     /// <inheritdoc />
-    public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => Run(() =>
+    public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null, bool fork = false) => Run(() =>
     {
-        using var gate = Gate(); Validate(definition); CheckBaseline(Read(id), baseline); EnsureUnique(definition, id, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested(); CheckBaseline(Read(id), baseline); return Write(id, definition, committing);
+        using var gate = Gate();
+        var source = Read(id);
+        CheckBaseline(source, baseline);
+        var function = Validate(definition);
+        // 版本操作由调用者明确选择, 改名也不能改变普通编辑的版本身份.
+        var sameVersion = StringComparer.Ordinal.Equals(source.Definition.Version, definition.Version);
+        if (fork && sameVersion)
+            throw new AppException("UDF_LOCAL_FORK_VERSION_REQUIRED", "派生本地函数时请输入与来源不同的版本号");
+        if (!fork && !sameVersion)
+            throw new AppException("UDF_LOCAL_VERSION_IMMUTABLE", "编辑本地函数不能修改版本号, 请派生新版本");
+        // 派生与新建共用容量和冲突检查, 保留来源及其依赖引用.
+        var destinationId = fork ? null : id;
+        EnsureUnique(definition, destinationId, cancellationToken);
+        CheckBaseline(Read(id), baseline);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Write(destinationId, definition, function, committing);
     }, cancellationToken);
     /// <inheritdoc />
     public Task DeleteAsync(string id, string baseline, CancellationToken cancellationToken, Action? committing = null) => Run(() =>
@@ -95,39 +109,65 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
             if (saved?.Definition is null || saved.Definition.Dependencies?.Any(dependency => dependency is null) == true)
                 throw new AppException("UDF_STORE_INVALID", "本地函数文件损坏");
             if (saved.SchemaVersion != 1 || saved.Id != id) throw new AppException("UDF_STORE_INVALID", "本地函数存储版本或身份无效");
-            Validate(saved.Definition);
-            return new(id, Hash(bytes), saved.Definition);
+            return new(id, Hash(bytes), saved.Definition)
+            {
+                Function = Validate(saved.Definition),
+                UpdatedAt = File.GetLastWriteTimeUtc(stream.SafeFileHandle)
+            };
         }
         catch (FileNotFoundException) { throw new AppException("UDF_LOCAL_NOT_FOUND", "本地函数不存在或已删除"); }
         catch (JsonException) { throw new AppException("UDF_STORE_INVALID", "本地函数文件损坏"); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { throw new AppException("UDF_STORE_READ_FAILED", "无法读取本地函数文件, 请检查访问权限或文件占用情况", 4); }
     }
-    private LocalUdfEntry Write(string id, LocalUdfDefinition definition, Action? committing)
+    /// <summary>在独占锁下写入已核验的目标. 未指定目标 ID 时分配独立身份, 回执失败不发布, 成功返回实际保存的 ID 和基线.</summary>
+    private LocalUdfEntry Write(string? destinationId, LocalUdfDefinition definition, UdfFunction function, Action? committing)
     {
+        var id = destinationId ?? Guid.NewGuid().ToString("N");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(1, id, definition), Json);
         if (bytes.Length > 256 * 1024) throw new AppException("UDF_STORE_LIMIT", "本地函数完整定义超出存储限制");
         var path = PathFor(id);
         committing?.Invoke();
         UserDataStore.Write(path, bytes);
-        return new(id, Hash(bytes), definition);
+        return new(id, Hash(bytes), definition) { Function = function, UpdatedAt = File.GetLastWriteTimeUtc(path) };
     }
     /// <summary>校验本地定义及 TOM 元数据, 文档格式错误返回字段错误, 其他异常沿原路径反馈.</summary>
     /// <param name="definition">待写入或读取的完整本地函数定义.</param>
-    private static void Validate(LocalUdfDefinition definition)
+    private static UdfFunction Validate(LocalUdfDefinition definition)
     {
         UdfValidation.LocalDefinition(definition);
+        if (!IsLocalIcon(definition.Metadata?.IconDataUrl))
+            throw new AppException("UDF_METADATA_INVALID", "本地函数包图标须为不超过 16 KiB 的静态 PNG 或自包含静态 SVG");
         try
         {
-            var parsed = DaxLibPackageReader.ParseFunctions("function '" + definition.Name.Replace("'", "''", StringComparison.Ordinal) + "' =\n" +
-                string.Join('\n', definition.Expression.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => "\t\t" + line)));
-            if (parsed.Count != 1 || parsed[0].Name != definition.Name) throw new AppException("UDF_DEFINITION_INVALID", "本地函数元数据格式无效");
+            var parsed = DaxLibPackageReader.ParseFunctions(definition.Tmdl);
+            if (parsed.Count != 1 || parsed[0].Name != definition.Name || string.IsNullOrWhiteSpace(parsed[0].Expression))
+                throw new AppException("UDF_DEFINITION_INVALID", "TMDL 必须仅定义一个与清单名称相同的函数");
+            return parsed[0];
         }
         catch (Exception error) when (error is TmdlFormatException or TmdlSerializationException || error is AppException { Code: "UDF_PACKAGE_INVALID" })
         {
             throw new AppException("UDF_DEFINITION_INVALID", "本地函数元数据格式无效");
         }
     }
+    /// <summary>仅显式单条读取生成安装脚本; 使用与 DAXLib 相同的 TOM 序列化流程.</summary>
+    public static LocalUdfEntry WithInstallTmdl(LocalUdfEntry entry) =>
+        entry with { InstallTmdl = DaxLibPackageReader.InstallScript(entry.Definition.Tmdl) };
+
+    /// <summary>按精确 MIME 和规范 Base64 核验本地图标. 只返回验证结果, 不访问文件路径或网络.</summary>
+    private static bool IsLocalIcon(string? data)
+    {
+        if (string.IsNullOrEmpty(data)) return true;
+        const string png = "data:image/png;base64,";
+        const string svg = "data:image/svg+xml;base64,";
+        var vector = data.StartsWith(svg, StringComparison.Ordinal);
+        if (!vector && !data.StartsWith(png, StringComparison.Ordinal)) return false;
+        var encoded = data.AsSpan(vector ? svg.Length : png.Length);
+        var bytes = new byte[16 * 1024];
+        if (!Convert.TryFromBase64Chars(encoded, bytes, out var length) || !encoded.SequenceEqual(Convert.ToBase64String(bytes, 0, length))) return false;
+        return vector ? LocalUdfSvgIcon.Valid(bytes.AsSpan(0, length)) : UdfPackageMetadataReader.IsStaticPng(bytes[..length], 16 * 1024, 512);
+    }
+
     private static void CheckBaseline(LocalUdfEntry entry, string baseline) { if (entry.Baseline != baseline) throw new AppException("UDF_BASELINE_CHANGED", "本地函数已改变, 请重新读取"); }
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     private static Task<T> Run<T>(Func<T> action, CancellationToken cancellationToken) => Task.Run(() => { cancellationToken.ThrowIfCancellationRequested(); return action(); }, cancellationToken);

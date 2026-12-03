@@ -10,15 +10,22 @@ using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 
 using PbiUtils.Infrastructure.Udf.Repositories;
+using PbiUtils.Infrastructure.Udf.Packages;
 using PbiUtils.Infrastructure.Udf.Sources;
 
 namespace PbiUtils.Infrastructure.Udf.Catalog;
 
-/// <summary>来源绑定不跨缓存回退; 只有显式刷新创建网络客户端.</summary>
+/// <summary>来源绑定不跨缓存回退; 仅显式目录刷新与精确包图片请求允许联网.</summary>
 internal sealed class UdfCatalogProvider(string userDataRoot, UdfSourceEntry source, UdfSourceStore sources,
-    Func<UdfSourceEntry, HttpClient>? clientFactory, ILogger log) : IUdfCatalogProvider, IUdfCatalogSnapshotSource
+    Func<UdfSourceEntry, HttpClient>? clientFactory, ILogger log) : IUdfCatalogProvider, IUdfCatalogSnapshotSource, IUdfReadmeImageProvider
 {
     private readonly UdfCatalogSnapshotStore store = new(userDataRoot, source);
+
+    /// <summary>自定义仓库只展示包内部件, 内置来源仅在打开精确详情后补齐缺图. 图片缓存不改写目录快照.</summary>
+    public Task<IReadOnlyDictionary<string, string>?> ReadImagesAsync(UdfPackage package, CancellationToken token) =>
+        source == UdfSourceDefaults.Official
+            ? UdfReadmeImages.ReadAsync(package, userDataRoot, () => clientFactory?.Invoke(source) ?? UdfReadmeImages.CreateClient(), token)
+            : Task.FromResult(package.ReadmeImages);
 
     /// <inheritdoc />
     public async Task<UdfCatalogStatus> GetStatusAsync(CancellationToken cancellationToken)

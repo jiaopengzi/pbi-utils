@@ -6,6 +6,7 @@
 
 using System.Text.Json;
 using PbiUtils.Application.Udf;
+using PbiUtils.Infrastructure.Udf;
 using static PbiUtils.Host.Bridge.Protocol.BridgeBusinessInput;
 
 namespace PbiUtils.Host.Bridge.Udf;
@@ -17,8 +18,8 @@ internal sealed class UdfManagementBridge(ILocalUdfStore? local, IUdfSourceProvi
     internal sealed record DaxLibPolicySave(bool PreferGitHub);
     internal sealed record SourceSave(string Name, string BaseUrl, string? Id = null, string? Baseline = null, string Protocol = "git", string? GitRef = null);
     internal sealed record SourceDelete(string Id, string Baseline, bool Confirm);
-    internal sealed record LocalIdentity(string Id);
-    internal sealed record LocalSave(LocalUdfDefinition Definition, string? Id = null, string? Baseline = null);
+    internal sealed record LocalRead(string Id, bool IncludeInstallTmdl = false);
+    internal sealed record LocalSave(LocalUdfDefinition Definition, string? Id = null, string? Baseline = null, bool Fork = false);
     internal sealed record LocalDelete(string Id, string Baseline, bool Confirm);
 
     /// <summary>在原独占门闩内处理来源和本地函数动作; 删除确认、精确基线与提交时机保持.</summary>
@@ -49,11 +50,14 @@ internal sealed class UdfManagementBridge(ILocalUdfStore? local, IUdfSourceProvi
             case "udf.localList":
                 Empty(parameters); return new { items = await Local().ListAsync(token) };
             case "udf.localGet":
-                return await Local().GetAsync(Read<LocalIdentity>(parameters).Id, token);
+                var localRead = Read<LocalRead>(parameters);
+                var entry = await Local().GetAsync(localRead.Id, token);
+                return localRead.IncludeInstallTmdl ? LocalUdfStore.WithInstallTmdl(entry) : entry;
             case "udf.localSave":
                 var save = Read<LocalSave>(parameters);
+                if ((save.Id is null) != (save.Baseline is null) || (save.Fork && save.Id is null)) throw Invalid();
                 return save.Id is null ? await Local().CreateAsync(save.Definition, token, committing)
-                    : await Local().UpdateAsync(save.Id, save.Baseline ?? throw Invalid(), save.Definition, token, committing);
+                    : await Local().UpdateAsync(save.Id, save.Baseline ?? throw Invalid(), save.Definition, token, committing, save.Fork);
             case "udf.localDelete":
                 var delete = Read<LocalDelete>(parameters);
                 if (!delete.Confirm) throw Invalid();

@@ -125,7 +125,7 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
         Assert.Equal(ScaffoldCalendarFields.All.Count, mapping.Select(column => column.Field).Distinct(StringComparer.Ordinal).Count());
         if (priorCalendar is not null)
             Assert.All(priorCalendar, prior => Assert.Contains(mapping, column => column.Name == prior.Name && column.SourceColumn == prior.SourceColumn && column.Field == prior.Field));
-        var local = await runtime.Local.CreateAsync(new(1, "Configuration.Answer", "1.0.0", "() => 42", "answer", []), default);
+        var local = await runtime.Local.CreateAsync(new(1, "Configuration.Answer", "1.0.0", "function 'Configuration.Answer' =\n\t\t() => 42", "answer", []), default);
         var udf = new ModelConfigurationRequest(Udfs: [new("local", local.Id, local.Definition.Version, [local.Definition.Name], Baseline: local.Baseline)], AllowCompatibilityUpgrade: true);
         await Apply(udf);
         Assert.Equal(1702, snapshot.Model.CompatibilityLevel);

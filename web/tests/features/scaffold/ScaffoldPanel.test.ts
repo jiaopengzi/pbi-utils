@@ -681,12 +681,11 @@ it("本地管理和长值编辑模态锁定外层导航, 关闭后释放且不�
         expect(udfEnabled.attributes("disabled")).toBeUndefined()
         await udfEnabled.setValue(true)
         await flushPromises()
-        expect(button(wrapper, "管理本地函数").attributes("disabled")).toBeUndefined()
-        await button(wrapper, "管理本地函数").trigger("click")
+        expect(button(wrapper, "新建本地函数").attributes("disabled")).toBeUndefined()
+        await button(wrapper, "新建本地函数").trigger("click")
         await flushPromises()
         expect(wrapper.attributes("aria-busy")).toBe("true")
-        const newLocal = [...document.querySelectorAll<HTMLButtonElement>(".el-dialog button")].find((item) => item.textContent?.trim() === "新建本地函数")!
-        expect(newLocal.disabled).toBe(false)
+        expect(document.querySelector('[role="dialog"][aria-label="新建本地函数"]')).not.toBeNull()
     } finally {
         wrapper.unmount()
         bridge.dispose()

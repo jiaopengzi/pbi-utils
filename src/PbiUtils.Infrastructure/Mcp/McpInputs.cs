@@ -59,11 +59,11 @@ internal sealed record UdfSearchInput(string Query = "", bool IncludePrerelease 
 /// <summary>固定 UDF 包身份与来源.</summary>
 internal sealed record UdfPackageInput(string PackageId, string Source = "daxlib", string? SourceBaseline = null);
 /// <summary>固定 UDF 包版本与来源, 不解析隐含 latest.</summary>
-internal sealed record UdfVersionInput(string PackageId, string Version, string Source = "daxlib", string? SourceBaseline = null);
+internal sealed record UdfVersionInput(string PackageId, string Version, string Source = "daxlib", string? SourceBaseline = null, bool IncludeReadmeImages = false);
 /// <summary>本地自定义函数内容, 不安装到模型.</summary>
 internal sealed record UdfCreateInput(LocalUdfDefinition Definition);
 /// <summary>精确函数 ID、存储基线和新版内容.</summary>
-internal sealed record UdfUpdateInput(string Id, string Baseline, LocalUdfDefinition Definition);
+internal sealed record UdfUpdateInput(string Id, string Baseline, LocalUdfDefinition Definition, bool Fork = false);
 /// <summary>带基线和独立确认的本地函数删除.</summary>
 internal sealed record UdfDeleteInput(string Id, string Baseline, bool Confirm = false);
 /// <summary>来源登记或更新只保存配置, 不在登记时联网.</summary>

@@ -19,7 +19,16 @@ public sealed record UdfPackage(string Id, string Version, string Hash, string D
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] UdfPackageMetadata? Metadata = null,
     [property: System.Text.Json.Serialization.JsonRequired]
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)] DateTimeOffset? CommittedAt = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? InstallTmdl = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? InstallTmdl = null)
+{
+    /// <summary>仅在展示详情时由已核验的目录来源派生, 不信任包内链接或缓存中的同名字段.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OfficialDocumentationUrl { get; internal init; }
+
+    /// <summary>README 原引用到已验证离线 PNG 的映射. 仅显式请求详情图片时传输.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? ReadmeImages { get; init; }
+}
 /// <summary>包内已验证的展示元数据; 图标仅为有界 PNG, 不接受远端资源.</summary>
 public sealed record UdfPackageMetadata(string Authors, string[] Tags, string ReleaseNotes, string? ProjectUrl, string? RepositoryUrl, string? IconDataUrl = null);
 /// <summary>包级模糊查询及逐包精确版本, Offset/Limit 按实际传输页计算.</summary>
@@ -50,10 +59,26 @@ public sealed record UdfPackageLock(string Id, string Version, string Hash, bool
 public sealed record UdfResolution(IReadOnlyList<ResolvedUdfFunction> Functions, IReadOnlyList<UdfPackageLock> Packages);
 /// <summary>本地函数声明依赖, Source 为 local、daxlib 或宿主登记的自定义来源 ID.</summary>
 public sealed record LocalUdfDependency(string Source, string PackageId, string Version, string Function, string? Baseline = null, string? SourceBaseline = null);
-/// <summary>严格本地编辑输入, 单函数表达式最多 32 KiB UTF-8.</summary>
-public sealed record LocalUdfDefinition(int SchemaVersion, string Name, string Version, string Expression, string Description, LocalUdfDependency[] Dependencies);
-/// <summary>宿主分配稳定 ID, 基线绑定实际存储内容.</summary>
-public sealed record LocalUdfEntry(string Id, string Baseline, LocalUdfDefinition Definition);
+/// <summary>单函数 TMDL 最多 32 KiB UTF-8; Description 保存独立 Markdown 文档.</summary>
+public sealed record LocalUdfDefinition(int SchemaVersion, string Name, string Version, string Tmdl, string Description, LocalUdfDependency[] Dependencies,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LocalUdfMetadata? Metadata = null);
+/// <summary>对齐 DAXLib manifest 的展示字段. 本地图标只接受 16 KiB 内的静态 PNG 或自包含静态 SVG 的 Base64 数据地址, 仅用于图片展示.</summary>
+public sealed record LocalUdfMetadata(string Authors, string Description, string Tags, string? ReleaseNotes = null, string? ProjectUrl = null,
+    string? RepositoryUrl = null, string? IconDataUrl = null);
+/// <summary>宿主分配稳定 ID, 基线绑定实际存储内容, 展示时间无权改变基线.</summary>
+public sealed record LocalUdfEntry(string Id, string Baseline, LocalUdfDefinition Definition)
+{
+    /// <summary>从原始 TMDL 解析得到的可执行函数, 仅供内部解析依赖、导入和写回.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public UdfFunction? Function { get; init; }
+
+    /// <summary>读取时观察到的定义文件更新时间.</summary>
+    public DateTimeOffset? UpdatedAt { get; init; }
+
+    /// <summary>只在显式读取详情时提供的单函数安装脚本.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? InstallTmdl { get; init; }
+}
 /// <summary>已由宿主绑定的单一只读来源, 查询方法不接受外部 URL.</summary>
 public interface IUdfPackageProvider
 {
@@ -64,13 +89,40 @@ public interface IUdfPackageProvider
     /// <summary>读取并验证本地完整快照中的精确包, 不隐式联网.</summary>
     Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken);
 }
+/// <summary>仅显式读取详情图片时使用, 不改变目录或安装选择.</summary>
+public interface IUdfReadmeImageProvider
+{
+    /// <summary>按已读取的精确包补齐图片, 不可用图片保留文字, 调用方取消向上传播.</summary>
+    Task<IReadOnlyDictionary<string, string>?> ReadImagesAsync(UdfPackage package, CancellationToken token);
+}
+
+/// <summary>桌面、CLI 与 MCP 统一生成包详情, 普通目录请求不下载也不传输图片.</summary>
+public static class UdfPackageDocumentation
+{
+    /// <summary>由已核验来源生成官网链接, 仅显式请求时读取包图片. 预留协议和 MCP 双份返回的空间.</summary>
+    public static async Task<UdfPackage> WithDocumentationAsync(this IUdfPackageProvider provider, UdfPackage package, string source,
+        bool includeReadmeImages, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var detail = package with { OfficialDocumentationUrl = UdfValidation.DocumentationUrl(source, package.Id), ReadmeImages = null };
+        if (!includeReadmeImages) return detail;
+        var images = provider is IUdfReadmeImageProvider reader
+            ? await reader.ReadImagesAsync(package, token).ConfigureAwait(false) : package.ReadmeImages;
+        token.ThrowIfCancellationRequested();
+        if (images is null) return detail;
+        var illustrated = detail with { ReadmeImages = images };
+        return System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(illustrated, System.Text.Json.JsonSerializerOptions.Web).Length <= 6 * 1024 * 1024
+            ? illustrated : detail;
+    }
+}
+
 /// <summary>已完整发布的目录状态; UsedMirror 记录实际仓库, FellBackToMirror 仅记录本次刷新是否切换了仓库.</summary>
 public sealed record UdfCatalogStatus(bool Initialized, string? Baseline, DateTimeOffset? RetrievedAt, int PackageCount, int VersionCount, int FunctionCount,
     bool UsedMirror = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FellBackToMirror = false);
 /// <summary>有界目录更新阶段及已完成数量.</summary>
 public sealed record UdfCatalogProgress(string Stage, int Completed, int Total);
-/// <summary>浏览只读取本地完整快照, 仅显式更新允许访问远端.</summary>
+/// <summary>目录浏览只读取本地完整快照, 仅显式更新下载仓库. 详情图片由独立能力按需获取.</summary>
 public interface IUdfCatalogProvider : IUdfPackageProvider, IUdfCatalogBrowser
 {
     /// <summary>读取并验证当前完整快照状态, 缺快照返回未初始化状态.</summary>
@@ -128,9 +180,15 @@ public interface ILocalUdfStore
     /// <summary>分配新 ID 并原子创建; 名称不区分大小写, 同一精确 tag 已存在或无法完整核验本地库时拒绝写入.</summary>
     /// <param name="committing">完整校验后、原子写入前的可靠回执边界, 失败不发布定义.</param>
     Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null);
-    /// <summary>复核基线后原子更新; 同一逻辑名和精确 tag 不得与其他稳定 ID 冲突, 失败保留原记录.</summary>
+    /// <summary>复核来源基线后原子保存. 普通编辑或改名必须保持精确版本及原 ID, 显式派生保留原记录并创建独立版本. 目标冲突时拒绝写入.</summary>
+    /// <param name="id">来源版本的稳定 ID.</param>
+    /// <param name="baseline">读取来源版本时取得的内容基线.</param>
+    /// <param name="definition">本次要保存的完整定义.</param>
+    /// <param name="cancellationToken">提交前取消令牌.</param>
     /// <param name="committing">精确基线复核后、原子写入前的可靠回执边界.</param>
-    Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null);
+    /// <param name="fork">仅显式指定时派生新版本, 必须提供不同的精确版本号.</param>
+    /// <returns>实际保存的版本, 后续操作使用返回的 ID 和基线.</returns>
+    Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null, bool fork = false);
     /// <summary>复核基线后删除, 调用者负责明确确认.</summary>
     /// <param name="committing">精确基线复核后、真实删除前的可靠回执边界.</param>
     Task DeleteAsync(string id, string baseline, CancellationToken cancellationToken, Action? committing = null);

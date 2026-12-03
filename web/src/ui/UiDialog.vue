@@ -7,8 +7,19 @@
 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, useId, watch } from "vue"
-/** 标题与宽度由调用方声明; scrollResetKey 为可选精确内容身份, 仅启用方在打开或身份变化时回到正文起点. */
-const props = defineProps<{ modelValue: boolean; title: string; busy?: boolean; width?: string; scrollResetKey?: string }>()
+/** 标题与宽度由调用方声明. fullscreen 切换同一弹窗布局, beforeClose 可先退出子视图, 调用 done 才关闭.
+ * scrollResetKey 为可选精确内容身份, 仅启用方在打开或身份变化时回到正文起点.
+ * header-actions 插槽在保留标题语义和原生关闭按钮的前提下, 为当前弹窗提供右侧操作.
+ */
+const props = defineProps<{
+    modelValue: boolean
+    title: string
+    busy?: boolean
+    width?: string
+    fullscreen?: boolean
+    beforeClose?: (done: () => void) => void
+    scrollResetKey?: string
+}>()
 const emit = defineEmits<{ "update:modelValue": [value: boolean]; opened: [] }>()
 const scrollBodyClass = `ui-dialog-scroll-${useId()}`
 let scrollRevision = 0,
@@ -46,7 +57,10 @@ onBeforeUnmount(() => {
     <el-dialog
         :model-value="modelValue"
         :title="title"
+        :fullscreen="fullscreen"
+        :before-close="beforeClose"
         :width="width ?? 'min(640px, calc(100vw - 32px))'"
+        :header-class="$slots['header-actions'] ? 'ui-dialog-action-header' : undefined"
         :body-class="scrollResetKey === undefined ? undefined : scrollBodyClass"
         class="feature-dialog"
         append-to-body
@@ -57,7 +71,34 @@ onBeforeUnmount(() => {
         @update:model-value="emit('update:modelValue', $event)"
         @opened="opened"
     >
+        <template v-if="$slots['header-actions']" #header="{ titleId, titleClass }">
+            <span :id="titleId" :class="titleClass" role="heading" aria-level="2">{{ title }}</span>
+            <slot name="header-actions" />
+        </template>
         <slot />
         <template v-if="$slots.footer" #footer><slot name="footer" /></template>
     </el-dialog>
 </template>
+
+<style lang="scss">
+// 带标题操作时让关闭按钮参与同一行布局, 四周沿用弹窗内边距.
+.feature-dialog .ui-dialog-action-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-right: 0;
+
+    .el-dialog__title {
+        margin-right: auto;
+        line-height: 32px;
+    }
+
+    .el-dialog__headerbtn {
+        position: static;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+    }
+}
+</style>

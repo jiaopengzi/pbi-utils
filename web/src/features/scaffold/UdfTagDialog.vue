@@ -9,14 +9,21 @@
 import { computed } from "vue"
 import UiDialog from "@/ui/UiDialog.vue"
 import { useI18n } from "@/composables/i18n/useI18n"
+import { localUdfPackageKey } from "./udfLocalPackages"
+import type { LocalUdfLibrary } from "@/composables/features/scaffold/useLocalUdfLibrary"
 import { latestStableUdfVersion, sortUdfVersions } from "./udfVersions"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { UdfCatalog } from "@/composables/features/scaffold/useUdfCatalog"
 /** 草稿只在明确确认且精确依赖核验成功后变更; 取消不切tag. */
-const props = defineProps<{ state: UdfState; catalog: UdfCatalog }>()
-const { tagPickerOpen, tagPickerId, tagPickerValue, tagOptions, busy } = props.state
+const props = defineProps<{ state: UdfState; catalog: UdfCatalog; local: LocalUdfLibrary }>()
+const { tagPickerOpen, tagPickerId, tagPickerValue, tagOptions, localTagEntry, locals, busy } = props.state
 const { t } = useI18n()
-const options = computed(() => sortUdfVersions(tagOptions.value[tagPickerId.value] ?? []))
+const options = computed(() => {
+    const item = localTagEntry.value
+    if (!item) return sortUdfVersions(tagOptions.value[tagPickerId.value] ?? [])
+    const key = localUdfPackageKey(item.definition.name)
+    return sortUdfVersions(locals.value.filter((entry) => localUdfPackageKey(entry.definition.name) === key).map((entry) => entry.definition.version))
+})
 const stable = computed(() => latestStableUdfVersion(options.value))
 const valid = computed(() => (tagPickerValue.value === "latest" ? !!stable.value : options.value.includes(tagPickerValue.value)))
 </script>
@@ -29,7 +36,7 @@ const valid = computed(() => (tagPickerValue.value === "latest" ? !!stable.value
         </el-select>
         <template #footer
             ><el-button :disabled="busy" @click="tagPickerOpen = false">{{ t("scaffold.cancel") }}</el-button
-            ><el-button type="primary" :disabled="busy || !valid" @click="catalog.changeTag(tagPickerId, tagPickerValue)">{{
+            ><el-button type="primary" :disabled="busy || !valid" @click="localTagEntry ? local.chooseTag() : catalog.changeTag(tagPickerId, tagPickerValue)">{{
                 t("scaffold.confirmTag")
             }}</el-button></template
         >

@@ -17,5 +17,5 @@
 | 新建工程的 `blank` 模板 | 用户提供的 PBIP 素材，保留 Microsoft `Fluent2-CY26SU09` 主题及原有报表内容。素材暂无单独的许可文件，来源见 [新建资源说明](src/PbiUtils.Infrastructure/Scaffolding/Assets/README.md)。 |
 | DAX、Power Query M 配色 | 改编自 `highlightjs-dax` 1.1.0 和 `highlightjs-m` 1.0.0 的主题，两个来源共用同一份 MIT 许可。[仓库原文](licenses/source/highlightjs-themes-MIT.txt) |
 | 代码字体 | JetBrains Mono Medium，采用 [SIL Open Font License 1.1](licenses/source/JetBrainsMono-OFL.txt)。字节来自 blog-client 提交 `4df1e327`。 |
-| 界面图标 | 本地图标保留 Lucide（ISC 和 Feather 的 MIT）及 VSCode Icons 中 Power BI 图标的许可和署名。许可全文随包提供，图标对应出处见 [图标来源与署名](licenses/source/Local-icon-provenance.txt)。 |
+| 界面图标 | 本地图标保留 Lucide（ISC 和 Feather 的 MIT）、GitHub Octicons 的派生图标（MIT）及 VSCode Icons 中 Power BI 图标（MIT）的许可和署名。许可全文随包提供，图标对应出处见 [图标来源与署名](licenses/source/Local-icon-provenance.txt)。 |
 | 产品标识与安装向导竖图 | [品牌资源](BRANDING.md)由 jiaopengzi 创作并保留所有权利，品牌许可原文随包提供。 |
