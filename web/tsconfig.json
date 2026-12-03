@@ -10,7 +10,7 @@
         "noEmit": true,
         "allowImportingTsExtensions": true,
         "lib": ["ES2023", "DOM"],
-        "types": ["vite/client", "element-plus/global"],
+        "types": ["node", "vite/client", "element-plus/global"],
         "skipLibCheck": true,
         "paths": { "@/*": ["./src/*"] }
     },

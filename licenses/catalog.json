@@ -192,50 +192,50 @@
       "files": [
         {
           "sha256": "444C5EC3BF7F798AF5C5179D734673CBCB115B22B1EF48E6D85BC941AC8777A2",
-          "source": "https://registry.npmjs.org/vite/-/vite-8.3.8.tgz (LICENSE.md, complete Vite core license section)",
+          "source": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz (LICENSE.md, complete Vite core license section)",
           "path": "licenses/source/Vite-MIT.txt"
         }
       ],
-      "version": "8.3.8",
+      "version": "8.4.1",
       "name": "Vite preload helpers",
       "npmPackage": "vite",
       "scope": "All",
-      "source": "https://github.com/vitejs/vite/tree/v8.3.8"
+      "source": "https://github.com/vitejs/vite/tree/v8.4.1"
     },
     {
       "license": "MIT",
       "files": [
         {
           "sha256": "29B68325FE026047D13E187B44C33B2ACACF7DC647DEC4583702E59F235E13B5",
-          "source": "https://registry.npmjs.org/@vitejs/plugin-vue/-/plugin-vue-6.0.11.tgz (LICENSE)",
+          "source": "https://registry.npmjs.org/@vitejs/plugin-vue/-/plugin-vue-6.1.1.tgz (LICENSE)",
           "path": "licenses/source/Vite-Plugin-Vue-MIT.txt"
         }
       ],
-      "version": "6.0.11",
+      "version": "6.1.1",
       "name": "@vitejs/plugin-vue export helper",
       "npmPackage": "@vitejs/plugin-vue",
       "scope": "All",
-      "source": "https://www.npmjs.com/package/@vitejs/plugin-vue/v/6.0.11"
+      "source": "https://www.npmjs.com/package/@vitejs/plugin-vue/v/6.1.1"
     },
     {
       "license": "MIT",
       "files": [
         {
           "sha256": "23ECFFF35A5A2E80D92142F75228912C3B1ABC4B5A8337A821FF4397E2F9F734",
-          "source": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz (LICENSE)",
+          "source": "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz (LICENSE)",
           "path": "licenses/source/Rolldown-MIT.txt"
         },
         {
-          "sha256": "A877291D800ED43692F3F9AE09D8E01CC6F7293AD39D43896059C188FFBB8B7C",
-          "source": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz (THIRD-PARTY-LICENSE)",
+          "sha256": "06CA95D152CEBD84D9B67CA6DB331A35918FC6A4958F7FB4C6F235A86F74F8E0",
+          "source": "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz (THIRD-PARTY-LICENSE)",
           "path": "licenses/source/Rolldown-THIRD-PARTY-LICENSE.txt"
         }
       ],
-      "version": "1.2.19",
+      "version": "1.3.4",
       "name": "Rolldown runtime helpers",
       "npmPackage": "rolldown",
       "scope": "All",
-      "source": "https://github.com/rolldown/rolldown/tree/v1.2.19"
+      "source": "https://github.com/rolldown/rolldown/tree/v1.3.4"
     }
   ],
   "schemaVersion": 1,
@@ -610,7 +610,7 @@
     {
       "ecosystem": "npm",
       "name": "dompurify",
-      "version": "3.4.18",
+      "version": "3.5.1",
       "declaredLicense": "(MPL-2.0 OR Apache-2.0)",
       "license": "Apache-2.0 (selected from MPL-2.0 OR Apache-2.0)",
       "files": [],

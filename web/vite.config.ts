@@ -104,9 +104,9 @@ export default defineConfig(({ command, mode }) => {
             ],
         },
         server: { host: "127.0.0.1", port: 5173, strictPort: true },
+        // 许可清单在 CSS 转换阶段读取来源映射, 发布仍不输出源码映射文件.
+        dev: { sourcemap: { css: command === "build" } },
         css: {
-            // 许可清单在 CSS 转换阶段读取来源映射, 发布仍不输出源码映射文件.
-            devSourcemap: command === "build",
             preprocessorOptions: {
                 scss: {
                     api: "modern-compiler",

@@ -19,7 +19,7 @@
 - 两种 .NET 模式的可执行入口均内嵌 Windows x64 apphost。维护清单时以实际选用的 `AppHostPack` 为准，收录对应 .NET Runtime 源的 MIT 许可和第三方声明。
 - 自包含版的 Windows Desktop runtime 包补充对应 `dotnet/dotnet` 固定提交的 WPF 和 WinForms NOTICE。`coreclr.dll`、`Microsoft.DiaSymReader.Native.amd64.dll`、`PresentationNative_cor3.dll`、`vcruntime140_cor3.dll` 和 `wpfgfx_cor3.dll` 适用 .NET Library 条款，`D3DCompiler_47_cor3.dll` 适用 Windows SDK 条款。完整条款按实际随包的 runtimepack 收录。适用文件见 [Microsoft 的 Windows 文件级说明](https://github.com/dotnet/core/blob/main/license-information-windows.md)。
 - Microsoft.Identity.Client.NativeInterop 的补充文件记录发行方提供的版权信息及标准 MIT 全文。
-- DOMPurify 3.4.18 按已选择的 Apache-2.0 分发完整条款及 Cure53 署名。未选择的备选许可文件按精确包版本、文件名和 SHA-256 审核后省去。
+- DOMPurify 3.5.1 按已选择的 Apache-2.0 分发完整条款及 Cure53 署名。未选择的备选许可文件按精确包版本、文件名和 SHA-256 审核后省去。
 - NSIS 的 COPYING 保留固定版本原文。打包时按实际编译器版本核验。变更编译器版本时同步更新第三方来源说明中的 LZMA 源码下载地址。
 - Vite 的预加载代码、`@vitejs/plugin-vue` 的导出辅助代码和 Rolldown 的运行时辅助代码进入前端产物。All 范围按锁定版本收录相应原文。Rolldown 保留其 LICENSE 引用的 THIRD-PARTY-LICENSE。
 - 开发期样式检查用的 `vscode-css-languageservice` 与 `vscode-languageserver-textdocument` 均为 MIT，精确版本见 [前端锁文件](../web/pnpm-lock.yaml)。它们供 [样式检查脚本](../web/scripts/check-styles.ts) 使用。
