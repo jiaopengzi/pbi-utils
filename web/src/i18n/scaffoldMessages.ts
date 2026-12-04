@@ -436,6 +436,7 @@ const zh = {
     helperFixErrors: "请修正输入错误",
     existingUdfCompatibility: "已有模型需兼容级别 1702 或更高。低于要求时, 导入前需单独确认升级。",
     localFunctionsEmpty: "尚无本地函数。可在这里保存和复用函数定义, 选择并导入后才会写入当前模型。",
+    localLibraryEmpty: "尚无本地函数。",
     selectedFunctionsLink: "已选择 {count}",
     compatibilityHint: "选择 UDF 时仅提升新项目至至少 1702。",
     local: "本地",
@@ -1030,6 +1031,7 @@ const en: typeof zh = {
     existingUdfCompatibility:
         "Existing models require compatibility level 1702 or later. A lower level requires a separate upgrade confirmation before import.",
     localFunctionsEmpty: "No local functions yet. Save reusable definitions here; they are written to the current model only after selection and import.",
+    localLibraryEmpty: "No local functions yet.",
     selectedFunctionsLink: "Selected {count}",
     compatibilityHint: "Selecting UDFs raises only the new project to at least 1702.",
     local: "Local",

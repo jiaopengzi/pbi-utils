@@ -18,4 +18,5 @@
 | DAX、Power Query M 配色 | 改编自 `highlightjs-dax` 1.1.0 和 `highlightjs-m` 1.0.0 的主题，两个来源共用同一份 MIT 许可。[仓库原文](licenses/source/highlightjs-themes-MIT.txt) |
 | 代码字体 | JetBrains Mono Medium，采用 [SIL Open Font License 1.1](licenses/source/JetBrainsMono-OFL.txt)。字节来自 blog-client 提交 `4df1e327`。 |
 | 界面图标 | 本地图标保留 Lucide（ISC 和 Feather 的 MIT）、GitHub Octicons 的派生图标（MIT）及 VSCode Icons 中 Power BI 图标（MIT）的许可和署名。许可全文随包提供，图标对应出处见 [图标来源与署名](licenses/source/Local-icon-provenance.txt)。 |
+| 侧边栏 UDF 图标 | 改编自 [DAX Lib 官网标志](https://daxlib.org/logo.svg) 的左侧图形，原图归 SQLBI Corp. 所有。随包提供 [DAX Lib 服务 MIT 许可全文](licenses/source/DaxLib-Service-MIT.txt) 和图标来源。 |
 | 产品标识与安装向导竖图 | [品牌资源](BRANDING.md)由 jiaopengzi 创作并保留所有权利，品牌许可原文随包提供。 |

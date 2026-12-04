@@ -16,12 +16,13 @@ const props = defineProps<{
     disabled: boolean
     operationLocked?: boolean
     packageMode?: boolean
+    browseOnly?: boolean
 }>()
 const emit = defineEmits<{ selectPage: []; changePage: [page: number]; changeSize: [size: number] }>()
 const { t } = useI18n()
 /** 仅当前页非空且可操作时发起选择, 不推断全来源候选. */
 function selectPage(): void {
-    if (!props.disabled && props.hasItems) emit("selectPage")
+    if (!props.browseOnly && !props.disabled && props.hasItems) emit("selectPage")
 }
 /** 保留原分页范围与尺寸白名单, 父级仍执行自己的请求和状态保护. */
 function changePage(value: number): void {
@@ -34,7 +35,7 @@ function changeSize(value: number): void {
 </script>
 <template>
     <div class="udf-page-actions">
-        <el-button :disabled="disabled || !hasItems" :class="{ 'operation-lock': operationLocked }" @click="selectPage">{{
+        <el-button v-if="!browseOnly" :disabled="disabled || !hasItems" :class="{ 'operation-lock': operationLocked }" @click="selectPage">{{
             t(packageMode ? "scaffold.selectPackagePage" : "scaffold.selectPage")
         }}</el-button>
         <el-pagination

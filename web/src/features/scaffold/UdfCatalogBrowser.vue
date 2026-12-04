@@ -14,8 +14,8 @@ import UiIcon from "@/ui/UiIcon.vue"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { UdfCatalog } from "@/composables/features/scaffold/useUdfCatalog"
 import type { LocalUdfLibrary } from "@/composables/features/scaffold/useLocalUdfLibrary"
-/** 展示宿主返回的包摘要; 查询与分页以包为单位, 不预载全部函数正文. */
-const props = defineProps<{ state: UdfState; catalog: UdfCatalog; local: LocalUdfLibrary; operationLocked?: boolean }>()
+/** 展示宿主返回的包摘要; browseOnly 保留查询和分页, 仅导入流程发出选择意图. */
+const props = defineProps<{ state: UdfState; catalog: UdfCatalog; local: LocalUdfLibrary; operationLocked?: boolean; browseOnly?: boolean }>()
 const emit = defineEmits<{ selectSource: [] }>()
 const {
     packageItems,
@@ -69,9 +69,10 @@ const { t } = useI18n()
         <header v-if="catalogStatus?.initialized" class="udf-list-heading">
             <h4>{{ currentSource?.name ?? "-" }}</h4>
             <el-button
+                v-if="!browseOnly"
                 :disabled="locked || uncertain || !currentSource || !catalogStatus?.initialized"
                 :class="{ 'operation-lock': operationLocked || busy }"
-                @click="!locked && !uncertain && currentSource && catalogStatus?.initialized && emit('selectSource')"
+                @click="!browseOnly && !locked && !uncertain && currentSource && catalogStatus?.initialized && emit('selectSource')"
                 >{{ t("scaffold.bulkImport") }}</el-button
             >
         </header>
@@ -81,6 +82,7 @@ const { t } = useI18n()
                 :key="item.id"
                 :pkg="item"
                 :query="searchQuery"
+                :browse-only="browseOnly"
                 :icon="item.iconKey ? icons[item.iconKey] : undefined"
                 :checked="
                     model.some(
@@ -95,7 +97,7 @@ const { t } = useI18n()
                 :candidate="item.version.split('+')[0]!.includes('-') && !packageTags[item.id]"
                 :disabled="locked || uncertain"
                 :operation-locked="operationLocked || busy"
-                @select="catalog.selectPackage(item, $event)"
+                @select="!browseOnly && catalog.selectPackage(item, $event)"
                 @details="catalog.openPackage(item)"
                 @versions="catalog.loadTags(item.id)"
             />
@@ -106,10 +108,11 @@ const { t } = useI18n()
             :page-size="pageSize"
             :total="total"
             :has-items="packageItems.length > 0"
+            :browse-only="browseOnly"
             package-mode
             :disabled="locked || uncertain"
             :operation-locked="operationLocked || busy"
-            @select-page="catalog.selectPage"
+            @select-page="!browseOnly && catalog.selectPage()"
             @change-page="catalog.changePage"
             @change-size="catalog.changePageSize"
         />
@@ -121,12 +124,13 @@ const { t } = useI18n()
                     t("scaffold.refresh")
                 }}</el-button>
             </header>
-            <p v-if="!locals.length" class="udf-empty">{{ t("scaffold.localFunctionsEmpty") }}</p>
+            <p v-if="!locals.length" class="udf-empty">{{ t(browseOnly ? "scaffold.localLibraryEmpty" : "scaffold.localFunctionsEmpty") }}</p>
             <UdfLocalBrowser
                 v-else
                 v-model:details-open="state.localDetailOpen.value"
                 :items="locals"
                 :selections="model"
+                :browse-only="browseOnly"
                 :active-versions="state.localPackageTags.value"
                 :query="searchQuery"
                 :disabled="locked || uncertain"
@@ -134,9 +138,9 @@ const { t } = useI18n()
                 :operation-locked="operationLocked || busy"
                 embedded
                 :empty-label="t('scaffold.noFunctions')"
-                @select="local.toggleLocal"
+                @select="(item, checked) => !browseOnly && local.toggleLocal(item, checked)"
                 @versions="local.openTags"
-                @select-page="local.selectPage"
+                @select-page="!browseOnly && local.selectPage($event)"
                 @edit="local.edit"
                 @create="local.edit()"
                 :read-install-tmdl="local.readInstallTmdl"

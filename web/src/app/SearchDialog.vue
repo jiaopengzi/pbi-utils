@@ -21,6 +21,7 @@ const input = ref<InputInstance>()
 const resultList = ref<HTMLElement>()
 const catalog = computed(() => [
     ["connections", "", t("app.connections"), t("app.connectionsDesc"), "plug"],
+    ["udf", "", t("app.udf"), t("app.udfLibraryDesc"), "udf"],
     ["format", "", t("app.format"), t("app.formatDesc"), "braces"],
     ["documentation", "", t("documentation.title"), t("documentation.description"), "book-open"],
     ["new", "new", t("app.new"), t("app.newDesc"), "folder"],
@@ -95,7 +96,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown))
             @keydown.up.prevent="moveResult(-1)"
         />
         <div ref="resultList" class="search-results">
-            <el-button v-for="(item, index) in results" :key="item[2]" :class="{ active: index === activeIndex }" @click="choose(item)"
+            <el-button v-for="(item, index) in results" :key="`${item[0]}/${item[1]}`" :class="{ active: index === activeIndex }" @click="choose(item)"
                 ><UiIcon :name="item[4]!" /><span>{{ item[2] }} · {{ item[3] }}</span></el-button
             ><el-empty v-if="!results.length" :description="t('app.searchEmpty')" :image-size="64" />
         </div>

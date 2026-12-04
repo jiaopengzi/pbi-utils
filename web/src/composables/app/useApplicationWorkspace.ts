@@ -26,6 +26,7 @@ export function useApplicationWorkspace() {
     const modules = computed(() => [
         ["connections", t("app.connections"), "plug"],
         ["model", t("app.model"), "database"],
+        ["udf", t("app.udf"), "udf"],
         ["format", t("app.format"), "braces"],
         ["documentation", t("documentation.title"), "book-open"],
         ["new", t("app.new"), "folder"],
@@ -40,6 +41,7 @@ export function useApplicationWorkspace() {
     const pageOperationBusy = ref(false)
     const modelPanelBusy = ref(false)
     const modelEditorBusy = ref(false)
+    const udfBusy = ref(false)
     // 路由用例、模型面板和持久属性编辑器各自拥有忙状态, 任一通道结束都不能解除其他通道的锁.
     const operationBusy = computed({
         get: () => pageOperationBusy.value || modelPanelBusy.value || modelEditorBusy.value,
@@ -52,7 +54,9 @@ export function useApplicationWorkspace() {
     const activeProjectRequestId = ref("")
     const projectCancellationRequested = ref(false)
     const requestBusy = computed(() => operationBusy.value || preferenceSaving.value || projectLoading.value || recentDeleting.value)
-    const busy = computed(() => requestBusy.value || recentConfirming.value || hostDialogActive.value)
+    // UDF 的请求和模态有独立占用, 不把其自身的占用传回库组件作为外层禁用状态.
+    const udfDisabled = computed(() => requestBusy.value || recentConfirming.value || hostDialogActive.value)
+    const busy = computed(() => udfBusy.value || udfDisabled.value)
     const { showFeedback } = useFeedback()
     const initializing = ref(true)
     let mounted = true
@@ -388,6 +392,8 @@ export function useApplicationWorkspace() {
         targetTab,
         navigationId,
         operationBusy,
+        udfBusy,
+        udfDisabled,
         modelPanelBusy,
         modelEditorBusy,
         modelEditorIdentity,

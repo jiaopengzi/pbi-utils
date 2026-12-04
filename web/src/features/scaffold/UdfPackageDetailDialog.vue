@@ -15,7 +15,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import { formatLocalDateTime } from "@/ui/localDateTime"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { LocalUdfEntry, UdfPackage } from "./contracts"
-/** 远端包与本地函数共用详情和安装入口. README 缺失时使用说明, 脚本预览与复制只在安装弹窗提供. */
+/** 远端包与本地函数共用详情和精确版本安装脚本预览. */
 const props = defineProps<{
     details?: UdfPackage
     readmeImages?: UdfPackage["readmeImages"]

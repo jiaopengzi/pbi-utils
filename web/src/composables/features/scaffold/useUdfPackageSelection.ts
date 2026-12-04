@@ -48,6 +48,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
     }
     /** 全局选择只有整批核验成功且所属状态未变化才原子更新. */
     async function commitSelection(next: UdfSelection[]): Promise<boolean> {
+        if (state.browseOnly) return false
         const ctx = context(),
             resolved = await requests.run((request) => validate(request, next))
         if (!resolved || !ctx.current()) return false
@@ -55,7 +56,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         state.model.value = next
         return true
     }
-    /** 同库换版切换到新版本的全部函数, 失败时保持原 tag、hash 和选择. */
+    /** 精确换版; 导入流程同时核验新版本的完整选择和依赖, 失败保留原标签. */
     async function changeTag(id: string, tag: string): Promise<void> {
         if (state.busy.value || (state.disabled() && !state.tagPickerOpen.value) || state.uncertain.value) return
         const ctx = context(),
@@ -66,6 +67,8 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
             if (!exact || !tags.includes(exact)) throw new Error(t("scaffold.functionUnavailable"))
             const pkg = (await request("udf.catalog", { action: "package", ...ctx.origin, packageId: id, version: exact })).package
             if (!pkg || pkg.id !== id || pkg.version !== exact || !pkg.functions.length) throw new Error(t("scaffold.functionUnavailable"))
+            // 查阅只依赖当前精确包, 即使目录尚缺导入依赖, 也可以查阅这个版本.
+            if (state.browseOnly) return { exact }
             const selection: UdfSelection = {
                 ...ctx.origin,
                 packageId: id,
@@ -79,8 +82,10 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
             return { next, resolved, exact }
         })
         if (!result || !ctx.current()) return
-        state.model.value = result.next
-        state.resolved.value = { ...state.resolved.value, ...result.resolved }
+        if (result.next && result.resolved) {
+            state.model.value = result.next
+            state.resolved.value = { ...state.resolved.value, ...result.resolved }
+        }
         state.packageTags.value =
             tag === "latest" ? Object.fromEntries(Object.entries(previousTags).filter(([key]) => key !== id)) : { ...previousTags, [id]: result.exact }
         // 精确选择预发行 tag 同时要求可见, 声明依赖按固定版本自动解析.
@@ -127,7 +132,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
     }
     /** 勾选整包, 取消勾选立即移除该包; 过期选择仍可移除, 禁用时拒绝事件. */
     async function selectPackage(item: UdfCatalogPackage, checked: boolean): Promise<void> {
-        if (state.locked.value || state.uncertain.value) return
+        if (state.browseOnly || state.locked.value || state.uncertain.value) return
         if (!checked) {
             state.model.value = state.model.value.filter((entry) => entry.source !== state.source.value || entry.packageId !== item.id)
             return
@@ -136,7 +141,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
     }
     /** 当前显示页以完整包加入, 搜索/分页隐藏的其他来源和包选择保持不变. */
     async function selectPage(): Promise<void> {
-        if (state.locked.value || state.uncertain.value || !state.packageItems.value.length) return
+        if (state.browseOnly || state.locked.value || state.uncertain.value || !state.packageItems.value.length) return
         await selectPackages(state.packageItems.value)
     }
     let pictureRequestId: string | undefined

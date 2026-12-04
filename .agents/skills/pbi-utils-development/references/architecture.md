@@ -47,7 +47,7 @@
 | 日期表列 | `src/PbiUtils.Application/Calendar/CalendarColumnPlanner.cs` 供预览、冻结和写入复用 | `src/PbiUtils.Infrastructure/Calendar/` 从实际模型读取列及依赖, 修改 TOM 对象 |
 | 日期与格式化 | `src/PbiUtils.Application/Calendar/ScaffoldCalendarProgramCompiler.cs`, `src/PbiUtils.Application/Code/Dax/DaxFormatter.cs`, `src/PbiUtils.Application/Code/PowerQuery/PowerQueryFormatter.cs` | `src/PbiUtils.Infrastructure/Calendar/CalendarProgramPlanner.cs`, `web/src/features/code/` |
 | 示例数据 | `src/PbiUtils.Application/SampleData/` | `src/PbiUtils.Infrastructure/SampleData/`, `web/src/features/sample/` |
-| UDF | `src/PbiUtils.Application/Udf/` | `src/PbiUtils.Infrastructure/Udf/`, 共享新建/模型配置页面 |
+| UDF | `src/PbiUtils.Application/Udf/` | `src/PbiUtils.Infrastructure/Udf/`, 侧栏查阅与本地管理、新建和模型配置共用函数库 |
 | 宿主 UI 与桥接 | `src/PbiUtils.Host/Bridge/`, `src/PbiUtils.Infrastructure/Gui/`, `src/PbiUtils.Infrastructure/Hosting/` | `web/src/bridge/`, `web/src/ui/`, `web/src/i18n/` |
 | 共享可靠执行 | `src/PbiUtils.Infrastructure/Execution/` | GUI、CLI 与 MCP 共用回执及终态; MCP 可发现子集仍在 `Mcp/` |
 | 本地 MCP 与连接管理 | `src/PbiUtils.Infrastructure/Mcp/`, `src/PbiUtils.Infrastructure/Hosting/` | `src/PbiUtils.Cli/Mcp/`, `web/src/app/McpSettingsPanel.vue`, `web/src/app/McpConnectionsPanel.vue` |

@@ -12,7 +12,7 @@ import { localUdfTags } from "./udfLocalPackages"
 import type { LocalUdfEntry, UdfCatalogPackage } from "./contracts"
 
 /** 卡片只展示打开时的精确版本, 选择和版本切换由调用方核验. */
-const props = defineProps<{ entry: LocalUdfEntry; query: string; checked: boolean; disabled: boolean; operationLocked?: boolean }>()
+const props = defineProps<{ entry: LocalUdfEntry; query: string; checked: boolean; disabled: boolean; operationLocked?: boolean; browseOnly?: boolean }>()
 const emit = defineEmits<{ select: [checked: boolean]; details: []; versions: [] }>()
 const pkg = computed<UdfCatalogPackage>(() => ({
     id: props.entry.definition.name,
@@ -31,10 +31,11 @@ const pkg = computed<UdfCatalogPackage>(() => ({
         :pkg="pkg"
         :query="query"
         :checked="checked"
+        :browse-only="browseOnly"
         :disabled="disabled"
         :operation-locked="operationLocked"
         :icon="entry.definition.metadata?.iconDataUrl"
-        @select="emit('select', $event)"
+        @select="!browseOnly && emit('select', $event)"
         @details="emit('details')"
         @versions="emit('versions')"
     />

@@ -21,6 +21,7 @@ const props = defineProps<{
     operationLocked?: boolean
     icon?: string | null
     candidate?: boolean
+    browseOnly?: boolean
 }>()
 const emit = defineEmits<{ select: [checked: boolean]; details: []; versions: [] }>()
 const { t } = useI18n()
@@ -33,17 +34,18 @@ watch(
 )
 /** 仅透传可操作的整包勾选, 异步失败后仍由父级权威值控制状态. */
 function select(value: unknown, event?: Event): void {
-    if (!props.disabled && !props.candidate) emit("select", value === true)
+    if (!props.browseOnly && !props.disabled && !props.candidate) emit("select", value === true)
     if (event?.target instanceof HTMLInputElement) event.target.checked = props.checked
 }
 </script>
 <template>
-    <article class="udf-library-card" :class="{ 'is-selected': checked }" :data-package="pkg.id">
+    <article class="udf-library-card" :class="{ 'is-selected': checked && !browseOnly }" :data-package="pkg.id">
         <header class="udf-package-heading">
             <img v-if="icon && !iconFailed" class="udf-package-icon" :src="icon" alt="" loading="lazy" decoding="async" @error="iconFailed = true" />
             <UiIcon v-else name="square-function" class="udf-package-icon" />
             <h3><UdfHighlight :text="pkg.id" :query="query" /></h3>
             <el-checkbox
+                v-if="!browseOnly"
                 :model-value="checked"
                 :disabled="disabled || candidate"
                 :class="{ 'operation-lock': operationLocked && !candidate }"

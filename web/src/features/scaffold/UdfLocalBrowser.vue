@@ -24,6 +24,7 @@ const props = defineProps<{
     operationLocked?: boolean
     busy?: boolean
     embedded?: boolean
+    browseOnly?: boolean
     emptyLabel?: string
     activeVersions?: Record<string, string>
     readInstallTmdl?: (entry: LocalUdfEntry) => Promise<string | undefined>
@@ -47,7 +48,9 @@ onBeforeUnmount(() => {
 })
 /** 显式展示tag优先; 没有展示草稿时使用已选GUID和包默认规则, 不由展示变化替换已选项. */
 function current(group: LocalUdfPackage): LocalUdfEntry {
-    const selected = props.selections.find((selection) => selection.source === "local" && group.versions.some((item) => item.id === selection.packageId))
+    const selected = props.browseOnly
+        ? undefined
+        : props.selections.find((selection) => selection.source === "local" && group.versions.some((item) => item.id === selection.packageId))
     return preferredLocalUdfEntry(group, props.activeVersions?.[group.key] ?? selected?.packageId)
 }
 const filtered = computed(() =>
@@ -78,11 +81,11 @@ watch(
 )
 /** 禁用后拒绝迟到事件; 详情只显示读取时冻结的原文, 编辑仍重新读取宿主基线. */
 function select(item: LocalUdfEntry, checked: boolean): void {
-    if (!props.disabled) emit("select", item, checked)
+    if (!props.browseOnly && !props.disabled) emit("select", item, checked)
 }
 /** 冻结本次可见页的精确条目, 不改变搜索隐藏或其他页的选择; 父级原子验证完整候选. */
 function selectPage(): void {
-    if (!props.disabled && visible.value.length)
+    if (!props.browseOnly && !props.disabled && visible.value.length)
         emit(
             "selectPage",
             visible.value.map((entry) => entry.item),
@@ -122,6 +125,7 @@ function changeSize(value: number): void {
             :key="entry.group.key"
             :entry="entry.item"
             :query="query"
+            :browse-only="browseOnly"
             :disabled="disabled"
             :operation-locked="operationLocked"
             :checked="
@@ -146,6 +150,7 @@ function changeSize(value: number): void {
         :page-size="size"
         :total="filtered.length"
         :has-items="visible.length > 0"
+        :browse-only="browseOnly"
         :disabled="disabled"
         :operation-locked="operationLocked"
         @select-page="selectPage"

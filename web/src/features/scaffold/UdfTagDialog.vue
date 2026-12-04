@@ -15,7 +15,7 @@ import { latestStableUdfVersion, sortUdfVersions } from "./udfVersions"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { UdfCatalog } from "@/composables/features/scaffold/useUdfCatalog"
 /** 草稿只在明确确认且精确依赖核验成功后变更; 取消不切tag. */
-const props = defineProps<{ state: UdfState; catalog: UdfCatalog; local: LocalUdfLibrary }>()
+const props = defineProps<{ state: UdfState; catalog: UdfCatalog; local: LocalUdfLibrary; browseOnly?: boolean }>()
 const { tagPickerOpen, tagPickerId, tagPickerValue, tagOptions, localTagEntry, locals, busy } = props.state
 const { t } = useI18n()
 const options = computed(() => {
@@ -29,7 +29,7 @@ const valid = computed(() => (tagPickerValue.value === "latest" ? !!stable.value
 </script>
 <template>
     <UiDialog v-model="tagPickerOpen" :title="t('scaffold.packageTag', { name: tagPickerId })" :busy="busy" class="udf-tag-dialog">
-        <p>{{ t("scaffold.tagHint") }}</p>
+        <p v-if="!browseOnly">{{ t("scaffold.tagHint") }}</p>
         <el-select v-model="tagPickerValue" :disabled="busy" :aria-label="t('scaffold.selectedVersion')" :placeholder="t('scaffold.choosePrereleaseTag')">
             <el-option v-if="stable" value="latest" :label="`${t('scaffold.latestTag')} · ${stable}`" />
             <el-option v-for="tag in options" :key="tag" :value="tag" :label="tag" />

@@ -21,9 +21,10 @@ import type {
  * @param bridge 当前文档的类型化宿主桥接.
  * @param model 外部持有的显式函数选择.
  * @param disabled 当前外层业务禁用状态的读取器.
+ * @param browseOnly 当前挂载是否只查阅和管理函数库.
  * @returns 仅属于当前挂载的目录和模态状态.
  */
-export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]>, disabled: () => boolean) {
+export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]>, disabled: () => boolean, browseOnly = false) {
     const source = ref("daxlib"),
         query = ref(""),
         searchQuery = ref(""),
@@ -86,6 +87,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         bridge,
         model,
         disabled,
+        browseOnly,
         lifecycle,
         source,
         query,

@@ -13,8 +13,11 @@ import { useFeedback } from "@/composables/ui/useFeedback"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfPackage } from "./contracts"
 
-/** 读者由当前目录提供并复核身份; 读取失败保留错误状态, 不能复制部分脚本. */
-const props = defineProps<{ pkg: Pick<UdfPackage, "id" | "version" | "dependencies">; readInstallTmdl: () => Promise<string | undefined> }>()
+/** 通过调用方读取精确版本脚本, 展示手动应用步骤; 读取失败时禁用复制. */
+const props = defineProps<{
+    pkg: Pick<UdfPackage, "id" | "version" | "dependencies">
+    readInstallTmdl: () => Promise<string | undefined>
+}>()
 const open = defineModel<boolean>({ required: true })
 const { t } = useI18n()
 const { showFeedback } = useFeedback()

@@ -30,5 +30,12 @@ power-bi.svg 来自 Iconify 收录的 VSCode Icons 图标集, 固定提交 e397a
 许可为 MIT, Copyright (c) 2016 Roberto Huertas. 原文保存在仓库的 licenses/source/vscode-icons-MIT.txt.
 Power BI 名称和图形的商标权归各自权利人所有.
 
+udf.svg 取自 DAX Lib 官网标志的左侧图形, 原图归 SQLBI Corp. 所有.
+原始 SVG: https://daxlib.org/logo.svg
+原件 SHA-256: 7CEB794E97BBF9E1770410DF628BDA1519B4F0C20B13E9FE6175C257AA968EEF
+改编保留轮廓与三条柱形, 去除右侧字标和底色, 使用正方形视框适配单色导航.
+DAX Lib 官方服务 MIT 许可见 https://docs.daxlib.org/terms/license, 全文载于 licenses/source/DaxLib-Service-MIT.txt.
+官方许可页声明的范围为 DAX Lib 服务, 未单独说明此 SVG 的许可.
+
 安装后的许可全文见 app/THIRD-PARTY-NOTICES.txt.
 J 品牌图标的来源见仓库根目录 BRANDING.md.

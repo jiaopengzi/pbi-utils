@@ -174,10 +174,24 @@
       "source": "https://github.com/vscode-icons/vscode-icons/tree/e397afa6e0e4a0d6a892d31a001a1df5efe8b436"
     },
     {
+      "license": "MIT (DAX Lib services)",
+      "files": [
+        {
+          "sha256": "D22B3FA55887840E69E4F40CBB9511C1F55A4E2AA63B554F97EE04BD37F019F1",
+          "source": "https://raw.githubusercontent.com/sql-bi/daxlib-docs/f82b0b8f9608810df0385f8290331ddc92ff1ce6/_mydocs/terms/license.md (complete license section)",
+          "path": "licenses/source/DaxLib-Service-MIT.txt"
+        }
+      ],
+      "version": "SHA256-7ceb794e97bbf9e1770410df628bda1519b4f0c20b13e9fe6175c257aa968eef",
+      "name": "DAX Lib UDF icon attribution and service license",
+      "scope": "All",
+      "source": "https://daxlib.org/logo.svg"
+    },
+    {
       "license": "ISC AND MIT",
       "files": [
         {
-          "sha256": "92DA1B4956F665D95A73FE8E2BB1FE61995160CCB908B7F2DDFCA54E2199BF93",
+          "sha256": "B9595E7D30CB4B53578461A30F54355132C285F529CC48F5DED3C52333CE28A2",
           "source": "repository:licenses/source/Local-icon-provenance.txt",
           "path": "licenses/source/Local-icon-provenance.txt"
         }

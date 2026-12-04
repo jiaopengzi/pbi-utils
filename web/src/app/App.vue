@@ -18,6 +18,7 @@ import SearchDialog from "./SearchDialog.vue"
 import HostDialog from "./HostDialog.vue"
 import ModelPanel from "./ModelPanel.vue"
 import DocumentationPanel from "./DocumentationPanel.vue"
+import UdfLibrary from "@/features/scaffold/UdfLibrary.vue"
 import FormatPanel from "./FormatPanel.vue"
 import ModelEditPanel from "./ModelEditPanel.vue"
 import SettingsWorkspace from "./SettingsWorkspace.vue"
@@ -43,6 +44,8 @@ const {
     targetTab,
     navigationId,
     operationBusy,
+    udfBusy,
+    udfDisabled,
     modelPanelBusy,
     modelEditorBusy,
     modelEditorIdentity,
@@ -164,31 +167,44 @@ useMessageNotices("application-workspace", () => [
                         <el-tag v-if="pendingChanges" type="warning">{{
                             needsVerification ? t("app.verify") : project?.saveResult?.errorCode ? t("app.savePending") : t("app.unsaved")
                         }}</el-tag>
-                        <el-button
-                            v-if="!connectedDesktop && writable && pendingChanges"
-                            type="primary"
-                            :class="{ 'operation-lock': busy && !needsVerification }"
-                            :disabled="busy || needsVerification"
-                            @click="finishEdits()"
-                            >{{ needsVerification ? t("app.saveVerify") : t("app.retrySave") }}</el-button
-                        >
-                        <el-button
-                            v-if="project && !connectedDesktop && pendingChanges"
-                            :class="{ 'operation-lock': busy && !needsVerification }"
-                            :disabled="busy || needsVerification"
-                            @click="finishEdits(true)"
-                            >{{ t("app.discard") }}</el-button
-                        >
-                        <el-button v-if="recoveryPath" :disabled="busy || checking" :loading="checking" @click="verifyLostConnection">{{
-                            t("app.reloadModel")
-                        }}</el-button>
-                        <el-button v-if="connectedDesktop && pendingChanges" :disabled="busy" @click="finishEdits(true)">{{ t("app.reloadModel") }}</el-button>
-                        <el-button v-if="project" :class="{ 'operation-lock': busy }" :loading="projectInspecting" :disabled="busy" @click="openProject(true)"
-                            ><UiIcon name="refresh-cw" monochrome />{{ t("app.refreshModel") }}</el-button
-                        >
-                        <el-button v-if="project" :class="{ 'operation-lock': busy && !pendingChanges }" :disabled="busy || pendingChanges" @click="disconnect"
-                            ><UiIcon name="unplug" monochrome />{{ t("app.disconnect") }}</el-button
-                        >
+                        <template v-if="page !== 'udf'">
+                            <el-button
+                                v-if="!connectedDesktop && writable && pendingChanges"
+                                type="primary"
+                                :class="{ 'operation-lock': busy && !needsVerification }"
+                                :disabled="busy || needsVerification"
+                                @click="finishEdits()"
+                                >{{ needsVerification ? t("app.saveVerify") : t("app.retrySave") }}</el-button
+                            >
+                            <el-button
+                                v-if="project && !connectedDesktop && pendingChanges"
+                                :class="{ 'operation-lock': busy && !needsVerification }"
+                                :disabled="busy || needsVerification"
+                                @click="finishEdits(true)"
+                                >{{ t("app.discard") }}</el-button
+                            >
+                            <el-button v-if="recoveryPath" :disabled="busy || checking" :loading="checking" @click="verifyLostConnection">{{
+                                t("app.reloadModel")
+                            }}</el-button>
+                            <el-button v-if="connectedDesktop && pendingChanges" :disabled="busy" @click="finishEdits(true)">{{
+                                t("app.reloadModel")
+                            }}</el-button>
+                            <el-button
+                                v-if="project"
+                                :class="{ 'operation-lock': busy }"
+                                :loading="projectInspecting"
+                                :disabled="busy"
+                                @click="openProject(true)"
+                                ><UiIcon name="refresh-cw" monochrome />{{ t("app.refreshModel") }}</el-button
+                            >
+                            <el-button
+                                v-if="project"
+                                :class="{ 'operation-lock': busy && !pendingChanges }"
+                                :disabled="busy || pendingChanges"
+                                @click="disconnect"
+                                ><UiIcon name="unplug" monochrome />{{ t("app.disconnect") }}</el-button
+                            >
+                        </template>
                     </div>
                 </header>
                 <section class="content" :class="{ 'connections-content': page === 'connections' }" :aria-busy="busy || initializing">
@@ -258,6 +274,9 @@ useMessageNotices("application-workspace", () => [
                         @connected="acceptConnection"
                     />
                     <SamplePanel v-else-if="page === 'sample' && bridge" :bridge="bridge" @busy="operationBusy = $event" />
+                    <UiPanel v-else-if="page === 'udf' && bridge" :aria-label="t('app.udf')">
+                        <UdfLibrary :bridge="bridge" :disabled="udfDisabled" browse-only @busy="udfBusy = $event" />
+                    </UiPanel>
                     <DocumentationPanel v-else-if="page === 'documentation' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
                     <LearningPanel v-else-if="page === 'learning' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
                     <UiPanel v-else-if="page !== 'format' || !bridge" class="connect-first-panel"
