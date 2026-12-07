@@ -13,8 +13,8 @@ namespace PbiUtils.Infrastructure.Gui;
 public sealed record GuiHostRequest(long DocumentEpoch, JsonElement Message);
 /// <summary>原调用的确定完成事实; 重置不依赖异步事件比结果先被处理.</summary>
 public sealed record GuiHostCompletion(bool ResetScheduled);
-/// <summary>业务消息带原始文档代际, 新页面不能收到旧操作的迟到结果.</summary>
-public sealed record GuiHostMessage(long DocumentEpoch, JsonElement Message, bool IsDocumentationPage = false);
+/// <summary>业务消息绑定原始文档代际; 链接授权只使用后台标记的目录或 UDF 文档结果.</summary>
+public sealed record GuiHostMessage(long DocumentEpoch, JsonElement Message, string? DocumentLinkMethod = null);
 /// <summary>原生回调仅发往所属 GUI, 请求/文档/随机身份均不能由网页改写.</summary>
 public sealed record GuiHostCallback(long DocumentEpoch, string RequestId, string CallbackId, string Kind, JsonElement Parameters);
 /// <summary>原生选择器只返回单一选择或取消, 不附带可执行参数.</summary>

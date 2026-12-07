@@ -32,6 +32,7 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
     // 只接受已认证宿主交付的真实文档目录行. 授权按文档代际和快照版本隔离.
     private readonly Lock documentationLock = new();
     private readonly HashSet<string> documentationLinks = new(StringComparer.Ordinal);
+    private readonly HashSet<string> udfDocumentationLinks = new(StringComparer.Ordinal);
     private string? documentationVersion;
     private readonly SemaphoreSlim navigation = new(1, 1);
     private BusinessHostClient? connection;
@@ -168,7 +169,7 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
             var value = parameters.Deserialize<GuiHostMessage>(GuiHostJson.Options) ?? throw Invalid();
             if (!disposed && value.DocumentEpoch == DocumentEpoch)
             {
-                if (value.IsDocumentationPage)
+                if (value.DocumentLinkMethod == "documentation.query")
                 {
                     var page = value.Message.GetProperty("result").Deserialize<DocPage>(GuiHostJson.Options) ?? throw Invalid();
                     lock (documentationLock)
@@ -184,6 +185,15 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
                         }
                     }
                 }
+                else if (value.DocumentLinkMethod is { } method)
+                {
+                    var links = UdfDocumentationLinks.Read(method, value.Message.GetProperty("result"));
+                    lock (documentationLock)
+                    {
+                        if (value.DocumentEpoch != DocumentEpoch) return Task.CompletedTask;
+                        udfDocumentationLinks.UnionWith(links);
+                    }
+                }
                 if (value.Message.TryGetProperty("uiDialog", out var opened)) hostDialogs.TryAdd(opened.GetProperty("id").GetString()!, 0);
                 if (value.Message.TryGetProperty("uiDialogClosed", out var closed)) hostDialogs.TryRemove(closed.GetProperty("id").GetString()!, out _);
                 send(value.Message.GetRawText(), value.DocumentEpoch);
@@ -193,7 +203,7 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>真实用户从可信页面点击固定说明链接或当前目录的精确条目时, 允许交给系统浏览器.</summary>
+    /// <summary>真实用户从可信页面激活固定说明或本代际已交付的文档链接时, 允许交给系统浏览器.</summary>
     /// <param name="source">WebView2 记录的实际发起 frame 地址.</param>
     /// <param name="target">新窗口请求的完整目的地址, 使用序数相等核验.</param>
     /// <param name="userInitiated">WebView2 对用户手势的判断.</param>
@@ -202,7 +212,9 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
     {
         if (disposed || !userInitiated || !origin.Allows(source)) return false;
         if (target == "https://jiaopengzi.com/p/19051044919050241" || UdfValidation.IsDocumentationUrl(target)) return true;
-        lock (documentationLock) return documentationLinks.Contains(target);
+        lock (documentationLock)
+            return documentationLinks.Contains(target)
+                || (udfDocumentationLinks.Count != 0 && UdfDocumentationLinks.Normalize(target) is { } address && udfDocumentationLinks.Contains(address));
     }
 
     /// <summary>导航撤销旧文档回调和弹窗, 发送顺序在同一门闩内固定.</summary>
@@ -213,6 +225,7 @@ internal sealed class GuiBusinessClient : IAsyncDisposable
         {
             next = Interlocked.Increment(ref epoch);
             documentationLinks.Clear();
+            udfDocumentationLinks.Clear();
             documentationVersion = null;
         }
         localDialogs.CancelActive(); hostDialogs.Clear(); callbacks.Clear();

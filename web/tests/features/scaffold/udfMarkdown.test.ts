@@ -122,15 +122,23 @@ it("允许明确HTTP(S)与页面锚点, 属性内容无法逃逸", () => {
     expect(node.querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer")
 })
 
-it("文档链接真实点击阻止默认导航, 保留当前应用地址", async () => {
-    const wrapper = mount(UdfMarkdown, { attachTo: document.body, props: { source: "[Docs](https://daxlib.org/package/Example/) and [section](#usage)" } })
-    const before = location.href
-    for (const anchor of wrapper.findAll("a")) {
-        const event = new MouseEvent("click", { bubbles: true, cancelable: true })
-        expect(anchor.element.dispatchEvent(event)).toBe(false)
-        expect(event.defaultPrevented).toBe(true)
-    }
-    expect(location.href).toBe(before)
+it("行内、引用式和自动外链可交给浏览器, 同文档锚点继续使用当前文档", () => {
+    const wrapper = mount(UdfMarkdown, {
+        props: {
+            source: "[**ABC**](https://www.daxpatterns.com/abc-classification/) [MIT][license] https://daxlib.org/packages/ [Usage](#usage)\n\n[license]: http://en.wikipedia.org/wiki/MIT_License?a=1&amp;b=2",
+        },
+    })
+    const [inline, reference, auto, fragment] = wrapper.findAll("a")
+    expect([inline, reference, auto].map((anchor) => [anchor!.attributes("href"), anchor!.attributes("target")])).toEqual([
+        ["https://www.daxpatterns.com/abc-classification/", "_blank"],
+        ["http://en.wikipedia.org/wiki/MIT_License?a=1&b=2", "_blank"],
+        ["https://daxlib.org/packages/", "_blank"],
+    ])
+    const primary = new MouseEvent("click", { bubbles: true, cancelable: true })
+    const middle = new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true })
+    expect(inline!.get("strong").element.dispatchEvent(primary)).toBe(true)
+    expect(reference!.element.dispatchEvent(middle)).toBe(true)
+    expect(fragment!.attributes("target")).toBeUndefined()
     wrapper.unmount()
 })
 
@@ -178,11 +186,11 @@ it("文档标题产生稳定且去重的局部锚点, 格式化文字和中文�
     expect(documentFor("# Usage").querySelector("h1")?.id).toBe("udf-heading-usage")
 })
 
-it("只在当前文档中滚动标题锚点, 外部链接和畸形锚点仍禁止导航", () => {
+it("只在当前文档中滚动标题锚点, 畸形与缺失锚点不触发导航", () => {
     const first = mount(UdfMarkdown, { attachTo: document.body, props: { source: "# Usage" } })
     const wrapper = mount(UdfMarkdown, {
         attachTo: document.body,
-        props: { source: "[Usage](#usage) [中文](#中文说明) [Broken](#%ZZ) [External](https://daxlib.org/)\n\n# Usage\n\n# 中文说明" },
+        props: { source: "[Usage](#usage) [中文](#中文说明) [Broken](#%ZZ) [Missing](#missing)\n\n# Usage\n\n# 中文说明" },
     })
     const scroll = vi.fn()
     const firstScroll = vi.fn()

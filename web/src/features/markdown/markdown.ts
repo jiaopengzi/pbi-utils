@@ -13,15 +13,14 @@ function escapeHtml(value: string): string {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!)
 }
 
-/** 仅允许明确 HTTP(S) 或文档锚点; 相对路径、凭据和其他协议均保留为普通文字. */
-function safeLink(value: string): boolean {
-    if (/^#[\p{L}\p{N}_.%~-]+$/u.test(value)) return true
-    if (!/^https?:\/\//i.test(value)) return false
+/** 返回无凭据的绝对 HTTP(S) 地址; 浏览器打开时保留查询和片段. */
+function webLink(value: string): string | undefined {
+    if (!/^https?:\/\//i.test(value) || /[\\\r\n\t]/.test(value)) return
     try {
         const url = new URL(value)
-        return !url.username && !url.password && (url.protocol === "https:" || url.protocol === "http:")
+        if (!url.username && !url.password) return url.href
     } catch {
-        return false
+        return
     }
 }
 
@@ -32,6 +31,7 @@ function safeLink(value: string): boolean {
  */
 function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, string>>, imageSources?: string[]): Marked {
     const headings = new Set<string>()
+    const entity = document.createElement("textarea")
     let remaining = 4 * 1024 * 1024
     /** 只从宿主交付的本包映射取静态 PNG, 限制重复引用放大的 HTML, 缺图保留说明. */
     function image(source: string, alt: string): string {
@@ -98,15 +98,24 @@ function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, 
             },
             link({ href, title, tokens }) {
                 const text = this.parser.parseInline(tokens)
-                if (!safeLink(href)) return text
-                return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ""} rel="noopener noreferrer">${text}</a>`
+                // Marked 保留地址中的 HTML 字符引用. 先解码单个实体, 再核验并重新转义属性.
+                const destination = href.replace(/&(?:#[0-9]{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});/gi, (reference) => {
+                    entity.innerHTML = reference
+                    return entity.value
+                })
+                const fragment = /^#[\p{L}\p{N}_.%~-]+$/u.test(destination)
+                const url = fragment ? destination : webLink(destination)
+                if (!url) return text
+                const tooltip = title ? ' title="' + escapeHtml(title) + '"' : ""
+                const target = fragment ? "" : ' target="_blank"'
+                return '<a href="' + escapeHtml(url) + '"' + tooltip + target + ' rel="noopener noreferrer">' + text + "</a>"
             },
         },
     })
 }
 
 /** 将文档解析为可显示 HTML, 再经显式标签/属性白名单净化; 不请求资源或改变模型.
- * @param source AI 回复、README 或函数说明原文, 可以是尚未闭合的流式 Markdown 片段.
+ * @param source README 或函数说明原文.
  * @param headingPrefix 标题锚点前缀, 供当前显示组件隔离局部标题查找.
  * @param images 可选的已核验包图片映射, 缺图只保留说明.
  * @param imageSources 分批读取时收集已核验图片地址, HTML 仅输出可绑定到地址的索引.
@@ -152,6 +161,7 @@ export function renderMarkdown(
             "href",
             "title",
             "rel",
+            "target",
             "class",
             "start",
             "align",

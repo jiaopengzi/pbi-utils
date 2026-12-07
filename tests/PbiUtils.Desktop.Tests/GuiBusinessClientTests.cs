@@ -113,7 +113,7 @@ public sealed class GuiBusinessClientTests : IAsyncLifetime
             if (method == "gui.invalidate") return Json(new { completed = true });
             var request = input.Deserialize<GuiHostRequest>(GuiHostJson.Options)!;
             var result = Json(new { protocolVersion = 1, id = request.Message.GetProperty("id"), result = page });
-            var marked = request.Message.GetProperty("method").GetString() == "documentation.query";
+            var marked = request.Message.GetProperty("method").GetString() == "documentation.query" ? "documentation.query" : null;
             await peer.SendEventAsync("bridge.message", Json(new GuiHostMessage(request.DocumentEpoch, result, marked)), token);
             return Json(new { resetScheduled = false });
         }, eventDelivered: () => delivered.TrySetResult());
@@ -141,6 +141,66 @@ public sealed class GuiBusinessClientTests : IAsyncLifetime
         Assert.False(client.CanOpenDocumentation(source, link, false));
         await client.InvalidateDocumentAsync();
         Assert.False(client.CanOpenDocumentation(source, link, true));
+    }
+
+    /// <summary>远端包、本地函数、短说明和正文的精确 HTTP(S) 链接随本代际业务响应授权.</summary>
+    [Fact]
+    public async Task UdfLinksRequireDeliveredDocumentationAndUserGesture()
+    {
+        const string source = OriginPolicy.Production;
+        const string abc = "https://www.daxpatterns.com/abc-classification/";
+        const string mit = "https://en.wikipedia.org/wiki/MIT_License";
+        const string local = "http://example.invalid/local_(a)?a=1&b=O%27Brien#example";
+        const string angle = "https://example.invalid/an%20example";
+        const string bare = "http://www.example.invalid/usage";
+        const string linkedImage = "https://example.invalid/download";
+        var remoteResult = new
+        {
+            package = new
+            {
+                description = $"See [{nameof(abc)}]({abc}).",
+                readme = $"[License][mit]\n\n[mit]: {mit}\n\n[Angle](<https://example.invalid/an example>)\n\nSee www.example.invalid/usage.\n\n[![Download](https://example.invalid/icon.png)]({linkedImage})"
+            }
+        };
+        var localResult = new
+        {
+            items = new[]
+            {
+                new { definition = new { description = "[Read](http://example.invalid/local_(a)?a=1&amp;b=O'Brien#example)", metadata = new { description = "See https://example.invalid/local-intro/." } } }
+            }
+        };
+        var delivered = Signal();
+        await ConnectAsync((_, peer) => async (method, input, token) =>
+        {
+            if (method == "gui.invalidate") return Json(new { completed = true });
+            var request = input.Deserialize<GuiHostRequest>(GuiHostJson.Options)!;
+            var requestMethod = request.Message.GetProperty("method").GetString();
+            var result = Json(new { protocolVersion = 1, id = request.Message.GetProperty("id"), result = requestMethod == "udf.localList" ? Json(localResult) : Json(remoteResult) });
+            await peer.SendEventAsync("bridge.message", Json(new GuiHostMessage(request.DocumentEpoch, result, requestMethod)), token);
+            return Json(new { resetScheduled = false });
+        }, eventDelivered: () => delivered.TrySetResult());
+
+        await client!.ReceiveAsync(source, Request("other", "project.inspect"), 0);
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(client.CanOpenDocumentation(source, abc, true));
+        delivered = Signal();
+        await client.ReceiveAsync(source, Request("remote", "udf.catalog"), 0);
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        foreach (var target in new[] { abc, mit, angle, bare, linkedImage }) Assert.True(client.CanOpenDocumentation(source, target, true));
+        Assert.False(client.CanOpenDocumentation(source, abc, false));
+        Assert.False(client.CanOpenDocumentation("https://example.invalid", abc, true));
+        Assert.False(client.CanOpenDocumentation(source, abc + "?other=1", true));
+        Assert.False(client.CanOpenDocumentation(source, "file:///C:/folder", true));
+        Assert.False(client.CanOpenDocumentation(source, "https://user:password@www.daxpatterns.com/abc-classification/", true));
+
+        delivered = Signal();
+        await client.ReceiveAsync(source, Request("local", "udf.localList"), 0);
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(client.CanOpenDocumentation(source, local, true));
+        Assert.True(client.CanOpenDocumentation(source, "https://example.invalid/local-intro/", true));
+        await client.InvalidateDocumentAsync();
+        Assert.False(client.CanOpenDocumentation(source, abc, true));
+        Assert.False(client.CanOpenDocumentation(source, local, true));
     }
 
     /// <summary>页面导航立即撤销旧请求原生回调并丢弃迟到业务消息.</summary>

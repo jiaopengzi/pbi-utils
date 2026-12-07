@@ -82,6 +82,7 @@ it.each([
     "vbscript:alert%281%29",
     "//tracker.invalid/path",
     "https://user:secret@example.com/",
+    "https://user&#64;example.com/",
     "../outside",
 ])("危险或不受支持的 文档链接仅保留显示文字: %s", (href) => {
     const wrapper = mount(SafeMarkdown, { props: { source: `[Label](${href})` } })
@@ -90,7 +91,7 @@ it.each([
     wrapper.unmount()
 })
 
-it("链接点击与辅助点击遵循宿主导航限制, 锚点只滚动当前文档", () => {
+it("普通及辅助点击为外链保留新窗口, 同文档锚点只在主点击时滚动", () => {
     const first = mount(SafeMarkdown, { props: { source: "# Result" }, attachTo: document.body })
     const wrapper = mount(SafeMarkdown, {
         props: { source: "# Result\n\n[Result](#result) [Docs](https://learn.microsoft.com/dax/) [Broken](#%ZZ)" },
@@ -101,20 +102,23 @@ it("链接点击与辅助点击遵循宿主导航限制, 锚点只滚动当前�
     Object.defineProperty(first.find("h1").element, "scrollIntoView", { value: firstScroll })
     Object.defineProperty(wrapper.find("h1").element, "scrollIntoView", { value: scroll })
     const before = location.href
+    const external = wrapper.get('a[href="https://learn.microsoft.com/dax/"]')
+    expect(external.attributes("target")).toBe("_blank")
+    expect(external.attributes("rel")).toBe("noopener noreferrer")
     for (const anchor of wrapper.findAll("a")) {
+        const fragment = anchor.element !== external.element
         for (const [type, button] of [
             ["click", 0],
             ["auxclick", 1],
         ] as const) {
             const event = new MouseEvent(type, { bubbles: true, cancelable: true, button })
-            expect(anchor.element.dispatchEvent(event)).toBe(false)
-            expect(event.defaultPrevented).toBe(true)
+            expect(anchor.element.dispatchEvent(event)).toBe(!fragment)
+            expect(event.defaultPrevented).toBe(fragment)
         }
     }
     expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "start" })
     expect(firstScroll).not.toHaveBeenCalled()
     expect(location.href).toBe(before)
-    expect(wrapper.findAll("a")[1]!.attributes("rel")).toBe("noopener noreferrer")
     first.unmount()
     wrapper.unmount()
 })

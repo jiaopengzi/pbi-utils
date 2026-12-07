@@ -3,13 +3,13 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 安全展示 Markdown 文档与流式片段, 统一局部锚点、本地代码着色和禁止外部导航的边界.
+ * Description : 安全展示 Markdown 文档, 支持局部锚点、外链新窗口与本地代码着色.
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue"
 import { paintCode } from "@/features/code/highlight"
 import { renderMarkdown } from "./markdown"
-/** 显示原文及可选的局部锚点前缀, HTML 输出仅来自净化入口; 不发起请求、不执行代码或授予外链导航. */
+/** 显示净化后的文档. 外链由浏览器新窗口流程处理, 桌面端在宿主中核验并转交系统浏览器. */
 const props = withDefaults(defineProps<{ source: string; headingPrefix?: string; images?: Readonly<Record<string, string>>; pagedImages?: boolean }>(), {
     headingPrefix: "markdown-heading-",
 })
@@ -39,17 +39,16 @@ function mountContent(): void {
 }
 onMounted(mountContent)
 watch(content, mountContent, { flush: "post" })
-/** 阻止点击和辅助点击触发宿主导航, 不扩大宿主的外部地址白名单.
- * @param event 当前文档内的鼠标或键盘合成点击; 仅主点击的有效标题锚点可滚动当前文档.
- * @returns 无返回值; 畸形编码、外部链接和未知锚点保持原位置.
+/** 将文档内锚点限制为当前正文的滚动, 外链保留浏览器的原生点击和键盘行为.
+ * @param event 当前文档内的鼠标或键盘激活事件.
+ * @returns 无返回值; 畸形或缺失的锚点保持原位置.
  */
-function preventNavigation(event: MouseEvent): void {
+function navigateFragment(event: MouseEvent): void {
     if (!(event.target instanceof Element)) return
-    const anchor = event.target.closest("a")
-    if (!anchor) return
+    const href = event.target.closest("a")?.getAttribute("href")
+    if (!href?.startsWith("#")) return
     event.preventDefault()
-    const href = anchor.getAttribute("href")
-    if (event.type !== "click" || event.button !== 0 || !href?.startsWith("#")) return
+    if (event.type !== "click" || event.button !== 0) return
     let fragment: string
     try {
         fragment = decodeURIComponent(href.slice(1))
@@ -63,7 +62,7 @@ function preventNavigation(event: MouseEvent): void {
 }
 </script>
 <template>
-    <div ref="documentElement" class="safe-markdown" @click="preventNavigation" @auxclick="preventNavigation" v-html="content.html" />
+    <div ref="documentElement" class="safe-markdown" @click="navigateFragment" @auxclick="navigateFragment" v-html="content.html" />
 </template>
 <style scoped lang="scss">
 .safe-markdown {

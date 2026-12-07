@@ -32,17 +32,18 @@ internal sealed class ClientEventDelivery
     public ClientEventDelivery(BusinessHostEventHandler sendEvent, ILogger logger) => delivery = DeliverAsync(sendEvent, logger);
 
     /// <summary>排队当前 GUI 文档的结构化消息, 提交回调不等待前台 I/O.</summary>
-    /// <param name="documentEpoch">本次请求绑定的文档代际.</param>
+    /// <param name="documentEpoch">没有原请求作用域时使用的当前文档代际.</param>
     /// <param name="message">宿主生成的完整 JSON 消息.</param>
-    /// <param name="documentationQueryId">仅当宿主正在处理文档查询时提供其 ID, 用于标记真实目录响应.</param>
+    /// <param name="request">原业务请求作用域, 用于标记可提供链接授权的成功响应.</param>
     /// <exception cref="AppException">队列已满或已经关闭.</exception>
-    public void SendBridgeMessage(long documentEpoch, string message, string? documentationQueryId = null)
+    public void SendBridgeMessage(long documentEpoch, string message, HostGuiInteractions.RequestScope? request = null)
     {
         if (deliveryFailure is not null) return;
         var envelope = JsonSerializer.Deserialize<JsonElement>(message);
-        var documentationPage = documentationQueryId is not null && envelope.TryGetProperty("id", out var id)
-            && id.GetString() == documentationQueryId && envelope.TryGetProperty("result", out _);
-        var value = new GuiHostMessage(documentEpoch, envelope, documentationPage);
+        var documentLinkMethod = request is { Method: "documentation.query" or "udf.catalog" or "udf.localList" or "udf.localGet" or "udf.localSave" }
+            && envelope.TryGetProperty("id", out var id) && id.GetString() == request.RequestId && envelope.TryGetProperty("result", out _)
+            ? request.Method : null;
+        var value = new GuiHostMessage(request?.Epoch ?? documentEpoch, envelope, documentLinkMethod);
         if (!outbound.Writer.TryWrite(new("bridge.message", GuiHostJson.Element(value))))
             throw new AppException("GUI_DELIVERY_BUSY", "前台消息未能及时送达, 请检查连接", 3);
     }

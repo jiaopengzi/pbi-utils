@@ -33,11 +33,8 @@ internal sealed class HostGuiInteractions(BusinessHostPeer peer, ILogger<HostGui
         return new Scope(() => current.Value = previous);
     }
 
-    /// <summary>当前发送事件使用原请求文档, 非请求事件显式使用宿主最新文档.</summary>
-    public long? CurrentEpoch => current.Value?.Epoch;
-
-    /// <summary>仅从已登记的查询请求标记文档响应, 网页提供的路径或任意其他结果不能授权外链.</summary>
-    public string? DocumentationQueryId => current.Value is { Method: "documentation.query" } request ? request.RequestId : null;
+    /// <summary>当前发送事件继承原业务请求及文档. 非请求事件使用宿主最新文档, 不携带请求授权.</summary>
+    public RequestScope? CurrentRequest => current.Value;
 
     /// <summary>仅请求固定用途的文件选择, 返回取消或前台真实选择路径.</summary>
     public Task<string?> SelectProjectAsync(CancellationToken token) => SelectAsync("selectProject", new { }, token);
