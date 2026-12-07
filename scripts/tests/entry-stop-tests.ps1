@@ -76,7 +76,7 @@ try {
 
     $root = Invoke-StoppedEntry (Join-Path $sandbox 'run.ps1') @('-Choice', 'checkVue', '-NonInteractive')
     Assert-Stop ($root.Code -eq 130) "根入口被停止后必须以 130 结束, 实际 $($root.Code)"
-    Assert-Stop ($root.Error.Contains('已取消 (退出码 130).')) '根入口被停止后必须输出取消提示'
+    Assert-Stop ($root.Error -cmatch '\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{2}:\d{2}\] 已取消 \(退出码 130\)\.') '根入口被停止后必须输出带时区的取消时间'
     Assert-Stop ([Console]::OutputEncoding.WebName -ceq $consoleEncoding) '停止后必须恢复控制台编码'
     $checked++
 

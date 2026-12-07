@@ -186,8 +186,10 @@ try {
     try {
         $env:PATH = ''
         $entryScript = Join-Path $sandbox 'run.ps1'
+        $timestamp = '^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{2}:\d{2}\] '
         $helpLines = @(& $pwsh -NoProfile -File $entryScript -List)
         Assert ($LASTEXITCODE -eq 0) '缺工具帮助'
+        Assert (@($helpLines -match $timestamp).Count -eq 0) '帮助列表不应显示命令完成时间'
         $menuEntries = @($helpLines | ForEach-Object {
             if ($_ -match '^\s*(\d+)\s+(\S+)\s') { @{ Id = $Matches[1]; Name = $Matches[2] } }
         })
@@ -210,8 +212,10 @@ try {
             Assert ($numeric.Name -ceq $entry.Name -and $numeric.Id -eq $named.Id) '显示的编号和名称须解析到同一个动作'
         }
         Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'all')) -eq 2) '旧动作 all 返回参数错误'
-        & $pwsh -NoProfile -File (Join-Path $sandbox 'run.ps1') -Choice clean -WhatIf
+        $preview = @(& $pwsh -NoProfile -File $entryScript -Choice clean -WhatIf)
         Assert ($LASTEXITCODE -eq 0) '缺工具 WhatIf'
+        Assert ($preview[-1] -cmatch ($timestamp + '完成 clean \([^)]+s\)$')) '命令成功应在最后一行显示带时区的完成时间'
+        Assert (@($preview -match $timestamp).Count -eq 1) '命令中间步骤不应显示完成时间'
         Assert-SampleManifestSync $entryScript $sandbox
     } finally { $env:PATH = $originalPath }
     Assert (Test-Path -LiteralPath (Join-Path $sandbox 'artifacts/generated.txt')) 'WhatIf 不能删除'
@@ -221,8 +225,9 @@ try {
     Set-Content -LiteralPath (Join-Path $outside 'keep.txt') -Value 'keep'
     $link = Join-Path $sandbox 'artifacts/link'
     $null = New-Item -ItemType Junction -Path $link -Target $outside
-    & $pwsh -NoProfile -File (Join-Path $sandbox 'run.ps1') -Choice clean -WhatIf
+    $failedPreview = @(& $pwsh -NoProfile -File (Join-Path $sandbox 'run.ps1') -Choice clean -WhatIf 2>&1)
     Assert ($LASTEXITCODE -eq 4) '子树链接拒绝'
+    Assert ($failedPreview[-1] -is [System.Management.Automation.ErrorRecord] -and "$($failedPreview[-1])" -cmatch ($timestamp + '执行失败 \[clean\] \(退出码 4\):')) '命令失败应在错误流显示带时区的结束时间'
     & $pwsh -NoProfile -File (Join-Path $sandbox 'run.ps1') -Choice clean
     Assert ($LASTEXITCODE -eq 4) '真实清理链接拒绝'
     Assert (Test-Path -LiteralPath (Join-Path $outside 'keep.txt')) '链接目标保护'

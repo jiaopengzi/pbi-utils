@@ -203,12 +203,17 @@ function Resolve-PbiAction([hashtable]$Options, [switch]$PromptForDocumentationP
 .PARAMETER Message 要显示的开发诊断, 不包含凭据.
 .PARAMETER Kind Info、Success、Warning 或 Error, 交互终端分别使用青、绿、黄、红色.
 .PARAMETER ErrorStream 是否写 stderr, 默认仅 Error 使用, 原生输出可按来源指定.
+.PARAMETER Timestamp 为入口最终状态添加本机日期、时间与 UTC 偏移.
 .NOTES 重定向时不添加 ANSI 控制字符, 不改变工具的输出通道; 并行通道内每行带阶段前缀.
 #>
-function Write-PbiMessage([string]$Message, [string]$Kind = 'Info', [bool]$ErrorStream = ($Kind -eq 'Error')) {
+function Write-PbiMessage([string]$Message, [string]$Kind = 'Info', [bool]$ErrorStream = ($Kind -eq 'Error'), [switch]$Timestamp) {
     $writer = if ($ErrorStream) { [Console]::Error } else { [Console]::Out }
     $redirected = if ($ErrorStream) { [Console]::IsErrorRedirected } else { [Console]::IsOutputRedirected }
     $color = switch ($Kind) { 'Success' { 32 }; 'Warning' { 33 }; 'Error' { 31 }; default { 36 } }
+    if ($Timestamp) {
+        $finishedAt = [DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture)
+        $Message = "[$finishedAt] $Message"
+    }
     if ($script:LinePrefix) { $Message = $script:LinePrefix + [Text.RegularExpressions.Regex]::Replace($Message, '(\r?\n)', '$1' + $script:LinePrefix.Replace('$', '$$')) }
     if (!$redirected -and !$env:NO_COLOR) { $writer.WriteLine("`e[${color}m$Message`e[0m") }
     else { $writer.WriteLine($Message) }
@@ -555,10 +560,11 @@ function Invoke-PbiDocumentationReview([hashtable]$Options) {
 .PARAMETER Options 当前动作参数, 解析时补充范围及配置默认值.
 .PARAMETER AfterCompile 内部构建回调, C# 编译后执行, 不接受为 CLI 参数.
 .PARAMETER BeforeDelivery 内部构建回调, staging 完成清单后、交付前执行, 参数为 staging 路径, 不接受为 CLI 参数.
+.PARAMETER EntryAction 由命令入口直接执行, 完成时输出带时间戳的结果, 包括组合动作.
 .NOTES 工具或依赖资产缺失返回 3; 动作失败保留原退出码, 不隐式还原.
        verifyAndBuild 与 release 在启动任何并行通道、预取或编译前核验工具及含测试项目的还原资产, 前置不足时不启动子进程.
 #>
-function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$AfterCompile, [scriptblock]$BeforeDelivery) {
+function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$AfterCompile, [scriptblock]$BeforeDelivery, [switch]$EntryAction) {
     $Options.Choice = $Name
     $item = Resolve-PbiAction $Options
     Assert-PbiTools $item.Requires
@@ -582,13 +588,13 @@ function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$Afte
         Write-PbiMessage ("开始 $Name" + $(if ($details.Count) { ' (' + ($details -join ', ') + ')' } else { '' }))
     }
     try {
-        if ($item.Name -eq 'registerExternalTool') { Invoke-PbiDevelopmentRegistration $Options; return }
-        if ($item.Name -eq 'cleanExternalTool') { Invoke-PbiDevelopmentCleanup $Options; return }
-        if ($item.Name -in @('checkDocumentation', 'prepareDocumentation', 'mergeDocumentation')) { Invoke-PbiDocumentationReview $Options }
+        if ($item.Name -eq 'registerExternalTool') { Invoke-PbiDevelopmentRegistration $Options }
+        elseif ($item.Name -eq 'cleanExternalTool') { Invoke-PbiDevelopmentCleanup $Options }
+        elseif ($item.Name -in @('checkDocumentation', 'prepareDocumentation', 'mergeDocumentation')) { Invoke-PbiDocumentationReview $Options }
         else { . (Join-Path $PSScriptRoot $item.Script) }
-        if ($leaf) {
+        if ($leaf -or $EntryAction) {
             $completion = if ($Name -eq 'buildC#' -and $AfterCompile) { '构建与打包' } else { $Name }
-            Write-PbiMessage ("完成 $completion ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success'
+            Write-PbiMessage ("完成 $completion ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success' -Timestamp:$EntryAction
         }
     } catch {
         # 保留工具退出码与具体脚本诊断, 嵌套阶段以最先失败的动作为准.
@@ -679,9 +685,10 @@ function Invoke-PbiEntry([object[]]$Arguments, [string]$Action = '', [switch]$La
                 Stop-Pbi 2 "$parameter 必须为有效的文件路径"
             }
         }
-        Invoke-PbiAction $item.Name $options
-        if ($item.Name -eq 'verifyAndBuild') { Write-PbiMessage ("verifyAndBuild 全部通过 ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success' }
-        if ($item.Name -eq 'release') { Write-PbiMessage ("release 全部通过 ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success' }
+        Invoke-PbiAction $item.Name $options -EntryAction
+        if ($item.Name -in @('verifyAndBuild', 'release')) {
+            Write-PbiMessage ("$($item.Name) 全部通过 ({0:N1}s)" -f $timer.Elapsed.TotalSeconds) 'Success' -Timestamp
+        }
         $settled = $true
         return 0
     }
@@ -693,15 +700,15 @@ function Invoke-PbiEntry([object[]]$Arguments, [string]$Action = '', [switch]$La
             $resultAction = if ($_.Exception.Data.Contains('Action')) { [string]$_.Exception.Data['Action'] } else { $laneName }
             Write-PbiLaneResult $laneResult $code $resultAction $_.Exception.Message
         }
-        if ($code -eq 130) { Write-PbiMessage "已取消$failedAction (退出码 130)." 'Info' $true }
-        else { Write-PbiMessage ("执行失败$failedAction (退出码 $code): " + $_.Exception.Message) 'Error' }
+        if ($code -eq 130) { Write-PbiMessage "已取消$failedAction (退出码 130)." 'Info' $true -Timestamp:(!$Lane) }
+        else { Write-PbiMessage ("执行失败$failedAction (退出码 $code): " + $_.Exception.Message) 'Error' -Timestamp:(!$Lane) }
         return $code
     }
     finally {
         try {
             if (!$settled) {
                 if ($laneResult) { Write-PbiLaneResult $laneResult 130 $laneName '已取消' }
-                Write-PbiMessage '已取消 (退出码 130).' 'Info' $true
+                Write-PbiMessage '已取消 (退出码 130).' 'Info' $true -Timestamp:(!$Lane)
             }
         }
         finally {
