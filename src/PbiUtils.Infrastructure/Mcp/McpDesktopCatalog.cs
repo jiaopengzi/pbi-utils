@@ -25,6 +25,10 @@ public static class McpDesktopCatalog
     internal static McpDesktopOperation LocalUdfImageUpload => Operations["udf.localImageSave"];
     internal static McpDesktopOperation LocalUdfImageDiscard => Operations["udf.localImageDiscard"];
 
+    /// <summary>从桌面保存契约读取本地 UDF 标签的写入约束, 供核心 MCP 保存工具复用.</summary>
+    internal static JsonElement LocalUdfSaveTags => Operations["udf.localSave"].InputSchema.GetProperty("properties").GetProperty("definition")
+        .GetProperty("properties").GetProperty("metadata").GetProperty("properties").GetProperty("tags");
+
     /// <summary>查询固定方法; 未声明方法不能经 IPC 执行.</summary>
     public static bool TryGet(string method, out McpDesktopOperation operation) => Operations.TryGetValue(method, out operation!);
 

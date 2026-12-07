@@ -197,6 +197,9 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
     private LocalUdfEntry Write(string? destinationId, StoredEntry? source, LocalUdfDefinition definition, UdfFunction function,
         LocalUdfEntry[]? entries, Action? committing, CancellationToken token)
     {
+        // 标签分隔符只在保存时校验, 让旧清单仍可读取并编辑修正.
+        if (definition.Metadata?.Tags.Contains('\uFF0C') == true)
+            throw new AppException("UDF_LOCAL_TAGS_SEPARATOR_INVALID", "标签请使用英文逗号 (,) 分隔");
         var id = destinationId ?? Guid.NewGuid().ToString("N");
         definition = NormalizeIcon(definition, rejectInvalid: true);
         var plan = LocalUdfReadmeImages.Prepare(_root, id, definition, source?.Entry, source?.ImageHighWater ?? 0, token);

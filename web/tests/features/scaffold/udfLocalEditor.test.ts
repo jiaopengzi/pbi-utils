@@ -307,6 +307,37 @@ it("包清单独立于 Markdown, 隐藏页地址有误时展示该页并阻止�
     }
 })
 
+it("分类标签含中文逗号时定位包清单, 改用英文逗号后方可保存", async () => {
+    const tags = "指标,分类，说明"
+    const message = "请使用英文逗号 (,) 分隔分类标签。"
+    const { wrapper, definition, save } = openEditor({ metadata: { authors: "", description: "", tags } })
+    try {
+        await flushPromises()
+        const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-definition-dialog")!)
+        const manifest = dialog.get(".udf-manifest")
+        expect(manifest.isVisible()).toBe(false)
+        const submit = dialog.get(".el-dialog__footer .el-button--primary")
+        await expectConsoleWarnings([["async-validator:", [message]]], async () => {
+            await submit.trigger("click")
+            await flushPromises()
+            expect(save).not.toHaveBeenCalled()
+        })
+        expect(manifest.isVisible()).toBe(true)
+        const input = manifest.get<HTMLInputElement>(`input[placeholder="${t("scaffold.localTagsHint")}"]`)
+        expect(input.element.value).toBe(tags)
+        const item = input.element.closest(".el-form-item")!
+        await vi.waitFor(() => expect(item.querySelector(".el-form-item__error")?.textContent).toBe(message))
+        await input.setValue("指标,分类,说明")
+        await vi.waitFor(() => expect(item.querySelector(".el-form-item__error")).toBeNull())
+        await submit.trigger("click")
+        await flushPromises()
+        expect(save).toHaveBeenCalledOnce()
+        expect(definition.metadata?.tags).toBe("指标,分类,说明")
+    } finally {
+        wrapper.unmount()
+    }
+})
+
 it("宽幅大 PNG 可预览为默认 /icon.png, 伪装格式保留原图, 可移除, 关闭后丢弃迟到解码", async () => {
     const { wrapper, definition, editor } = openEditor()
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="

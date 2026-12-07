@@ -154,6 +154,7 @@ export const hostMessages: Record<string, string> = {
     "Excel 不支持非有限数值": "Excel does not support non-finite numeric values.",
     "数据超过 Excel 行数、列数或单元格长度上限, 请使用 CSV": "The data exceeds Excel's row, column or cell length limits. Use CSV.",
     "本地函数包图标必须为有效的 PNG 图片": "Choose a valid PNG image for the local package icon.",
+    "标签请使用英文逗号 (,) 分隔": "Separate category tags with a standard comma (,).",
     "编辑本地函数不能修改版本号, 请派生新版本": "Fork a new version to change the version number.",
     派生本地函数时请输入与来源不同的版本号: "Enter a version number different from the source version.",
     "本地函数已存在同名同版本, 请编辑已有版本或使用不同版本号":

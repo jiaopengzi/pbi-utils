@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 本地单函数 TMDL、清单、安装脚本与独立存储目录的真实文件回归.
 
+using System.Text.Json.Nodes;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Udf;
@@ -89,6 +90,53 @@ public sealed class LocalUdfManifestTests : IDisposable
             Assert.Equal("UDF_METADATA_INVALID", error.Code);
         }
         Assert.Empty(await store.ListAsync(default));
+    }
+
+    /// <summary>三个本地保存入口均拒绝全角逗号, 不触发提交或替换原条目.</summary>
+    /// <param name="operation">创建、编辑或派生操作.</param>
+    [Theory]
+    [InlineData("create")]
+    [InlineData("update")]
+    [InlineData("fork")]
+    public async Task RejectsFullwidthTagSeparatorBeforeCommit(string operation)
+    {
+        var store = new LocalUdfStore(root);
+        var original = operation == "create" ? null : await store.CreateAsync(Definition, default);
+        var fork = operation == "fork";
+        var invalid = Definition with
+        {
+            Version = fork ? "1.0.1" : Definition.Version,
+            Metadata = Definition.Metadata! with { Tags = "示例，测试" }
+        };
+        var commits = 0;
+        var error = await Assert.ThrowsAsync<AppException>(() => original is null
+            ? store.CreateAsync(invalid, default, () => commits++)
+            : store.UpdateAsync(original.Id, original.Baseline, invalid, default, () => commits++, fork));
+        Assert.Equal("UDF_LOCAL_TAGS_SEPARATOR_INVALID", error.Code);
+        Assert.Equal(0, commits);
+        var entries = await store.ListAsync(default);
+        if (original is null) Assert.Empty(entries);
+        else Assert.Equal(original.Baseline, Assert.Single(entries).Baseline);
+    }
+
+    /// <summary>存量全角逗号保持可读取, 并可在原标识和已读基线下改为英文分隔符.</summary>
+    [Fact]
+    public async Task ReadsAndRepairsPreviouslySavedFullwidthTags()
+    {
+        var store = new LocalUdfStore(root);
+        var original = await store.CreateAsync(Definition, default);
+        var file = Path.Combine(root, "udf", "local-packages", original.Id + ".json");
+        var saved = JsonNode.Parse(await File.ReadAllTextAsync(file))!;
+        saved["definition"]!["metadata"]!["tags"] = "示例，测试";
+        await File.WriteAllTextAsync(file, saved.ToJsonString());
+
+        var read = Assert.Single(await store.ListAsync(default));
+        Assert.Equal("示例，测试", read.Definition.Metadata!.Tags);
+        Assert.Equal(read.Baseline, (await store.GetAsync(original.Id, default)).Baseline);
+        var corrected = read.Definition with { Metadata = read.Definition.Metadata with { Tags = "示例, 测试" } };
+        var updated = await store.UpdateAsync(read.Id, read.Baseline, corrected, default);
+        Assert.Equal(read.Id, updated.Id);
+        Assert.Equal("示例, 测试", (await store.GetAsync(read.Id, default)).Definition.Metadata!.Tags);
     }
 
     /// <summary>清理本测试唯一的临时用户根.</summary>

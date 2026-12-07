@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : UDF 详情顶部横向元数据与全宽文档, 复用项目主题和共享模态滚动.
+ * Description : UDF 详情元数据与文档阅读排版, 复用项目主题和共享模态滚动.
  */
 .udf-detail-dialog {
     .el-dialog__header {
@@ -58,8 +58,84 @@
         }
     }
     .udf-detail-document {
-        font-size: 14px;
-        line-height: 1.8;
+        // 在容器统一限制阅读宽度, 让段落和代码块共用左右边界.
+        max-inline-size: 960px;
+        margin-inline: auto;
+        padding-block: 4px 16px;
+        .udf-markdown {
+            --markdown-font-size: 16px;
+            --markdown-line-height: 1.75;
+            --markdown-h1-size: 32px;
+            --markdown-h2-size: 24px;
+            --markdown-h2-margin-top: 36px;
+            --markdown-h3-size: 19px;
+            --markdown-block-margin: 18px 0;
+            --markdown-code-padding: 16px 20px;
+
+            :is(h1, h2, h3, h4, h5, h6) {
+                color: var(--el-color-primary);
+            }
+            h2 {
+                padding-block-end: 8px;
+                border-block-end: 1px solid var(--el-border-color-lighter);
+            }
+            li::marker {
+                color: var(--el-color-primary);
+            }
+            blockquote {
+                padding: 12px 16px;
+                border-left-color: var(--brand-accent);
+                border-radius: 0 var(--el-border-radius-base) var(--el-border-radius-base) 0;
+                > :first-child {
+                    margin-block-start: 0;
+                }
+                > :last-child {
+                    margin-block-end: 0;
+                }
+            }
+            :not(pre) > code {
+                color: var(--el-color-primary);
+                background: var(--primary-soft);
+            }
+            pre > code {
+                font-size: 0.875em;
+                line-height: 1.65;
+            }
+            table {
+                inline-size: fit-content;
+                border: 1px solid var(--el-border-color-light);
+                border-radius: var(--el-border-radius-base);
+                border-collapse: separate;
+                border-spacing: 0;
+            }
+            :is(th, td) {
+                min-inline-size: 8ch;
+                padding: 10px 14px;
+                border: 0;
+                border-block-end: 1px solid var(--el-border-color-lighter);
+                font-size: 0.9375em;
+                line-height: 1.55;
+                overflow-wrap: normal;
+                vertical-align: top;
+                &[align="center"] {
+                    text-align: center;
+                }
+                &[align="right"] {
+                    text-align: right;
+                }
+            }
+            th {
+                color: var(--el-color-primary);
+                background: var(--primary-soft);
+            }
+            tbody tr:last-child td {
+                border-block-end: 0;
+            }
+            img {
+                vertical-align: middle;
+                border-radius: var(--el-border-radius-base);
+            }
+        }
     }
     .udf-detail-metadata {
         display: grid;

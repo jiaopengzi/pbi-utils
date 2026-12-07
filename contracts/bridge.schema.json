@@ -3252,8 +3252,10 @@
                         "maxLength": 300
                       },
                       "tags": {
+                        "description": "多个标签使用英文逗号 (,) 分隔。",
                         "type": "string",
-                        "maxLength": 128
+                        "maxLength": 128,
+                        "pattern": "^[^，]*$"
                       },
                       "releaseNotes": {
                         "type": [

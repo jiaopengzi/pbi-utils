@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : Markdown 解析和白名单净化, 禁止原始 HTML 和外部资源, 包详情可显式提供离线静态图片.
+ * Description : Markdown 解析和白名单净化, 受控渲染无属性换行及离线静态图片.
  */
 import { Marked } from "marked"
 import DOMPurify from "dompurify"
@@ -28,7 +28,7 @@ function safeLink(value: string): boolean {
 /** 为一次文档渲染创建独立解析器和标题身份集合, 不让其他文档或消息的重复标题影响本次锚点.
  * @param headingPrefix 调用方的标题锚点前缀, 输出时按属性文本转义.
  * @param images 当前包的离线静态 PNG 映射, 省略时不渲染任何图片.
- * @returns 禁用原始 HTML 和外部媒体的同步解析器; 标题锚点只在当前文档内使用.
+ * @returns 限制原始 HTML 和外部媒体的同步解析器; 标题锚点只在当前文档内使用.
  */
 function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, string>>, imageSources?: string[]): Marked {
     const headings = new Set<string>()
@@ -84,8 +84,11 @@ function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, 
                 headings.add(slug)
                 return `<h${depth} id="${escapeHtml(headingPrefix + slug)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
             },
-            html({ text }) {
-                return htmlImages(text)
+            /** 仅转换完整的无属性换行词元, 兼容文档中的 </br>, 其余 HTML 沿用既有处理. */
+            html(token) {
+                const inRawBlock = "inRawBlock" in token && token.inRawBlock
+                if (!inRawBlock && /^(?:<br\s*\/?>|<\/br\s*>)$/i.test(token.text.trim())) return "<br>"
+                return htmlImages(token.text)
             },
             image({ href, text }) {
                 return image(href, text)

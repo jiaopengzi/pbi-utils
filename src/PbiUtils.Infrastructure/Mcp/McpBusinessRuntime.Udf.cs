@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : MCP 复用完整本地 UDF 目录和精确版本函数存储, 目录刷新和按需图片分别联网.
 
+using System.Text.Json.Nodes;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Udf;
@@ -55,14 +56,24 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => new { discarded = await scaffold.Local.DiscardImageDraftAsync(input, token, CommitLocalWrite) },
             inputSchema: imageDiscard.InputSchema);
         Register<UdfCreateInput>("udf_local_create", "Create one local TMDL UDF version in the user's library. " + McpDesktopCatalog.LocalIconHelp + " Requires --allow-write. Does not modify any model.", true,
-            async (input, token) => await scaffold.Local.CreateAsync(input.Definition, token, CommitLocalWrite));
+            async (input, token) => await scaffold.Local.CreateAsync(input.Definition, token, CommitLocalWrite), describeParameters: DescribeLocalUdfTags);
         Register<UdfUpdateInput>("udf_local_update", "Save against the source ID and baseline. Editing or renaming keeps the version and ID. Set fork=true with a different exact version to preserve the source and create a new ID. Conflicting versions are rejected. Use the returned ID and baseline. " + McpDesktopCatalog.LocalIconHelp + " Requires --allow-write. Does not modify installed model functions.", true,
-            async (input, token) => await scaffold.Local.UpdateAsync(input.Id, input.Baseline, input.Definition, token, CommitLocalWrite, input.Fork));
+            async (input, token) => await scaffold.Local.UpdateAsync(input.Id, input.Baseline, input.Definition, token, CommitLocalWrite, input.Fork),
+            describeParameters: DescribeLocalUdfTags);
         Register<UdfDeleteInput>("udf_local_delete", "Delete one exact local UDF version with a matching baseline. Requires --allow-write and confirm=true. Other versions and installed functions remain.", true,
             async (input, token) => { RequireConfirmation(input.Confirm); await scaffold.Local.DeleteAsync(input.Id, input.Baseline, token, CommitLocalWrite); return new { deleted = true }; });
     }
 
     private sealed record LocalUdfShowInput(string Id, int ImageOffset = 0, bool IncludeReadmeImagePaths = false);
+
+    /// <summary>公开与桌面保存一致的标签分隔符约束, 不改变核心 MCP 其余参数结构.</summary>
+    /// <param name="properties">核心 MCP 保存参数的已生成属性 schema.</param>
+    private static void DescribeLocalUdfTags(JsonNode properties)
+    {
+        var tags = properties["definition"]!["properties"]!["metadata"]!["properties"]!["tags"]!;
+        tags["pattern"] = McpDesktopCatalog.LocalUdfSaveTags.GetProperty("pattern").GetString();
+        tags["description"] = "Separate manifest tags with ASCII commas (,).";
+    }
 
     /// <summary>从已登记来源取得完整目录能力; 未支持时明确失败, 不隐式切换来源.</summary>
     private async Task<IUdfCatalogProvider> CatalogAsync(string source, string? baseline, CancellationToken token)

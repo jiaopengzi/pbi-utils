@@ -55,6 +55,33 @@ it("包文档仅用已缓存的 PNG 替换 HTML 与 Markdown 图片, 丢弃原�
     wrapper.unmount()
 })
 
+it.each(["<br>", "<br/>", "<BR />", "</br>"])("说明中的无属性换行标签在图片后、行内和独占段落时渲染为换行: %s", (tag) => {
+    const png = "data:image/png;base64,iVBORw0KGgo="
+    const source = `<img src="chart.png" alt="Chart" />${tag}\n\nBefore${tag}After\n\n${tag}`
+    const wrapper = mount(UdfMarkdown, { props: { source, images: { "chart.png": png } } })
+    const breaks = wrapper.findAll("br")
+    expect(breaks).toHaveLength(3)
+    expect(wrapper.get("img").attributes("src")).toBe(png)
+    expect(wrapper.get("img + br").element).toBe(breaks[0]!.element)
+    expect(breaks[1]!.element.previousSibling?.textContent).toBe("Before")
+    expect(breaks[1]!.element.nextSibling?.textContent).toBe("After")
+    expect(wrapper.text()).not.toContain(tag)
+    wrapper.unmount()
+})
+
+it("代码、注释与带属性的原始 HTML 保留换行标签字面量", () => {
+    const node = documentFor(
+        "`</br>`\n\n```html\n<br />\n```\n\nBefore <pre><br></pre> after\n\n<!-- <br> -->\n\nBefore <br onclick='alert(1)'> after\n\n&lt;br&gt;",
+    )
+    expect(node.querySelector("br, [onclick]")).toBeNull()
+    expect(node.querySelector("p code")?.textContent).toBe("</br>")
+    expect(node.querySelector("pre code")?.textContent).toBe("<br />\n")
+    expect(node.textContent).toContain("<pre><br></pre>")
+    expect(node.textContent).toContain("<!-- <br> -->")
+    expect(node.textContent).toContain("<br onclick='alert(1)'>")
+    expect(node.textContent?.trimEnd().endsWith("<br>")).toBe(true)
+})
+
 it("本地说明按需查找编号及旧相对 PNG, 粘贴回执仅接受规范编号", () => {
     const version = "1.0.0-rc.1+build.5"
     const folder = "images/Local.Example-" + version + "/"

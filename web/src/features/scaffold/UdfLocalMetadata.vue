@@ -21,6 +21,11 @@ const invalidIcon = ref(false)
 const reading = ref(false)
 let reader: FileReader | undefined
 
+/** 分类标签使用英文逗号分隔, 提示用户修正全角逗号并保留草稿原文. */
+const tagsRule: FormItemRule = {
+    validator: (_rule, value: string | null) => !value?.includes("，") || new Error(t("scaffold.localTagsSeparator")),
+}
+
 /** 清单只接受可选的完整 HTTP(S) 地址, 不解析为可执行链接. */
 const urlRule: FormItemRule = {
     validator: (_rule, value: string | null) => {
@@ -77,7 +82,7 @@ onBeforeUnmount(() => {
         <el-form-item :label="t('scaffold.authors')" prop="metadata.authors">
             <el-input v-model="metadata.authors" :maxlength="128" :placeholder="t('scaffold.localAuthorsHint')" show-word-limit />
         </el-form-item>
-        <el-form-item :label="t('scaffold.categoryTags')" prop="metadata.tags">
+        <el-form-item :label="t('scaffold.categoryTags')" prop="metadata.tags" :rules="tagsRule">
             <el-input v-model="metadata.tags" :maxlength="128" :placeholder="t('scaffold.localTagsHint')" show-word-limit />
         </el-form-item>
         <el-form-item class="wide" :label="t('scaffold.localSummary')" prop="metadata.description">

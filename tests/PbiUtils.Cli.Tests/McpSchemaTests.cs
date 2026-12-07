@@ -133,6 +133,28 @@ public sealed class McpSchemaTests : IDisposable
         Assert.True(JsonElement.DeepEquals(dependent, discard.GetProperty("dependentRequired")));
     }
 
+    /// <summary>桌面与核心 UDF 写入工具均公开相同的标签分隔符约束.</summary>
+    [Fact]
+    public async Task LocalUdfSaveToolsPublishTheSameTagsPattern()
+    {
+        await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance);
+        var desktopParams = runtime.Tools.Single(tool => tool.Name == "desktop_udf_localSave").InputSchema
+            .GetProperty("properties").GetProperty("parameters");
+        var desktopTags = Tags(desktopParams);
+        Assert.Equal("^[^，]*$", desktopTags.GetProperty("pattern").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(desktopTags.GetProperty("description").GetString()));
+        foreach (var name in new[] { "udf_local_create", "udf_local_update" })
+        {
+            var tags = Tags(runtime.Tools.Single(tool => tool.Name == name).InputSchema);
+            Assert.True(JsonElement.DeepEquals(desktopTags.GetProperty("pattern"), tags.GetProperty("pattern")));
+            Assert.False(string.IsNullOrWhiteSpace(tags.GetProperty("description").GetString()));
+        }
+
+        // 从各工具实际公开的参数 schema 读取标签字段.
+        static JsonElement Tags(JsonElement schema) => schema.GetProperty("properties").GetProperty("definition").GetProperty("properties")
+            .GetProperty("metadata").GetProperty("properties").GetProperty("tags");
+    }
+
     /// <summary>发现仅公开当前期间选项, 创建与修改工程时仍可设置辅助 Unit 计算组的匹配标记.</summary>
     [Fact]
     public async Task PeriodSchemasOnlyExposeCurrentOptions()
