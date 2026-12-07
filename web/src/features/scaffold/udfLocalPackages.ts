@@ -7,6 +7,12 @@
  */
 import type { LocalUdfEntry } from "./contracts"
 import { latestStableUdfVersion, sortUdfVersions } from "./udfVersions"
+
+/** 核验本地函数名及包标识符的宿主允许格式, 不改写原始名称. */
+export function isUdfPackageIdentifier(value: string): boolean {
+    return value === value.trim() && /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/u.test(value)
+}
+
 /** 逻辑包仅影响展示与当前tag选择, 不替代宿主精确版本ID. */
 export interface LocalUdfPackage {
     key: string

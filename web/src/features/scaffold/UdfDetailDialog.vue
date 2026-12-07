@@ -37,8 +37,8 @@ const { t } = useI18n()
                     <div class="udf-detail-meta-item">
                         <dt>{{ t("scaffold.packageVersion") }}</dt>
                         <dd>
-                            <el-tag effect="plain">{{ version }}</el-tag
-                            ><span class="muted">{{ t("scaffold.packageFunctionCount", { count: count ?? 0 }) }}</span>
+                            <slot name="version"><el-tag effect="plain">{{ version }}</el-tag></slot>
+                            <span class="muted">{{ t("scaffold.packageFunctionCount", { count: count ?? 0 }) }}</span>
                         </dd>
                     </div>
 

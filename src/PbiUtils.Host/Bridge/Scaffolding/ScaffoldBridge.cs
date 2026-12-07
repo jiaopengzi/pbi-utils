@@ -176,6 +176,8 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                 case "udf.localList":
                 case "udf.localGet":
                 case "udf.localSave":
+                case "udf.localImageSave":
+                case "udf.localImageDiscard":
                 case "udf.localDelete":
                     return await udfManagement.HandleAsync(method, parameters, () => { EnsureCurrent(epoch); committing?.Invoke(); }, token);
                 default: throw Unsupported();

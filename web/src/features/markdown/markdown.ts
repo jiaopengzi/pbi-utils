@@ -30,14 +30,22 @@ function safeLink(value: string): boolean {
  * @param images 当前包的离线静态 PNG 映射, 省略时不渲染任何图片.
  * @returns 禁用原始 HTML 和外部媒体的同步解析器; 标题锚点只在当前文档内使用.
  */
-function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, string>>): Marked {
+function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, string>>, imageSources?: string[]): Marked {
     const headings = new Set<string>()
     let remaining = 4 * 1024 * 1024
     /** 只从宿主交付的本包映射取静态 PNG, 限制重复引用放大的 HTML, 缺图保留说明. */
     function image(source: string, alt: string): string {
         const data = images?.[source]
-        if (typeof data !== "string" || data.length > remaining || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(data))
+        if (
+            typeof data !== "string" ||
+            data.length > (imageSources ? 2_796_226 : remaining) ||
+            !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(data)
+        )
             return escapeHtml(alt)
+        if (imageSources) {
+            const index = imageSources.push(data) - 1
+            return `<img data-markdown-image="${index}" alt="${escapeHtml(alt)}" loading="lazy">`
+        }
         remaining -= data.length
         return '<img src="' + data + '" alt="' + escapeHtml(alt) + '" loading="lazy">'
     }
@@ -98,10 +106,16 @@ function createMarkdown(headingPrefix: string, images?: Readonly<Record<string, 
  * @param source AI 回复、README 或函数说明原文, 可以是尚未闭合的流式 Markdown 片段.
  * @param headingPrefix 标题锚点前缀, 供当前显示组件隔离局部标题查找.
  * @param images 可选的已核验包图片映射, 缺图只保留说明.
+ * @param imageSources 分批读取时收集已核验图片地址, HTML 仅输出可绑定到地址的索引.
  * @returns 净化的排版与离线图片, 不执行原始标签或加载外部媒体.
  */
-export function renderMarkdown(source: string, headingPrefix = "markdown-heading-", images?: Readonly<Record<string, string>>): string {
-    const html = createMarkdown(headingPrefix, images).parse(source, { async: false })
+export function renderMarkdown(
+    source: string,
+    headingPrefix = "markdown-heading-",
+    images?: Readonly<Record<string, string>>,
+    imageSources?: string[],
+): string {
+    const html = createMarkdown(headingPrefix, images, imageSources).parse(source, { async: false })
     return DOMPurify.sanitize(html, {
         ALLOWED_TAGS: [
             "p",
@@ -131,7 +145,17 @@ export function renderMarkdown(source: string, headingPrefix = "markdown-heading
             "a",
             ...(images ? ["img"] : []),
         ],
-        ALLOWED_ATTR: ["href", "title", "rel", "class", "start", "align", "id", ...(images ? ["src", "alt", "loading"] : [])],
+        ALLOWED_ATTR: [
+            "href",
+            "title",
+            "rel",
+            "class",
+            "start",
+            "align",
+            "id",
+            ...(images ? ["src", "alt", "loading"] : []),
+            ...(imageSources ? ["data-markdown-image"] : []),
+        ],
         ALLOW_DATA_ATTR: false,
         ALLOW_ARIA_ATTR: false,
     })

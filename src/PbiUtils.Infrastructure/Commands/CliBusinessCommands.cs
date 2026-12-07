@@ -31,6 +31,8 @@ public static class CliBusinessCommands
         ("udf", "local", "create") => "udf_local_create",
         ("udf", "local", "update") => "udf_local_update",
         ("udf", "local", "delete") => "udf_local_delete",
+        ("udf", "local", "image-save") => "udf_local_image_save",
+        ("udf", "local", "image-discard") => "udf_local_image_discard",
         _ => null
     };
 

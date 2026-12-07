@@ -33,7 +33,7 @@
     .udf-definition-editors {
         position: relative;
         .tabs {
-            margin: 0 130px 0 0;
+            margin: 0 68px 0 0;
         }
     }
     &:not(.is-fullscreen) .udf-definition-editors .el-form-item__label {
@@ -43,12 +43,19 @@
         overflow: hidden;
         clip-path: inset(50%);
     }
-    .udf-expand {
+    .udf-editor-tools {
         position: absolute;
         right: 0;
-        top: 8px;
+        top: 6px;
         z-index: 1;
-        height: 24px;
+        display: flex;
+        gap: 4px;
+        .el-button {
+            width: 28px;
+            height: 28px;
+            margin: 0;
+            padding: 0;
+        }
     }
     .udf-definition-dependencies {
         border-top: 1px solid var(--border);
@@ -68,7 +75,7 @@
     }
     &.is-fullscreen {
         max-height: 100dvh;
-        .udf-expand {
+        .udf-editor-tools {
             top: 0;
         }
         .el-dialog__body,

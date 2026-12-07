@@ -5,6 +5,7 @@
 // Description : 函数包只读查询及稳定 ID 和基线绑定的本地函数管理命令.
 
 using PbiUtils.Application.Udf;
+using System.Globalization;
 using PbiUtils.Core;
 using Microsoft.Extensions.Logging;
 using PbiUtils.Infrastructure;
@@ -47,19 +48,42 @@ internal static class UdfCommands
             var package = await provider.GetAsync(CommandInput.Required(options, "--package"), CommandInput.Required(options, "--version"), token);
             return new { package = await provider.WithDocumentationAsync(package, source, options.ContainsKey("--readme-images"), token) };
         }
-        if (args[1] != "local" || action is not ("list" or "show" or "create" or "update" or "delete")) throw CommandInput.Invalid();
+        if (args[1] != "local" || action is not ("list" or "show" or "create" or "update" or "delete" or "image-save" or "image-discard")) throw CommandInput.Invalid();
         string[] valueNames = action switch
         {
             "list" => [],
-            "show" => ["--id"],
-            "create" => ["--request"],
+            "show" => ["--id", "--image-offset"],
+            "create" or "image-save" or "image-discard" => ["--request"],
             "update" => ["--id", "--baseline", "--request"],
             _ => ["--id", "--baseline"]
         };
-        var values = CommandInput.Options(args, 3, valueNames, action switch { "delete" => ["--confirm"], "update" => ["--fork"], _ => [] });
+        var values = CommandInput.Options(args, 3, valueNames, action switch
+        {
+            "delete" => ["--confirm"],
+            "update" => ["--fork"],
+            "show" => ["--readme-image-paths"],
+            _ => []
+        });
         var store = new LocalUdfStore(userRoot);
         if (action == "list") return new { items = await store.ListAsync(token) };
-        if (action == "show") return LocalUdfStore.WithInstallTmdl(await store.GetAsync(CommandInput.Required(values, "--id"), token));
+        if (action == "show")
+        {
+            var offset = 0;
+            if (values.GetValueOrDefault("--image-offset") is { } input &&
+                !int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out offset)) throw CommandInput.Invalid();
+            return LocalUdfStore.WithInstallTmdl(await store.GetWithReadmeImagesAsync(CommandInput.Required(values, "--id"), token,
+                offset, values.ContainsKey("--readme-image-paths")));
+        }
+        if (action == "image-save")
+        {
+            var image = await CommandInput.RequestAsync<LocalUdfImageUpload>(CommandInput.Required(values, "--request"), token);
+            return await store.SaveImageAsync(image, token, committing);
+        }
+        if (action == "image-discard")
+        {
+            var draft = await CommandInput.RequestAsync<LocalUdfImageDraftDiscard>(CommandInput.Required(values, "--request"), token);
+            return new { discarded = await store.DiscardImageDraftAsync(draft, token, committing) };
+        }
         if (action == "create") return await store.CreateAsync(await CommandInput.RequestAsync<LocalUdfDefinition>(CommandInput.Required(values, "--request"), token), token, committing);
         if (action == "update") return await store.UpdateAsync(CommandInput.Required(values, "--id"), CommandInput.Required(values, "--baseline"),
             await CommandInput.RequestAsync<LocalUdfDefinition>(CommandInput.Required(values, "--request"), token), token, committing, values.ContainsKey("--fork"));

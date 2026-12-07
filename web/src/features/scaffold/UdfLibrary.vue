@@ -192,12 +192,15 @@ onMounted(async () => {
                         :disabled="locked"
                         :busy="busy"
                         :operation-locked="operationLocked || busy"
+                        :version-locked="state.tagPickerOpen.value || state.uncertain.value"
                         @select="local.toggleLocal"
                         @versions="local.openTags"
+                        @detail-versions="local.openTags($event, true)"
                         @select-page="local.selectPage"
                         @edit="local.edit"
                         @create="local.edit()"
                         :read-install-tmdl="local.readInstallTmdl"
+                        :read-detail="local.readDetail"
                         @delete="local.confirmRemoval"
                     />
                 </section>
@@ -226,6 +229,8 @@ onMounted(async () => {
         :details="state.detail.value"
         :readme-images="state.detailImages.value"
         :busy="busy"
+        :choose-version="catalog.openDetailTags"
+        :version-locked="state.tagPickerOpen.value || state.uncertain.value"
         :read-install-tmdl="catalog.readInstallTmdl"
     />
     <UdfTagDialog :state="state" :catalog="catalog" :local="local" :browse-only="browseOnly" />

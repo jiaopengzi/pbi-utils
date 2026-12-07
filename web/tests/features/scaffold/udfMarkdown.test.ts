@@ -9,6 +9,7 @@ import { expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
 import { renderMarkdown } from "@/features/markdown/markdown"
 import UdfMarkdown from "@/features/scaffold/UdfMarkdown.vue"
+import { hasLocalReadmeImage, isLocalReadmeImagePath } from "@/features/scaffold/udfReadmeImage"
 
 /** 将已净化文档放入隔离节点, 仅检查输出语义, 不触发真实导航或网络. */
 function documentFor(source: string): HTMLDivElement {
@@ -52,6 +53,25 @@ it("包文档仅用已缓存的 PNG 替换 HTML 与 Markdown 图片, 丢弃原�
     expect(wrapper.text()).toContain("Unknown")
     expect(wrapper.find("code").text()).toContain("<img")
     wrapper.unmount()
+})
+
+it("本地说明按需查找编号及旧相对 PNG, 粘贴回执仅接受规范编号", () => {
+    const version = "1.0.0-rc.1+build.5"
+    const folder = "images/Local.Example-" + version + "/"
+    expect(hasLocalReadmeImage("![](" + folder + "001.png)")).toBe(true)
+    expect(hasLocalReadmeImage("![][chart]\n\n[chart]: " + folder + "001.png")).toBe(true)
+    expect(hasLocalReadmeImage("![](images/001.png)")).toBe(true)
+    expect(hasLocalReadmeImage("![][chart]\n\n[chart]: images/001.png")).toBe(true)
+    expect(hasLocalReadmeImage('<img src="chart.png">')).toBe(true)
+    expect(hasLocalReadmeImage("![](images/" + "a".repeat(64) + ".png)")).toBe(true)
+    expect(hasLocalReadmeImage("[link](images/001.png) ![](../secret.png) ![](https://example.com/a.png)")).toBe(false)
+    const valid = (path: string) => isLocalReadmeImagePath(path, "Local.Example", version)
+    expect(valid(folder + "1000.png")).toBe(true)
+    expect(valid("images/001.png")).toBe(false)
+    expect(valid("images/Local.Other-1.0.0-rc.1+build.5/001.png")).toBe(false)
+    for (const file of ["000.png", "0001.png", "2147483648.png", "chart.png", "001.png\n"]) {
+        expect(valid(folder + file)).toBe(false)
+    }
 })
 
 it.each([

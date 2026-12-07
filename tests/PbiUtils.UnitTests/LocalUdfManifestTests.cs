@@ -34,7 +34,7 @@ public sealed class LocalUdfManifestTests : IDisposable
         Assert.Equal(created.Id, read.Id);
         Assert.Equal(created.Baseline, read.Baseline);
         Assert.NotNull(read.UpdatedAt);
-        Assert.Equivalent(Definition, read.Definition, strict: true);
+        Assert.Equivalent(Definition with { Metadata = Definition.Metadata! with { Icon = "/icon.png" } }, read.Definition, strict: true);
         Assert.Equal("Model description", read.Function!.Description);
         Assert.Equal("Original", read.Function.Annotations["ExampleKey"]);
         Assert.Equal("() => 1", read.Function.Expression);

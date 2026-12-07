@@ -38,7 +38,8 @@ import {
 import { codeLanguage, normalizeLanguage } from "./codeLanguages"
 import { codeHighlighter } from "./codeTheme"
 import { editorPhrases } from "./editorPhrases"
-import { detectSeparator, sourceText, editorText, replacement, boundedComposition } from "./editorText"
+import { detectSeparator, sourceText, editorText, replacement, patchedReplacement, boundedComposition } from "./editorText"
+import type { EditorTextPatch } from "./editorText"
 
 /** 原文由父级拥有; 语言配置只负责本地高亮, 格式化结果由父级回填. */
 const { locale, t } = useI18n()
@@ -52,6 +53,7 @@ const props = withDefaults(
         maxlength?: number | null
         placeholder?: string
         submitMode?: "enter" | "ctrl-enter"
+        externalPatch?: (source: string) => EditorTextPatch | undefined
     }>(),
     {
         language: "dax",
@@ -110,12 +112,22 @@ function submitKey(event: KeyboardEvent, editor: EditorView): boolean {
 function focus(): void {
     view?.focus()
 }
-/** 将混合剪贴板中的文字插入当前选区, 复用权限、长度与撤销约束; 禁用或组合输入时不修改. */
-function insertText(text: string): void {
-    if (!view || props.disabled || props.readonly || composing.value || !text) return
-    view.dispatch({ ...view.state.replaceSelection(sourceText(text)), userEvent: "input.paste", scrollIntoView: true })
+/** 将文字插入当前选区, 返回交易是否实际改写文档. */
+function insertText(text: string): boolean {
+    return prepareTextInsertion()(text)
 }
-defineExpose({ focus, insertText })
+
+/** 冻结当前选区供异步动作插入; 文档变更、卸载或输入被锁定时返回 false. */
+function prepareTextInsertion(): (text: string) => boolean {
+    const editor = view
+    const start = editor?.state
+    return (text) => {
+        if (!editor || !start || editor !== view || start.doc !== editor.state.doc || props.disabled || props.readonly || composing.value || !text) return false
+        editor.dispatch({ ...start.replaceSelection(sourceText(text)), userEvent: "input.paste", scrollIntoView: true })
+        return start.doc !== editor.state.doc
+    }
+}
+defineExpose({ focus, insertText, prepareTextInsertion })
 
 /** 将可撤销的分隔符效果映射到静态配置, 历史恢复也经过这一扩展器. */
 function updateSeparator(transaction: Transaction) {
@@ -148,12 +160,15 @@ function maximumLength() {
     return Number.isFinite(props.maxlength) ? Math.max(0, Math.floor(props.maxlength)) : 30000
 }
 
-/** 将后端格式化或父级替换作为独立撤销步骤回填, 相同回显不会新增交易. */
+/** 将父级回填作为独立撤销步骤; 已知范围时保留其间的选区, 相同回显不产生交易. */
 function applyExternal(value: string) {
-    if (!view || editorText(view.state) === value) return
+    if (!view) return
+    const current = editorText(view.state)
+    if (current === value) return
     const separator = detectSeparator(value, view.state.lineBreak)
+    const patch = patchedReplacement(view.state, value, props.externalPatch?.(current))
     view.dispatch({
-        changes: replacement(view.state, value),
+        changes: patch ?? replacement(view.state, value),
         effects: separator !== view.state.lineBreak ? separatorEffect.of(separator) : [],
         annotations: [externalUpdate.of(true), isolateHistory.of("full")],
         userEvent: "input.external",

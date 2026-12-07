@@ -88,6 +88,8 @@
         "udf.localList",
         "udf.localGet",
         "udf.localSave",
+        "udf.localImageSave",
+        "udf.localImageDiscard",
         "udf.localDelete",
         "udf.sources",
         "udf.daxlibPolicySave",
@@ -3051,6 +3053,17 @@
               "includeInstallTmdl": {
                 "type": "boolean"
               },
+              "includeReadmeImages": {
+                "type": "boolean"
+              },
+              "includeReadmeImagePaths": {
+                "type": "boolean"
+              },
+              "imageOffset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
               "id": {
                 "type": "string",
                 "minLength": 1,
@@ -3060,6 +3073,104 @@
             "required": [
               "id"
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
+            "const": "udf.localImageSave"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "description": "上传本地 UDF 草稿的静态 PNG，图片不超过 2 MiB。提供目标函数名与精确版本，编辑或派生时另提供来源 ID 和基线。返回 images/<函数名>-<精确版本>/001.png 形式的 path，保存函数时填入同一个 imageDraftId。",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "dataUrl": {
+                "type": "string",
+                "pattern": "^data:image/png;base64,[A-Za-z0-9+/]+={0,2}$",
+                "maxLength": 2796226
+              },
+              "requireExistingDraft": {
+                "type": "boolean"
+              },
+              "draftId": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "baseline": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "dataUrl",
+              "draftId",
+              "name",
+              "version"
+            ],
+            "dependentRequired": {
+              "id": ["baseline"],
+              "baseline": ["id"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
+            "const": "udf.localImageDiscard"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "description": "回收精确草稿的暂存图片。编辑或派生草稿须提供上传时的来源 ID 和基线。",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "draftId": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "baseline": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": ["draftId"],
+            "dependentRequired": {
+              "id": ["baseline"],
+              "baseline": ["id"]
+            }
           }
         }
       }
@@ -3120,6 +3231,11 @@
                     "maxLength": 8192,
                     "type": "string"
                   },
+                  "imageDraftId": {
+                    "description": "本次保存使用的说明图片草稿标识。",
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$"
+                  },
                   "metadata": {
                     "type": [
                       "object",
@@ -3161,13 +3277,17 @@
                         "maxLength": 256
                       },
                       "iconDataUrl": {
-                        "description": "本地静态 PNG 或自包含 UTF-8 静态 SVG 的 Base64 数据地址。原始图标不超过 16 KiB，显式宽高各不超过 512 像素。SVG 可仅指定 viewBox。仅用于图片显示。",
+                        "description": "本地 PNG 图标的 Base64 数据地址。受应用的通用消息大小预算约束。",
                         "type": [
                           "string",
                           "null"
                         ],
-                        "pattern": "^(?:data:image/(?:png|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2})?$",
-                        "maxLength": 21874
+                        "pattern": "^(?:data:image/png;base64,[A-Za-z0-9+/]+={0,2})?$"
+                      },
+                      "icon": {
+                        "description": "保存 PNG 图标时使用的包内路径。",
+                        "enum": ["/icon.png", null],
+                        "default": "/icon.png"
                       }
                     },
                     "required": [

@@ -1,0 +1,10 @@
+<!--
+ * FilePath    : pbi-utils\web\public\icons\shrink-editor.svg
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 编辑器退出全屏操作的四角图标.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
+</svg>

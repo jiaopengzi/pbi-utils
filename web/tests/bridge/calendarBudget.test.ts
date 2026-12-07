@@ -19,6 +19,15 @@ it("仅精确日期预览方法允许有界calendar分段大包, 目标和语言
     expect(calendarEnvelopeAllowed("calendar.preview", params, 4 * 1024 * 1024 + 1)).toBe(false)
 })
 
+it("仅本地 UDF 图片上传可从普通预算扣除有界的图片字符串", () => {
+    const params = { dataUrl: "data:image/png;base64," + "A".repeat(96 * 1024), draftId: "abcd".repeat(8), name: "Local.Doc", version: "1.0.0" }
+    const size = new TextEncoder().encode(JSON.stringify({ method: "udf.localImageSave", params })).length
+    expect(calendarEnvelopeAllowed("udf.localImageSave", params, size)).toBe(true)
+    expect(calendarEnvelopeAllowed("udf.localDelete", params, size)).toBe(false)
+    expect(calendarEnvelopeAllowed("udf.localImageSave", { ...params, extra: "x".repeat(65536) }, size + 65536)).toBe(false)
+    expect(calendarEnvelopeAllowed("udf.localImageSave", params, 4 * 1024 * 1024 + 1)).toBe(false)
+})
+
 /** 即时响应实际客户端的传输, 返回已经发送的消息. */
 function harness() {
     let receive: (event: MessageEvent) => void = vi.fn()

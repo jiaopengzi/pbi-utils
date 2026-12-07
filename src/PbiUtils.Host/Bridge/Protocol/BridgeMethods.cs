@@ -107,6 +107,8 @@ public static class BridgeMethods
         { "udf.localList", BridgeDomain.Scaffolding },
         { "udf.localGet", BridgeDomain.Scaffolding },
         { "udf.localSave", BridgeDomain.Scaffolding },
+        { "udf.localImageSave", BridgeDomain.Scaffolding },
+        { "udf.localImageDiscard", BridgeDomain.Scaffolding },
         { "udf.localDelete", BridgeDomain.Scaffolding },
     };
 

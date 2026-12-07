@@ -13,6 +13,7 @@ import { EditorView } from "@codemirror/view"
 import { openSearchPanel, getSearchQuery, SearchQuery, setSearchQuery } from "@codemirror/search"
 import { setLocale } from "@/i18n"
 import CodeEditor from "@/features/code/CodeEditor.vue"
+import type { EditorTextPatch } from "@/features/code/editorText"
 
 const mounted: VueWrapper[] = []
 
@@ -27,6 +28,7 @@ function createEditor(props: {
     rows?: number
     submitMode?: "enter" | "ctrl-enter"
     placeholder?: string
+    externalPatch?: (source: string) => EditorTextPatch | undefined
 }) {
     const wrapper = mount(CodeEditor, { props, attachTo: document.body })
     mounted.push(wrapper)
@@ -34,6 +36,49 @@ function createEditor(props: {
     if (!view) throw new Error("CodeMirror 视图未挂载")
     return { wrapper, view }
 }
+
+it("精确外部替换保留图片链接之间的选区和用户自己的撤销步骤", async () => {
+    const original = "![](old/001.png)\r\n备注\r\n![](old/002.png)"
+    const prefix = "renamed/version/"
+    const { wrapper, view } = createEditor({
+        modelValue: original,
+        language: "markdown",
+        externalPatch: (source) => ({
+            source,
+            target: source.replaceAll("old/", prefix),
+            changes: [...source.matchAll(/old\//gu)].map(({ index }) => ({ from: index, to: index + 4, insert: prefix })),
+        }),
+    })
+    const note = view.state.doc.toString().indexOf("备注")
+    view.dispatch({ changes: { from: note, insert: "我的" }, selection: { anchor: note + 1, head: note + 3 }, userEvent: "input" })
+    const edited = text(view)
+    await wrapper.setProps({ modelValue: edited.replaceAll("old/", prefix) })
+    expect(view.state.selection.main).toMatchObject({ anchor: note + 1 + prefix.length - 4, head: note + 3 + prefix.length - 4 })
+    expect(undoDepth(view.state)).toBe(2)
+    expect(undo(view)).toBe(true)
+    expect(text(view)).toBe(edited)
+    expect(undo(view)).toBe(true)
+    expect(text(view)).toBe(original)
+})
+
+it("精确外部路径替换后仍能撤销整次图片粘贴", async () => {
+    const old = "old/001.png"
+    const next = "new-version/001.png"
+    const { wrapper, view } = createEditor({
+        modelValue: "# 说明\n",
+        language: "markdown",
+        externalPatch: (source) => {
+            const from = source.indexOf(old)
+            return from < 0 ? undefined : { source, target: source.replace(old, next), changes: [{ from, to: from + old.length, insert: next }] }
+        },
+    })
+    view.dispatch({ changes: { from: view.state.doc.length, insert: `![](${old})` }, userEvent: "input.paste" })
+    await wrapper.setProps({ modelValue: `# 说明\n![](${next})` })
+    expect(undo(view)).toBe(true)
+    expect(text(view)).toBe(`# 说明\n![](${old})`)
+    expect(undo(view)).toBe(true)
+    expect(text(view)).toBe("# 说明\n")
+})
 
 it("Markdown 发送快捷键在默认换行之前处理, 组合输入和长按不提交, 普通编辑仍可撤销", async () => {
     const { wrapper, view } = createEditor({ modelValue: "草稿", language: "markdown", submitMode: "ctrl-enter", placeholder: "输入内容" })

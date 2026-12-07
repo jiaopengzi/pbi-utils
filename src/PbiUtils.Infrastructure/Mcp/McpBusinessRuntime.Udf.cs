@@ -43,8 +43,17 @@ public sealed partial class McpBusinessRuntime
             });
         Register<EmptyInput>("udf_local_list", "List local custom UDF versions and their storage baselines.", false,
             async (_, token) => new { items = await scaffold.Local.ListAsync(token) });
-        Register<IdInput>("udf_local_show", "Read one local function by exact ID, including its TMDL installation script.", false,
-            async (input, token) => LocalUdfStore.WithInstallTmdl(await scaffold.Local.GetAsync(input.Id, token)));
+        Register<LocalUdfShowInput>("udf_local_show", "Read one local function by exact ID with its installation TMDL and a batch of referenced Markdown PNGs. Use readmeImageNextOffset as imageOffset for the next batch and check the returned baseline. Set includeReadmeImagePaths to map verified links to their saved PNG file names.", false,
+            async (input, token) => LocalUdfStore.WithInstallTmdl(await scaffold.Local.GetWithReadmeImagesAsync(input.Id, token,
+                input.ImageOffset, input.IncludeReadmeImagePaths)));
+        var imageUpload = McpDesktopCatalog.LocalUdfImageUpload;
+        Register<LocalUdfImageUpload>("udf_local_image_save", imageUpload.Description, true,
+            async (input, token) => await scaffold.Local.SaveImageAsync(input, token, CommitLocalWrite),
+            inputSchema: imageUpload.InputSchema);
+        var imageDiscard = McpDesktopCatalog.LocalUdfImageDiscard;
+        Register<LocalUdfImageDraftDiscard>("udf_local_image_discard", imageDiscard.Description, true,
+            async (input, token) => new { discarded = await scaffold.Local.DiscardImageDraftAsync(input, token, CommitLocalWrite) },
+            inputSchema: imageDiscard.InputSchema);
         Register<UdfCreateInput>("udf_local_create", "Create one local TMDL UDF version in the user's library. " + McpDesktopCatalog.LocalIconHelp + " Requires --allow-write. Does not modify any model.", true,
             async (input, token) => await scaffold.Local.CreateAsync(input.Definition, token, CommitLocalWrite));
         Register<UdfUpdateInput>("udf_local_update", "Save against the source ID and baseline. Editing or renaming keeps the version and ID. Set fork=true with a different exact version to preserve the source and create a new ID. Conflicting versions are rejected. Use the returned ID and baseline. " + McpDesktopCatalog.LocalIconHelp + " Requires --allow-write. Does not modify installed model functions.", true,
@@ -52,6 +61,8 @@ public sealed partial class McpBusinessRuntime
         Register<UdfDeleteInput>("udf_local_delete", "Delete one exact local UDF version with a matching baseline. Requires --allow-write and confirm=true. Other versions and installed functions remain.", true,
             async (input, token) => { RequireConfirmation(input.Confirm); await scaffold.Local.DeleteAsync(input.Id, input.Baseline, token, CommitLocalWrite); return new { deleted = true }; });
     }
+
+    private sealed record LocalUdfShowInput(string Id, int ImageOffset = 0, bool IncludeReadmeImagePaths = false);
 
     /// <summary>从已登记来源取得完整目录能力; 未支持时明确失败, 不隐式切换来源.</summary>
     private async Task<IUdfCatalogProvider> CatalogAsync(string source, string? baseline, CancellationToken token)

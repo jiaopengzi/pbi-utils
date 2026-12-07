@@ -3,13 +3,13 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 本地函数清单字段与用户选取的有界 PNG 或 SVG 图标.
+ * Description : 本地函数清单字段与用户选取的 PNG 图标.
 -->
 <script setup lang="ts">
 import { onBeforeUnmount, ref, useTemplateRef } from "vue"
 import type { FormItemRule } from "element-plus"
 import { useI18n } from "@/composables/i18n/useI18n"
-import { isLocalIconDataUrl, localIconDataUrl, localIconMaxBytes } from "./udfLocalIcon"
+import { isLocalIconDataUrl, localIconDataUrl } from "./udfLocalIcon"
 import type { LocalUdfDefinition } from "./contracts"
 
 /** 直接编辑当前表单草稿. 读取图标时通知父级暂缓提交, 失败保留原图. */
@@ -39,7 +39,7 @@ function chooseIcon(event: Event): void {
     const file = input.files?.[0]
     input.value = ""
     if (!file || props.busy || reading.value) return
-    invalidIcon.value = file.size > localIconMaxBytes || file.size === 0
+    invalidIcon.value = file.size === 0
     if (invalidIcon.value) return
     const current = new FileReader()
     reader = current
@@ -48,7 +48,6 @@ function chooseIcon(event: Event): void {
     current.onloadend = async () => {
         if (reader !== current) return
         try {
-            if (!(current.result instanceof ArrayBuffer)) throw new Error()
             const data = localIconDataUrl(current.result)
             const image = new Image()
             image.src = data
@@ -64,7 +63,7 @@ function chooseIcon(event: Event): void {
             }
         }
     }
-    current.readAsArrayBuffer(file)
+    current.readAsDataURL(new Blob([file], { type: "image/png" }))
 }
 onBeforeUnmount(() => {
     const pending = reader
@@ -97,7 +96,7 @@ onBeforeUnmount(() => {
             <div class="icon-row">
                 <span>{{ t("scaffold.localIcon") }}</span>
                 <img v-if="isLocalIconDataUrl(metadata.iconDataUrl)" :src="metadata.iconDataUrl" alt="" width="40" height="40" />
-                <input ref="picker" type="file" hidden accept="image/png,image/svg+xml,.png,.svg" :disabled="busy || reading" @change="chooseIcon" />
+                <input ref="picker" type="file" hidden accept="image/png,.png" :disabled="busy || reading" @change="chooseIcon" />
                 <el-button :disabled="busy || reading" @click="picker?.click()">{{ t("scaffold.localChooseIcon") }}</el-button>
                 <el-button
                     v-if="metadata.iconDataUrl"

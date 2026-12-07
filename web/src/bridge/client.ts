@@ -222,6 +222,8 @@ export class BridgeClient {
                     "scaffold.create",
                     "scaffold.openDirectory",
                     "udf.localSave",
+                    "udf.localImageSave",
+                    "udf.localImageDiscard",
                     "udf.localDelete",
                     "udf.sourceSave",
                     "udf.sourceDelete",

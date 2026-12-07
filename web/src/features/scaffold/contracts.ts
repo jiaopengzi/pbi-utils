@@ -291,6 +291,7 @@ export interface LocalUdfDefinition {
     description: string
     dependencies: LocalUdfDependency[]
     metadata?: LocalUdfMetadata
+    imageDraftId?: string
 }
 export interface LocalUdfMetadata {
     authors: string
@@ -300,6 +301,7 @@ export interface LocalUdfMetadata {
     projectUrl?: string
     repositoryUrl?: string
     iconDataUrl?: string
+    icon?: "/icon.png"
 }
 export interface LocalUdfEntry {
     id: string
@@ -307,6 +309,9 @@ export interface LocalUdfEntry {
     definition: LocalUdfDefinition
     updatedAt?: string | null
     installTmdl?: string
+    readmeImages?: Record<string, string>
+    readmeImageNextOffset?: number
+    readmeImagePaths?: Record<string, string>
 }
 export interface DraftIdentity {
     draftId: string
@@ -387,7 +392,15 @@ export interface ScaffoldMethods {
     }
     "udf.sourceDelete": { params: { id: string; baseline: string; confirm: true }; result: { deleted: boolean } }
     "udf.localList": { params: Record<string, never>; result: { items: LocalUdfEntry[] } }
-    "udf.localGet": { params: { id: string; includeInstallTmdl?: boolean }; result: LocalUdfEntry }
+    "udf.localGet": {
+        params: { id: string; includeInstallTmdl?: boolean; includeReadmeImages?: boolean; imageOffset?: number; includeReadmeImagePaths?: boolean }
+        result: LocalUdfEntry
+    }
     "udf.localSave": { params: { id?: string; baseline?: string; fork?: boolean; definition: LocalUdfDefinition }; result: LocalUdfEntry }
+    "udf.localImageSave": {
+        params: { dataUrl: string; draftId: string; name: string; version: string; id?: string; baseline?: string; requireExistingDraft?: boolean }
+        result: { path: string }
+    }
+    "udf.localImageDiscard": { params: { draftId: string; id?: string; baseline?: string }; result: { discarded: boolean } }
     "udf.localDelete": { params: { id: string; baseline: string; confirm: true }; result: { deleted: boolean } }
 }

@@ -61,10 +61,10 @@ export const productionChunkGroups = [
     { name: "element-plus", test: isElementPlus, priority: 10 },
     // 字典均为纯数据; 偏好状态和翻译入口仍沿用原模块与静态导入, 不引入异步切换.
     { name: "locales", test: /[\\/]src[\\/]i18n[\\/][^\\/]+Messages\.ts$/, priority: 5 },
-    // UDF 目录、版本和选择规则不依赖页面实例, 保留同步导入与弹窗生命周期.
+    // UDF 目录规则和本地库界面同组, 保留同步导入与弹窗生命周期, 避免图片管理逻辑扩大 App 分块.
     {
         name: "udf-catalog",
-        test: /[\\/]src[\\/](?:features[\\/]scaffold[\\/]udf[A-Z]\w*|composables[\\/]features[\\/]scaffold[\\/]useLocalUdfLibrary)\.ts$/,
+        test: /[\\/]src[\\/](?:features[\\/]scaffold[\\/](?:udf[A-Z]\w*\.ts|UdfLocal(?:Browser|Manager)\.vue)|composables[\\/]features[\\/]scaffold[\\/]useLocalUdfLibrary\.ts)$/,
         priority: 5,
     },
 ]

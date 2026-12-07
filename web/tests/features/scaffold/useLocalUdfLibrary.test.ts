@@ -26,6 +26,8 @@ afterEach(() => cleanup.splice(0).forEach((close) => close()))
 class LocalRefreshTransport extends MockTransport {
     holdList = false
     holdGetId?: string
+    holdDiscard = false
+    holdImageSave = false
     held?: Request
     requests: Request[] = []
     receivers = new Set<(event: MessageEvent) => void>()
@@ -40,7 +42,12 @@ class LocalRefreshTransport extends MockTransport {
     override postMessage(value: unknown): void {
         const request = value as Request
         this.requests.push(structuredClone(request))
-        if ((this.holdList && request.method === "udf.localList") || (request.method === "udf.localGet" && request.params.id === this.holdGetId)) {
+        if (
+            (this.holdList && request.method === "udf.localList") ||
+            (request.method === "udf.localGet" && request.params.id === this.holdGetId) ||
+            (this.holdDiscard && request.method === "udf.localImageDiscard") ||
+            (this.holdImageSave && request.method === "udf.localImageSave")
+        ) {
             this.held = request
             return
         }
@@ -93,6 +100,181 @@ function fixture() {
 function definition(name: string, dependencies: LocalUdfDefinition["dependencies"] = []): LocalUdfDefinition {
     return { schemaVersion: 1, name, version: "1.0.0", tmdl: `function '${name}' = () => 1`, description: "", dependencies }
 }
+
+const draftPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+
+it("取消新建只回收本次已上传草稿, 保存消费的草稿在关窗后无需再回收", async () => {
+    const { local, state, transport } = fixture()
+    const discards = () => transport.requests.filter(({ method }) => method === "udf.localImageDiscard")
+    await local.edit()
+    expect(await local.discardImageDraft()).toBe(true)
+    expect(discards()).toHaveLength(0)
+    Object.assign(state.definition, definition("Local.Draft"))
+    const path = await local.saveReadmeImage(draftPng)
+    expect(path).toBe("images/Local.Draft-1.0.0/001.png")
+    const oldDraft = transport.requests.findLast(({ method }) => method === "udf.localImageSave")!.params.draftId
+
+    expect(await local.discardImageDraft()).toBe(true)
+    expect(discards().map(({ params }) => params)).toEqual([{ draftId: oldDraft }])
+    expect(await local.discardImageDraft()).toBe(true)
+    expect(discards()).toHaveLength(1)
+    const nextPath = await local.saveReadmeImage(draftPng)
+    expect(nextPath).toBe("images/Local.Draft-1.0.0/001.png")
+    expect(transport.requests.findLast(({ method }) => method === "udf.localImageSave")!.params.draftId).not.toBe(oldDraft)
+    state.definition.description = `![](${nextPath})`
+    await local.save()
+    expect(state.editor.value).toBe(false)
+    expect(discards()).toHaveLength(1)
+})
+
+it.each([false, true])("首张图片回执失败后仍可取消并核对回收（磁盘已暂存 %s）", async (staged) => {
+    const { local, state, transport, bridge } = fixture()
+    await local.edit()
+    Object.assign(state.definition, definition("Local.Draft"))
+    transport.holdImageSave = true
+    const pending = local.saveReadmeImage(draftPng)
+    await flushPromises()
+    const draftId = String(transport.held!.params.draftId)
+    const stagedRequest = { dataUrl: draftPng, draftId, name: "Local.Draft", version: "1.0.0" }
+    transport.holdImageSave = false
+    if (staged) await bridge.request("udf.localImageSave", stagedRequest).promise
+    transport.failRead("UDF_LOCAL_IMAGE_SAVE_FAILED", "图片暂存回执失败")
+    expect(await pending).toBeUndefined()
+
+    expect(await local.discardImageDraft()).toBe(true)
+    expect(transport.requests.findLast(({ method }) => method === "udf.localImageDiscard")?.params).toEqual({ draftId })
+    await expect(bridge.request("udf.localImageSave", { ...stagedRequest, requireExistingDraft: true }).promise).rejects.toThrow()
+})
+
+it("切换版本成功读回后才按原草稿归属回收, 失败留在原版可重试", async () => {
+    const { local, state, transport, bridge } = fixture()
+    const discards = () => transport.requests.filter(({ method }) => method === "udf.localImageDiscard")
+    const source = await bridge.request("udf.localSave", { definition: definition("Local.Switch") }).promise
+    const next = await bridge.request("udf.localSave", { definition: { ...definition("Local.Switch"), version: "1.1.0" } }).promise
+    await local.listLocal()
+    await local.edit(source)
+    const path = await local.saveReadmeImage(draftPng)
+    const draft = transport.requests.findLast(({ method }) => method === "udf.localImageSave")!.params.draftId
+    state.definition.description = `![](${path})`
+
+    transport.holdGetId = next.id
+    const readFailure = local.switchEditVersion(next.id)
+    await flushPromises()
+    transport.failRead()
+    expect(await readFailure).toBe(false)
+    expect(discards()).toHaveLength(0)
+    expect(state.definition.description).toBe(`![](${path})`)
+
+    transport.holdGetId = undefined
+    transport.holdDiscard = true
+    const discardFailure = local.switchEditVersion(next.id)
+    await flushPromises()
+    expect(transport.held?.params).toEqual({ id: source.id, baseline: source.baseline, draftId: draft })
+    transport.failRead("UDF_LOCAL_IMAGE_DRAFT_CLEANUP_FAILED", "说明图片草稿回收失败")
+    expect(await discardFailure).toBe(false)
+    expect(state.error.value).toBe("说明图片草稿回收失败")
+    expect(state.target.value?.id).toBe(source.id)
+    expect(state.definition.description).toBe(`![](${path})`)
+
+    transport.holdDiscard = false
+    expect(await local.switchEditVersion(next.id)).toBe(true)
+    expect(state.target.value?.id).toBe(next.id)
+    expect(state.definition.description).toBe("")
+    expect(discards().map(({ params }) => params)).toEqual(Array.from({ length: 2 }, () => ({ id: source.id, baseline: source.baseline, draftId: draft })))
+    expect(await local.discardImageDraft()).toBe(true)
+    expect(discards()).toHaveLength(2)
+})
+
+it("说明图片在编辑草稿编号, 保存保留序号, 派生只写入新精确版本", async () => {
+    const { state, local, bridge, transport } = fixture()
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    await local.edit()
+    Object.assign(state.definition, definition("Local.Images"))
+    expect(await local.saveReadmeImage(png)).toBe("images/Local.Images-1.0.0/001.png")
+    expect(await local.saveReadmeImage(png)).toBe("images/Local.Images-1.0.0/002.png")
+    const uploads = transport.requests.filter((request) => request.method === "udf.localImageSave")
+    const draftId = uploads[0]!.params.draftId
+    expect(draftId).toMatch(/^[a-f0-9]{32}$/u)
+    expect(uploads.map(({ params }) => params)).toEqual([
+        { dataUrl: png, draftId, name: "Local.Images", version: "1.0.0" },
+        { dataUrl: png, draftId, name: "Local.Images", version: "1.0.0", requireExistingDraft: true },
+    ])
+    state.definition.description = "![](images/Local.Images-1.0.0/001.png)"
+    await local.save()
+    const source = state.locals.value[0]!
+    expect(transport.requests.find(({ method }) => method === "udf.localSave")?.params.definition).toMatchObject({ imageDraftId: draftId })
+    expect(source.definition).not.toHaveProperty("imageDraftId")
+    await local.edit(source)
+    expect(await local.saveReadmeImage(png)).toBe("images/Local.Images-1.0.0/003.png")
+    const forkUpload = transport.requests.findLast(({ method }) => method === "udf.localImageSave")!
+    expect(forkUpload.params).toMatchObject({ id: source.id, baseline: source.baseline })
+    expect(forkUpload.params.draftId).not.toBe(draftId)
+    state.definition.description += "\n![截图 [v1]](images/Local.Images-1.0.0/003.png (说明))"
+    const sample = "\n\n```markdown\n![](images/Local.Images-1.0.0/001.png)\n```"
+    state.definition.description += sample
+    const beforeFork = state.definition.description
+    local.fork()
+    expect(state.definition.description).toBe(beforeFork)
+    state.definition.version = "2.0.0"
+    expect(state.definition.description).toBe("![](images/Local.Images-2.0.0/001.png)\n![截图 [v1]](images/Local.Images-2.0.0/003.png (说明))" + sample)
+    state.definition.version = "2."
+    expect(state.definition.description).toContain("images/Local.Images-2.0.0/003.png")
+    state.definition.version = "2.0.1+test"
+    expect(state.definition.description).toBe(
+        "![](images/Local.Images-2.0.1+test/001.png)\n![截图 [v1]](images/Local.Images-2.0.1+test/003.png (说明))" + sample,
+    )
+    expect(source.definition.description).toBe("![](images/Local.Images-1.0.0/001.png)")
+    state.definition.version = "2.0.0"
+    expect(await local.saveReadmeImage(png)).toBe("images/Local.Images-2.0.0/004.png")
+    state.definition.description += "\n![](images/Local.Images-2.0.0/004.png)"
+    await local.save()
+    const fork = state.locals.value.find(({ id }) => id !== source.id)!
+    expect(transport.requests.findLast(({ method }) => method === "udf.localSave")?.params.definition).toMatchObject({
+        imageDraftId: forkUpload.params.draftId,
+        description: state.definition.description,
+    })
+    expect((await bridge.request("udf.localGet", { id: source.id, includeReadmeImages: true }).promise).readmeImages).toEqual({
+        "images/Local.Images-1.0.0/001.png": png,
+    })
+    expect(fork.definition.description).toBe(
+        "![](images/Local.Images-2.0.0/001.png)\n![截图 [v1]](images/Local.Images-2.0.0/003.png (说明))" + sample + "\n![](images/Local.Images-2.0.0/004.png)",
+    )
+    expect((await bridge.request("udf.localGet", { id: fork.id, includeReadmeImages: true }).promise).readmeImages).toEqual({
+        "images/Local.Images-2.0.0/001.png": png,
+        "images/Local.Images-2.0.0/003.png": png,
+        "images/Local.Images-2.0.0/004.png": png,
+    })
+    await local.edit(fork)
+    expect(await local.saveReadmeImage(png)).toBe("images/Local.Images-2.0.0/005.png")
+    state.editor.value = false
+    await local.edit(source)
+    expect(await local.saveReadmeImage(png)).toBe("images/Local.Images-1.0.0/003.png")
+})
+
+it("派生使用宿主核验的旧图片编号, 只改实际图片和定义中的路径", async () => {
+    const { state, local, bridge, transport } = fixture()
+    const old = "images/legacy-hash.png"
+    const escaped = old.replace("-", "\\-")
+    const hidden = "images/unreferenced.png"
+    const source = await bridge.request("udf.localSave", {
+        definition: {
+            ...definition("Local.Legacy"),
+            description: `![截图][chart]\n![转义](${escaped})\n\n[chart]:\n  <${old}> (资料)\n[unused]: ${hidden}\n\n\`![](${old})\`\n\n<img src="${old}" alt='sample src="${hidden}"'>`,
+        },
+    }).promise
+    transport.holdGetId = source.id
+    const editing = local.edit(source)
+    await flushPromises()
+    expect(transport.held?.params).toEqual({ id: source.id, includeReadmeImagePaths: true })
+    transport.finishRead({ ...source, readmeImagePaths: { [old]: "004.png", [hidden]: "009.png" } })
+    await editing
+    local.fork()
+    state.definition.version = "2.1.0"
+    const target = "images/Local.Legacy-2.1.0/004.png"
+    expect(state.definition.description).toBe(
+        `![截图][chart]\n![转义](${target})\n\n[chart]:\n  <${target}> (资料)\n[unused]: ${hidden}\n\n\`![](${old})\`\n\n<img src="${target}" alt='sample src="${hidden}"'>`,
+    )
+})
 
 it("新增及编辑回执立即同步可用函数, 不等全量复读且复读失败保留已保存定义", async () => {
     const { state, local, transport } = fixture()

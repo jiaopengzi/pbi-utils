@@ -10,11 +10,14 @@ import { computed, onMounted, ref, watch } from "vue"
 import { paintCode } from "@/features/code/highlight"
 import { renderMarkdown } from "./markdown"
 /** 显示原文及可选的局部锚点前缀, HTML 输出仅来自净化入口; 不发起请求、不执行代码或授予外链导航. */
-const props = withDefaults(defineProps<{ source: string; headingPrefix?: string; images?: Readonly<Record<string, string>> }>(), {
+const props = withDefaults(defineProps<{ source: string; headingPrefix?: string; images?: Readonly<Record<string, string>>; pagedImages?: boolean }>(), {
     headingPrefix: "markdown-heading-",
 })
 const documentElement = ref<HTMLElement>()
-const content = computed(() => renderMarkdown(props.source, props.headingPrefix, props.images))
+const content = computed(() => {
+    const images = props.pagedImages ? ([] as string[]) : undefined
+    return { html: renderMarkdown(props.source, props.headingPrefix, props.images, images), images }
+})
 /** 净化后的代码围栏复用本地语法树着色, 未知语言和超长内容按共享边界保持完整原文.
  * 仅改写当前文档中的代码节点, 不执行代码或访问原始 HTML/外部媒体.
  */
@@ -24,8 +27,18 @@ function highlightFences(): void {
         paintCode(code, code.textContent ?? "", language)
     }
 }
-onMounted(highlightFences)
-watch(content, highlightFences, { flush: "post" })
+/** 绑定净化后的图片索引. 分批取得的静态 PNG 无需重复嵌入 HTML 字符串. */
+function mountContent(): void {
+    highlightFences()
+    const images = content.value.images
+    if (!images) return
+    for (const image of documentElement.value?.querySelectorAll<HTMLImageElement>("img[data-markdown-image]") ?? []) {
+        const source = images[Number(image.dataset.markdownImage)]
+        if (source) image.src = source
+    }
+}
+onMounted(mountContent)
+watch(content, mountContent, { flush: "post" })
 /** 阻止点击和辅助点击触发宿主导航, 不扩大宿主的外部地址白名单.
  * @param event 当前文档内的鼠标或键盘合成点击; 仅主点击的有效标题锚点可滚动当前文档.
  * @returns 无返回值; 畸形编码、外部链接和未知锚点保持原位置.
@@ -50,7 +63,7 @@ function preventNavigation(event: MouseEvent): void {
 }
 </script>
 <template>
-    <div ref="documentElement" class="safe-markdown" @click="preventNavigation" @auxclick="preventNavigation" v-html="content" />
+    <div ref="documentElement" class="safe-markdown" @click="preventNavigation" @auxclick="preventNavigation" v-html="content.html" />
 </template>
 <style scoped lang="scss">
 .safe-markdown {

@@ -532,6 +532,20 @@
     }
   },
   {
+    "id": "udf-local-image-save",
+    "method": "udf.localImageSave",
+    "params": {
+      "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "draftId": "0123456789abcdef0123456789abcdef",
+      "name": "Local.Doc",
+      "version": "1.0.0-preview.1+build.1"
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "udf-local-manifest-save",
     "method": "udf.localSave",
     "params": {
@@ -549,7 +563,8 @@
           "releaseNotes": "Initial version",
           "projectUrl": "https://example.org/",
           "repositoryUrl": "https://example.org/source",
-          "iconDataUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGNpcmNsZSBjeD0iOCIgY3k9IjgiIHI9IjYiLz48L3N2Zz4="
+          "iconDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "icon": "/icon.png"
         }
       }
     },
@@ -584,7 +599,20 @@
     "method": "udf.localGet",
     "params": {
       "id": "0123456789abcdef0123456789abcdef",
-      "includeInstallTmdl": true
+      "includeInstallTmdl": true,
+      "includeReadmeImagePaths": true,
+      "imageOffset": 32
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-image-discard",
+    "method": "udf.localImageDiscard",
+    "params": {
+      "draftId": "0123456789abcdef0123456789abcdef"
     },
     "error": {
       "code": "UNSUPPORTED",

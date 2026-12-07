@@ -365,7 +365,7 @@ public sealed class UdfPackageMetadataTests
     }
 
     /// <summary>生成合法单色 PNG, 压缩扫描行及 CRC 由 fixture 独立构造, 不依赖产品校验函数.</summary>
-    private static byte[] Png(uint width, uint height, int commentBytes = 0)
+    internal static byte[] Png(uint width, uint height, int commentBytes = 0, bool animated = false)
     {
         using var output = new MemoryStream();
         output.Write([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -375,6 +375,16 @@ public sealed class UdfPackageMetadataTests
         header[8] = 8;
         WriteChunk(output, "IHDR", header);
         if (commentBytes > 0) WriteChunk(output, "tEXt", Encoding.ASCII.GetBytes("Comment\0" + new string('a', commentBytes - 8)));
+        if (animated)
+        {
+            WriteChunk(output, "acTL", [0, 0, 0, 1, 0, 0, 0, 0]);
+            var frame = new byte[26];
+            BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(4, 4), width);
+            BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(8, 4), height);
+            frame[21] = 1;
+            frame[23] = 10;
+            WriteChunk(output, "fcTL", frame);
+        }
         using var pixels = new MemoryStream();
         using (var compressor = new ZLibStream(pixels, CompressionLevel.SmallestSize, true)) compressor.Write(new byte[checked((int)((width + 1) * height))]);
         WriteChunk(output, "IDAT", pixels.ToArray());

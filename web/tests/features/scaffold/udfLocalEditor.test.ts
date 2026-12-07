@@ -12,11 +12,15 @@ import { EditorView } from "@codemirror/view"
 import { undo } from "@codemirror/commands"
 import UdfLocalManager from "@/features/scaffold/UdfLocalManager.vue"
 import type { LocalUdfDefinition } from "@/features/scaffold/contracts"
-import { t } from "@/i18n"
+import { setLocale, t } from "@/i18n"
 import { expectConsoleWarnings } from "../../support/testDiagnostics"
 
 /** 挂载真实表单和两个编辑器, 仅替换宿主保存与删除. */
-function openEditor(overrides: Partial<LocalUdfDefinition> = {}) {
+function openEditor(
+    overrides: Partial<LocalUdfDefinition> = {},
+    saveReadmeImage = vi.fn<(dataUrl: string) => Promise<string | undefined>>(),
+    discardImageDraft = vi.fn(async () => true),
+) {
     const definition = reactive<LocalUdfDefinition>({
         schemaVersion: 1,
         name: "Local.Draft",
@@ -31,6 +35,7 @@ function openEditor(overrides: Partial<LocalUdfDefinition> = {}) {
     const save = vi.fn(async () => undefined)
     const wrapper = mount(UdfLocalManager, {
         attachTo: document.body,
+        global: { stubs: { transition: false } },
         props: {
             state: {
                 editor,
@@ -42,12 +47,99 @@ function openEditor(overrides: Partial<LocalUdfDefinition> = {}) {
                 sources: ref([]),
                 locals: ref([]),
             },
-            actions: { save, remove: vi.fn(), fork: vi.fn(), switchEditVersion: vi.fn(async () => false) },
+            actions: {
+                save,
+                remove: vi.fn(),
+                fork: vi.fn(),
+                forkReadmePatch: vi.fn(),
+                switchEditVersion: vi.fn(async () => false),
+                saveReadmeImage,
+                discardImageDraft,
+            },
             sourceLabel: (id: string) => id,
         },
     })
     return { wrapper, definition, editor, save }
 }
+
+/** 向真实 Markdown 编辑区派发带图片的剪贴板事件. */
+function pasteImage(view: EditorView): boolean {
+    const file = new File([new Uint8Array([1, 2, 3])], "clipboard.png", { type: "image/png" })
+    const paste = new Event("paste", { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, "clipboardData", { value: { items: [], files: [file], getData: () => "" } })
+    return view.contentDOM.dispatchEvent(paste)
+}
+
+it("粘贴图片等待本机写入回执, 在 Markdown 原选区插入相对路径并支持撤销", async () => {
+    const path = "images/Local.Draft-1.0.0/001.png"
+    let finishUpload!: (path: string | undefined) => void
+    const pending = new Promise<string | undefined>((resolve) => {
+        finishUpload = resolve
+    })
+    const upload = vi.fn(() => pending)
+    const { wrapper, definition, save } = openEditor({ description: "# Draft\nold" }, upload)
+    try {
+        await flushPromises()
+        const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-definition-dialog")!)
+        await dialog.findAll('[role="tab"]')[1]!.trigger("click")
+        const view = EditorView.findFromDOM(dialog.get('[data-field="description"] .cm-editor').element as HTMLElement)!
+        view.dispatch({ selection: { anchor: 8, head: 11 } })
+        expect(pasteImage(view)).toBe(false)
+        await vi.waitFor(() => expect(upload).toHaveBeenCalledExactlyOnceWith("data:image/png;base64,AQID"))
+        expect(definition.description).toBe("# Draft\nold")
+        expect(dialog.get(".el-dialog__footer .el-button--primary").attributes("disabled")).toBeDefined()
+        view.dispatch({ selection: { anchor: 0 } })
+        finishUpload(path)
+        await vi.waitFor(() => expect(definition.description).toBe(`# Draft\n![](${path})`))
+        expect(undo(view)).toBe(true)
+        expect(definition.description).toBe("# Draft\nold")
+        expect(save).not.toHaveBeenCalled()
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it.each([{ name: "" }, { version: "latest" }])("函数身份无效时提示先填写名称及版本且不上传: %o", async (overrides) => {
+    const upload = vi.fn<(dataUrl: string) => Promise<string | undefined>>()
+    const { wrapper, definition } = openEditor(overrides, upload)
+    try {
+        await flushPromises()
+        const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-definition-dialog")!)
+        await dialog.findAll('[role="tab"]')[1]!.trigger("click")
+        const view = EditorView.findFromDOM(dialog.get('[data-field="description"] .cm-editor').element as HTMLElement)!
+        expect(pasteImage(view)).toBe(false)
+        await vi.waitFor(() => expect(dialog.find('[data-field="description"] .el-form-item__error').exists()).toBe(true))
+        expect(dialog.get('[data-field="description"] .el-form-item__error').text()).toBe("粘贴图片前，请填写有效的函数名称和精确版本。")
+        expect(upload).not.toHaveBeenCalled()
+        expect(definition.description).toBe("# Draft")
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it.each(["取消", "标题栏", "Escape"] as const)("通过%s关闭时先等待草稿回收, 失败保留弹窗", async (entry) => {
+    const discard = vi.fn<() => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const { wrapper, editor, save } = openEditor({}, undefined, discard)
+    try {
+        await flushPromises()
+        const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-definition-dialog")!)
+        async function close(): Promise<void> {
+            if (entry === "取消") await dialog.get(".el-dialog__footer .el-button:not(.el-button--primary)").trigger("click")
+            else if (entry === "标题栏") await dialog.get(".el-dialog__headerbtn").trigger("click")
+            else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }))
+            await flushPromises()
+        }
+        await close()
+        expect(discard).toHaveBeenCalledTimes(1)
+        expect(editor.value).toBe(true)
+        await close()
+        expect(discard).toHaveBeenCalledTimes(2)
+        await vi.waitFor(() => expect(editor.value).toBe(false))
+        expect(save).not.toHaveBeenCalled()
+    } finally {
+        wrapper.unmount()
+    }
+})
 
 it.each(["tmdl", "description"] as const)("%s 可独立全屏, 退出和 Escape 保留原表单、光标及撤销历史, 不提交草稿", async (field) => {
     const { wrapper, definition, editor, save } = openEditor()
@@ -62,13 +154,19 @@ it.each(["tmdl", "description"] as const)("%s 可独立全屏, 退出和 Escape 
         const panel = dialog.get(`[data-field="${field}"]`)
         expect(panel.isVisible()).toBe(true)
         expect(panel.get(".code-editor__surface").attributes("data-lang")).toBe(field === "tmdl" ? "tmdl" : "markdown")
-        const toggle = panel.get("button")
+        const toggle = panel.get('button[data-action="fullscreen"]')
         const view = EditorView.findFromDOM(panel.get(".cm-editor").element as HTMLElement)!
         const original = definition[field]
-        expect(toggle.text()).toBe(t("scaffold.enterFullscreen"))
+        const fieldLabel = t(field === "tmdl" ? "scaffold.localTmdl" : "scaffold.description")
+        expect(toggle.text()).toBe("")
+        expect(toggle.attributes("aria-label")).toBe(`${t("scaffold.enterFullscreen")} ${fieldLabel}`)
+        await toggle.trigger("mouseenter")
+        await vi.waitFor(() => expect(document.querySelector('[role="tooltip"]:not([aria-hidden="true"])')?.textContent).toBe(t("scaffold.enterFullscreen")))
+        await toggle.trigger("mouseleave")
         await toggle.trigger("click")
         expect(dialog.classes()).toContain("is-fullscreen")
-        expect(toggle.text()).toBe(t("scaffold.exitFullscreen"))
+        expect(toggle.text()).toBe("")
+        expect(toggle.attributes("aria-label")).toBe(`${t("scaffold.exitFullscreen")} ${fieldLabel}`)
         expect(dialog.find(".el-dialog__footer").exists()).toBe(false)
         expect(dialog.get(`[data-field="${field === "tmdl" ? "description" : "tmdl"}"]`).isVisible()).toBe(false)
         view.dispatch({ changes: { from: 0, insert: "abc" }, selection: { anchor: 1, head: 3 } })
@@ -92,6 +190,34 @@ it.each(["tmdl", "description"] as const)("%s 可独立全屏, 退出和 Escape 
         expect(save).not.toHaveBeenCalled()
     } finally {
         wrapper.unmount()
+    }
+})
+
+it("插入函数示例沿用名称、CodeMirror 选区与撤销, 全屏仍可用", async () => {
+    const { wrapper, definition, save } = openEditor({ tmdl: "/// Draft\nreplace here" })
+    try {
+        await flushPromises()
+        const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-definition-dialog")!)
+        const panel = dialog.get('[data-field="tmdl"]')
+        const insert = panel.get('button[data-action="insert-example"]')
+        const view = EditorView.findFromDOM(panel.get(".cm-editor").element as HTMLElement)!
+        expect(insert.text()).toBe("")
+        expect(insert.attributes("aria-label")).toBe("插入函数示例")
+        setLocale("en-us")
+        await flushPromises()
+        expect(insert.attributes("aria-label")).toBe("Insert function example")
+        await panel.get('button[data-action="fullscreen"]').trigger("click")
+        view.dispatch({ selection: { anchor: 10, head: view.state.doc.length } })
+        await insert.trigger("click")
+        expect(definition.tmdl).toBe("/// Draft\nfunction 'Local.Draft' = () => 1")
+        expect(view.hasFocus).toBe(true)
+        expect(undo(view)).toBe(true)
+        expect(definition.tmdl).toBe("/// Draft\nreplace here")
+        expect(definition.description).toBe("# Draft")
+        expect(save).not.toHaveBeenCalled()
+    } finally {
+        wrapper.unmount()
+        setLocale("zh-cn")
     }
 })
 
@@ -181,7 +307,7 @@ it("包清单独立于 Markdown, 隐藏页地址有误时展示该页并阻止�
     }
 })
 
-it("PNG 与静态 SVG 均可预览, 格式错误及超限保留原图, 可移除, 关闭后丢弃迟到解码", async () => {
+it("宽幅大 PNG 可预览为默认 /icon.png, 伪装格式保留原图, 可移除, 关闭后丢弃迟到解码", async () => {
     const { wrapper, definition, editor } = openEditor()
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     // jsdom 不解码图片, 此处只替换浏览器的最终解码步骤.
@@ -198,6 +324,13 @@ it("PNG 与静态 SVG 均可预览, 格式错误及超限保留原图, 可移除
         await dialog.findAll('[role="tab"]')[2]!.trigger("click")
         await flushPromises()
         const picker = dialog.get('input[type="file"]')
+        const chooseButton = dialog.get(".icon-row button")
+        expect(chooseButton.text()).toBe("选择 PNG")
+        setLocale("en-us")
+        await flushPromises()
+        expect(chooseButton.text()).toBe("Choose PNG")
+        setLocale("zh-cn")
+        await flushPromises()
         const submit = dialog.get(".el-dialog__footer .el-button--primary")
         const bytes = Uint8Array.from(atob(png), (ch) => ch.charCodeAt(0))
         /** 模拟系统选择器提供不同格式的文件, 使用真实 FileReader 与表单锁. */
@@ -209,24 +342,20 @@ it("PNG 与静态 SVG 均可预览, 格式错误及超限保留原图, 可移除
         expect(submit.attributes("disabled")).toBeDefined()
         await vi.waitFor(() => expect(definition.metadata?.iconDataUrl).toBe("data:image/png;base64," + png))
         expect(submit.attributes("disabled")).toBeUndefined()
-        await choose(new Uint8Array(16385))
-        expect(dialog.get('[role="alert"]').text()).toBe(t("scaffold.localIconInvalid"))
-        const tooWide = bytes.slice()
-        new DataView(tooWide.buffer).setUint32(16, 513)
-        await choose(tooWide)
-        await vi.waitFor(() => expect(submit.attributes("disabled")).toBeUndefined())
-        expect(dialog.get('[role="alert"]').text()).toBe(t("scaffold.localIconInvalid"))
-        expect(decode).toHaveBeenCalledOnce()
-        expect(definition.metadata?.iconDataUrl).toBe("data:image/png;base64," + png)
+        const wide = new Uint8Array(32769)
+        wide.set(bytes)
+        new DataView(wide.buffer).setUint32(16, 2048)
+        await choose(wide, "custom.png")
+        await vi.waitFor(() => expect(definition.metadata?.iconDataUrl).toBe("data:image/png;base64," + btoa(String.fromCharCode(...wide))))
+        const wideUrl = definition.metadata?.iconDataUrl
+        expect(submit.attributes("disabled")).toBeUndefined()
+        expect(dialog.get(".icon-row img").attributes("src")).toBe(wideUrl)
+        expect(dialog.get(".icon-row .muted").text()).toContain("/icon.png")
+        expect(picker.attributes("accept")).toBe("image/png,.png")
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M1 1h14v14H1z"/></svg>'
-        const svgUrl = "data:image/svg+xml;base64," + btoa(svg)
-        await choose(svg, "sample.svg", "image/svg+xml")
-        await vi.waitFor(() => expect(definition.metadata?.iconDataUrl).toBe(svgUrl))
-        expect(dialog.get(".icon-row img").attributes("src")).toBe(svgUrl)
-        expect(dialog.find('[role="alert"]').exists()).toBe(false)
-        await choose("GIF89a".repeat(10), "sample.gif", "image/gif")
+        await choose(svg, "renamed.png")
         await vi.waitFor(() => expect(dialog.get('[role="alert"]').text()).toBe(t("scaffold.localIconInvalid")))
-        expect(definition.metadata?.iconDataUrl).toBe(svgUrl)
+        expect(definition.metadata?.iconDataUrl).toBe(wideUrl)
         expect(decode).toHaveBeenCalledTimes(2)
         await dialog
             .findAll(".icon-row button")
@@ -249,6 +378,7 @@ it("PNG 与静态 SVG 均可预览, 格式错误及超限保留原图, 可移除
         expect(definition.metadata?.iconDataUrl).toBe("")
     } finally {
         wrapper.unmount()
+        setLocale("zh-cn")
         vi.unstubAllGlobals()
     }
 })

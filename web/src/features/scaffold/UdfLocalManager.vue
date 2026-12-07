@@ -12,7 +12,7 @@ import type { FormInstance, FormItemRule, InputInstance, SelectInstance } from "
 import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import UiTabs from "@/ui/UiTabs.vue"
 import UdfLocalMetadata from "./UdfLocalMetadata.vue"
-import { groupLocalUdfPackages, localUdfPackageKey } from "./udfLocalPackages"
+import { groupLocalUdfPackages, isUdfPackageIdentifier, localUdfPackageKey } from "./udfLocalPackages"
 import { isExactUdfVersion } from "./udfVersions"
 import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
@@ -22,11 +22,12 @@ import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { LocalUdfLibrary } from "@/composables/features/scaffold/useLocalUdfLibrary"
 import type { UdfSources } from "@/composables/features/scaffold/useUdfSources"
 import type { LocalUdfDependency } from "./contracts"
+import { clipboardImage, isLocalReadmeImagePath, readReadmeImage } from "./udfReadmeImage"
 import "./udf-definition.scss"
 /** 定义与依赖沿用当前草稿, 取消不提交, 保存和删除只使用宿主条目身份. */
 const props = defineProps<{
     state: Pick<UdfState, "busy" | "deleteTarget" | "editor" | "target" | "forking" | "definition" | "sources" | "locals">
-    actions: Pick<LocalUdfLibrary, "save" | "remove" | "fork" | "switchEditVersion">
+    actions: Pick<LocalUdfLibrary, "save" | "remove" | "fork" | "switchEditVersion" | "saveReadmeImage" | "forkReadmePatch" | "discardImageDraft">
     sourceLabel: UdfSources["sourceLabel"]
 }>()
 const { busy, deleteTarget, editor, target, forking, definition, sources, locals } = props.state
@@ -46,14 +47,23 @@ const fields = ["tmdl", "description"] as const
 type Field = (typeof fields)[number]
 const active = ref("tmdl")
 const readingIcon = ref(false)
+const readingReadmeImage = ref(false)
+const readingAsset = computed(() => readingIcon.value || readingReadmeImage.value)
+const markdownImageIssue = ref("")
 const expanded = ref<Field>()
 const editors = useTemplateRef<HTMLElement>("editors")
+const tmdlEditors = useTemplateRef<InstanceType<typeof CodeEditor>[]>("tmdlEditors")
+const markdownEditors = useTemplateRef<InstanceType<typeof CodeEditor>[]>("markdownEditors")
 let initialDefinition = ""
+let editorSession = 0
 watch(
     editor,
     (open) => {
+        editorSession++
         active.value = "tmdl"
         readingIcon.value = false
+        readingReadmeImage.value = false
+        markdownImageIssue.value = ""
         expanded.value = undefined
         if (open) {
             initialDefinition = JSON.stringify(definition)
@@ -77,10 +87,11 @@ useConnectionDraft("localFunction", () => (editor.value && JSON.stringify(defini
 const { save, remove } = props.actions
 const { t } = useI18n()
 // 与宿主的 UdfValidation.LocalDefinition 对齐, 保留随输入的原始身份和版本.
-const identifier = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/u
 const digest = /^[a-f0-9]{64}$/u
 const customSourceId = /^source:[a-f0-9]{32}$/u
 const localPackageId = /^[a-fA-F0-9]{32}$/u
+const exampleName = computed(() => (isUdfPackageIdentifier(definition.name) ? definition.name : "Local.Example"))
+const fullscreenLabel = computed(() => t(expanded.value ? "scaffold.exitFullscreen" : "scaffold.enterFullscreen"))
 /** 把字段形状校验绑定到表单项. rule 只返回当前字段的翻译错误, 不改写用户输入. */
 function textRule(check: (value: string) => boolean, message: string, required = true): FormItemRule {
     return {
@@ -90,7 +101,7 @@ function textRule(check: (value: string) => boolean, message: string, required =
 }
 const versionRule = textRule(isExactUdfVersion, "scaffold.localVersionFormat")
 const definitionRules = {
-    name: textRule((value) => value === value.trim() && identifier.test(value), "scaffold.localNameFormat"),
+    name: textRule(isUdfPackageIdentifier, "scaffold.localNameFormat"),
     version: [versionRule, textRule((value) => !forking.value || value !== target.value?.definition.version, "scaffold.localForkVersionDifferent", false)],
     description: textRule((value) => value.length <= 8192, "scaffold.localDescriptionSize", false),
     tmdl: [
@@ -124,10 +135,12 @@ function dependencySourceRule(item: LocalUdfDependency): FormItemRule {
 function dependencyPackageRule(item: LocalUdfDependency): FormItemRule {
     return item.source === "local"
         ? textRule((value) => value.length === 32 && localPackageId.test(value), "scaffold.localDependencyLocalId")
-        : textRule((value) => value === value.trim() && identifier.test(value), "scaffold.localDependencyPackage")
+        : textRule(isUdfPackageIdentifier, "scaffold.localDependencyPackage")
 }
 watch([() => definition.name, () => definition.version], () => {
     serverIssue.value = undefined
+    if (markdownImageIssue.value === "scaffold.localReadmeImageIdentity" && isUdfPackageIdentifier(definition.name) && isExactUdfVersion(definition.version))
+        markdownImageIssue.value = ""
 })
 watch(
     () => definition.tmdl,
@@ -147,7 +160,7 @@ async function revealIssue(form: FormInstance, field: string): Promise<void> {
 /** 在同一表单中派生版本, 保持页签和编辑历史. 主动清空版本时不抢先报错, 下一次输入和保存仍走完整校验. */
 async function forkVersion(): Promise<void> {
     const form = definitionForm.value
-    if (!form || !editor.value || !target.value || forking.value || busy.value || readingIcon.value || expanded.value || switchingVersion.value) return
+    if (!form || !editor.value || !target.value || forking.value || busy.value || readingAsset.value || expanded.value || switchingVersion.value) return
     switchingVersion.value = true
     try {
         props.actions.fork()
@@ -163,7 +176,8 @@ async function forkVersion(): Promise<void> {
 /** 切换前只在有变更时询问. 取消时受控选择、草稿和编辑目标均保持. */
 async function chooseVersion(id: string): Promise<void> {
     const previous = target.value
-    if (!editor.value || !previous || previous.id === id || forking.value || busy.value || expanded.value || readingIcon.value || switchingVersion.value) return
+    if (!editor.value || !previous || previous.id === id || forking.value || busy.value || expanded.value || readingAsset.value || switchingVersion.value)
+        return
     if (!editVersions.value.some((item) => item.id === id)) return
     switchingVersion.value = true
     try {
@@ -190,7 +204,7 @@ async function chooseVersion(id: string): Promise<void> {
 async function submitDefinition(): Promise<void> {
     const form = definitionForm.value
     const wasForking = forking.value
-    if (!form || !editor.value || expanded.value || busy.value || readingIcon.value || switchingVersion.value) return
+    if (!form || !editor.value || expanded.value || busy.value || readingAsset.value || switchingVersion.value) return
     serverIssue.value = undefined
     const valid = await form.validate((ok, invalid) => {
         const first = invalid && Object.keys(invalid)[0]
@@ -202,7 +216,7 @@ async function submitDefinition(): Promise<void> {
         form !== definitionForm.value ||
         expanded.value ||
         busy.value ||
-        readingIcon.value ||
+        readingAsset.value ||
         switchingVersion.value ||
         wasForking !== forking.value
     )
@@ -212,18 +226,84 @@ async function submitDefinition(): Promise<void> {
     serverIssue.value = issue
     await revealIssue(form, issue)
 }
+/** 在 TMDL 当前选区插入一段可撤销的函数示例, 由共享编辑器核验输入限制. */
+function insertExample(): void {
+    if (!editor.value || busy.value || switchingVersion.value || active.value !== "tmdl") return
+    const code = tmdlEditors.value?.[0]
+    code?.insertText(`function '${exampleName.value}' = () => 1`)
+    code?.focus()
+}
+/** 仅接管 Markdown 编辑区中的图片粘贴. 宿主落盘后在本次选区插入可撤销的相对链接. */
+async function pasteReadmeImage(event: ClipboardEvent): Promise<void> {
+    if (
+        active.value !== "description" ||
+        !(event.target instanceof Element && event.target.closest(".cm-content")) ||
+        !editor.value ||
+        busy.value ||
+        readingReadmeImage.value ||
+        switchingVersion.value
+    )
+        return
+    const file = clipboardImage(event.clipboardData)
+    const code = markdownEditors.value?.[0]
+    if (!file || !code) return
+    event.preventDefault()
+    const { name, version } = definition
+    if (!isUdfPackageIdentifier(name) || !isExactUdfVersion(version)) {
+        markdownImageIssue.value = "scaffold.localReadmeImageIdentity"
+        return
+    }
+    const insert = code.prepareTextInsertion()
+    const session = editorSession
+    const source = target.value
+    const current = () =>
+        editor.value &&
+        session === editorSession &&
+        target.value === source &&
+        code === markdownEditors.value?.[0] &&
+        active.value === "description" &&
+        definition.name === name &&
+        definition.version === version
+    readingReadmeImage.value = true
+    markdownImageIssue.value = ""
+    let path: string | undefined
+    try {
+        const data = await readReadmeImage(file)
+        if (!current()) return
+        if (data) path = await props.actions.saveReadmeImage(data)
+        else markdownImageIssue.value = "scaffold.localReadmeImageInvalid"
+    } catch {
+        if (current()) markdownImageIssue.value = "scaffold.localReadmeImageInvalid"
+    } finally {
+        if (session === editorSession) readingReadmeImage.value = false
+    }
+    if (!path) return
+    await nextTick()
+    if (!current()) return
+    if (!isLocalReadmeImagePath(path, name, version)) {
+        markdownImageIssue.value = "scaffold.failed"
+        return
+    }
+    if (!insert(`![](${path})`)) markdownImageIssue.value = "scaffold.localDescriptionSize"
+    code.focus()
+}
 /** 在原弹窗中切换单字段布局, 保留编辑实例、选区和撤销历史. 关闭或卸载后不抢回焦点. */
 async function toggleField(field: Field): Promise<void> {
-    if (!editor.value || busy.value || active.value !== field) return
+    if (!editor.value || busy.value || readingReadmeImage.value || active.value !== field) return
     expanded.value = expanded.value === field ? undefined : field
     await nextTick()
     editors.value?.querySelector<HTMLElement>(`[data-field="${field}"] .cm-content`)?.focus()
 }
-/** Escape 和标题栏关闭优先返回完整表单, 仅普通模式交给弹窗关闭. */
-function closeEditor(done: () => void): void {
-    if (busy.value || switchingVersion.value) return
-    if (expanded.value) void toggleField(expanded.value)
-    else done()
+/** Escape 和标题栏关闭优先退出全屏. 普通关闭等待宿主回收草稿; 失败时保留原表单. */
+async function closeEditor(done?: () => void): Promise<void> {
+    if (busy.value || readingReadmeImage.value || switchingVersion.value) return
+    if (expanded.value) {
+        await toggleField(expanded.value)
+        return
+    }
+    if (!(await props.actions.discardImageDraft())) return
+    if (done) done()
+    else editor.value = false
 }
 /** 全屏时先于 CodeMirror 的 Escape 清选区快捷键退出. 搜索栏和组合输入自行处理, 不冒泡关闭草稿. */
 function escapeEditor(event: KeyboardEvent): void {
@@ -245,12 +325,12 @@ function keepDraft(event: KeyboardEvent): void {
         :fullscreen="!!expanded"
         :before-close="closeEditor"
         :title="forking ? t('scaffold.forkVersion') : target ? t('scaffold.edit') : t('scaffold.newFunction')"
-        :busy="busy || switchingVersion"
+        :busy="busy || readingReadmeImage || switchingVersion"
     >
         <template v-if="target && !forking && !expanded" #header-actions>
             <el-button
                 data-test="udf-fork-local"
-                :disabled="busy || readingIcon || switchingVersion"
+                :disabled="busy || readingAsset || switchingVersion"
                 :class="{ 'operation-lock': busy && !readingIcon }"
                 @click="forkVersion"
             >
@@ -264,7 +344,7 @@ function keepDraft(event: KeyboardEvent): void {
             class="scaffold-form"
             :model="definition"
             :rules="definitionRules"
-            :disabled="busy || switchingVersion"
+            :disabled="busy || readingReadmeImage || switchingVersion"
             label-position="top"
             :scroll-into-view-options="{ block: 'nearest' }"
             @submit.prevent.stop="submitDefinition"
@@ -280,7 +360,7 @@ function keepDraft(event: KeyboardEvent): void {
                         data-test="udf-edit-version-selector"
                         :model-value="target.id"
                         :aria-label="t('scaffold.version')"
-                        :disabled="busy || readingIcon || switchingVersion"
+                        :disabled="busy || readingAsset || switchingVersion"
                         :class="{ 'operation-lock': busy }"
                         @update:model-value="chooseVersion"
                     >
@@ -301,42 +381,65 @@ function keepDraft(event: KeyboardEvent): void {
                 <UiTabs
                     v-show="!expanded"
                     v-model="active"
-                    :disabled="busy || switchingVersion"
+                    :disabled="busy || readingReadmeImage || switchingVersion"
                     :items="[
                         ['tmdl', t('scaffold.localTmdl')],
                         ['description', t('scaffold.localReadme')],
                         ['metadata', t('scaffold.localManifest')],
                     ]"
                 />
-                <div v-for="field in fields" v-show="active === field" :key="field" :data-field="field">
-                    <el-button
-                        class="udf-expand"
-                        text
-                        type="primary"
-                        :disabled="busy || switchingVersion"
-                        :aria-label="
-                            t(expanded ? 'scaffold.exitFullscreen' : 'scaffold.enterFullscreen') +
-                            ' ' +
-                            t(field === 'tmdl' ? 'scaffold.localTmdl' : 'scaffold.description')
-                        "
-                        @click="toggleField(field)"
-                        >{{ t(expanded ? "scaffold.exitFullscreen" : "scaffold.enterFullscreen") }}</el-button
-                    >
+                <div
+                    v-for="field in fields"
+                    v-show="active === field"
+                    :key="field"
+                    :data-field="field"
+                    @paste.capture="field === 'description' && pasteReadmeImage($event)"
+                >
+                    <div class="udf-editor-tools">
+                        <el-tooltip v-if="field === 'tmdl'" :content="t('scaffold.localInsertExample')" :disabled="busy || switchingVersion" placement="top">
+                            <el-button
+                                data-action="insert-example"
+                                text
+                                type="primary"
+                                :disabled="busy || readingReadmeImage || switchingVersion"
+                                :aria-label="t('scaffold.localInsertExample')"
+                                @click="insertExample"
+                            >
+                                <UiIcon name="file-plus" monochrome />
+                            </el-button>
+                        </el-tooltip>
+                        <el-tooltip :content="fullscreenLabel" :disabled="busy || switchingVersion" placement="top">
+                            <el-button
+                                data-action="fullscreen"
+                                text
+                                type="primary"
+                                :disabled="busy || switchingVersion"
+                                :aria-label="fullscreenLabel + ' ' + t(field === 'tmdl' ? 'scaffold.localTmdl' : 'scaffold.description')"
+                                @click="toggleField(field)"
+                            >
+                                <UiIcon :name="expanded ? 'shrink-editor' : 'expand-editor'" monochrome />
+                            </el-button>
+                        </el-tooltip>
+                    </div>
                     <el-form-item
                         :label="t(field === 'tmdl' ? 'scaffold.localTmdl' : 'scaffold.description')"
                         :prop="field"
-                        :error="field === 'tmdl' && serverIssue === field ? t('scaffold.localExpressionInvalid') : undefined"
+                        :error="
+                            field === 'description' && markdownImageIssue
+                                ? t(markdownImageIssue)
+                                : field === 'tmdl' && serverIssue === field
+                                  ? t('scaffold.localExpressionInvalid')
+                                  : undefined
+                        "
                     >
                         <CodeEditor
+                            :ref="field === 'tmdl' ? 'tmdlEditors' : 'markdownEditors'"
                             v-model="definition[field]"
-                            :placeholder="
-                                field === 'tmdl'
-                                    ? t('scaffold.localTmdlHint', { name: identifier.test(definition.name) ? definition.name : 'Local.Example' })
-                                    : t('scaffold.markdownDescriptionPlaceholder')
-                            "
+                            :external-patch="field === 'description' ? actions.forkReadmePatch : undefined"
+                            :placeholder="field === 'tmdl' ? t('scaffold.localTmdlHint', { name: exampleName }) : t('scaffold.markdownDescriptionPlaceholder')"
                             :language="field === 'tmdl' ? 'tmdl' : 'markdown'"
                             :label="t(field === 'tmdl' ? 'scaffold.localTmdl' : 'scaffold.description')"
-                            :disabled="busy || switchingVersion"
+                            :disabled="busy || readingReadmeImage || switchingVersion"
                             :rows="field === 'tmdl' ? 15 : 19"
                             :maxlength="field === 'tmdl' ? 32768 : 8192"
                             @update:model-value="definitionForm?.clearValidate(field)"
@@ -396,8 +499,10 @@ function keepDraft(event: KeyboardEvent): void {
             </section>
         </el-form>
         <template v-if="!expanded" #footer
-            ><el-button :class="{ 'operation-lock': busy }" :disabled="busy || switchingVersion" @click="editor = false">{{ t("scaffold.cancel") }}</el-button
-            ><el-button type="primary" :class="{ 'operation-lock': busy }" :disabled="busy || readingIcon || switchingVersion" @click="submitDefinition">{{
+            ><el-button :class="{ 'operation-lock': busy }" :disabled="busy || readingReadmeImage || switchingVersion" @click="closeEditor()">{{
+                t("scaffold.cancel")
+            }}</el-button
+            ><el-button type="primary" :class="{ 'operation-lock': busy }" :disabled="busy || readingAsset || switchingVersion" @click="submitDefinition">{{
                 t("scaffold.save")
             }}</el-button></template
         ></UiDialog

@@ -104,6 +104,8 @@ public static class BusinessOperationCatalog
         new("udf.localList", false, false),
         new("udf.localGet", false, false),
         new("udf.localSave", true, true),
+        new("udf.localImageSave", true, true),
+        new("udf.localImageDiscard", true, true),
         new("udf.localDelete", true, true),
     ];
     private static readonly Dictionary<string, BusinessOperationMetadata> ByMethod = Operations.ToDictionary(item => item.Method, StringComparer.Ordinal);
@@ -124,7 +126,8 @@ public static class BusinessOperationCatalog
     private static readonly HashSet<string> FileExecutionMethods = new(StringComparer.Ordinal)
     {
         "configuration_apply", "scaffold_create", "sample_generate", "sample_verify_time_intelligence", "sample_append", "sample_clear",
-        "udf_catalog_refresh", "udf_source_save", "udf_source_delete", "udf_local_create", "udf_local_update", "udf_local_delete"
+        "udf_catalog_refresh", "udf_source_save", "udf_source_delete", "udf_local_create", "udf_local_update", "udf_local_delete",
+        "udf_local_image_save", "udf_local_image_discard"
     };
 
     /// <summary>按固定方法查询真实副作用策略; 未知方法返回 false, 由入口继续严格拒绝.</summary>

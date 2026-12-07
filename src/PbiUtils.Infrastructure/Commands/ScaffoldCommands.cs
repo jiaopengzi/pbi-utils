@@ -23,12 +23,17 @@ public static class ScaffoldCommands
         pbi-utils udf catalog show --package <ID> --version <版本> [--readme-images] [--json]
             DAXLib 包详情包含官方文档链接 officialDocumentationUrl.
             --readme-images 读取该包的 README 静态 PNG, 按需下载支持的缺失图片.
-        pbi-utils udf local list|show|create|delete [--id <ID>] [--request <函数.json>] [--baseline <摘要>] [--confirm] [--json]
+        pbi-utils udf local list|create|update|delete [--id <ID>] [--request <函数.json>] [--baseline <摘要>] [--confirm] [--fork] [--json]
+        pbi-utils udf local show --id <ID> [--image-offset <偏移量>] [--readme-image-paths] [--json]
+        pbi-utils udf local image-save --request <图片.json> [--json]
+        pbi-utils udf local image-discard --request <图片草稿.json> [--json]
+            请求字段 dataUrl 接受静态 PNG 的 Base64 数据地址, draftId 为 32 位小写十六进制草稿标识.
+            name 和 version 指定目标函数名与精确版本. 编辑或派生时同时提供来源 id 和 baseline.
+            在函数 Markdown 中使用返回的 images/<函数名>-<精确版本>/001.png 形式的 path, 保存函数时填入 imageDraftId.
         pbi-utils udf local update --id <ID> --baseline <摘要> --request <函数.json> [--fork] [--json]
             普通编辑可改名, 版本号和 ID 保持不变. 使用 --fork 派生时必须提供不同版本号, 保留来源并分配新 ID.
             同名同版本冲突时拒绝保存. 后续操作使用返回的 id 和 baseline.
-            metadata.iconDataUrl 接受静态 PNG 或自包含 UTF-8 静态 SVG 的 Base64 数据地址.
-            原图不超过 16 KiB, 显式宽高各不超过 512 像素. SVG 可仅提供 viewBox, 仅用于图片显示.
+            metadata.iconDataUrl 接受 PNG 的 Base64 数据地址, 保存时生成包内路径 /icon.png.
         """;
 
     /// <summary>请求文件与 Git 选项必须和已预览摘要完整一致.</summary>

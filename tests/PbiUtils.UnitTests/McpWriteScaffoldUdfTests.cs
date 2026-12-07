@@ -118,6 +118,56 @@ public sealed class McpWriteScaffoldUdfTests
         Assert.Equal(retained.Baseline, survivor.Baseline);
     }
 
+    /// <summary>桌面 MCP 暂存超过普通桥接预算的 PNG, 保存草稿后将编号图片绑定到精确函数版本.</summary>
+    [Fact]
+    public async Task LocalReadmeImageSavesThroughBoundedDesktopTool()
+    {
+        await using var fixture = new McpWriteScaffoldFixture();
+        var image = UdfPackageMetadataTests.Png(1, 1, 96 * 1024);
+        var dataUrl = "data:image/png;base64," + Convert.ToBase64String(image);
+        var draftId = Guid.NewGuid().ToString("N");
+        const string name = "Local.Doc";
+        const string version = "1.0.0-preview.1+build.1";
+        const string path = "images/Local.Doc-1.0.0-preview.1+build.1/001.png";
+        var result = await fixture.WriteAsync("udf.localImageSave", new { dataUrl, draftId, name, version }, commitStarted: true);
+        Assert.Equal(path, result.GetProperty("path").GetString());
+        LocalUdfDefinition definition = new(1, name, version, "function 'Local.Doc' = () => 1", $"![]({path})", []) { ImageDraftId = draftId };
+        var saved = await fixture.WriteAsync("udf.localSave", new { definition }, commitStarted: true);
+        Assert.False(saved.GetProperty("definition").TryGetProperty("imageDraftId", out _));
+        var created = saved.Deserialize<LocalUdfEntry>(JsonSerializerOptions.Web)!;
+        var library = Path.Combine(fixture.UserRoot, "udf", "local-packages");
+        var committedImage = Assert.Single(Directory.EnumerateFiles(library, "001.png", SearchOption.AllDirectories),
+            file => ("/" + Path.GetRelativePath(library, file).Replace('\\', '/')).EndsWith("/" + path, StringComparison.Ordinal));
+        Assert.Equal(image, await File.ReadAllBytesAsync(committedImage));
+        var detail = Json((await fixture.Session.InvokeMcpAsync("udf.localGet", Json(new { id = created.Id, includeReadmeImages = true }), default))!);
+        Assert.Equal(dataUrl, detail.GetProperty("readmeImages").GetProperty(path).GetString());
+        var ordinary = Json((await fixture.Session.InvokeMcpAsync("udf.localGet", Json(new { id = created.Id }), default))!);
+        Assert.False(ordinary.TryGetProperty("readmeImages", out _));
+        var mapped = Json((await fixture.Session.InvokeMcpAsync("udf.localGet", Json(new
+        {
+            id = created.Id,
+            includeReadmeImagePaths = true,
+            imageOffset = 1
+        }), default))!);
+        Assert.False(mapped.TryGetProperty("readmeImages", out _));
+        Assert.Equal("001.png", mapped.GetProperty("readmeImagePaths").GetProperty(path).GetString());
+        var abandoned = Guid.NewGuid().ToString("N");
+        await fixture.WriteAsync("udf.localImageSave", new
+        {
+            dataUrl,
+            draftId = abandoned,
+            name,
+            version,
+            id = created.Id,
+            baseline = created.Baseline
+        }, commitStarted: true);
+        var discarded = await fixture.WriteAsync("udf.localImageDiscard", new { draftId = abandoned, id = created.Id, baseline = created.Baseline },
+            commitStarted: true);
+        Assert.True(discarded.GetProperty("discarded").GetBoolean());
+        Assert.False(Directory.Exists(Path.Combine(library, ".image-drafts", abandoned)));
+        Assert.Equal(image, await File.ReadAllBytesAsync(committedImage));
+    }
+
     /// <summary>默认内置来源直连 Gitee, 自定义来源精确连接其 GitHub 仓库, 两者经 MCP 原子发布且缓存回读不联网.</summary>
     /// <param name="custom">是否先经 MCP 建立自定义仓库及其配置基线.</param>
     [Theory]

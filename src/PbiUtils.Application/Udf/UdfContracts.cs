@@ -61,10 +61,20 @@ public sealed record UdfResolution(IReadOnlyList<ResolvedUdfFunction> Functions,
 public sealed record LocalUdfDependency(string Source, string PackageId, string Version, string Function, string? Baseline = null, string? SourceBaseline = null);
 /// <summary>单函数 TMDL 最多 32 KiB UTF-8; Description 保存独立 Markdown 文档.</summary>
 public sealed record LocalUdfDefinition(int SchemaVersion, string Name, string Version, string Tmdl, string Description, LocalUdfDependency[] Dependencies,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LocalUdfMetadata? Metadata = null);
-/// <summary>对齐 DAXLib manifest 的展示字段. 本地图标只接受 16 KiB 内的静态 PNG 或自包含静态 SVG 的 Base64 数据地址, 仅用于图片展示.</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LocalUdfMetadata? Metadata = null)
+{
+    /// <summary>保存请求携带的图片草稿身份, 仅供提交校验和定位暂存图片.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ImageDraftId { get; init; }
+}
+/// <summary>对齐 DAXLib manifest 的展示字段. 本地图标保存为 /icon.png, PNG 数据地址用于本地读写和显示.</summary>
 public sealed record LocalUdfMetadata(string Authors, string Description, string Tags, string? ReleaseNotes = null, string? ProjectUrl = null,
-    string? RepositoryUrl = null, string? IconDataUrl = null);
+    string? RepositoryUrl = null, string? IconDataUrl = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Icon = null)
+{
+    /// <summary>本地清单固定使用包内图标路径, 不采纳本机文件的源名称.</summary>
+    public const string DefaultIcon = "/icon.png";
+}
 /// <summary>宿主分配稳定 ID, 基线绑定实际存储内容, 展示时间无权改变基线.</summary>
 public sealed record LocalUdfEntry(string Id, string Baseline, LocalUdfDefinition Definition)
 {
@@ -78,7 +88,27 @@ public sealed record LocalUdfEntry(string Id, string Baseline, LocalUdfDefinitio
     /// <summary>只在显式读取详情时提供的单函数安装脚本.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? InstallTmdl { get; init; }
+
+    /// <summary>按需读取的 Markdown 相对路径及经核验的 PNG 数据地址.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? ReadmeImages { get; init; }
+
+    /// <summary>当前基线的下一批有效图片偏移量; 省略表示没有其余可读图片.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ReadmeImageNextOffset { get; init; }
+
+    /// <summary>显式编辑读取时, 将已核验图片的相对地址映射到保存使用的规范编号文件名.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? ReadmeImagePaths { get; init; }
 }
+/// <summary>已暂存的本地说明图片, Path 可直接用于 Markdown 相对链接.</summary>
+public sealed record LocalUdfImage(string Path);
+/// <summary>图片只能上传到对应新建草稿, 或已声明精确 ID 与基线的编辑草稿.</summary>
+public sealed record LocalUdfImageUpload(string DataUrl, string DraftId, string Name, string Version, string? Id = null,
+    string? Baseline = null, bool RequireExistingDraft = false);
+
+/// <summary>待丢弃的说明图片草稿及其原始来源身份; 新建草稿没有来源.</summary>
+public sealed record LocalUdfImageDraftDiscard(string DraftId, string? Id = null, string? Baseline = null);
 /// <summary>已由宿主绑定的单一只读来源, 查询方法不接受外部 URL.</summary>
 public interface IUdfPackageProvider
 {
@@ -177,6 +207,15 @@ public interface ILocalUdfStore
     Task<IReadOnlyList<LocalUdfEntry>> ListAsync(CancellationToken cancellationToken);
     /// <summary>按稳定 ID 读取.</summary>
     Task<LocalUdfEntry> GetAsync(string id, CancellationToken cancellationToken);
+    /// <summary>按稳定 ID 读取函数和其 Markdown 引用的本地图片.</summary>
+    Task<LocalUdfEntry> GetWithReadmeImagesAsync(string id, CancellationToken cancellationToken, int? imageOffset = 0,
+        bool includeImagePaths = false) => GetAsync(id, cancellationToken);
+    /// <summary>核验 PNG 数据地址, 在提交回调后原子保存, 返回内容寻址的相对路径.</summary>
+    Task<LocalUdfImage> SaveImageAsync(LocalUdfImageUpload upload, CancellationToken cancellationToken, Action? committing = null);
+
+    /// <summary>核验并回收指定草稿的暂存 PNG; 草稿已不存在时返回 false.</summary>
+    Task<bool> DiscardImageDraftAsync(LocalUdfImageDraftDiscard draft, CancellationToken cancellationToken,
+        Action? committing = null) => throw new NotSupportedException();
     /// <summary>分配新 ID 并原子创建; 名称不区分大小写, 同一精确 tag 已存在或无法完整核验本地库时拒绝写入.</summary>
     /// <param name="committing">完整校验后、原子写入前的可靠回执边界, 失败不发布定义.</param>
     Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null);

@@ -328,6 +328,7 @@ public sealed class UdfPackageTests
     private sealed class NoLocal : ILocalUdfStore
     {
         public Task<IReadOnlyList<LocalUdfEntry>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<LocalUdfImage> SaveImageAsync(LocalUdfImageUpload upload, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
         public Task<LocalUdfEntry> GetAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
         public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null, bool fork = false) => throw new NotSupportedException();

@@ -13,7 +13,8 @@ import { BridgeClient, type Transport } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
-import type { UdfPackage } from "@/features/scaffold/contracts"
+import UdfLocalBrowser from "@/features/scaffold/UdfLocalBrowser.vue"
+import type { LocalUdfEntry, UdfPackage } from "@/features/scaffold/contracts"
 
 const url = "https://raw.githubusercontent.com/owner/assets/main/chart.png"
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -159,6 +160,31 @@ it("卸载取消在途图片读取, 迟到回执不重新创建详情", async ()
     expect(document.querySelector(".udf-detail-dialog")).toBeNull()
 })
 
+it("远端详情内确认换版, 取消旧图并按新版本读取图片和安装脚本", async () => {
+    const { wrapper, requests, held, card, open, release } = await fixture()
+    await open()
+    const oldImage = held[0]!
+    const versionButton = dialog().find('button[aria-label="mock.sample 的版本"]')
+    expect(versionButton.exists()).toBe(true)
+    await versionButton.trigger("click")
+    await flushPromises()
+    await wrapper.getComponent(UdfTagDialog).getComponent(ElSelect).setValue("0.9.0")
+    await new DOMWrapper(document.querySelector<HTMLButtonElement>(".udf-tag-dialog .el-button--primary")!).trigger("click")
+    await flushPromises()
+    expect(dialog().get('button[aria-label="mock.sample 的版本"]').text()).toBe("0.9.0")
+    expect(card.get(".udf-package-version button").text()).toBe("0.9.0")
+    expect(held).toHaveLength(2)
+    expect(held[1]!.pkg.version).toBe("0.9.0")
+    expect(requests.some((r) => r.method === "request.cancel" && r.params.requestId === oldImage.id)).toBe(true)
+    await release(0)
+    expect(dialog().find(".udf-detail-document img").exists()).toBe(false)
+    await release(1)
+    expect(dialog().get(".udf-detail-document img").attributes("src")).toBe(png)
+    await dialog().get(".udf-install-action").trigger("click")
+    await flushPromises()
+    expect(requests.findLast((item) => item.params.action === "tmdl")?.params.version).toBe("0.9.0")
+})
+
 it("图片读取失败仍可读正文并关闭详情", async () => {
     const { open, held, send } = await fixture()
     await open()
@@ -174,4 +200,44 @@ it("空白 README 使用包说明, 不额外请求图片", async () => {
     await open()
     expect(dialog().get(".udf-detail-document").text()).toContain("Browser simulation")
     expect(requests.some((item) => item.params.includeReadmeImages === true)).toBe(false)
+})
+
+it("本地详情补读下一批图片并保留首批, 总大小超过单次文档预算仍显示两批", async () => {
+    const prefix = "images/Local.Pages-1.0.0/"
+    const first = prefix + "001.png",
+        second = prefix + "002.png"
+    const image = png.replace(/=+$/u, "A".repeat(2_200_000))
+    const entry: LocalUdfEntry = {
+        id: "local-pages",
+        baseline: "current",
+        definition: {
+            schemaVersion: 1,
+            name: "Local.Pages",
+            version: "1.0.0",
+            tmdl: "function 'Local.Pages' = () => 1",
+            description: `![First](${first})\n\n![Second](${second})`,
+            dependencies: [],
+        },
+    }
+    const readDetail = vi.fn(async (_entry, _include, offset?: number) =>
+        offset === undefined ? { ...entry, readmeImages: { [first]: image }, readmeImageNextOffset: 1 } : { ...entry, readmeImages: { [second]: image } },
+    )
+    const wrapper = mount(UdfLocalBrowser, {
+        attachTo: document.body,
+        global: { stubs: { transition: false } },
+        props: { items: [entry], query: "", selections: [], browseOnly: true, disabled: false, readDetail },
+    })
+    cleanup.push(() => wrapper.unmount())
+    await wrapper.get('button[aria-label="函数包详情 Local.Pages"]').trigger("click")
+    await flushPromises()
+    expect(dialog().findAll("img[alt='First']")).toHaveLength(1)
+    const more = dialog().find('[data-test="udf-readme-more-images"]')
+    expect(more.exists()).toBe(true)
+    await more.trigger("click")
+    await flushPromises()
+    expect(readDetail).toHaveBeenLastCalledWith(expect.objectContaining({ baseline: "current" }), true, 1)
+    const rendered = dialog().findAll(".udf-markdown img")
+    expect(rendered.map((node) => node.attributes("alt"))).toEqual(["First", "Second"])
+    expect(rendered.map((node) => node.attributes("src")?.length)).toEqual([image.length, image.length])
+    expect(dialog().find('[data-test="udf-readme-more-images"]').exists()).toBe(false)
 })

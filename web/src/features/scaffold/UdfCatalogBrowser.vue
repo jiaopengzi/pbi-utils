@@ -136,14 +136,17 @@ const { t } = useI18n()
                 :disabled="locked || uncertain"
                 :busy="busy"
                 :operation-locked="operationLocked || busy"
+                :version-locked="state.tagPickerOpen.value || uncertain"
                 embedded
                 :empty-label="t('scaffold.noFunctions')"
                 @select="(item, checked) => !browseOnly && local.toggleLocal(item, checked)"
                 @versions="local.openTags"
+                @detail-versions="local.openTags($event, true)"
                 @select-page="!browseOnly && local.selectPage($event)"
                 @edit="local.edit"
                 @create="local.edit()"
                 :read-install-tmdl="local.readInstallTmdl"
+                :read-detail="local.readDetail"
                 @delete="local.confirmRemoval"
             />
         </section>

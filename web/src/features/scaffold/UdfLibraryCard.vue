@@ -9,6 +9,7 @@
 import { ref, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import UdfHighlight from "./UdfHighlight.vue"
+import UdfVersionButton from "./UdfVersionButton.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import { formatLocalDateTime } from "@/ui/localDateTime"
 import type { UdfCatalogPackage } from "./contracts"
@@ -54,14 +55,14 @@ function select(value: unknown, event?: Event): void {
             />
         </header>
         <div class="udf-package-version">
-            <el-button
+            <UdfVersionButton
+                :name="pkg.id"
+                :version="pkg.version"
                 :disabled="disabled"
-                :class="{ 'operation-lock': operationLocked }"
-                :aria-label="t('scaffold.packageTag', { name: pkg.id })"
-                :title="candidate ? t('scaffold.choosePrereleaseTag') : undefined"
-                @click="!disabled && emit('versions')"
-                >{{ pkg.version }}</el-button
-            >
+                :operation-locked="operationLocked"
+                :candidate="candidate"
+                @choose="emit('versions')"
+            />
             <div class="udf-package-meta">
                 <span class="udf-package-author">{{ t("scaffold.authors") }}: <UdfHighlight :text="pkg.authors || '-'" :query="query" /></span>
                 <span class="udf-package-date">{{ t("scaffold.committedAt") }}: {{ formatLocalDateTime(pkg.committedAt).slice(0, 10) }}</span>

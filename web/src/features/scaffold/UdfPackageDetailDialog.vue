@@ -10,6 +10,7 @@ import { computed, ref, watch } from "vue"
 import UdfDetailDialog from "./UdfDetailDialog.vue"
 import UdfPackageInstallDialog from "./UdfPackageInstallDialog.vue"
 import UdfMarkdown from "./UdfMarkdown.vue"
+import UdfVersionButton from "./UdfVersionButton.vue"
 import { localUdfTags } from "./udfLocalPackages"
 import UiIcon from "@/ui/UiIcon.vue"
 import { formatLocalDateTime } from "@/ui/localDateTime"
@@ -21,9 +22,13 @@ const props = defineProps<{
     readmeImages?: UdfPackage["readmeImages"]
     local?: LocalUdfEntry
     busy?: boolean
+    versionLocked?: boolean
+    chooseVersion?: () => void
+    loadingMoreImages?: boolean
     readInstallTmdl?: (pkg: UdfPackage) => Promise<string | undefined>
     readLocalInstallTmdl?: (entry: LocalUdfEntry) => Promise<string | undefined>
 }>()
+const emit = defineEmits<{ moreImages: [] }>()
 const info = computed(() => {
     if (!props.local) return props.details
     const { id, baseline, definition, updatedAt } = props.local
@@ -66,6 +71,9 @@ const { t } = useI18n()
         :version="info?.version"
         :count="info?.functions.length"
     >
+        <template v-if="info && chooseVersion" #version>
+            <UdfVersionButton :name="info.id" :version="info.version" :disabled="busy || versionLocked" @choose="chooseVersion" />
+        </template>
         <template v-if="info" #actions>
             <div class="udf-package-actions">
                 <el-button type="primary" class="udf-install-action" :disabled="busy" @click="!busy && (installOpen = true)">
@@ -105,8 +113,17 @@ const { t } = useI18n()
         <template v-if="info" #default>
             <UdfMarkdown
                 :source="info.readme?.trim() ? info.readme : info.description || '-'"
-                :images="local ? undefined : (readmeImages ?? details?.readmeImages ?? {})"
+                :images="readmeImages ?? (local ? local.readmeImages : (details?.readmeImages ?? {}))"
+                :paged-images="!!local"
             />
+            <el-button
+                v-if="local?.readmeImageNextOffset !== undefined"
+                data-test="udf-readme-more-images"
+                :disabled="busy || loadingMoreImages"
+                :loading="loadingMoreImages"
+                @click="emit('moreImages')"
+                >{{ t("scaffold.loadMoreReadmeImages") }}</el-button
+            >
             <UdfPackageInstallDialog v-if="installOpen" v-model="installOpen" :pkg="info" :read-install-tmdl="loadInstallTmdl" />
         </template>
     </UdfDetailDialog>

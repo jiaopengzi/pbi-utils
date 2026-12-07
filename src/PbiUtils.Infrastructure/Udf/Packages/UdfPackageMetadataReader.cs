@@ -64,26 +64,34 @@ internal static class UdfPackageMetadataReader
         return "data:image/png;base64," + Convert.ToBase64String(bytes);
     }
 
-    /// <summary>验证静态 PNG 的实际签名、IHDR/尺寸、chunk 边界与 CRC; 默认最多 128 KiB/1024² 像素, 不解压或执行图片.</summary>
-    internal static bool IsStaticPng(byte[] bytes, int maxBytes = 128 * 1024, int maxDimension = 1024)
+    /// <summary>包内图标和说明图片只接受有界静态 PNG, 不解压图片.</summary>
+    internal static bool IsStaticPng(ReadOnlySpan<byte> bytes, int maxBytes = 128 * 1024, int maxDimension = 1024) =>
+        IsPng(bytes, maxBytes, maxDimension, allowAnimation: false);
+
+    /// <summary>本地包图标接受 PNG 规范允许的尺寸和动画, 不解压图片.</summary>
+    internal static bool IsLocalIconPng(ReadOnlySpan<byte> bytes) => IsPng(bytes, int.MaxValue, int.MaxValue, allowAnimation: true);
+
+    /// <summary>验证 PNG 签名、IHDR、chunk 边界与 CRC. 按调用场景限制内容预算和动画.</summary>
+    private static bool IsPng(ReadOnlySpan<byte> bytes, int maxBytes, int maxDimension, bool allowAnimation)
     {
-        if ((bytes.Length < 45 || bytes.Length > maxBytes) || !bytes.AsSpan(0, 8).SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ||
-            BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(8, 4)) != 13 || !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8)) return false;
-        var width = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4));
-        var height = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4));
+        if ((bytes.Length < 45 || bytes.Length > maxBytes) || !bytes[..8].SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ||
+            BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(8, 4)) != 13 || !bytes.Slice(12, 4).SequenceEqual("IHDR"u8)) return false;
+        var width = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(16, 4));
+        var height = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(20, 4));
         if (width == 0 || width > maxDimension || height == 0 || height > maxDimension || bytes[26] != 0 || bytes[27] != 0 || bytes[28] > 1 ||
             !ValidColor(bytes[24], bytes[25])) return false;
         var offset = 8;
         var hasData = false;
         while (offset <= bytes.Length - 12)
         {
-            var size = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(offset, 4));
+            var size = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(offset, 4));
             if (size > bytes.Length - offset - 12) return false;
             var count = (int)size;
-            var type = bytes.AsSpan(offset + 4, 4);
-            var chunk = bytes.AsSpan(offset + 4, count + 4);
-            if (Crc(chunk) != BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(offset + count + 8, 4)) ||
-                type.SequenceEqual("IHDR"u8) && offset != 8 || type.SequenceEqual("acTL"u8) || type.SequenceEqual("fcTL"u8) || type.SequenceEqual("fdAT"u8)) return false;
+            var type = bytes.Slice(offset + 4, 4);
+            var chunk = bytes.Slice(offset + 4, count + 4);
+            if (Crc(chunk) != BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(offset + count + 8, 4)) ||
+                type.SequenceEqual("IHDR"u8) && offset != 8 ||
+                !allowAnimation && (type.SequenceEqual("acTL"u8) || type.SequenceEqual("fcTL"u8) || type.SequenceEqual("fdAT"u8))) return false;
             if (type.SequenceEqual("IDAT"u8)) hasData = true;
             if (type.SequenceEqual("IEND"u8)) return size == 0 && hasData && offset + 12 == bytes.Length;
             offset += count + 12;

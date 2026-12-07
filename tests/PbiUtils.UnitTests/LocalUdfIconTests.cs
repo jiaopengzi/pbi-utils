@@ -2,10 +2,10 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 验证本地自包含静态 SVG 图标的真实存储、大小、结构和拒绝边界.
+// Description : 验证本地 PNG 包图标的真实存储、默认路径和拒绝边界.
 
-using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
@@ -19,73 +19,46 @@ namespace PbiUtils.UnitTests;
 public sealed class LocalUdfIconTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-local-icon-" + Guid.NewGuid().ToString("N"));
-    private const string Prefix = "data:image/svg+xml;base64,";
-    private const string Open = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">""";
-    private const string Shape = """<circle cx="8" cy="8" r="6" fill="#234"/>""";
+    private const string PngPrefix = "data:image/png;base64,";
+    private const string SvgPrefix = "data:image/svg+xml;base64,";
 
     /// <summary>生成含图标的完整本地定义, 不依赖宿主以外的输入预处理.</summary>
     private static LocalUdfDefinition Definition(string icon) =>
         new(1, "Local.Icon", "1.0.0", "function 'Local.Icon' = () => 1", "", [], new("", "", "", IconDataUrl: icon));
 
-    /// <summary>把测试 SVG 原文转成与选择器一致的 UTF-8 数据地址.</summary>
-    private static string Data(string svg) => Prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
-
-    /// <summary>CLI 接收恰好达到字节上限的渐变矢量图, 列表和重开保持原内容. 多一个字节时拒绝覆盖.</summary>
+    /// <summary>CLI 接收超过此前像素和文件限制的 PNG, 按默认路径原样保存. 无效 PNG 无法覆盖.</summary>
     [Fact]
-    public async Task CliRoundTripsBoundedVectorAndPreservesItOnOverflow()
+    public async Task CliRoundTripsLargePngAtDefaultPath()
     {
         Directory.CreateDirectory(root);
-        const string svg = """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-              <title>版本图标</title>
-              <defs><linearGradient id="shade" x1="0%" x2="100%">
-                <stop offset="0" stop-color="#fff"/><stop offset="100%" stop-color="rgb(20,30,40)"/>
-              </linearGradient></defs>
-              <g transform="translate(1 2)" fill="url(#shade)">
-                <path d="M0 0L100 0L50 100Z" stroke="currentColor" stroke-width="2"/>
-              </g>
-            </svg>
-            """;
-        var exact = svg + new string(' ', 16 * 1024 - Encoding.UTF8.GetByteCount(svg));
+        var png = UdfPackageMetadataTests.Png(2048, 513, 300 * 1024);
+        var icon = PngPrefix + Convert.ToBase64String(png);
         var request = Path.Combine(root, "request.json");
-        await File.WriteAllTextAsync(request, JsonSerializer.Serialize(Definition(Data(exact)), JsonSerializerOptions.Web));
+        await File.WriteAllTextAsync(request, JsonSerializer.Serialize(Definition(icon), JsonSerializerOptions.Web));
         var result = await CliBusinessCommands.RunAsync(["udf", "local", "create", "--request", request], root, NullLoggerFactory.Instance, default);
         var saved = Assert.IsType<LocalUdfEntry>(result);
         var store = new LocalUdfStore(root);
-        Assert.Equal(Data(exact), Assert.Single(await store.ListAsync(default)).Definition.Metadata!.IconDataUrl);
-        var failure = await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(saved.Id, saved.Baseline, Definition(Data(exact + " ")), default));
+        var reopened = await store.GetAsync(saved.Id, default);
+        Assert.Equal(icon, reopened.Definition.Metadata!.IconDataUrl);
+        using var savedJson = JsonDocument.Parse(await File.ReadAllBytesAsync(SavedPath(saved)));
+        Assert.Equal("/icon.png", savedJson.RootElement.GetProperty("definition").GetProperty("metadata").GetProperty("icon").GetString());
+        var failure = await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(saved.Id, saved.Baseline, Definition(PngPrefix + "invalid"), default));
         Assert.Equal("UDF_METADATA_INVALID", failure.Code);
         Assert.Equal(saved.Baseline, (await store.GetAsync(saved.Id, default)).Baseline);
     }
 
-    /// <summary>显式像素尺寸也可独立确定画布, 包含 BOM 的 UTF-8 正常读取.</summary>
-    [Fact]
-    public async Task AcceptsPixelDimensionsWithoutViewBox()
-    {
-        var icon = Data("\ufeff<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512px\" height=\"20\">" + Shape + "</svg>");
-        var saved = await new LocalUdfStore(root).CreateAsync(Definition(icon), default);
-        Assert.Equal(icon, saved.Definition.Metadata!.IconDataUrl);
-    }
-
-    /// <summary>非静态、外部资源、无效尺寸及错误编码均在写入回执之前拒绝.</summary>
+    /// <summary>SVG、伪装的 PNG、截断图片和错误编码均在写入回执之前拒绝.</summary>
     [Fact]
     public async Task InvalidIconsNeverReachCommit()
     {
         var store = new LocalUdfStore(root);
         var commits = 0;
-        var valid = Open + Shape + "</svg>";
+        var svg = Convert.ToBase64String("""<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>"""u8);
+        var png = UdfPackageMetadataTests.Png(1, 1);
         string[] invalid =
         [
-            Data("<!DOCTYPE svg>" + valid), Data("<?xml-stylesheet?>" + valid), Data(Open + "<script/>" + Shape + "</svg>"),
-            Data(Open + "<foreignObject/>" + Shape + "</svg>"), Data(Open + "<animate/>" + Shape + "</svg>"),
-            Data(Open + "<g onclick=\"\"/>" + Shape + "</svg>"), Data(Open + "<image href=\"https://example.org/icon.png\"/>" + Shape + "</svg>"),
-            Data(Open + "<g style=\"fill:url(#paint)\"/>" + Shape + "</svg>"), Data(Open + "<g fill=\"url(https://example.org/)\"/>" + Shape + "</svg>"),
-            Data(Open + "<g fill=\"url(#missing)\"/>" + Shape + "</svg>"), Data(Open + Shape), Data("<svg>" + Shape + "</svg>"),
-            Data(valid.Replace("viewBox", "width=\"513\" height=\"1\" viewBox", StringComparison.Ordinal)),
-            Data(valid.Replace("1024 1024", "0 1", StringComparison.Ordinal)), Data(valid.Replace("1024 1024", "1 Infinity", StringComparison.Ordinal)),
-            Data("<?xml version=\"1.0\" encoding=\"UTF-16\"?>" + valid), Prefix + "/w==", Prefix + "invalid",
-            Data(valid).Replace("image/svg+xml", "image/png", StringComparison.Ordinal)
+            SvgPrefix + svg, PngPrefix + svg, PngPrefix + "/w==", PngPrefix + "invalid",
+            PngPrefix + Convert.ToBase64String(png[..^12]), PngPrefix + Convert.ToBase64String(png) + "\r\n"
         ];
         foreach (var icon in invalid)
         {
@@ -95,6 +68,44 @@ public sealed class LocalUdfIconTests : IDisposable
         Assert.Equal(0, commits);
         Assert.Empty(await store.ListAsync(default));
     }
+
+    /// <summary>旧图标内容不能阻止列表和编辑, 也不能由宿主再次作为图片返回.</summary>
+    [Fact]
+    public async Task ReplacesObsoleteIconWithAnimatedPng()
+    {
+        var store = new LocalUdfStore(root);
+        var saved = await store.CreateAsync(Definition(""), default);
+        var file = SavedPath(saved);
+        var json = JsonNode.Parse(await File.ReadAllTextAsync(file))!;
+        json["definition"]!["metadata"]!["iconDataUrl"] = SvgPrefix + Convert.ToBase64String(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>"""u8);
+        await File.WriteAllTextAsync(file, json.ToJsonString());
+        var current = Assert.Single(await store.ListAsync(default));
+        Assert.Null(current.Definition.Metadata!.IconDataUrl);
+        Assert.NotEqual(saved.Baseline, current.Baseline);
+
+        var animated = PngPrefix + Convert.ToBase64String(UdfPackageMetadataTests.Png(1, 1, animated: true));
+        var updated = await store.UpdateAsync(current.Id, current.Baseline, Definition(animated), default);
+        Assert.Equal(animated, updated.Definition.Metadata!.IconDataUrl);
+        Assert.Equal("/icon.png", updated.Definition.Metadata.Icon);
+    }
+
+    /// <summary>大图不使列表响应超出预览预算, 精确读取继续返回相同基线和原图字节.</summary>
+    [Fact]
+    public async Task ListDefersLargeIconToExactRead()
+    {
+        var store = new LocalUdfStore(root);
+        var icon = PngPrefix + Convert.ToBase64String(UdfPackageMetadataTests.Png(1, 1, 1600 * 1024));
+        var saved = await store.CreateAsync(Definition(icon), default);
+        var listed = Assert.Single(await store.ListAsync(default));
+        Assert.Equal(saved.Baseline, listed.Baseline);
+        Assert.Equal("/icon.png", listed.Definition.Metadata!.Icon);
+        Assert.Null(listed.Definition.Metadata.IconDataUrl);
+        Assert.Equal(icon, (await store.GetAsync(saved.Id, default)).Definition.Metadata!.IconDataUrl);
+    }
+
+    /// <summary>定位测试创建的本地函数文件, 供核对真实持久化内容.</summary>
+    private string SavedPath(LocalUdfEntry entry) => Path.Combine(root, "udf", "local-packages", entry.Id + ".json");
 
     /// <summary>清理本用例创建的隔离目录.</summary>
     public void Dispose()

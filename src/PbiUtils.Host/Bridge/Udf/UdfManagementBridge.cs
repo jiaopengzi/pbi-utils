@@ -18,7 +18,8 @@ internal sealed class UdfManagementBridge(ILocalUdfStore? local, IUdfSourceProvi
     internal sealed record DaxLibPolicySave(bool PreferGitHub);
     internal sealed record SourceSave(string Name, string BaseUrl, string? Id = null, string? Baseline = null, string Protocol = "git", string? GitRef = null);
     internal sealed record SourceDelete(string Id, string Baseline, bool Confirm);
-    internal sealed record LocalRead(string Id, bool IncludeInstallTmdl = false);
+    internal sealed record LocalRead(string Id, bool IncludeInstallTmdl = false, bool IncludeReadmeImages = false,
+        int? ImageOffset = null, bool IncludeReadmeImagePaths = false);
     internal sealed record LocalSave(LocalUdfDefinition Definition, string? Id = null, string? Baseline = null, bool Fork = false);
     internal sealed record LocalDelete(string Id, string Baseline, bool Confirm);
 
@@ -51,13 +52,20 @@ internal sealed class UdfManagementBridge(ILocalUdfStore? local, IUdfSourceProvi
                 Empty(parameters); return new { items = await Local().ListAsync(token) };
             case "udf.localGet":
                 var localRead = Read<LocalRead>(parameters);
-                var entry = await Local().GetAsync(localRead.Id, token);
+                var imageOffset = localRead.ImageOffset ?? (localRead.IncludeReadmeImages ? 0 : (int?)null);
+                var entry = imageOffset is not null || localRead.IncludeReadmeImagePaths
+                    ? await Local().GetWithReadmeImagesAsync(localRead.Id, token, imageOffset, localRead.IncludeReadmeImagePaths)
+                    : await Local().GetAsync(localRead.Id, token);
                 return localRead.IncludeInstallTmdl ? LocalUdfStore.WithInstallTmdl(entry) : entry;
             case "udf.localSave":
                 var save = Read<LocalSave>(parameters);
                 if ((save.Id is null) != (save.Baseline is null) || (save.Fork && save.Id is null)) throw Invalid();
                 return save.Id is null ? await Local().CreateAsync(save.Definition, token, committing)
                     : await Local().UpdateAsync(save.Id, save.Baseline ?? throw Invalid(), save.Definition, token, committing, save.Fork);
+            case "udf.localImageSave":
+                return await Local().SaveImageAsync(Read<LocalUdfImageUpload>(parameters), token, committing);
+            case "udf.localImageDiscard":
+                return new { discarded = await Local().DiscardImageDraftAsync(Read<LocalUdfImageDraftDiscard>(parameters), token, committing) };
             case "udf.localDelete":
                 var delete = Read<LocalDelete>(parameters);
                 if (!delete.Confirm) throw Invalid();

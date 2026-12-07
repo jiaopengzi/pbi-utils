@@ -117,6 +117,7 @@ public sealed class UdfPrereleaseResolutionTests
             return Task.FromResult(values.Single(item => item.Id == id));
         }
         public Task<IReadOnlyList<LocalUdfEntry>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<LocalUdfImage> SaveImageAsync(LocalUdfImageUpload upload, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
         public Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
         public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null, bool fork = false) => throw new NotSupportedException();
         public Task DeleteAsync(string id, string baseline, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();

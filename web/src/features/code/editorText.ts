@@ -8,6 +8,13 @@
 
 import { Text, type ChangeSpec, type EditorState } from "@codemirror/state"
 
+/** 由父级提供的精确文本变更, 坐标为保留原始换行的 UTF-16 偏移. */
+export type EditorTextPatch = {
+    source: string
+    target: string
+    changes: ReadonlyArray<{ from: number; to: number; insert: string }>
+}
+
 /** 检测 value 的首次换行; 没有换行时返回 fallback, 初始默认 LF. */
 export function detectSeparator(value: string, fallback = "\n") {
     return value.match(/\r\n|\r|\n/)?.[0] ?? fallback
@@ -37,6 +44,14 @@ export function replacement(state: EditorState, value: string): ChangeSpec | und
         nextEnd--
     }
     return { from, to, insert: Text.of(next.slice(from, nextEnd).split("\n")) }
+}
+
+/** 将精确范围映射到 CodeMirror, 仅接受能得到本次回填原文的批次. */
+export function patchedReplacement(state: EditorState, value: string, patch?: EditorTextPatch) {
+    if (!patch || patch.source !== editorText(state) || patch.target !== value) return
+    const position = (offset: number) => patch.source.slice(0, offset).replaceAll("\r\n", "\n").length
+    const changes = state.changes(patch.changes.map(({ from, to, insert }) => ({ from: position(from), to: position(to), insert: sourceText(insert) })))
+    if (changes.apply(state.doc).toString() === sourceText(value).toString()) return changes
 }
 
 /** 对比 value 与组合起点 compositionBase, 按 UTF-16 上限 limit 返回裁剪原文, 保留旧文本并避免截断 Unicode 代理对和 CRLF. */

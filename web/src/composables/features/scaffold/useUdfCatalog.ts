@@ -240,12 +240,15 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         if (queryTimer) clearTimeout(queryTimer)
         releaseIcons(state.icons.value)
     })
-    /** 仅展开版本列表时读取一次精确标签, 不在初始列表逐库加载. */
-    async function loadTags(id: string): Promise<void> {
-        if (state.locked.value) return
+    /** 按需读取精确版本. 已打开的详情可使用自己的版本入口, 并预选正在查看的版本. */
+    async function loadTags(id: string, detailVersion?: string): Promise<void> {
+        if (state.busy.value || state.uncertain.value || state.tagPickerOpen.value || state.lifecycle.disposed) return
+        if (detailVersion === undefined ? state.locked.value : !state.detailOpen.value || state.detail.value?.id !== id) return
+        const origin = { ...state.catalogReadOrigin.value }
         state.localTagEntry.value = undefined
         state.tagPickerId.value = id
         state.tagPickerValue.value =
+            detailVersion ??
             state.packageTags.value[id] ??
             (state.packageItems.value
                 .find((item) => item.id === id)
@@ -255,8 +258,19 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
                 : "latest")
         state.tagPickerOpen.value = true
         if (state.tagOptions.value[id]) return
-        const result = await requests.call("udf.catalog", { action: "versions", ...state.catalogReadOrigin.value, packageId: id })
-        if (result?.versions) state.tagOptions.value = { ...state.tagOptions.value, [id]: result.versions }
+        const result = await requests.call("udf.catalog", { action: "versions", ...origin, packageId: id })
+        if (
+            result?.versions &&
+            origin.source === state.source.value &&
+            origin.sourceBaseline === state.catalogReadOrigin.value.sourceBaseline &&
+            origin.catalogBaseline === state.catalogReadOrigin.value.catalogBaseline
+        )
+            state.tagOptions.value = { ...state.tagOptions.value, [id]: result.versions }
+    }
+    /** 只允许当前打开的精确包发起详情选版. */
+    function openDetailTags(): void {
+        const item = state.detail.value
+        if (state.detailOpen.value && item) void loadTags(item.id, item.version)
     }
     const selection = useUdfPackageSelection(state, requests, load)
     return {
@@ -267,6 +281,7 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         changePage,
         changePageSize,
         loadTags,
+        openDetailTags,
         ...selection,
         totalSelected,
         selectionFields,

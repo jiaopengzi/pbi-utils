@@ -27,10 +27,13 @@ internal static partial class UdfReadmeImages
     private static partial Regex References();
 
     /// <summary>按原文顺序去重, 只考虑有界 PNG 名称, 无匹配时返回空序列.</summary>
-    private static IEnumerable<string> Paths(string markdown) => References().Matches(markdown)
-        .Select(match => match.Groups["path"].Value)
-        .Where(path => path.Length <= 1024 && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !path.Any(char.IsControl))
+    internal static IEnumerable<string> Paths(string markdown) => PathReferences(markdown).Select(path => path.Value)
         .Distinct(StringComparer.Ordinal).Take(MaxImages);
+
+    /// <summary>保留图片路径在原文中的位置, 供本地说明精确替换链接. 不应用远端预览张数上限.</summary>
+    internal static IEnumerable<Group> PathReferences(string markdown) => References().Matches(markdown)
+        .Select(match => match.Groups["path"])
+        .Where(path => path.Length <= 1024 && path.Value.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !path.Value.Any(char.IsControl));
 
     /// <summary>相对引用仅在已核验包部件字典中解析, 允许回到包根, 不能越过包根或访问磁盘.</summary>
     internal static IReadOnlyDictionary<string, string>? Embedded(string markdown, string readmePath, Dictionary<string, byte[]> files)

@@ -447,7 +447,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     {
         await bridge!.ShutdownAsync();
         bridge = new(new Catalog(), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root), local: new LocalUdfStore(root));
-        var iconDataUrl = "data:image/svg+xml;base64," + Convert.ToBase64String("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>"""u8);
+        var iconDataUrl = "data:image/png;base64," + Convert.ToBase64String(UdfPackageMetadataTests.Png(1024, 513, 80 * 1024));
         var definition = new
         {
             schemaVersion = 1,
@@ -469,6 +469,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         var detail = await Call("udf.localGet", new { id, includeInstallTmdl = true });
         Assert.Equal(definition.tmdl, detail.GetProperty("definition").GetProperty("tmdl").GetString());
         Assert.Equal(iconDataUrl, detail.GetProperty("definition").GetProperty("metadata").GetProperty("iconDataUrl").GetString());
+        Assert.Equal("/icon.png", detail.GetProperty("definition").GetProperty("metadata").GetProperty("icon").GetString());
         Assert.StartsWith("createOrReplace\n", detail.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
         Assert.Contains("Local.Strict", detail.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
         Assert.Equal(actual.GetProperty("baseline").GetString(), detail.GetProperty("baseline").GetString());

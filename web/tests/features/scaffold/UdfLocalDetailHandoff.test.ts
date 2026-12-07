@@ -16,7 +16,9 @@ import { previewProject } from "@/bridge/preview"
 import ScaffoldPanel from "@/features/scaffold/ScaffoldPanel.vue"
 import ConfigurationPanel from "@/features/configuration/ConfigurationPanel.vue"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
+import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
+import { t } from "@/i18n"
 
 type Request = { id: string; method: string; params: Record<string, unknown> }
 const cleanup: (() => void)[] = []
@@ -25,6 +27,11 @@ afterEach(() => cleanup.splice(0).forEach((close) => close()))
 /** 定位实际本地详情弹窗, 不通过组件私有状态跳过模态或父级更新. */
 function localDialog(): DOMWrapper<HTMLElement> {
     return new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][aria-label="Local.Handoff"]')!)
+}
+
+/** 读取详情内动作打开的共享版本弹窗. */
+function tagDialog(): DOMWrapper<HTMLElement> {
+    return new DOMWrapper(document.querySelector<HTMLElement>(".udf-tag-dialog")!)
 }
 
 /** 记录真实桥接信封, 其余行为运行既有显式内存宿主, 不 mock 父级/子级锁. */
@@ -50,7 +57,7 @@ class RecordingTransport extends MockTransport {
 }
 
 /** 两个真实父级按业务界面进入 UDF, 保留 busy→父级locked→子级disabled 完整反向链路. */
-async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | "local" | "custom", realTransition = false) {
+async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | "local" | "custom", realTransition = false, withOlderVersion = false) {
     const transport = new RecordingTransport(),
         bridge = markRaw(new BridgeClient(transport))
     await bridge.request("udf.catalogRefresh", { source: "daxlib" }).promise
@@ -73,6 +80,19 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
             dependencies: [],
         },
     }).promise
+    const older = withOlderVersion
+        ? await bridge.request("udf.localSave", {
+              id: local.id,
+              baseline: local.baseline,
+              fork: true,
+              definition: {
+                  ...local.definition,
+                  version: "1.2.2",
+                  tmdl: "function 'Local.Handoff' = () => 8",
+                  description: "**Older local description**",
+              },
+          }).promise
+        : undefined
     const custom = await bridge.request("udf.sourceSave", { name: "Handoff source", baseUrl: "https://github.com/example/udfs" }).promise
     await bridge.request("udf.catalogRefresh", { source: custom.id, sourceBaseline: custom.baseline }).promise
     // 本用例聚焦父级与详情弹窗之间的锁交接, CodeEditor 复用既有父级套件的展示替身.
@@ -133,8 +153,45 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
     expect(localDialog().text()).not.toContain("官方文档")
     expect(udf.props("disabled")).toBe(true)
     transport.requests = []
-    return { wrapper, udf, transport, bridge, local, dialog: localDialog, close }
+    return { wrapper, udf, transport, bridge, local, older, dialog: localDialog, close }
 }
+
+it("在本地详情中选择精确版本, 取消保留当前版, 确认后详情和安装脚本跟随列表", async () => {
+    const { dialog, udf, transport, local, older } = await fixture("configuration", "local", false, true)
+    const versionName = t("scaffold.packageTag", { name: local.definition.name })
+    const versionSelector = `button[aria-label="${versionName}"]`
+    const detailElement = dialog().element
+    const listVersion = () => udf.get(`[data-package="${local.definition.name}"] ${versionSelector}`).text()
+
+    expect(dialog().get(versionSelector).text()).toBe(local.definition.version)
+    expect(listVersion()).toBe(local.definition.version)
+    await dialog().get(versionSelector).trigger("click")
+    const picker = udf.getComponent(UdfTagDialog).getComponent(ElSelect)
+    expect(picker.props("modelValue")).toBe(local.definition.version)
+    await picker.setValue(older!.definition.version)
+    await tagDialog().get(".el-dialog__footer button:not(.el-button--primary)").trigger("click")
+    await flushPromises()
+    expect(dialog().element).toBe(detailElement)
+    expect(dialog().get(versionSelector).text()).toBe(local.definition.version)
+    expect(listVersion()).toBe(local.definition.version)
+    expect(dialog().get(".udf-detail-document").text()).toContain("Original local description")
+
+    await dialog().get(versionSelector).trigger("click")
+    await udf.getComponent(UdfTagDialog).getComponent(ElSelect).setValue(older!.definition.version)
+    await tagDialog().get(".el-dialog__footer .el-button--primary").trigger("click")
+    await flushPromises()
+    expect(dialog().element).toBe(detailElement)
+    expect(dialog().get(versionSelector).text()).toBe(older!.definition.version)
+    expect(listVersion()).toBe(older!.definition.version)
+    expect(dialog().get(".udf-detail-document").text()).toContain("Older local description")
+    expect(dialog().get(".udf-detail-document").text()).not.toContain("Original local description")
+
+    await dialog().get(".udf-install-action").trigger("click")
+    await flushPromises()
+    const install = transport.requests.findLast(({ method, params }) => method === "udf.localGet" && params.includeInstallTmdl === true)
+    expect(install?.params).toEqual({ id: older!.id, includeInstallTmdl: true })
+    expect(document.querySelector(".udf-install-dialog pre")?.textContent).toContain(older!.definition.tmdl)
+})
 
 it("详情按当前本地条目读取安装脚本, 只展示脚本且不提交模型", async () => {
     const { dialog, transport, local } = await fixture("configuration", "local")

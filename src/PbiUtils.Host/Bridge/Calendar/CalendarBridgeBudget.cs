@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 为明确的日期内容分段开放有界消息, 其他字段保持原预算.
+// Description : 明确允许的大消息分段保持各自的业务预算, 其他字段维持原上限.
 
 using System.Text;
 using System.Text.Json;
@@ -24,6 +24,8 @@ internal static class CalendarBridgeBudget
     {
         if (bytes > Absolute) throw TooLarge();
         if (bytes <= Normal) return;
+        if (method == "udf.localImageSave" && parameters.TryGetProperty("dataUrl", out var image) &&
+            image.ValueKind == JsonValueKind.String && image.GetString()!.Length <= 2796226 && bytes - Size(image) <= Normal) return;
         JsonElement calendar = default;
         if (method == "calendar.preview") parameters.TryGetProperty("calendar", out calendar);
         else if (method == "scaffold.updateDraft" && parameters.TryGetProperty("section", out var section)
@@ -33,6 +35,12 @@ internal static class CalendarBridgeBudget
             && applying.ValueKind == JsonValueKind.String && applying.GetString() == "calendar"
             && parameters.TryGetProperty("request", out var request) && request.ValueKind == JsonValueKind.Object)
             request.TryGetProperty("calendar", out calendar);
+        else if (method == "udf.localSave" && parameters.TryGetProperty("definition", out var definition) && definition.ValueKind == JsonValueKind.Object
+            && definition.TryGetProperty("metadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object
+            && metadata.TryGetProperty("iconDataUrl", out var icon) && icon.ValueKind == JsonValueKind.String)
+        {
+            if (bytes - Size(icon) <= Normal) return;
+        }
         else if (method == "calendar.parseWorkdays" && parameters.TryGetProperty("text", out var text)
             && text.ValueKind == JsonValueKind.String && Encoding.UTF8.GetByteCount(text.GetString()!) <= 2 * 1024 * 1024)
         {

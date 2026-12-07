@@ -3,33 +3,32 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 本地 UDF 静态 SVG 预览的内容、尺寸和字节边界.
+ * Description : 验证本地 UDF PNG 图标预览的真实文件类型.
  */
 import { expect, it } from "vitest"
-import { localIconDataUrl } from "@/features/scaffold/udfLocalIcon"
+import { isLocalIconDataUrl, localIconDataUrl } from "@/features/scaffold/udfLocalIcon"
 
-/** 按用户文件的 UTF-8 字节调用预览, 不向页面插入文件中的节点. */
-function preview(svg: string): string {
-    return localIconDataUrl(new TextEncoder().encode(svg).buffer)
-}
+const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>')
 
-it("静态 SVG 保留中文、内部渐变和未使用的标准命名空间, 16 KiB 按原始字节判断", () => {
-    const svg =
-        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512px" height="512"><title>函数</title><defs><linearGradient id="g"><stop offset="0" stop-color="#123456"/></linearGradient></defs><rect width="16" height="16" fill="url(#g)"/></svg>'
-    const exact = svg + " ".repeat(16384 - new TextEncoder().encode(svg).length)
-    const url = preview(exact)
-    expect(url).toMatch(/^data:image\/svg\+xml;base64,/u)
-    expect(new TextDecoder().decode(Uint8Array.from(atob(url.split(",")[1]!), (char) => char.charCodeAt(0)))).toBe(exact)
-    expect(() => preview(exact + " ")).toThrow()
+it("通过文件头校验的 PNG 原样交给浏览器解码", () => {
+    expect(localIconDataUrl(png)).toBe(png)
+    expect(isLocalIconDataUrl(png)).toBe(true)
 })
 
 it.each([
-    ['width="16"', ""],
-    ['width="513" height="16"', ""],
-    ['viewBox="0 0 0 16"', ""],
-    ['viewBox="0 0 16 16"', '<image href="https://example.org/icon.png"/>'],
-    ['viewBox="0 0 16 16"', '<animate attributeName="width"/>'],
-])("拒绝不完整尺寸、越界、外部图片和动画 (%s %s)", (attributes, content) => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${content}</svg>`
-    expect(() => preview(svg)).toThrow()
+    ["SVG", "data:image/svg+xml;base64," + svg],
+    ["伪装成 PNG 的 SVG", "data:image/png;base64," + svg],
+    ["截断的 PNG 头", "data:image/png;base64,iVBORw0KGgo="],
+    ["无效的 Base64", "data:image/png;base64,@@@@"],
+    ["远端图片", "https://example.org/icon.png"],
+    ["未读取结果", null],
+    ["非文本结果", new ArrayBuffer(32)],
+])("拒绝%s", (_name, data) => {
+    expect(() => localIconDataUrl(data)).toThrow()
+})
+
+it("已有 SVG 和外部地址无法进入本地图标预览", () => {
+    expect(isLocalIconDataUrl("data:image/svg+xml;base64," + svg)).toBe(false)
+    expect(isLocalIconDataUrl("https://example.org/icon.png")).toBe(false)
 })

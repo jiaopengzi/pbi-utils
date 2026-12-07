@@ -86,16 +86,19 @@ public sealed partial class McpBusinessRuntime : IAsyncDisposable
         return options;
     }
 
-    /// <summary>由真实输入类型生成 JSON schema, 可补充业务层支持的参数值域. 调用时仍校验输入与权限.</summary>
+    /// <summary>优先采用同一业务的共享 schema, 否则由输入类型生成并补充参数值域. 调用时仍校验输入与权限.</summary>
     private void Register<T>(string name, string description, bool writes, Func<T, CancellationToken, Task<object>> invoke,
-        bool openWorld = false, Action<JsonNode>? describeParameters = null)
+        bool openWorld = false, Action<JsonNode>? describeParameters = null, JsonElement? inputSchema = null)
     {
-        var schemaNode = InputJson.GetJsonSchemaAsNode(typeof(T));
-        // MCP arguments 始终是对象; 类型导出器对根引用类型默认加入 null, 此处按实际协议收紧.
-        schemaNode["type"] = "object";
-        describeParameters?.Invoke(schemaNode["properties"]!);
-        var schema = JsonSerializer.SerializeToElement(schemaNode);
-        RegisterRaw(name, description, writes, schema, (input, token) =>
+        if (inputSchema is null)
+        {
+            var schemaNode = InputJson.GetJsonSchemaAsNode(typeof(T));
+            // MCP arguments 始终是对象; 类型导出器对根引用类型默认加入 null, 此处按实际协议收紧.
+            schemaNode["type"] = "object";
+            describeParameters?.Invoke(schemaNode["properties"]!);
+            inputSchema = JsonSerializer.SerializeToElement(schemaNode);
+        }
+        RegisterRaw(name, description, writes, inputSchema.Value, (input, token) =>
         {
             JsonInputValidation.RejectDuplicates(input);
             T value;

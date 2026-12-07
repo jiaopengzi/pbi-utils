@@ -15,11 +15,15 @@ public sealed record McpDesktopOperation(string Method, string Description, bool
 /// <summary>显式业务白名单, 不开放弹窗答复、凭据输入、页面几何或宿主销毁控制通道.</summary>
 public static class McpDesktopCatalog
 {
-    internal const string LocalIconHelp = "Optional metadata.iconDataUrl accepts a base64 data URL for static PNG or self-contained static UTF-8 SVG (16 KiB, explicit dimensions up to 512 px, SVG may use viewBox alone). Render as an image only.";
+    internal const string LocalIconHelp = "Optional metadata.iconDataUrl accepts a PNG base64 data URL. The saved manifest uses the package path /icon.png.";
     private static readonly string[] DirectoryFields = ["path"];
     private static readonly string[] RemoteAddressFields = ["server", "database"];
     private static readonly Dictionary<string, McpDesktopOperation> Operations = Load();
     public static IReadOnlyList<McpDesktopOperation> All { get; } = Operations.Values.OrderBy(item => item.Method, StringComparer.Ordinal).ToArray();
+
+    /// <summary>核心版和桌面版图片工具使用同一草稿上传契约.</summary>
+    internal static McpDesktopOperation LocalUdfImageUpload => Operations["udf.localImageSave"];
+    internal static McpDesktopOperation LocalUdfImageDiscard => Operations["udf.localImageDiscard"];
 
     /// <summary>查询固定方法; 未声明方法不能经 IPC 执行.</summary>
     public static bool TryGet(string method, out McpDesktopOperation operation) => Operations.TryGetValue(method, out operation!);
@@ -149,7 +153,9 @@ public static class McpDesktopCatalog
         Add("udf.sourceSave", "Create or update a UDF source with its exact configuration baseline.");
         Add("udf.sourceDelete", "Delete a UDF source after baseline validation.");
         Add("udf.localList", "List stored local UDF definitions.");
-        Add("udf.localGet", "Read a local UDF and its exact baseline.");
+        Add("udf.localGet", "Read a local UDF and its exact baseline. Set includeReadmeImages to return the first PNG batch, imageOffset to continue at readmeImageNextOffset for the same baseline, or includeReadmeImagePaths to map verified links to their saved PNG file names.");
+        Add("udf.localImageSave", "Upload a static PNG to a local UDF draft. Provide a 32-digit lowercase hexadecimal draftId, the target function name and its exact version. When editing or forking, also provide the source id and baseline. Set requireExistingDraft when continuing an existing draft. Use the returned images/<name>-<version>/001.png style path in Markdown and pass the draftId as definition.imageDraftId when saving. Requires --allow-write.");
+        Add("udf.localImageDiscard", "Discard staged local UDF Markdown images for the exact draftId and its original source id/baseline, if supplied on upload. Requires --allow-write.");
         Add("udf.localSave", "Save a local TMDL UDF. Edits require the source ID and baseline. Editing or renaming keeps the version and ID. Set fork=true with a different exact version to preserve the source and create a new ID. Conflicting versions are rejected. Use the returned ID and baseline. " + LocalIconHelp);
         Add("udf.localDelete", "Delete a local UDF after exact baseline validation.");
         return result;

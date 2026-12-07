@@ -587,6 +587,29 @@
       "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
     },
     {
+      "name": "desktop_udf_localImageDiscard",
+      "readOnly": false,
+      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
+      "testMethod": "PbiUtils.UnitTests.McpWriteScaffoldUdfTests.LocalReadmeImageSavesThroughBoundedDesktopTool",
+      "expectedCases": [""],
+      "assertions": ["显式回收草稿通过宿主精确授权, 真实暂存图片移除且已保存版本仍能读回"],
+      "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
+    },
+    {
+      "name": "desktop_udf_localImageSave",
+      "readOnly": false,
+      "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
+      "testMethod": "PbiUtils.UnitTests.McpWriteScaffoldUdfTests.LocalReadmeImageSavesThroughBoundedDesktopTool",
+      "expectedCases": [
+        ""
+      ],
+      "assertions": [
+        "超过普通桥接预算的静态 PNG 先进入草稿, 返回包含函数名及完整预发行版本的编号链接并提交",
+        "精确函数详情按需加载图片, 普通读取无图片内容"
+      ],
+      "validationLevel": "isolated-host-and-filesystem-with-controlled-external-adapters"
+    },
+    {
       "name": "desktop_udf_localSave",
       "readOnly": false,
       "project": "tests/PbiUtils.UnitTests/PbiUtils.UnitTests.csproj",
@@ -763,6 +786,29 @@
       "assertions": [
         "真实本地函数创建更新删除及回读",
         "拒绝过期基线和缺失确认, 更新表达式可读取, 删除后列表为空"
+      ],
+      "validationLevel": "isolated-runtime-and-filesystem"
+    },
+    {
+      "name": "udf_local_image_discard",
+      "readOnly": false,
+      "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",
+      "testMethod": "PbiUtils.Cli.Tests.McpToolCoverageTests.LocalUdfImageUploadSharesCliAndMcpStorage",
+      "expectedCases": [""],
+      "assertions": ["MCP 回收真实草稿, 普通 CLI 重复回收返回 false, 原函数及其文档图片仍可分页读取"],
+      "validationLevel": "isolated-runtime-and-filesystem"
+    },
+    {
+      "name": "udf_local_image_save",
+      "readOnly": false,
+      "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",
+      "testMethod": "PbiUtils.Cli.Tests.McpToolCoverageTests.LocalUdfImageUploadSharesCliAndMcpStorage",
+      "expectedCases": [
+        ""
+      ],
+      "assertions": [
+        "普通 CLI 和核心 MCP 上传共用函数精确版本草稿下的连续编号",
+        "保存函数后两张图片均可通过 CLI 回读, 拒绝缺少草稿标识、目标版本和伪造 PNG"
       ],
       "validationLevel": "isolated-runtime-and-filesystem"
     },

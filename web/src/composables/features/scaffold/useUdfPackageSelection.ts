@@ -59,6 +59,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
     /** 精确换版; 导入流程同时核验新版本的完整选择和依赖, 失败保留原标签. */
     async function changeTag(id: string, tag: string): Promise<void> {
         if (state.busy.value || (state.disabled() && !state.tagPickerOpen.value) || state.uncertain.value) return
+        const detail = state.detailOpen.value && state.detail.value?.id === id ? state.detail.value : undefined
         const ctx = context(),
             previousTags = { ...state.packageTags.value }
         const result = await requests.run(async (request) => {
@@ -68,7 +69,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
             const pkg = (await request("udf.catalog", { action: "package", ...ctx.origin, packageId: id, version: exact })).package
             if (!pkg || pkg.id !== id || pkg.version !== exact || !pkg.functions.length) throw new Error(t("scaffold.functionUnavailable"))
             // 查阅只依赖当前精确包, 即使目录尚缺导入依赖, 也可以查阅这个版本.
-            if (state.browseOnly) return { exact }
+            if (state.browseOnly) return { pkg }
             const selection: UdfSelection = {
                 ...ctx.origin,
                 packageId: id,
@@ -79,7 +80,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
             const exists = state.model.value.some((item) => item.source === ctx.origin.source && item.packageId === id)
             const next = state.model.value.map((item) => (item.source === ctx.origin.source && item.packageId === id ? selection : item))
             const resolved = await validate(request, exists ? next : [...next, selection])
-            return { next, resolved, exact }
+            return { next, resolved, pkg }
         })
         if (!result || !ctx.current()) return
         if (result.next && result.resolved) {
@@ -87,9 +88,11 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
             state.resolved.value = { ...state.resolved.value, ...result.resolved }
         }
         state.packageTags.value =
-            tag === "latest" ? Object.fromEntries(Object.entries(previousTags).filter(([key]) => key !== id)) : { ...previousTags, [id]: result.exact }
+            tag === "latest" ? Object.fromEntries(Object.entries(previousTags).filter(([key]) => key !== id)) : { ...previousTags, [id]: result.pkg.version }
         // 精确选择预发行 tag 同时要求可见, 声明依赖按固定版本自动解析.
-        if (result.exact.split("+")[0]!.includes("-")) state.prerelease.value = true
+        if (result.pkg.version.split("+")[0]!.includes("-")) state.prerelease.value = true
+        if (detail && state.detailOpen.value && state.detail.value === detail && (detail.version !== result.pkg.version || detail.hash !== result.pkg.hash))
+            showPackage(result.pkg)
         state.tagPickerOpen.value = false
         state.page.value = 1
         await load()
@@ -186,6 +189,15 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         }
     }
 
+    /** 先废弃旧版本图片请求, 再发布精确详情并按需读取新图. */
+    function showPackage(pkg: UdfPackage): void {
+        cancelDetailImages()
+        state.detailImages.value = undefined
+        state.detail.value = pkg
+        state.detailOpen.value = true
+        void loadDetailImages(pkg, context())
+    }
+
     /** 只读完整包详情, 复核精确身份与请求开始的来源/目录, 不改变已选草稿. */
     async function openPackage(item: UdfCatalogPackage): Promise<void> {
         if (state.locked.value || state.uncertain.value) return
@@ -194,10 +206,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
                 checkPackage((await request("udf.catalog", { action: "package", ...ctx.origin, packageId: item.id, version: item.version })).package, item),
             )
         if (!result || !ctx.current()) return
-        state.detailImages.value = undefined
-        state.detail.value = result
-        state.detailOpen.value = true
-        void loadDetailImages(result, ctx)
+        showPackage(result)
     }
     /** 在同代目录读取打开包的安装脚本; 精确身份不一致、取消或关闭详情时不提供可复制文本. */
     async function readInstallTmdl(pkg: UdfPackage): Promise<string | undefined> {

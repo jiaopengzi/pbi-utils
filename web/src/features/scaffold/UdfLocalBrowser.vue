@@ -11,9 +11,10 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import UdfPackageDetailDialog from "./UdfPackageDetailDialog.vue"
 import UdfLocalActions from "./UdfLocalActions.vue"
 import UdfLocalCard from "./UdfLocalCard.vue"
-import { groupLocalUdfPackages, preferredLocalUdfEntry, type LocalUdfPackage } from "./udfLocalPackages"
+import { groupLocalUdfPackages, localUdfPackageKey, preferredLocalUdfEntry, type LocalUdfPackage } from "./udfLocalPackages"
 import UdfFunctionPageActions from "./UdfFunctionPageActions.vue"
 import { matchUdfFunction } from "./udfSearch"
+import { hasLocalReadmeImage } from "./udfReadmeImage"
 import type { LocalUdfEntry, UdfSelection } from "./contracts"
 /** 本地数据和远端快照分离; 过滤/分页不修改稳定ID、定义和隐藏选择. */
 const props = defineProps<{
@@ -22,12 +23,14 @@ const props = defineProps<{
     query: string
     disabled: boolean
     operationLocked?: boolean
+    versionLocked?: boolean
     busy?: boolean
     embedded?: boolean
     browseOnly?: boolean
     emptyLabel?: string
     activeVersions?: Record<string, string>
     readInstallTmdl?: (entry: LocalUdfEntry) => Promise<string | undefined>
+    readDetail?: (entry: LocalUdfEntry, includeReadmeImages: boolean, imageOffset?: number) => Promise<LocalUdfEntry | undefined>
 }>()
 const emit = defineEmits<{
     select: [item: LocalUdfEntry, checked: boolean]
@@ -36,12 +39,22 @@ const emit = defineEmits<{
     create: []
     delete: [item: LocalUdfEntry]
     versions: [current: LocalUdfEntry]
+    detailVersions: [current: LocalUdfEntry]
 }>()
 const detailsOpen = defineModel<boolean>("detailsOpen", { default: false })
 const { t } = useI18n(),
     page = ref(1),
     size = ref(50),
     detail = shallowRef<LocalUdfEntry>()
+const loadingMoreImages = ref(false)
+let detailGeneration = 0
+watch(
+    detailsOpen,
+    (open) => {
+        if (!open) detailGeneration++
+    },
+    { flush: "sync" },
+)
 let disposed = false
 onBeforeUnmount(() => {
     disposed = true
@@ -91,10 +104,61 @@ function selectPage(): void {
             visible.value.map((entry) => entry.item),
         )
 }
+/** 先展示当前版本原文, 图片响应仅补齐仍打开的同一次详情. */
+async function showDetail(item: LocalUdfEntry): Promise<void> {
+    detail.value = item
+    detailsOpen.value = true
+    const generation = ++detailGeneration
+    const includeReadmeImages = hasLocalReadmeImage(item.definition.description)
+    const metadata = item.definition.metadata
+    if (!includeReadmeImages && (!metadata?.icon || metadata.iconDataUrl)) return
+    const loaded = await props.readDetail?.(item, includeReadmeImages)
+    if (loaded && !disposed && detailsOpen.value && generation === detailGeneration && detail.value === item) detail.value = loaded
+}
+/** 仅从可操作的卡片打开详情; 已打开的详情随经确认的版本选择刷新. */
 function view(item: LocalUdfEntry): void {
-    if (!props.disabled) {
-        detail.value = item
-        detailsOpen.value = true
+    if (!props.disabled) void showDetail(item)
+}
+watch(
+    () => detailsOpen.value && detail.value && props.activeVersions?.[localUdfPackageKey(detail.value.definition.name)],
+    (id) => {
+        const item = detail.value
+        if (!id || !item || id === item.id) return
+        const next = props.items.find(
+            (candidate) => candidate.id === id && localUdfPackageKey(candidate.definition.name) === localUdfPackageKey(item.definition.name),
+        )
+        if (next) void showDetail(next)
+    },
+)
+/** 详情自身锁定外层导航, 版本入口仍由当前详情的忙碌状态与身份控制. */
+function chooseDetailVersion(): void {
+    if (!props.busy && !props.versionLocked && detailsOpen.value && detail.value) emit("detailVersions", detail.value)
+}
+/** 只合并当前详情同一基线的后续批次. 失败或迟到时保留已加载图片与重试入口. */
+async function loadMoreImages(): Promise<void> {
+    const item = detail.value
+    const offset = item?.readmeImageNextOffset
+    if (!item || offset === undefined || !detailsOpen.value || props.busy || loadingMoreImages.value) return
+    const generation = detailGeneration
+    loadingMoreImages.value = true
+    try {
+        const loaded = await props.readDetail?.(item, true, offset)
+        if (
+            loaded?.id === item.id &&
+            loaded.baseline === item.baseline &&
+            !disposed &&
+            detailsOpen.value &&
+            generation === detailGeneration &&
+            detail.value === item
+        ) {
+            detail.value = {
+                ...item,
+                readmeImages: { ...item.readmeImages, ...loaded.readmeImages },
+                readmeImageNextOffset: loaded.readmeImageNextOffset,
+            }
+        }
+    } finally {
+        loadingMoreImages.value = false
     }
 }
 /** 先关闭详情并等待父级释放该模态的锁, 再按当前真实禁用状态交接编辑; 卸载/重复事件不发请求. */
@@ -157,7 +221,17 @@ function changeSize(value: number): void {
         @change-page="changePage"
         @change-size="changeSize"
     />
-    <UdfPackageDetailDialog v-if="detail" v-model="detailsOpen" :local="detail" :busy="busy" :read-local-install-tmdl="readInstallTmdl">
+    <UdfPackageDetailDialog
+        v-if="detail"
+        v-model="detailsOpen"
+        :local="detail"
+        :busy="busy"
+        :choose-version="chooseDetailVersion"
+        :version-locked="versionLocked"
+        :read-local-install-tmdl="readInstallTmdl"
+        :loading-more-images="loadingMoreImages"
+        @more-images="loadMoreImages"
+    >
         <template #local-actions>
             <UdfLocalActions :disabled="busy" :operation-locked="operationLocked" @action="actOnDetail" />
         </template>

@@ -50,7 +50,7 @@ public static partial class UdfValidation
             (metadata.Authors is null || metadata.Authors.Length > 128 || metadata.Description is null || metadata.Description.Length > 300 ||
                 metadata.Tags is null || metadata.Tags.Length > 128 || metadata.ReleaseNotes is { Length: > 1000 } ||
                 !IsMetadataUrl(metadata.ProjectUrl) || !IsMetadataUrl(metadata.RepositoryUrl) ||
-                metadata.IconDataUrl is { Length: > 21874 }))
+                metadata.Icon is not (null or LocalUdfMetadata.DefaultIcon)))
             throw new AppException("UDF_METADATA_INVALID", "本地函数包清单格式或大小无效");
         foreach (var dependency in definition.Dependencies)
         {

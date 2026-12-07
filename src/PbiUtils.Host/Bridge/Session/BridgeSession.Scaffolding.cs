@@ -93,6 +93,8 @@ public sealed partial class BridgeSession
             case "udf.localList":
             case "udf.localGet":
             case "udf.localSave":
+            case "udf.localImageSave":
+            case "udf.localImageDiscard":
             case "udf.localDelete":
                 if (scaffold is null) throw new AppException("UNSUPPORTED", "当前宿主未提供新建脚手架", 3);
                 if (method is "scaffold.preview" or "scaffold.create" or "scaffold.chooseOutput")

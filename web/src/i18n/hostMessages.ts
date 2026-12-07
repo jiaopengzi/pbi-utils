@@ -153,7 +153,7 @@ export const hostMessages: Record<string, string> = {
         "The file was exported successfully, but cleanup of the original destination backup failed. Check the destination folder.",
     "Excel 不支持非有限数值": "Excel does not support non-finite numeric values.",
     "数据超过 Excel 行数、列数或单元格长度上限, 请使用 CSV": "The data exceeds Excel's row, column or cell length limits. Use CSV.",
-    "本地函数包图标须为不超过 16 KiB 的静态 PNG 或自包含静态 SVG": "Choose a static PNG or self-contained static SVG of up to 16 KiB.",
+    "本地函数包图标必须为有效的 PNG 图片": "Choose a valid PNG image for the local package icon.",
     "编辑本地函数不能修改版本号, 请派生新版本": "Fork a new version to change the version number.",
     派生本地函数时请输入与来源不同的版本号: "Enter a version number different from the source version.",
     "本地函数已存在同名同版本, 请编辑已有版本或使用不同版本号":
@@ -161,6 +161,18 @@ export const hostMessages: Record<string, string> = {
     本地函数不存在或已删除: "The local function does not exist or has been deleted.",
     本地函数文件损坏: "The local function file is damaged.",
     "无法读取本地函数文件, 请检查访问权限或文件占用情况": "Cannot read the local function file. Check access permissions and whether the file is in use.",
+    "说明图片须为不超过 2 MiB、宽高均不超过 4096 像素的静态 PNG": "Use a static PNG of up to 2 MiB and 4096 pixels per side.",
+    "无法保存本地说明图片, 请检查访问权限或文件占用情况": "Cannot save the local documentation image. Check access permissions and whether the file is in use.",
+    "说明图片草稿无效或已关闭, 请重新打开编辑后粘贴图片": "The image draft is invalid or closed. Reopen the editor and paste the image again.",
+    "部分说明图片链接无法迁移, 请检查 Markdown 中的原版本图片路径":
+        "Some documentation images could not be moved. Check the original version's image paths in Markdown.",
+    说明图片读取偏移量须为非负整数: "The documentation image offset must be a nonnegative integer.",
+    "无法回收说明图片草稿, 请检查访问权限或文件占用情况":
+        "Cannot discard the documentation image draft. Check access permissions and whether the files are in use.",
+    本地说明图片编号已用尽: "The local documentation image sequence has reached its limit.",
+    说明图片目录与其他版本冲突或归属无法核验: "The documentation image folder conflicts with another version or its ownership could not be verified.",
+    "本地函数已保存, 但说明图片清理未完成": "The local function was saved, but its image cleanup is incomplete.",
+    "本地函数已删除, 但说明图片清理未完成": "The local function was deleted, but its image cleanup is incomplete.",
     "本地函数存在同名同版本的重复记录, 请核对本地函数库":
         "The local library contains duplicate records for the same name and version. Check the local library before making changes.",
     切换函数库版本前请在同批重新选择全部已安装本地函数以核实其精确依赖:

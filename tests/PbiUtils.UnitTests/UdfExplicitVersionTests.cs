@@ -117,6 +117,7 @@ public sealed class UdfExplicitVersionTests
         public Task<LocalUdfEntry> GetAsync(string id, CancellationToken cancellationToken) => Task.FromResult(
             new LocalUdfEntry("custom", Packages.Hash('c'), new(1, "Local.Custom", "7.0.0", "function 'Local.Custom' =\n\t\t() => 99", "", [])) { Function = new("Local.Custom", "() => 99", "", new Dictionary<string, string>()) });
         public Task<IReadOnlyList<LocalUdfEntry>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<LocalUdfImage> SaveImageAsync(LocalUdfImageUpload upload, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
         public Task<LocalUdfEntry> CreateAsync(LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();
         public Task<LocalUdfEntry> UpdateAsync(string id, string baseline, LocalUdfDefinition definition, CancellationToken cancellationToken, Action? committing = null, bool fork = false) => throw new NotSupportedException();
         public Task DeleteAsync(string id, string baseline, CancellationToken cancellationToken, Action? committing = null) => throw new NotSupportedException();

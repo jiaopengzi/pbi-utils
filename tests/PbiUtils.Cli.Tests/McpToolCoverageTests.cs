@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using PbiUtils.Cli.Mcp;
+using PbiUtils.Infrastructure.Commands;
 using PbiUtils.Infrastructure.Mcp;
 using Xunit;
 
@@ -195,7 +196,7 @@ public sealed class McpToolCoverageTests : IDisposable
     public async Task LocalUdfLifecyclePreservesBaselineAndDeleteConfirmation()
     {
         await using var runtime = new McpBusinessRuntime(true, root, NullLoggerFactory.Instance);
-        var iconDataUrl = "data:image/svg+xml;base64," + Convert.ToBase64String("""<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>"""u8);
+        const string iconDataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
         var definition = new
         {
             schemaVersion = 1,
@@ -218,6 +219,7 @@ public sealed class McpToolCoverageTests : IDisposable
         var read = Success(await CallAsync(runtime, "udf_local_show", new { id }));
         Assert.Equal(updatedDefinition.tmdl, read.GetProperty("definition").GetProperty("tmdl").GetString());
         Assert.Equal(iconDataUrl, read.GetProperty("definition").GetProperty("metadata").GetProperty("iconDataUrl").GetString());
+        Assert.Equal("/icon.png", read.GetProperty("definition").GetProperty("metadata").GetProperty("icon").GetString());
         Assert.StartsWith("createOrReplace\n", read.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
         Assert.Contains("Local.McpCoverage", read.GetProperty("installTmdl").GetString(), StringComparison.Ordinal);
         var versionRequest = new { id, baseline = nextBaseline, definition = updatedDefinition with { version = "2.0.0" }, fork = true };
@@ -234,6 +236,62 @@ public sealed class McpToolCoverageTests : IDisposable
         AssertError(await CallAsync(runtime, "udf_local_delete", new { id, baseline, confirm = true }), "UDF_BASELINE_CHANGED");
         Success(await CallAsync(runtime, "udf_local_delete", new { id, baseline = nextBaseline, confirm = true }));
         Assert.Empty(Success(await CallAsync(runtime, "udf_local_list", new { })).GetProperty("items").EnumerateArray());
+    }
+
+    /// <summary>核心 MCP 和普通 CLI 共用同一个草稿的编号, 图片随函数提交后可经普通 CLI 回读.</summary>
+    [Fact]
+    public async Task LocalUdfImageUploadSharesCliAndMcpStorage()
+    {
+        const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        const string dataUrl = "data:image/png;base64," + png;
+        const string name = "Local.McpImages";
+        const string version = "1.0.0";
+        const string path = "images/Local.McpImages-1.0.0/001.png";
+        const string secondPath = "images/Local.McpImages-1.0.0/002.png";
+        await using var runtime = new McpBusinessRuntime(true, root, NullLoggerFactory.Instance);
+        var draftId = Guid.NewGuid().ToString("N");
+        AssertError(await CallAsync(runtime, "udf_local_image_save", new { dataUrl, name, version }), "INVALID_ARGUMENT");
+        AssertError(await CallAsync(runtime, "udf_local_image_save", new { dataUrl, draftId, name }), "INVALID_ARGUMENT");
+        var upload = new { dataUrl, draftId, name, version };
+        AssertError(await CallAsync(runtime, "udf_local_image_save", upload with { dataUrl = "data:image/png;base64,YQ==" }), "UDF_LOCAL_IMAGE_INVALID");
+        var stored = Success(await CallAsync(runtime, "udf_local_image_save", upload));
+        Assert.Equal(path, stored.GetProperty("path").GetString());
+        var request = Path.Combine(root, "image.json");
+        await File.WriteAllTextAsync(request, JsonSerializer.Serialize(upload));
+        var result = await CliBusinessCommands.RunAsync(["udf", "local", "image-save", "--request", request], root, NullLoggerFactory.Instance, default);
+        Assert.Equal(secondPath, JsonSerializer.SerializeToElement(result, JsonSerializerOptions.Web).GetProperty("path").GetString());
+        var definition = new
+        {
+            schemaVersion = 1,
+            name,
+            version,
+            tmdl = "function 'Local.McpImages' = () => 1",
+            description = $"![]({path})\n![]({secondPath})",
+            dependencies = Array.Empty<object>(),
+            imageDraftId = draftId
+        };
+        var saved = Success(await CallAsync(runtime, "udf_local_create", new { definition }));
+        var id = saved.GetProperty("id").GetString()!;
+        var shown = await CliBusinessCommands.RunAsync(["udf", "local", "show", "--id", id], root, NullLoggerFactory.Instance, default);
+        var images = JsonSerializer.SerializeToElement(shown, JsonSerializerOptions.Web).GetProperty("readmeImages");
+        Assert.Equal(dataUrl, images.GetProperty(path).GetString());
+        Assert.Equal(dataUrl, images.GetProperty(secondPath).GetString());
+        var secondPage = Success(await CallAsync(runtime, "udf_local_show", new { id, imageOffset = 1, includeReadmeImagePaths = true }));
+        Assert.Equal(saved.GetProperty("baseline").GetString(), secondPage.GetProperty("baseline").GetString());
+        Assert.Equal(secondPath, Assert.Single(secondPage.GetProperty("readmeImages").EnumerateObject()).Name);
+        Assert.Equal("001.png", secondPage.GetProperty("readmeImagePaths").GetProperty(path).GetString());
+        var cliPage = await CliBusinessCommands.RunAsync(["udf", "local", "show", "--id", id, "--image-offset", "1", "--readme-image-paths"],
+            root, NullLoggerFactory.Instance, default);
+        Assert.Equal(secondPath, Assert.Single(JsonSerializer.SerializeToElement(cliPage, JsonSerializerOptions.Web)
+            .GetProperty("readmeImages").EnumerateObject()).Name);
+        var abandoned = Guid.NewGuid().ToString("N");
+        Success(await CallAsync(runtime, "udf_local_image_save", upload with { draftId = abandoned, version = "2.0.0" }));
+        Assert.True(Success(await CallAsync(runtime, "udf_local_image_discard", new { draftId = abandoned })).GetProperty("discarded").GetBoolean());
+        Assert.False(Directory.Exists(Path.Combine(root, "udf", "local-packages", ".image-drafts", abandoned)));
+        await File.WriteAllTextAsync(request, JsonSerializer.Serialize(new { draftId = abandoned }));
+        var repeated = await CliBusinessCommands.RunAsync(["udf", "local", "image-discard", "--request", request], root, NullLoggerFactory.Instance, default);
+        Assert.False(JsonSerializer.SerializeToElement(repeated, JsonSerializerOptions.Web).GetProperty("discarded").GetBoolean());
+        Assert.Equal(2, Success(await CallAsync(runtime, "udf_local_show", new { id })).GetProperty("readmeImages").EnumerateObject().Count());
     }
 
     /// <summary>登记来源不联网; 更新保持 ID, 旧基线与缺少确认均不能删除配置.</summary>

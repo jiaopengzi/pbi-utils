@@ -113,6 +113,26 @@ public sealed class McpSchemaTests : IDisposable
         Assert.False(runtime.Tools.Single(tool => tool.Name == "desktop_scaffold_updateDraft").Annotations!.ReadOnlyHint);
     }
 
+    /// <summary>核心和桌面图片入口都公开必填草稿及目标函数版本, 并保留来源配对约束.</summary>
+    [Fact]
+    public async Task LocalImageToolsPublishTheSameDraftAndSourceContract()
+    {
+        await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance);
+        var core = runtime.Tools.Single(tool => tool.Name == "udf_local_image_save").InputSchema;
+        var desktop = runtime.Tools.Single(tool => tool.Name == "desktop_udf_localImageSave").InputSchema.GetProperty("properties").GetProperty("parameters");
+        Assert.True(JsonElement.DeepEquals(core, desktop));
+        Assert.Equal(["dataUrl", "draftId", "name", "version"], core.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+        var dependent = core.GetProperty("dependentRequired");
+        Assert.Equal("baseline", Assert.Single(dependent.GetProperty("id").EnumerateArray()).GetString());
+        Assert.Equal("id", Assert.Single(dependent.GetProperty("baseline").EnumerateArray()).GetString());
+        Assert.Equal("boolean", core.GetProperty("properties").GetProperty("requireExistingDraft").GetProperty("type").GetString());
+        var discard = runtime.Tools.Single(tool => tool.Name == "udf_local_image_discard").InputSchema;
+        var desktopDiscard = runtime.Tools.Single(tool => tool.Name == "desktop_udf_localImageDiscard").InputSchema.GetProperty("properties").GetProperty("parameters");
+        Assert.True(JsonElement.DeepEquals(discard, desktopDiscard));
+        Assert.Equal("draftId", Assert.Single(discard.GetProperty("required").EnumerateArray()).GetString());
+        Assert.True(JsonElement.DeepEquals(dependent, discard.GetProperty("dependentRequired")));
+    }
+
     /// <summary>发现仅公开当前期间选项, 创建与修改工程时仍可设置辅助 Unit 计算组的匹配标记.</summary>
     [Fact]
     public async Task PeriodSchemasOnlyExposeCurrentOptions()
