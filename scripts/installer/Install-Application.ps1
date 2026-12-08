@@ -29,6 +29,8 @@ try {
         -CreateDesktopShortcut ([bool]$CreateDesktopShortcut) -CreateStartMenuShortcut ([bool]$CreateStartMenuShortcut) `
         -RegistrationNonInteractive ([bool]$RegistrationNonInteractive) -RemoveUserData ([bool]$RemoveUserData) -CloseRunning ([bool]$CloseRunning)
     Write-Output ($result | ConvertTo-Json -Compress)
+    # 文件事务和临时材料清理均已完成. 仅未决回执阻止数据删除时让向导报告部分完成.
+    if ($Operation -ceq 'Uninstall' -and $RemoveUserData -and $result.userData -ceq 'pendingVerification') { exit 11 }
     exit 0
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)

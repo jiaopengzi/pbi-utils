@@ -13,7 +13,7 @@ Import-Module (Join-Path $PSScriptRoot '../installer/Installation.psm1') -Force
 $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('pbi-utils-installer-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $sandbox
 $environment = @{ Shell = 'original'; Fail = $false; Writes = 0; Idle = $true; Leased = $false; DeleteCount = 0; DeleteFailAfter = 0; RegistrationNonInteractive = $false
-    ExpectedDeletes = 0; NewPayloadFile = ''; EntryRoot = ''; EntryChecks = 0; CorruptSource = ''; DataRemovalCount = 0; ExpectedDataRemovalDeletes = 0; DataRemovalReady = $false; DataRemovalFail = $false }
+    ExpectedDeletes = 0; NewPayloadFile = ''; EntryRoot = ''; EntryChecks = 0; CorruptSource = ''; DataRemovalCount = 0; ExpectedDataRemovalDeletes = 0; DataRemovalReady = $false; DataRemovalFail = $false; PendingReceipt = $false }
 $adapters = @{
     UserId = 'isolated-test-user'
     AssertIdle = { param($root) if (!$environment.Idle) { throw '请关闭正在运行的 pbi-utils' } }.GetNewClosure()
@@ -53,16 +53,18 @@ $adapters = @{
         $environment.DataRemovalReady = $environment.DeleteCount -eq $environment.ExpectedDataRemovalDeletes -and $environment.Shell -like 'Uninstall/*' -and
             [IO.File]::ReadAllText($executable) -ceq '1.0.0 pbi-utils exe'
         if ($environment.DataRemovalFail) { throw 'injected user data cleanup failure' }
+        if ($environment.PendingReceipt) { return 'pendingVerification' }
+        return 'removed'
     }.GetNewClosure()
 }
 
 <# .SYNOPSIS 断言行为结果, 参数为条件和说明, 不成立时抛错. #>
 function Assert([bool]$Condition, [string]$Message) { if (!$Condition) { throw $Message } }
-<# .SYNOPSIS 用系统 PowerShell 5.1 执行真实维护入口副本, 参数为入口路径及固定测试选项, 返回退出码和输出; 仅使用隔离业务替身, 超时抛错. #>
-function Invoke-EntryOptions([string]$Entry, [string]$Options) {
+<# .SYNOPSIS 用系统 PowerShell 5.1 执行真实维护入口副本, 参数为入口路径、固定测试选项及操作, 返回退出码和输出; 仅使用隔离业务替身, 超时抛错. #>
+function Invoke-EntryOptions([string]$Entry, [string]$Options, [string]$Operation = 'Install') {
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-    $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $Entry + '" -Operation Install -InstallRoot "' + $sandbox + '" ' + $Options
+    $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $Entry + '" -Operation ' + $Operation + ' -InstallRoot "' + $sandbox + '" ' + $Options
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
     $start.EnvironmentVariables.Remove('PSModulePath')
@@ -125,6 +127,7 @@ function Test-EntryOptions {
 <# .SYNOPSIS 返回入口传递的布尔选择, 参数与生产安装事务一致, 不修改系统或文件. #>
 function Invoke-PbiApplicationInstallation {
     param($Operation, $InstallRoot, $PayloadRoot, [bool]$CreateDesktopShortcut = $true, [bool]$CreateStartMenuShortcut = $true, [bool]$RegistrationNonInteractive = $false, [bool]$RemoveUserData = $false, [bool]$CloseRunning = $false)
+    if ($Operation -eq 'Uninstall' -and $RemoveUserData) { return @{ userData = 'pendingVerification' } }
     return @{ desktop = $CreateDesktopShortcut; startMenu = $CreateStartMenuShortcut; registrationNonInteractive = $RegistrationNonInteractive; removeUserData = $RemoveUserData; closeRunning = $CloseRunning }
 }
 Export-ModuleMember -Function Invoke-PbiApplicationInstallation
@@ -134,6 +137,8 @@ Export-ModuleMember -Function Invoke-PbiApplicationInstallation
     $choices = $entryResult.Output | ConvertFrom-Json
     Assert ($choices.desktop -eq $true -and $choices.startMenu -eq $true) '维护入口省略选项时必须默认选择两处入口'
     Assert ($choices.removeUserData -eq $false) '维护入口省略数据清理选项时必须默认保留数据'
+    $pending = Invoke-EntryOptions $entry '-RemoveUserData 1' 'Uninstall'
+    Assert ($pending.ExitCode -eq 11 -and ($pending.Output | ConvertFrom-Json).userData -ceq 'pendingVerification') '待核验时维护入口必须向向导区分仅卸载程序和数据清理成功'
     foreach ($desktop in @(0, 1)) {
         foreach ($startMenu in @(0, 1)) {
             $entryResult = Invoke-EntryOptions $entry ('-CreateDesktopShortcut ' + $desktop + ' -CreateStartMenuShortcut ' + $startMenu)
@@ -272,8 +277,16 @@ try {
     Assert ((Snapshot $bundledRoot) -ceq $before -and $environment.Shell -ceq $shellBefore) '数据清理失败必须完整恢复安装文件和系统适配'
     $environment.DataRemovalFail = $false
     $environment.DeleteCount = 0
-    $null = Invoke-PbiApplicationInstallation -Operation Uninstall -InstallRoot $bundledRoot -Adapters $adapters -RemoveUserData $true
+    $clean = Invoke-PbiApplicationInstallation -Operation Uninstall -InstallRoot $bundledRoot -Adapters $adapters -RemoveUserData $true
+    Assert ($clean.userData -ceq 'removed') '清理成功必须与待核验保留数据区分'
     Assert ($environment.DataRemovalCount -eq 2 -and $environment.DataRemovalReady -and !(Test-Path -LiteralPath $bundledRoot)) '明确同意后只能在程序文件和入口完成清理时调用已核验的备份入口'
+    $null = Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $bundled -InstallRoot $bundledRoot -Adapters $adapters
+    $environment.PendingReceipt = $true
+    $environment.DeleteCount = 0
+    $partial = Invoke-PbiApplicationInstallation -Operation Uninstall -InstallRoot $bundledRoot -Adapters $adapters -RemoveUserData $true
+    Assert ($partial.userData -ceq 'pendingVerification' -and $environment.DataRemovalReady) '未决回执必须报告仅保留数据的结果'
+    Assert (!(Test-Path -LiteralPath $bundledRoot) -and $environment.Shell -like 'Uninstall/*') '待核验不能恢复已卸载的程序和系统入口'
+    $environment.PendingReceipt = $false
     $invalidMode = New-Payload 'payload-invalid-mode' '1.0.0' -DeploymentMode 'unknown'
     Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $invalidMode -InstallRoot $bundledRoot -Adapters $adapters } '发布清单'
     Assert (!(Test-Path -LiteralPath $bundledRoot)) '未知部署模式必须在修改文件前拒绝'
@@ -432,7 +445,7 @@ try {
     Assert ((Snapshot $destination) -ceq $before -and $environment.Shell -ceq $shellBefore) '已删除部分旧文件后的失败必须重建文件并恢复系统适配'
     $null = Invoke-PbiApplicationInstallation -Operation Uninstall -InstallRoot $destination -Adapters $adapters
     Assert (@(Get-ChildItem -LiteralPath $destination -Recurse -File).Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $destination 'personal.txt'))) '卸载只移除自有文件并保留未知文件'
-    Assert ($environment.DataRemovalCount -eq 2) '默认交互式卸载不能调用用户数据清理'
+    Assert ($environment.DataRemovalCount -eq 3) '默认交互式卸载不能调用用户数据清理'
     Write-Output 'PASS installer application transactions, upgrades, rollback, ownership and leases'
 }
 finally {

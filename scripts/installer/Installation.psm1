@@ -66,7 +66,7 @@ function Assert-PbiCleanupApplication([string]$App, [string]$Manifest) {
     }
 }
 
-<# .SYNOPSIS 以当前用户运行已验证的事务备份入口, 等待清理终态; 无运行时、占用或清理失败时抛错. #>
+<# .SYNOPSIS 以当前用户运行已验证的事务备份入口, 返回 removed 或首次删除前的 pendingVerification; 无运行时、占用或清理失败时抛错. #>
 function Remove-PbiInstallationUserData([string]$Executable) {
     Assert-PbiCleanupApplication ([IO.Path]::GetDirectoryName($Executable)) (Join-Path $PSScriptRoot 'cleanup-manifest.json')
     $start = New-Object Diagnostics.ProcessStartInfo
@@ -81,7 +81,8 @@ function Remove-PbiInstallationUserData([string]$Executable) {
     try {
         $detail = $process.StandardError.ReadToEnd().Trim()
         $process.WaitForExit()
-        if ($process.ExitCode -eq 0) { return }
+        if ($process.ExitCode -eq 0) { return 'removed' }
+        if ($process.ExitCode -eq 11 -and $detail -ceq 'EXECUTION_NEEDS_VERIFICATION') { return 'pendingVerification' }
         $failure = [InvalidOperationException]::new(('未能清理用户数据。请查看详情，或取消勾选后仅卸载程序。 ' + $detail).TrimEnd())
         if ($process.ExitCode -in @(3, 4, 130)) { $failure.Data['ExitCode'] = $process.ExitCode }
         throw $failure
@@ -96,10 +97,10 @@ function Remove-PbiInstallationUserData([string]$Executable) {
 .PARAMETER CreateDesktopShortcut Install 时创建桌面入口, 默认 true; false 只移除本安装拥有的入口, Uninstall 忽略此选择.
 .PARAMETER CreateStartMenuShortcut Install 时创建开始菜单入口, 默认 true; Uninstall 始终核验并清理两处自有入口.
 .PARAMETER RegistrationNonInteractive true 时外部工具登记不得申请 UAC, 权限不足返回前置错误.
-.PARAMETER RemoveUserData 仅在交互式卸载明确选择后清理当前用户数据根, 失败时恢复程序和入口.
+.PARAMETER RemoveUserData 仅在交互式卸载明确选择后清理当前用户数据根, 未决回执保留全部数据并继续卸载, 其他清理失败时恢复程序和入口.
 .PARAMETER CloseRunning 用户确认后关闭此安装的客户端并等待后台排空.
 .PARAMETER Adapters 测试可注入身份、进程和系统适配; ApplyShell 接收捕获快照限定修改范围, 安装时接收载荷验证过的发布标签, 正式 CLI 不暴露此参数.
-.OUTPUTS 动作和数字版本, 安装身份文件记录完整发布标签; 并发、占用、身份错误、降级或事务失败时抛错. 不承诺断电原子性或用户数据回滚.
+.OUTPUTS 动作和数字版本, 请求清理时另含 userData 结果, 安装身份文件记录完整发布标签; 并发、占用、身份错误、降级或事务失败时抛错. 不承诺断电原子性或用户数据回滚.
 #>
 function Invoke-PbiApplicationInstallation {
     [CmdletBinding()]
@@ -222,13 +223,16 @@ function Invoke-PbiApplicationInstallation {
             & $Adapters.DeleteOwnedFile $allFiles[$relative]
             $deleted[$relative] = $true
         }
+        $result = @{ operation = $Operation; version = $version; installRoot = $root }
         if ($RemoveUserData) {
             # 最后执行不可逆的数据清理. 原入口仍锁定, 子进程从本轮同用户安装备份加载依赖.
             $cleanupEntry = Resolve-PbiInstallPath $backups['app/pbi-utils.exe']
             if ((Get-PbiInstallHash $cleanupEntry) -cne $owned['app/pbi-utils.exe']) { throw '数据清理程序备份校验失败' }
-            & $Adapters.RemoveUserData $cleanupEntry
+            $status = & $Adapters.RemoveUserData $cleanupEntry
+            if ($status -isnot [string] -or $status -cnotin @('removed', 'pendingVerification')) { throw '卸载数据清理结果无效' }
+            $result.userData = $status
         }
-        return @{ operation = $Operation; version = $version; installRoot = $root }
+        return $result
     } catch {
         $primaryException = $_.Exception
         $primary = $_.Exception.Message

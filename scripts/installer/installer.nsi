@@ -149,8 +149,10 @@ LangString UninstallLocation ${LANG_SIMPCHINESE} "卸载目录"
 LangString UninstallLocation ${LANG_ENGLISH} "Installation folder"
 LangString UninstallRemoveData ${LANG_SIMPCHINESE} "同时删除当前用户的数据目录 (&D)"
 LangString UninstallRemoveData ${LANG_ENGLISH} "Also &delete the current user's data folder"
-LangString UninstallDataHelp ${LANG_SIMPCHINESE} "%USERPROFILE%\.pbi-utils 包含设置、自定义模板、本地函数、缓存和日志。勾选后会删除该目录及其中的全部内容。"
-LangString UninstallDataHelp ${LANG_ENGLISH} "%USERPROFILE%\.pbi-utils contains settings, custom templates, local functions, caches and logs. Selecting this option deletes the folder and all of its contents."
+LangString UninstallDataHelp ${LANG_SIMPCHINESE} "勾选后删除 %USERPROFILE%\.pbi-utils 及全部内容，包括设置、模板和日志。若有待核验的操作，将保留整个目录并仅卸载程序。"
+LangString UninstallDataHelp ${LANG_ENGLISH} "Delete all of %USERPROFILE%\.pbi-utils, including templates and logs. If verification is pending, remove only the app and keep all data."
+LangString UninstallPending ${LANG_SIMPCHINESE} "程序已卸载。由于有操作结果待核验，已保留 %USERPROFILE%\.pbi-utils 中的全部数据。如需清理，请重新安装 pbi-utils，核实并登记结果。请勿重复执行原操作。"
+LangString UninstallPending ${LANG_ENGLISH} "The app was removed. All data in %USERPROFILE%\.pbi-utils was kept because an operation needs verification. To clear the data, reinstall pbi-utils and verify and record the outcome first. Do not repeat the operation."
 LangString UninstallPageFailed ${LANG_SIMPCHINESE} "无法显示卸载选项，请重新运行卸载程序。"
 LangString UninstallPageFailed ${LANG_ENGLISH} "The uninstall options could not be displayed. Please run the uninstaller again."
 LangString PlatformRequired ${LANG_SIMPCHINESE} "此安装包需要 64 位 Windows 和系统 Windows PowerShell."
@@ -726,6 +728,7 @@ FunctionEnd
 
 ; 点击卸载时读取当前选择, 只将明确选中映射为 1; 静默卸载不进入此页, 保持初始化的 0.
 Function un.UninstallConfirmLeave
+    StrCpy $RemoveUserData ${BST_UNCHECKED}
     ${NSD_GetState} $RemoveUserDataCheckbox $0
     ${If} $0 == ${BST_CHECKED}
         StrCpy $RemoveUserData ${BST_CHECKED}
@@ -749,6 +752,13 @@ Section "Uninstall"
     File /oname=cleanup-manifest.json "${PBI_PAYLOAD}\app\manifest.json"
     SetOutPath "$SYSDIR"
     !insertmacro RunMaintenance '-File "$PLUGINSDIR\maintenance\Install-Application.ps1" -Operation Uninstall -InstallRoot "$INSTDIR" -RemoveUserData $RemoveUserData'
+    ; 程序已卸载, 数据按预告完整保留. 只展示这一项结果, 跳过通用成功页和失败提示.
+    ${If} $0 == 11
+    ${AndIf} $RemoveUserData == ${BST_CHECKED}
+        MessageBox MB_ICONEXCLAMATION "$(UninstallPending)" /SD IDOK
+        SetErrorLevel 11
+        Quit
+    ${EndIf}
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "$(UninstallFailed)" /SD IDOK
         ${If} $0 == "error"

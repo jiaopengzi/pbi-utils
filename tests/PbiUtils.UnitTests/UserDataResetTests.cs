@@ -5,6 +5,8 @@
 // Description : 仅用随机临时目录验证全量重置、跨宿主租约、文件占用、链接防护及全部工作区账本保护.
 
 using PbiUtils.Infrastructure.Storage;
+using PbiUtils.Infrastructure.Execution;
+using System.Text.Json;
 using PbiUtils.Infrastructure.Logging;
 using PbiUtils.Infrastructure.Hosting;
 using System.Diagnostics;
@@ -240,6 +242,32 @@ public sealed class UserDataResetTests : IDisposable
             Assert.Equal(errorCode, failure.Code);
             Assert.True(File.Exists(receipt));
         }
+    }
+
+    /// <summary>中断或未确定的模型提交在卸载清理前保护整个数据根, 人工核验后才允许完整清理.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UninstallPreservesModelReceiptAndAllDataUntilReviewed(bool recordedUnknown)
+    {
+        var preserved = Write("preserved.txt", "original");
+        var journal = new ExecutionJournal(Root);
+        var id = Guid.NewGuid().ToString("N");
+        using (var execution = journal.Prepare(id, "model.edit", JsonSerializer.SerializeToElement(new { }), "workspace"))
+        {
+            execution.CommitStarted();
+            if (recordedUnknown) execution.FinishNeedsVerification("MODEL_SAVE_UNKNOWN");
+        }
+        var receipt = Assert.Single(journal.List());
+        var reset = new UserDataReset(Root);
+        var failure = await Assert.ThrowsAsync<AppException>(() => reset.RemoveForUninstallAsync(default));
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", failure.Code);
+        Assert.Equal("original", await File.ReadAllTextAsync(preserved));
+        Assert.Equal(receipt, Assert.Single(journal.List()));
+
+        journal.Resolve(id, receipt.RecordDigest, "verified-not-applied", new string('a', 64));
+        await reset.RemoveForUninstallAsync(default);
+        Assert.False(Directory.Exists(Root));
     }
 
     /// <summary>目录联接不会被递归跟随; 失败发生在第一项删除前, 相邻真实目录与目标文件保持原字节.</summary>

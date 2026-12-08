@@ -63,7 +63,16 @@ public static class Program
             {
                 if (args.Length != 1) throw new AppException("INVALID_ARGUMENT", "卸载数据清理入口不接受额外参数");
                 // 卸载从已备份的入口运行, 不启动日志或后台, 防止占用或重建待删除的数据根.
-                await new UserDataReset().RemoveForUninstallAsync(cancellation.Token);
+                try
+                {
+                    await new UserDataReset().RemoveForUninstallAsync(cancellation.Token);
+                }
+                catch (AppException ex) when (ex.Code == "EXECUTION_NEEDS_VERIFICATION")
+                {
+                    // 仅卸载维护协议使用 11. 此检查在首次删除前完成, 向导可保留整个数据根并单独卸载程序.
+                    Console.Error.WriteLine(ex.Code);
+                    return 11;
+                }
                 return 0;
             }
             using var maintenanceClose = new MaintenanceCloseSignal(cancellation);
