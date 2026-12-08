@@ -51,7 +51,7 @@ it("按 From、To 顺序展示基数, 单向筛选从 To 指向 From, 安全筛�
     }
 })
 
-it("分角色展示原始行筛选、表列权限与空权限, 更新为空或不可用时清除旧内容", async () => {
+it("按角色分组多张表, 省略默认权限并保留非默认权限和 DAX 原文", async () => {
     const filterExpression = '[日期] >= dt"2026-12-09"\n    && [地区] <> "<b>"'
     const roles = [
         {
@@ -63,8 +63,15 @@ it("分角色展示原始行筛选、表列权限与空权限, 更新为空或�
                     table: "日历",
                     filterExpression,
                     metadataPermission: "Default",
+                    columnPermissions: [],
+                },
+                {
+                    table: "客户",
+                    filterExpression: null,
+                    metadataPermission: "Default",
                     columnPermissions: [{ column: "内部编码", metadataPermission: "None" }],
                 },
+                { table: "成本", filterExpression: null, metadataPermission: "None", columnPermissions: [] },
             ],
         },
         { name: "管理员", description: null, modelPermission: "Administrator", tablePermissions: [] },
@@ -72,26 +79,37 @@ it("分角色展示原始行筛选、表列权限与空权限, 更新为空或�
     const model = { ...previewProject.model, roleCount: 2, roles }
     const wrapper = mount(ModelSecurityAndRelationships, { props: { model } })
     try {
-        const cards = wrapper.findAll("article")
-        expect(cards[0]!.text()).toContain("区域主管")
-        expect(cards[0]!.text()).toContain("模型权限 · 读取")
-        expect(cards[0]!.text()).toContain("仅限本区域")
-        expect(cards[0]!.text()).toContain("表 · 日历")
-        expect(cards[0]!.text()).toContain("元数据权限 · 默认")
-        expect(cards[0]!.get("dt").text()).toContain("内部编码")
-        expect(cards[0]!.get("dd").text()).toContain("元数据权限 · 无")
-        expect(cards[0]!.get("code").element.textContent).toBe(filterExpression)
-        expect(cards[1]!.text()).toContain("未定义表权限")
+        const groups = wrapper.findAll("details")
+        expect(groups.map((group) => group.element.open)).toEqual([false, false])
+        expect(groups[0]!.get("summary").text()).toContain("区域主管")
+        expect(groups[0]!.get("summary").text()).toContain("3 张表")
+        expect(groups[0]!.text()).toContain("仅限本区域")
+        expect(groups[0]!.text()).not.toMatch(/模型权限 · 读取|元数据权限 · 默认|行筛选表达式/)
+        const rows = groups[0]!.findAll(".role-table-row")
+        expect(rows.map((row) => row.get("strong").text())).toEqual(["日历", "客户", "成本"])
+        expect(rows[0]!.get("code").element.textContent).toBe(filterExpression)
+        expect(rows[1]!.get("dt").text()).toBe("内部编码")
+        expect(rows[1]!.get("dd").text()).toBe("访问受限")
+        expect(rows[1]!.text()).toContain("无行筛选")
+        expect(rows[1]!.find("button").exists()).toBe(false)
+        expect(rows[2]!.text()).toContain("元数据访问受限")
+        expect(groups[1]!.text()).toContain("未定义表权限")
         expect(wrapper.find("input, textarea, [contenteditable], code b").exists()).toBe(false)
+        groups[0]!.element.open = true
         setLocale("en-us")
         await nextTick()
-        expect(cards[1]!.text()).toContain("Model permission · Administrator")
-        expect(cards[0]!.get("code").element.textContent).toBe(filterExpression)
+        expect(groups[0]!.element.open).toBe(true)
+        expect(groups[0]!.get("summary").text()).toContain("Tables (3)")
+        expect(groups[1]!.get("summary").text()).toContain("Model permission · Administrator")
+        expect(rows[0]!.get("code").element.textContent).toBe(filterExpression)
+        await wrapper.setProps({ model: { ...model, roleCount: 1, roles: roles.slice(1) } })
+        expect(wrapper.get("details").element.open).toBe(true)
         await wrapper.setProps({ model: { ...model, roleCount: 0, roles: [] } })
         expect(wrapper.text()).toContain("This model has no roles.")
         expect(wrapper.text()).not.toContain("区域主管")
-        await wrapper.setProps({ model: { ...model, roleCount: null, relationshipCount: null, roles: [] } })
+        await wrapper.setProps({ model, limited: true })
         expect(wrapper.text()).toContain("This connection does not provide role information.")
+        expect(wrapper.text()).not.toContain("区域主管")
         expect(wrapper.text()).not.toContain("(0)")
     } finally {
         wrapper.unmount()

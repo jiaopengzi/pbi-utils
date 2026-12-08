@@ -14,8 +14,8 @@ import { useFeedback } from "@/composables/ui/useFeedback"
 import UiIcon from "@/ui/UiIcon.vue"
 const { t } = useI18n()
 const { showFeedback } = useFeedback()
-/** code 为原始文本, language 选择本地着色, copyLabel 可提供业务复制名称; 复制失败经共享反馈提示. */
-const props = defineProps<{ code: string; language?: string; copyLabel?: string }>()
+/** code 为原始文本, language 选择本地着色, copyLabel 可提供业务复制名称; compact 将复制动作放在代码旁. */
+const props = defineProps<{ code: string; language?: string; copyLabel?: string; compact?: boolean }>()
 const element = ref<HTMLElement>()
 const language = computed(() => normalizeLanguage(props.language))
 /** 从原文重绘, 始终保留原始文本边界. */
@@ -35,9 +35,11 @@ onMounted(paint)
 watch([() => props.code, language], paint, { flush: "post" })
 </script>
 <template>
-    <section class="code-block">
+    <section class="code-block" :class="{ 'code-block--compact': compact }">
         <div class="code-toolbar">
-            <el-button @click="copy"><UiIcon name="copy" monochrome />{{ copyLabel || t("model.copyCode", { language: language.toUpperCase() }) }}</el-button>
+            <el-button :size="compact ? 'small' : undefined" @click="copy"
+                ><UiIcon name="copy" monochrome />{{ copyLabel || t("model.copyCode", { language: language.toUpperCase() }) }}</el-button
+            >
         </div>
         <pre :data-lang="language"><code ref="element"></code></pre>
     </section>
@@ -66,5 +68,36 @@ code {
     font-size: 12px;
     line-height: 1.7;
     color: #25305b;
+}
+.code-block--compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    margin: 0;
+
+    .code-toolbar {
+        grid-area: 1 / 2;
+        margin-top: 4px;
+    }
+
+    pre {
+        grid-area: 1 / 1;
+        max-height: 116px;
+        margin: 0;
+        overflow: auto;
+        background: var(--el-fill-color-lighter);
+        border-color: var(--el-border-color-lighter);
+        border-radius: var(--el-border-radius-base);
+
+        &:focus-visible {
+            outline: 2px solid var(--el-color-primary);
+            outline-offset: -2px;
+        }
+    }
+
+    code {
+        padding: 6px 10px;
+    }
 }
 </style>

@@ -9,8 +9,8 @@
 import { computed } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
-import CodeBlock from "@/features/code/CodeBlock.vue"
 import UiPanel from "@/ui/UiPanel.vue"
+import ModelRolesPanel from "./ModelRolesPanel.vue"
 
 /** 使用当前模型的完整快照渲染, 不发起读取或写入. 未知枚举保留引擎原值. */
 const props = defineProps<{ model: ProjectSnapshot["model"]; limited?: boolean }>()
@@ -24,11 +24,6 @@ const labels = new Map([
     ["BothDirections", "model.bothDirections"],
     ["Automatic", "model.automatic"],
     ["None", "model.none"],
-    ["Default", "model.permissionDefault"],
-    ["Read", "model.permissionRead"],
-    ["ReadRefresh", "model.permissionReadRefresh"],
-    ["Refresh", "model.permissionRefresh"],
-    ["Administrator", "model.permissionAdministrator"],
 ])
 
 /** 按引擎枚举返回本地化标签, 空值使用统一未知标记. */
@@ -76,38 +71,7 @@ function cardinality(value: string): string {
             </table>
         </div>
     </UiPanel>
-    <UiPanel class="roles-panel">
-        <h2>{{ t("powerbi.roles") }} ({{ roleCount ?? t("powerbi.unknown") }})</h2>
-        <p v-if="roleCount === null">{{ t("model.rolesUnavailable") }}</p>
-        <p v-else-if="!model.roles.length">{{ t("model.noRoles") }}</p>
-        <template v-else>
-            <article v-for="role in model.roles" :key="role.name">
-                <header>
-                    <h3>{{ role.name }}</h3>
-                    <span>{{ t("model.modelPermission") }} · {{ label(role.modelPermission) }}</span>
-                </header>
-                <p v-if="role.description" class="description">{{ role.description }}</p>
-                <p v-if="!role.tablePermissions.length">{{ t("model.noTablePermissions") }}</p>
-                <section v-for="permission in role.tablePermissions" :key="permission.table" class="table-permission">
-                    <header>
-                        <h4>{{ t("model.tableName") }} · {{ permission.table }}</h4>
-                        <span>{{ t("model.metadataPermission") }} · {{ label(permission.metadataPermission) }}</span>
-                    </header>
-                    <dl v-if="permission.columnPermissions.length">
-                        <template v-for="column in permission.columnPermissions" :key="column.column">
-                            <dt>{{ t("model.columnName") }} · {{ column.column }}</dt>
-                            <dd>{{ t("model.metadataPermission") }} · {{ label(column.metadataPermission) }}</dd>
-                        </template>
-                    </dl>
-                    <div class="row-filter">
-                        <span>{{ t("model.rowFilter") }}</span>
-                        <CodeBlock v-if="permission.filterExpression" :code="permission.filterExpression" language="dax" />
-                        <span v-else>{{ t("model.notSet") }}</span>
-                    </div>
-                </section>
-            </article>
-        </template>
-    </UiPanel>
+    <ModelRolesPanel :count="roleCount" :roles="model.roles" />
 </template>
 <style scoped lang="scss">
 .relationship-scroll {
@@ -131,9 +95,7 @@ th {
     background: var(--el-fill-color-light);
 }
 th,
-strong,
-h3,
-h4 {
+strong {
     font-weight: 600;
 }
 tbody tr:nth-child(even) {
@@ -148,55 +110,7 @@ td.relationship-name {
     color: var(--el-text-color-regular);
     font-size: 12px;
 }
-p,
-h3,
-h4,
-dd {
+p {
     margin: 0;
-}
-article {
-    display: grid;
-    gap: 12px;
-    overflow-wrap: anywhere;
-    line-height: 1.6;
-    & + article {
-        margin-top: 20px;
-        padding-top: 20px;
-        border-top: 1px solid var(--el-border-color);
-    }
-}
-header,
-.row-filter {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-}
-h3 {
-    font-size: 15px;
-}
-h4 {
-    font-size: 14px;
-}
-.description {
-    white-space: pre-wrap;
-}
-.table-permission {
-    min-width: 0;
-    padding: 12px 16px;
-    border: 1px solid var(--el-border-color-light);
-    border-radius: var(--el-border-radius-base);
-}
-dl {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 6px 16px;
-}
-.row-filter {
-    margin-top: 12px;
-    :deep(.code-block) {
-        flex: 1 1 100%;
-        margin: 0;
-    }
 }
 </style>
