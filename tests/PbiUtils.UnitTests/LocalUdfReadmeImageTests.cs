@@ -403,6 +403,12 @@ public sealed class LocalUdfReadmeImageTests : IDisposable
         var candidate = Definition(images: [two.Path]) with { ImageDraftId = oldDraft };
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.UpdateAsync(
             saved.Id, saved.Baseline, candidate, default, () => throw new InvalidOperationException()));
+        // 图片已复制后才尝试替换定义. 共享读拒绝替换时必须撤销新增图片, 保留旧图和原基线.
+        using (File.Open(Path.Combine(root, "udf", "local-packages", saved.Id + ".json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var denied = await Assert.ThrowsAsync<AppException>(() => store.UpdateAsync(saved.Id, saved.Baseline, candidate, default));
+            Assert.Equal("UDF_LOCAL_ROLLED_BACK", denied.Code);
+        }
         Assert.True(File.Exists(ImageFile(saved, "001.png")));
         Assert.False(File.Exists(ImageFile(saved, "002.png")));
         Assert.Equal(saved.Baseline, (await store.GetAsync(saved.Id, default)).Baseline);

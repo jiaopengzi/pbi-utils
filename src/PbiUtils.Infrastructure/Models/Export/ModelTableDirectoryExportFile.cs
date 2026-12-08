@@ -106,13 +106,17 @@ internal sealed class ModelTableDirectoryExportFile : IModelTableExportFile
             UserDataStore.Check(destination); VerifyOwnedContents(); EnsureDestinationAbsent();
             token.ThrowIfCancellationRequested(); beginCommit?.Invoke();
             EnsureDestinationAbsent();
-            Directory.Move(temporary, destination);
+            try { Directory.Move(temporary, destination); }
+            catch (Exception error) when (PublicationRejection.IsDenied(error) && Directory.Exists(temporary))
+            {
+                // 仅移动本身的明确拒绝可以解除回执阻塞, 不将提交回调或未知移动故障按目标冲突处理.
+                EnsureDestinationAbsent();
+                throw new AppException("EXPORT_NOT_PUBLISHED", "未发布导出目录, 请检查占用和权限", 4);
+            }
             published = true;
         }
         catch (AppException) { throw; }
         catch (OperationCanceledException) { throw; }
-        catch (IOException) when (Directory.Exists(destination) || File.Exists(destination))
-        { throw new AppException("EXPORT_DESTINATION_CHANGED", "目标文件已被其他操作修改, 未覆盖; 请重新导出", 3); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         { throw new AppException("EXPORT_FILE_FAILED", "导出文件发布失败, 请检查目标文件是否被占用", 4); }
     }, token);

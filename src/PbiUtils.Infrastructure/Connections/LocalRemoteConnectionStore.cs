@@ -81,22 +81,33 @@ public sealed class LocalRemoteConnectionStore(string directory, ILogger<LocalRe
     });
 
     /// <summary>保留连接信息, 原子清除已保存密码; 不影响当前模型的内存凭据.</summary>
-    public void ClearPassword(string id) => BusinessLog.Run(log, "RemoteConnections.ClearPassword", () =>
-        Mutate(items => { _ = Find(items, id); return [.. items.Select(item => item.Id == id ? item with { ProtectedPassword = null } : item)]; }, default));
+    /// <param name="id">锁内复核的连接身份, 不存在时拒绝.</param>
+    /// <param name="committing">宿主在替换前登记提交, 失败不写入.</param>
+    /// <param name="token">替换前可取消.</param>
+    public void ClearPassword(string id, Action? committing = null, CancellationToken token = default) => BusinessLog.Run(log, "RemoteConnections.ClearPassword", () =>
+        Mutate(items => { _ = Find(items, id); return [.. items.Select(item => item.Id == id ? item with { ProtectedPassword = null } : item)]; }, token, committing));
 
     /// <summary>删除用户选中的最近记录和密文, 不接受文件路径或通配符.</summary>
-    public void Delete(string id) => BusinessLog.Run(log, "RemoteConnections.Delete", () =>
-        Mutate(items => { _ = Find(items, id); return [.. items.Where(item => item.Id != id)]; }, default));
+    /// <param name="id">锁内复核的连接身份, 不存在时拒绝.</param>
+    /// <param name="committing">宿主在替换前登记提交, 失败不写入.</param>
+    /// <param name="token">替换前可取消.</param>
+    public void Delete(string id, Action? committing = null, CancellationToken token = default) => BusinessLog.Run(log, "RemoteConnections.Delete", () =>
+        Mutate(items => { _ = Find(items, id); return [.. items.Where(item => item.Id != id)]; }, token, committing));
 
     /// <summary>锁内读取最新状态并原子写入, 失败或取消保留原文件.</summary>
-    private void Mutate(Func<Entry[], Entry[]> update, CancellationToken token)
+    private void Mutate(Func<Entry[], Entry[]> update, CancellationToken token, Action? committing = null)
     {
         UserDataStore.Check(FilePath); Directory.CreateDirectory(directory);
         using var lease = UserDataStore.Lock(FilePath + ".lock");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(1, update(Read())), Json);
         if (bytes.Length > MaximumBytes) throw Invalid();
         token.ThrowIfCancellationRequested();
-        try { UserDataStore.Write(FilePath, bytes); }
+        try
+        {
+            // 连接提交还包含后续连接步骤. 仅独立记录维护可将本文件替换视为全部业务提交.
+            if (committing is null) UserDataStore.Write(FilePath, bytes);
+            else UserDataStore.WriteSingle(FilePath, bytes, committing, token);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new AppException("REMOTE_CONNECTION_SAVE_FAILED", "最近连接保存失败, 原记录保留", 3); }
     }
 

@@ -5,6 +5,8 @@
 // Description : 验证单表导出格式、权威基线、取消和受锁文件发布边界.
 
 using PbiUtils.Infrastructure.Models.Export;
+using PbiUtils.Infrastructure.Execution;
+using System.Text.Json;
 using PbiUtils.Application.Models.Export;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
@@ -24,6 +26,66 @@ public sealed class ModelTableExportTests : IDisposable
     private static readonly string[] Columns = ["Text", "Number", "Date", "Flag", "Empty"];
     /// <summary>创建本用例独立的系统临时目录, 不触及模型或用户输出.</summary>
     public ModelTableExportTests() => Directory.CreateDirectory(root);
+
+    /// <summary>在提交裁决窗口占住目标的删除权限, 原文件仍在且回执允许下一次操作.</summary>
+    [Fact]
+    public async Task DeniedReplacementIsKnownAndDoesNotBlockLaterWrites()
+    {
+        var path = Destination("csv");
+        File.WriteAllText(path, "original");
+        var journal = new ExecutionJournal(Path.Combine(root, "user"));
+        using (var execution = journal.Prepare(Guid.NewGuid().ToString("N"), "model.exportTables", JsonSerializer.SerializeToElement(new { }), "test"))
+        {
+            using var locked = File.OpenRead(path);
+            var error = await Assert.ThrowsAsync<AppException>(() => Export(new Source([]), "csv", committing: execution.CommitStarted));
+            Assert.Equal("EXPORT_NOT_PUBLISHED", error.Code);
+            execution.Finish(false, error.Code);
+        }
+        Assert.Equal("original", File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(root));
+        Assert.Equal("failed", Assert.Single(journal.List()).Record.State);
+        journal.RequireResetSafe();
+    }
+
+    /// <summary>原目标已经改名后, 若新文件禁止移动, 必须恢复原文件才报告确定失败.</summary>
+    [Fact]
+    public void DeniedSecondRenameRestoresOriginal()
+    {
+        var path = Destination("csv");
+        var temporary = Path.Combine(root, "temporary.tmp");
+        File.WriteAllText(path, "original");
+        File.WriteAllText(temporary, "new");
+        using var locked = File.OpenRead(temporary);
+        var published = false;
+        var error = Assert.Throws<AppException>(() => ModelTableExportPublication.Publish(temporary, path, "same", _ => "same", () => published = true));
+        Assert.Equal("EXPORT_NOT_PUBLISHED", error.Code);
+        Assert.False(published);
+        Assert.Equal("original", File.ReadAllText(path));
+        Assert.Equal(2, Directory.GetFiles(root).Length);
+    }
+
+    /// <summary>发布完成后备份清理失败须保留已发布事实, 不回退或误报未发布.</summary>
+    [Fact]
+    public void BackupCleanupFailurePreservesPublishedFile()
+    {
+        var path = Destination("csv");
+        var temporary = Path.Combine(root, "temporary.tmp");
+        File.WriteAllText(path, "original");
+        File.WriteAllText(temporary, "new");
+        string? backup = null;
+        try
+        {
+            var error = Assert.Throws<AppException>(() => ModelTableExportPublication.Publish(temporary, path, "same", _ => "same", () =>
+            {
+                backup = Directory.GetFiles(root, ".pbi-utils-export-original-*.tmp").Single();
+                File.SetAttributes(backup, FileAttributes.ReadOnly);
+            }));
+            Assert.Equal("EXPORT_PUBLISHED_CLEANUP_FAILED", error.Code);
+            Assert.Equal("new", File.ReadAllText(path));
+            Assert.Equal("original", File.ReadAllText(backup!));
+        }
+        finally { if (backup is not null && File.Exists(backup)) File.SetAttributes(backup, FileAttributes.Normal); }
+    }
 
     /// <summary>CSV 流式保留标题、空值、数字及引号换行, 使用 Excel 可识别的 UTF-8 BOM.</summary>
     [Fact]

@@ -163,8 +163,8 @@ public sealed class UiSettingsTests : IDisposable
         var bytes = File.ReadAllBytes(path);
         using (var heldFile = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            var error = Record.Exception(() => store.Save(new("zh-cn", true, "long"), default));
-            Assert.True(error is IOException or UnauthorizedAccessException);
+            var error = Assert.Throws<AppException>(() => store.Save(new("zh-cn", true, "long"), default));
+            Assert.Equal("USER_DATA_REPLACE_DENIED", error.Code);
         }
         Assert.Equal(bytes, File.ReadAllBytes(path));
         Assert.Equal(new UiSettings("en-us", false), store.Read());

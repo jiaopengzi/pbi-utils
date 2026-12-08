@@ -43,6 +43,19 @@ public static class UserDataStore
 
     /// <summary>同目录临时文件原子替换, 原文件在失败时保留.</summary>
     public static void Write(string path, byte[] bytes)
+        => Replace(path, bytes, null);
+
+    /// <summary>只用于单文件即完整业务提交的操作. 暂存及路径检查成功后才登记不可取消边界.</summary>
+    /// <param name="path">已持业务锁的目标文件.</param>
+    /// <param name="bytes">完整新内容.</param>
+    /// <param name="committing">持久化提交边界, 失败不替换.</param>
+    /// <param name="token">替换前最后检查取消.</param>
+    /// <exception cref="AppException">系统明确拒绝替换时报告原文件未被本次操作替换.</exception>
+    internal static void WriteSingle(string path, byte[] bytes, Action? committing, CancellationToken token)
+        => Replace(path, bytes, () => { token.ThrowIfCancellationRequested(); committing?.Invoke(); });
+
+    /// <summary>同目录写穿后一次替换. 多文件事务由上层判断整体结果, 不将单文件失败推广到整个事务.</summary>
+    private static void Replace(string path, byte[] bytes, Action? beforeReplace)
     {
         Check(path);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -51,7 +64,13 @@ public static class UserDataStore
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(bytes); stream.Flush(true); }
             Check(path); Check(temporary);
-            File.Move(temporary, path, true);
+            beforeReplace?.Invoke();
+            try { File.Move(temporary, path, true); }
+            catch (Exception error) when (beforeReplace is not null && PublicationRejection.IsAccessDenied(error) && File.Exists(temporary))
+            {
+                // Windows 明确拒绝访问、共享或锁冲突, 且本次唯一临时文件仍在. 其他移动异常不能推定未发布.
+                throw new AppException("USER_DATA_REPLACE_DENIED", "文件被占用或没有替换权限，本次未写入。请关闭占用文件的程序或检查权限后重试。", 3);
+            }
         }
         finally { Check(temporary); if (File.Exists(temporary)) File.Delete(temporary); }
     }

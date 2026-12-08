@@ -61,10 +61,14 @@ public sealed class RemoteConnectionForm(LocalRemoteConnectionStore store, ILogg
             if (action is not ("delete" or "clearPassword")) throw new AppException("VALIDATION_ERROR", "最近连接操作无效");
             var entry = Selected(current.Recent, recordId);
             token.ThrowIfCancellationRequested();
-            committing();
-            active = null;
-            if (action == "delete") store.Delete(entry.Id);
-            else store.ClearPassword(entry.Id);
+            // 另一客户端可能已删除展示记录. 在存储锁内复核且暂存就绪后才消费表单并进入提交.
+            void Commit()
+            {
+                committing();
+                active = null;
+            }
+            if (action == "delete") store.Delete(entry.Id, Commit, token);
+            else store.ClearPassword(entry.Id, Commit, token);
             return Read(CancellationToken.None);
         }
     }

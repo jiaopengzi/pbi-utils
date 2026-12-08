@@ -117,8 +117,7 @@ public sealed class UdfSourceStore(string? userDataRoot = null) : IUdfSourceRegi
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(3, [.. entries.Select(item => new Source(item.Id, item.Name, item.BaseUrl!, item.Protocol, item.GitRef))], preferGitHub), Json);
         if (bytes.Length > 64 * 1024) throw new AppException("UDF_SOURCE_STORE_LIMIT", "函数来源完整配置超出大小限制, 请缩短名称或地址");
         cancellationToken.ThrowIfCancellationRequested();
-        committing?.Invoke();
-        UserDataStore.Write(path, bytes);
+        UserDataStore.WriteSingle(path, bytes, committing, cancellationToken);
     }
     /// <summary>每个条目的基线只绑定自身身份和规范内容, 其他来源编辑不使其失效.</summary>
     private static UdfSourceEntry Entry(Source source) => new(source.Id, source.Name, source.BaseUrl,

@@ -141,8 +141,10 @@ public sealed partial class BridgeSession
         lock (sync)
         {
             flight.Cancellation.Token.ThrowIfCancellationRequested();
-            BeginCommit(flight);
-            RequireSavedModel(); edits?.Select(null);
+            // 在模型门闩内通过草稿检查后才登记提交, 避免拒绝断开时留下另一份未知回执.
+            RequireSavedModel();
+            if (edits is not null) edits.Select(null, () => BeginCommit(flight));
+            else BeginCommit(flight);
             connections?.Disconnect(); projectPath = null; workspaceId = null; connectionKind = null;
             MonitorProject(null);
             PublishWorkspaceChanged(null, flight);

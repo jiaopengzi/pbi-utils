@@ -18,6 +18,49 @@ public sealed class LocalUdfCommitTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-udf-commit-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>提交后共享读句柄阻止替换和删除. 仅原定义可核实时报告已恢复, 释放句柄后可继续使用.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeniedPublicationWithOriginalBytesIsKnownFailure(bool delete)
+    {
+        var store = new LocalUdfStore(root);
+        var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' = () => 1", "", []), default);
+        var path = Path.Combine(root, "udf", "local-packages", entry.Id + ".json");
+        var commits = 0;
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => delete
+                ? store.DeleteAsync(entry.Id, entry.Baseline, default, () => commits++)
+                : store.UpdateAsync(entry.Id, entry.Baseline, entry.Definition with { Description = "changed" }, default, () => commits++));
+            Assert.Equal("UDF_LOCAL_ROLLED_BACK", error.Code);
+        }
+        Assert.Equal(1, commits);
+        Assert.Equal(entry.Baseline, (await store.GetAsync(entry.Id, default)).Baseline);
+        await store.DeleteAsync(entry.Id, entry.Baseline, default);
+        Assert.Empty(await store.ListAsync(default));
+    }
+
+    /// <summary>登记提交后外部替换并占用原文件, 无法再核实原基线时保留底层失败, 不错误报告已恢复.</summary>
+    [Fact]
+    public async Task ChangedDefinitionCannotBeReportedAsRolledBack()
+    {
+        var store = new LocalUdfStore(root);
+        var entry = await store.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' = () => 1", "", []), default);
+        var path = Path.Combine(root, "udf", "local-packages", entry.Id + ".json");
+        FileStream? blocked = null;
+        try
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => store.DeleteAsync(entry.Id, entry.Baseline, default, () =>
+            {
+                File.AppendAllText(path, " ");
+                blocked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            }));
+        }
+        finally { blocked?.Dispose(); }
+        Assert.NotEqual(entry.Baseline, (await store.GetAsync(entry.Id, default)).Baseline);
+    }
+
     /// <summary>唯一性、精确基线和回执写入失败都发生在真实存储副作用之前.</summary>
     [Fact]
     public async Task ValidatesBeforeCommitAndReceiptFailurePreservesOriginalDefinition()

@@ -151,6 +151,31 @@ public sealed class ModelEditingTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(user, "backup")));
     }
 
+    /// <summary>提交边界锁住真实 BIM 文件模拟发布异常. 完整恢复后不能保留可重放删除或阻止下一次无关修改.</summary>
+    [Fact]
+    public async Task FailedTablePublicationRestoresOriginalAndAllowsNextEdit()
+    {
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var edits = new ModelEditService(reader, workspace);
+        var original = await reader.ReadAsync(Entry, default);
+        edits.Select(original);
+        var before = File.ReadAllBytes(ModelFile);
+        var request = new ModelEditRequest("table.deleteBatch", "tables", "items",
+            JsonSerializer.Serialize(new TableDeleteBatch(original.ProjectId, original.BaselineId, ["Sales"]), JsonSerializerOptions.Web));
+        FileStream? blocked = null;
+        try
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => edits.EditAndSaveAsync(request, default,
+                () => blocked = File.Open(ModelFile, FileMode.Open, FileAccess.Read, FileShare.Read)));
+            Assert.Equal("CHANGE_ROLLED_BACK", error.Code);
+        }
+        finally { blocked?.Dispose(); }
+        Assert.Equal(before, File.ReadAllBytes(ModelFile));
+        Assert.False(edits.HasPendingChanges);
+        var next = await edits.EditAndSaveAsync(new("table.set", "Sales", "description", "still here"), default);
+        Assert.Equal("still here", Assert.Single(next.Model.Tables).Description);
+    }
+
     /// <summary>共享服务独立拒绝远端所选表删除, 网页不能通过伪造本地按钮绕过只读来源.</summary>
     [Theory]
     [InlineData("powerbi-service")]

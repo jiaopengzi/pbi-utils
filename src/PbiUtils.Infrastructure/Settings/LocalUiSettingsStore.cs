@@ -85,8 +85,7 @@ public sealed class LocalUiSettingsStore(string root) : IUiSettingsStore
         var showRecentFiles = patch.ShowRecentFiles ?? current.ShowRecentFiles;
         var daxFormatStyle = patch.DaxFormatStyle ?? current.DaxFormatStyle;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 3, locale, showRecentFiles, daxFormatStyle });
-        committing?.Invoke();
-        UserDataStore.Write(path, bytes);
+        UserDataStore.WriteSingle(path, bytes, committing, token);
         return new(locale, showRecentFiles, daxFormatStyle);
     }
 }

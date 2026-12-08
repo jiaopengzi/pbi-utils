@@ -83,8 +83,7 @@ public sealed class LoggingRuntime : ILoggingSettings, IDisposable
             token.ThrowIfCancellationRequested();
             using var fileLock = UserDataStore.Lock(lockPath);
             token.ThrowIfCancellationRequested();
-            committing?.Invoke();
-            UserDataStore.Write(settingsPath, JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, level }));
+            UserDataStore.WriteSingle(settingsPath, JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, level }), committing, token);
             levelSwitch.MinimumLevel = Enum.Parse<LogEventLevel>(level);
             return Read();
         }

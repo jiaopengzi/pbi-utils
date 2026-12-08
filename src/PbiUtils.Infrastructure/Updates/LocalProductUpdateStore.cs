@@ -45,8 +45,7 @@ public sealed class LocalProductUpdateStore(string root) : IProductUpdateStore
         var updated = current with { Settings = settings };
         token.ThrowIfCancellationRequested();
         var bytes = JsonSerializer.SerializeToUtf8Bytes(updated, Json);
-        committing?.Invoke();
-        UserDataStore.Write(path, bytes);
+        UserDataStore.WriteSingle(path, bytes, committing, token);
         return State(updated, null);
     }
 

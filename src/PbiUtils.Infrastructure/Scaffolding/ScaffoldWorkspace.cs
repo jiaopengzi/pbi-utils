@@ -144,11 +144,43 @@ public sealed class ScaffoldWorkspace(string userRoot, IPbipTemplateCatalog cata
                 await ValidateCommitAsync(plan, staging, cancellationToken);
             }
             committing?.Invoke();
-            store.Write(receipt with { State = "committing" });
+            try { store.Write(receipt with { State = "committing" }); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or AppException)
+            {
+                // 尚未调用移动. 原子写也可能在替换后抛错, 必须在计划锁内复核并恢复可丢弃状态.
+                throw RestoreUnpublishedPlan(receipt, "无法写入创建记录, 请检查文件占用和权限");
+            }
             Report(progress, new(99, "scaffold.publishing", false));
-            Directory.Move(staging, target);
+            if (Directory.Exists(target) || File.Exists(target))
+                throw RestoreUnpublishedPlan(receipt, "输出已被占用, 请选择新的项目目录");
+            try { Directory.Move(staging, target); }
+            catch (Exception error) when (PublicationRejection.IsDenied(error) && Directory.Exists(staging))
+            {
+                throw RestoreUnpublishedPlan(receipt, "无法移动项目目录, 请检查目标冲突、占用和权限");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw Verification(); }
             return await FinishAsync(plan, progress);
         }, cancellationToken);
+
+    /// <summary>仅在确认本轮没有发布时恢复原预览, 不动目标或暂存目录. 回执不可核实时保留待核验.</summary>
+    /// <param name="receipt">仍由调用方独占锁保护的原始 prepared 记录.</param>
+    /// <param name="reason">不含用户路径的具体拒绝原因.</param>
+    /// <returns>只有计划持久状态也已确认时才返回确定未发布错误.</returns>
+    private AppException RestoreUnpublishedPlan(ScaffoldPlanReceipt receipt, string reason)
+    {
+        try
+        {
+            var current = store.Read(receipt.Plan.Digest);
+            if (current.State == "committing" && current.Result is null)
+            {
+                store.Write(receipt);
+                current = store.Read(receipt.Plan.Digest);
+            }
+            if (current.State != "prepared" || current.Result is not null) return Verification();
+            return new("SCAFFOLD_NOT_PUBLISHED", "项目未创建. " + reason, 3);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or AppException) { return Verification(); }
+    }
 
     /// <summary>复核计划、来源、实际 staging 和最终目标; 可等待回执前后复用同一规则, 不标记已提交.</summary>
     /// <param name="plan">已批准且完整冻结的计划.</param>

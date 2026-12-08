@@ -79,8 +79,7 @@ public sealed class LocalRecentProjects(string directory, ILogger<LocalRecentPro
         token.ThrowIfCancellationRequested();
         if (items.Length == current.Count) return false;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(items, Json);
-        token.ThrowIfCancellationRequested(); committing?.Invoke();
-        UserDataStore.Write(FilePath, bytes);
+        UserDataStore.WriteSingle(FilePath, bytes, committing, token);
         return true;
     });
 

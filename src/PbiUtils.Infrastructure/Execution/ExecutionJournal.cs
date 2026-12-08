@@ -62,7 +62,7 @@ public sealed class ExecutionJournal
         var lease = UserDataStore.Lock(Path.Combine(directory, ".lock"));
         try
         {
-            RequireSafeCore();
+            RequireSafeCore(method);
             var file = Path.Combine(directory, executionId + ".json");
             if (File.Exists(file)) throw new AppException("RUN_ALREADY_EXECUTED", "此 MCP 运行已记录, 不得重放", 3);
             var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(method + "\n" + parameters.GetRawText())));
@@ -156,15 +156,18 @@ public sealed class ExecutionJournal
     private static AppException Pending(ExecutionRecord record) => new("EXECUTION_NEEDS_VERIFICATION",
         $"上次操作 {record.Method} 的结果待核验, 已暂停写入和重置. 请用 pbi-utils mcp executions 查看回执, 核实结果后用 mcp resolve 登记.", 3);
 
-    /// <summary>持有全局租约时逐文件核实状态; 不按当前模型过滤未知执行.</summary>
-    private void RequireSafeCore()
+    /// <summary>持全局租约检查每份回执. 允许恢复本机连接和查看核验材料, 仍禁止重放同类未决操作.</summary>
+    /// <param name="method">已核验的业务方法; 重置传空, 始终要求全部结案.</param>
+    /// <exception cref="AppException">损坏记录、未知写入或同类未决操作阻止准入.</exception>
+    private void RequireSafeCore(string? method = null)
     {
+        // 打开工程会启动 Desktop 并写最近记录, 远端连接还可能保存凭据, 均不能按本机连接放行.
+        var inspection = method is "project.connectLocal" or "project.disconnect" or "logging.openDirectory"
+            or "model.openExportDirectory" or "sample.openDirectory" or "scaffold.openDirectory";
         foreach (var file in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
         {
-            UserDataStore.Check(file);
-            if (new FileInfo(file).Length > MaximumBytes) throw Invalid();
-            var bytes = File.ReadAllBytes(file);
-            ValidateResetReceipt(bytes, Path.GetFileNameWithoutExtension(file));
+            var record = Parse(ReadBytes(file), Path.GetFileNameWithoutExtension(file));
+            if (NeedsReview(record) && (!inspection || method == record.Method)) throw Pending(record);
         }
     }
 
@@ -186,10 +189,16 @@ public sealed class ExecutionJournal
     /// <summary>读取单份有界账本和原始字节摘要, 不推定未知提交已经完成.</summary>
     private static ExecutionView ReadView(string file)
     {
+        var bytes = ReadBytes(file);
+        return new(Parse(bytes, Path.GetFileNameWithoutExtension(file)), Convert.ToHexStringLower(SHA256.HashData(bytes)));
+    }
+
+    /// <summary>检查链接与大小后读取原字节, 仅人工核验视图需要额外计算修订摘要.</summary>
+    private static byte[] ReadBytes(string file)
+    {
         UserDataStore.Check(file);
         if (!File.Exists(file) || new FileInfo(file).Length > MaximumBytes) throw Invalid();
-        var bytes = File.ReadAllBytes(file);
-        return new(Parse(bytes, Path.GetFileNameWithoutExtension(file)), Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        return File.ReadAllBytes(file);
     }
 
     /// <summary>严格校验当前格式和人工核验元数据, 未知或部分字段不降级为可写状态.</summary>
@@ -270,12 +279,7 @@ public sealed class ExecutionJournal
         public void Finish(bool succeeded, string? errorCode = null)
         {
             if (finished) return;
-            // 模型或文件事务已验证回滚, 或验证工程的原子移动明确因目标已存在被拒绝. 其他提交后故障仍待核验.
-            if (!succeeded && (errorCode == SampleDataPublication.RolledBack &&
-                record.Method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear"
-                || record.CommitStarted && IsModelCommit(record.Method) && errorCode == "DESKTOP_SAVE_ROLLED_BACK"
-                || record.CommitStarted && record.Method == "documentation.export" && errorCode == "DOCUMENTATION_EXPORT_ROLLED_BACK"
-                || record.CommitStarted && errorCode == "OUTPUT_EXISTS" && record.Method is "sample.verifyTimeIntelligence" or "sample_verify_time_intelligence"))
+            if (!succeeded && errorCode is not null && IsKnownFailure(record, errorCode))
             {
                 FinishKnownFailure(errorCode);
                 return;
@@ -289,6 +293,35 @@ public sealed class ExecutionJournal
             Write(file, next);
             record = next;
             finished = true;
+        }
+
+        /// <summary>按业务和明确阶段联合裁决. 已发布但清理失败仍记录失败, 不推断普通 I/O、超时或回读异常已回滚.</summary>
+        /// <param name="execution">持锁的当前执行, 包含真实提交阶段.</param>
+        /// <param name="code">业务端验证过的稳定错误码.</param>
+        /// <returns>仅当该操作的结果已确定时返回 true.</returns>
+        private static bool IsKnownFailure(ExecutionRecord execution, string code)
+        {
+            var method = execution.Method;
+            if (code == SampleDataPublication.RolledBack)
+                return method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear";
+            if (!execution.CommitStarted) return false;
+            return code switch
+            {
+                "DESKTOP_SAVE_ROLLED_BACK" => IsModelCommit(method),
+                "CHANGE_ROLLED_BACK" => IsModelCommit(method) || method == "configuration_apply",
+                "DOCUMENTATION_EXPORT_ROLLED_BACK" => method == "documentation.export",
+                "OUTPUT_EXISTS" => method is "sample.verifyTimeIntelligence" or "sample_verify_time_intelligence",
+                "SCAFFOLD_NOT_PUBLISHED" => method is "scaffold.create" or "scaffold_create",
+                "EXPORT_DESTINATION_CHANGED" or "EXPORT_NOT_PUBLISHED" or "EXPORT_PUBLISHED_CLEANUP_FAILED" => method == "model.exportTables",
+                "UDF_CATALOG_CLEANUP_FAILED" => method is "udf.catalogRefresh" or "udf_catalog_refresh",
+                "UDF_LOCAL_IMAGE_CLEANUP_FAILED" or "UDF_LOCAL_ROLLED_BACK" => method is "udf.localSave" or "udf.localDelete"
+                    or "udf_local_create" or "udf_local_update" or "udf_local_delete",
+                "DIRECTORY_UNAVAILABLE" => method is "logging.openDirectory" or "model.openExportDirectory" or "sample.openDirectory" or "scaffold.openDirectory",
+                "USER_DATA_REPLACE_DENIED" => method is "ui.saveSettings" or "logging.save" or "updates.save" or "project.deleteRecent" or "remote.mutate"
+                    or "powerbi.serviceDeleteRecentModel" or "udf.sourceSave" or "udf.sourceDelete" or "udf.daxlibPolicySave"
+                    or "udf_source_save" or "udf_source_delete",
+                _ => false
+            };
         }
 
         /// <summary>业务已确定其副作用和失败阶段时记录失败, 不抹去提交事实或误报需要核验.</summary>

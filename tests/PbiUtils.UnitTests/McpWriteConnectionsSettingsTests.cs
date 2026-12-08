@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证 MCP 设置、日志、学习及远端历史维护的真实隔离副作用和持久化边界.
 
+using PbiUtils.Core;
 using PbiUtils.Infrastructure.Settings;
 using PbiUtils.Infrastructure.Updates;
 using PbiUtils.Application.Updates;
@@ -26,6 +27,25 @@ namespace PbiUtils.UnitTests;
 /// <summary>本地设置及 DPAPI 文件真实执行, 系统目录打开和浏览器只采用受控适配器.</summary>
 public sealed class McpWriteConnectionsSettingsTests
 {
+    /// <summary>真实 Windows 共享锁拒绝原子替换后保留原设置, 释放锁即可继续保存.</summary>
+    [Fact]
+    public async Task LockedSettingsDoNotBlockFurtherWrites()
+    {
+        await using var fixture = new McpWriteConnectionsFixture();
+        await fixture.Invoke("logging.save", new { level = "Debug" });
+        var path = Path.Combine(fixture.Root, "logging-settings.json");
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => fixture.Invoke("logging.save", new { level = "Warning" }));
+            Assert.Equal("USER_DATA_REPLACE_DENIED", error.Code);
+            Assert.Equal("Debug", fixture.Logging.Read().Level);
+            Assert.Equal("failed", fixture.Journal.List()[^1].Record.State);
+        }
+        fixture.Journal.RequireResetSafe();
+        await fixture.Invoke("logging.save", new { level = "Warning" });
+        Assert.Equal("Warning", fixture.Logging.Read().Level);
+    }
+
     /// <summary>通过写工具补丁切源, 保存后独立验证未提交的偏好、只读状态回读和一次提交回执.</summary>
     [Fact]
     public async Task UpdatePreferencesPersistExactPatchAndReceipt()
@@ -87,6 +107,35 @@ public sealed class McpWriteConnectionsSettingsTests
         Assert.True(result.GetProperty("opened").GetBoolean());
         Assert.Equal(1, fixture.LearningOpens);
         Assert.Empty(fixture.Reader.Targets);
+    }
+
+    /// <summary>旧表单中的记录已被其他客户端移除或文件替换被拒绝, 均不得阻止后续写入.</summary>
+    /// <param name="action">删除记录或清除已保存密码.</param>
+    /// <param name="locked">只读共享文件强制替换失败, 否则模拟另一客户端抢先删除.</param>
+    [Theory]
+    [InlineData("delete", false)]
+    [InlineData("clearPassword", false)]
+    [InlineData("delete", true)]
+    [InlineData("clearPassword", true)]
+    public async Task RejectedRemoteMutationAllowsNextWrite(string action, bool locked)
+    {
+        await using var fixture = new McpWriteConnectionsFixture();
+        using var address = new RemoteModelAddress("fixture-server", "fixture-model");
+        var recordId = fixture.Remote.Save(address, false, default);
+        var form = Assert.IsType<RemoteConnectionFormView>(await fixture.Invoke("remote.form", new { }));
+        if (!locked) new LocalRemoteConnectionStore(fixture.Root).Delete(recordId);
+        using (locked ? File.OpenRead(Path.Combine(fixture.Root, "remote-connections.json")) : null)
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => fixture.Invoke("remote.mutate", new { formId = form.FormId, action, recordId }));
+            Assert.Equal(locked ? "USER_DATA_REPLACE_DENIED" : "REMOTE_CONNECTION_NOT_FOUND", error.Code);
+            var receipt = Assert.Single(fixture.Journal.List(), item => item.Record.Method == "remote.mutate").Record;
+            Assert.Equal(locked, receipt.CommitStarted);
+            Assert.Equal(locked ? "failed" : "not_committed", receipt.State);
+            Assert.Equal(locked, fixture.Remote.Load().Any(item => item.Id == recordId));
+        }
+        fixture.Journal.RequireResetSafe();
+        await fixture.Invoke("logging.save", new { level = "Warning" });
+        Assert.Equal("Warning", fixture.Logging.Read().Level);
     }
 
     /// <summary>删除或清除密码针对本地展示记录, 真实 DPAPI 只保护测试密码, 不调用网络或用户账号.</summary>

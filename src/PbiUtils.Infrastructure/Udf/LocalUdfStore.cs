@@ -102,8 +102,15 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
             ? EntriesForImageCleanup(id, cancellationToken) : null;
         cancellationToken.ThrowIfCancellationRequested();
         CheckBaseline(Read(id), baseline);
+        var path = PathFor(id);
         committing?.Invoke();
-        File.Delete(PathFor(id));
+        try { File.Delete(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 删除被占用或权限拒绝时, 只有锁内重新读取仍为原定义才能确定没有提交.
+            if (OriginalDefinitionRemains(path, baseline, null)) throw RolledBack();
+            throw;
+        }
         try
         {
             LocalUdfReadmeImages.CleanupVersion(_root, source, "", entries);
@@ -221,10 +228,15 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         }
         catch (Exception error)
         {
-            if (!attemptingPublication || OriginalDefinitionRemains(path, destinationId is null ? null : source!.Entry.Baseline, bytes))
+            var original = destinationId is null ? null : source!.Entry.Baseline;
+            var attempted = attemptingPublication ? bytes : null;
+            if (!attemptingPublication || OriginalDefinitionRemains(path, original, attempted))
             {
-                try { LocalUdfReadmeImages.RollBack(plan, created); }
+                // 先恢复本轮图片, 再核验原定义. 清理失败或外部变化均保留原错误和待核验回执.
+                var restored = false;
+                try { LocalUdfReadmeImages.RollBack(plan, created); restored = true; }
                 catch (Exception cleanup) when (ImageIoFailure(cleanup)) { UdfCleanupNotice.Mark(error); }
+                if (restored && OriginalDefinitionRemains(path, original, attempted)) throw RolledBack();
             }
             throw;
         }
@@ -241,21 +253,23 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         return new(id, Hash(bytes), definition) { Function = function, UpdatedAt = File.GetLastWriteTimeUtc(path) };
     }
 
-    /// <summary>发布抛错后只在仍确认原文件权威时回滚图片; 未知结果保留所有供已发布定义读回的文件.</summary>
-    private static bool OriginalDefinitionRemains(string path, string? originalBaseline, byte[] attempted)
+    /// <summary>核验目标路径仍为原基线或新建前的缺失状态. attempted 仅在尝试发布定义时传入, 无法区分新旧内容时返回 false.</summary>
+    private static bool OriginalDefinitionRemains(string path, string? originalBaseline, byte[]? attempted)
     {
         try
         {
             UserDataStore.Check(path);
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
-            return hash == originalBaseline && hash != Hash(attempted);
+            return hash == originalBaseline && (attempted is null || hash != Hash(attempted));
         }
         catch (FileNotFoundException) { return originalBaseline is null; }
         catch (Exception error) when (ImageIoFailure(error)) { return false; }
     }
 
     private static bool ImageIoFailure(Exception error) => error is AppException or IOException or UnauthorizedAccessException;
+    /// <summary>仅在锁内已确认原定义和本次图片恢复后返回明确失败, 不包含底层文件路径.</summary>
+    private static AppException RolledBack() => new("UDF_LOCAL_ROLLED_BACK", "本地函数操作失败，原定义未改变。请检查文件占用或访问权限后重试。", 4);
     private static AppException ImageCleanupFailed(bool deleted) => new("UDF_LOCAL_IMAGE_CLEANUP_FAILED",
         deleted ? "本地函数已删除, 但说明图片清理未完成" : "本地函数已保存, 但说明图片清理未完成", 4);
     /// <summary>校验本地定义及 TOM 元数据, 文档格式错误返回字段错误, 其他异常沿原路径反馈.</summary>

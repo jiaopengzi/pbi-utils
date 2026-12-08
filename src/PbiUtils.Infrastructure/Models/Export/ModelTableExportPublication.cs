@@ -28,7 +28,8 @@ internal static partial class ModelTableExportPublication
         if (original is null)
         {
             try { File.Move(temporary, destination, overwrite: false); }
-            catch (IOException) when (File.Exists(destination)) { throw Changed(); }
+            catch (Exception error) when (PublicationRejection.IsDenied(error) && File.Exists(temporary))
+            { throw File.Exists(destination) || Directory.Exists(destination) ? Changed() : NotPublished(); }
             published();
             return;
         }
@@ -40,17 +41,19 @@ internal static partial class ModelTableExportPublication
             {
                 var error = Marshal.GetLastWin32Error();
                 if (error is 2 or 3) throw Changed();
-                throw new Win32Exception(error);
+                // 原目标的重命名尚未开始, 独占访问被拒绝不会改变任何目标.
+                throw NotPublished();
             }
             using var stream = new FileStream(handle, FileAccess.Read, 65536, isAsync: false);
-            if (fingerprint(stream) != original) throw Changed();
+            try { if (fingerprint(stream) != original) throw Changed(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw NotPublished(); }
             // 两步文件名切换并非崩溃原子交换; 此处到最终 Move 之间若进程中止, 原文件仍保留为备份.
-            Rename(handle, backup);
+            try { Rename(handle, backup); }
+            catch (Win32Exception error) when (error.NativeErrorCode is 5 or 32 or 33 or 80 or 183) { throw NotPublished(); }
             try
             {
                 // 原目标已被同一句柄保留为备份; 如有人在空隙中创建新文件, 禁止覆盖.
                 File.Move(temporary, destination, overwrite: false);
-                published();
             }
             catch (Exception failure)
             {
@@ -59,14 +62,16 @@ internal static partial class ModelTableExportPublication
                 {
                     throw new AppException("EXPORT_RESTORE_CONFLICT", "导出未发布; 目标已被其他操作占用, 原文件保留为目标目录中的导出备份", 4);
                 }
-                if (failure is IOException && File.Exists(destination))
-                    throw new AppException("EXPORT_FILE_FAILED", "导出发布失败, 原目标文件已恢复", 4);
+                if (PublicationRejection.IsDenied(failure) && File.Exists(temporary))
+                    throw new AppException("EXPORT_NOT_PUBLISHED", "导出发布失败, 原目标文件已恢复", 4);
                 throw;
             }
+            // 目标已经发布. 此后的通知与清理错误不能再尝试把备份改回目标名.
+            published();
         }
         try { File.Delete(backup); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { throw new AppException("EXPORT_CLEANUP_FAILED", "文件已成功导出, 但原目标备份清理失败; 请检查目标目录", 4); }
+        { throw new AppException("EXPORT_PUBLISHED_CLEANUP_FAILED", "文件已成功导出, 但原目标备份清理失败; 请检查目标目录", 4); }
     }
 
     /// <summary>通过拥有 DELETE 权限的原文件句柄重命名, 不释放排他保护且不替换目标.</summary>
@@ -92,6 +97,9 @@ internal static partial class ModelTableExportPublication
 
     /// <summary>稳定并发冲突, 不包含目标路径.</summary>
     private static AppException Changed() => new("EXPORT_DESTINATION_CHANGED", "目标文件已被其他操作修改, 未覆盖; 请重新导出", 3);
+
+    /// <summary>明确未移动目标或已恢复时才报告确定失败.</summary>
+    private static AppException NotPublished() => new("EXPORT_NOT_PUBLISHED", "未发布导出文件, 请检查占用和权限", 4);
 
     /// <summary>打开拥有本句柄重命名能力的原目标, 不共享外部写入和删除权限.</summary>
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]

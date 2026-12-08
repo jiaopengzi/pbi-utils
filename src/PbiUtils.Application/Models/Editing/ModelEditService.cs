@@ -166,7 +166,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             {
                 await operation.ApplyAsync(prepared, token);
                 draft = operation; operation = null;
-                return await SaveCoreAsync(committing, token);
+                return await SaveCoreAsync(committing, token, immediateDeletion: prepared.Operation == "table.deleteBatch");
             }
             catch (Exception error) { primary = error; throw; }
             finally { if (operation is not null) await ReleaseDraftAsync(operation, primary); }
@@ -200,7 +200,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
                 if (beforeCommit is not null) await beforeCommit(token);
                 token.ThrowIfCancellationRequested();
                 draft = candidate; candidate = null;
-                return await SaveCoreAsync(committing, token);
+                return await SaveCoreAsync(committing, token, immediateDeletion: prepared.Operation == "table.deleteBatch");
             }
             catch (Exception error) { primary = error; throw; }
             finally { if (candidate is not null) await ReleaseDraftAsync(candidate, primary); }
@@ -372,10 +372,10 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             return selected;
         }
         if (draft is null || !HasPendingChanges) throw new AppException("NO_PENDING_CHANGES", "没有待保存的修改", 3);
-        return await SaveCoreAsync(committing, token);
+        return await SaveCoreAsync(committing, token, staged: true);
     }, token);
-    /// <summary>由编辑锁持有者提交并更新基线; 连接模型提交前失败结束原会话, 未知提交保持只读核验.</summary>
-    private async Task<ProjectSnapshot> SaveCoreAsync(Action? committing, CancellationToken token)
+    /// <summary>由编辑锁持有者提交并更新基线. 离线显式暂存失败保留用户草稿, 即时删除失败不遗留可重放候选, 未知提交保持只读核验.</summary>
+    private async Task<ProjectSnapshot> SaveCoreAsync(Action? committing, CancellationToken token, bool immediateDeletion = false, bool staged = false)
     {
         if (draft is null) throw new AppException("NO_PENDING_CHANGES", "没有待保存的修改", 3);
         var commitStarted = false;
@@ -388,12 +388,14 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
         }
         catch (Exception error)
         {
-            // 只有原事务未进入最终提交且已确认回滚的 Desktop 操作, 才可按未提交释放. 其余提交异常不得重放.
-            var rolledBack = selected?.Connection?.Kind == "desktop" && error is AppException { Code: "DESKTOP_SAVE_ROLLED_BACK" };
+            // 仅接受对应事务明确报告的完整回滚. 恢复失败、外部改动无法还原及最终提交未知仍须核验.
+            var desktop = selected?.Connection?.Kind == "desktop";
+            var rolledBack = desktop ? error is AppException { Code: "DESKTOP_SAVE_ROLLED_BACK" }
+                : selected is not null && selected.Connection?.Kind is null or "pbip" && error is AppException { Code: "CHANGE_ROLLED_BACK" };
             if (commitStarted && !rolledBack) requiresVerification = true;
-            else if (selected?.Connection?.Kind == "desktop")
+            else if (desktop || rolledBack && !staged || immediateDeletion)
             {
-                // 连接模型执行即时操作, 未提交的原会话不作为待保存业务状态; 用户可修改输入后重新提交.
+                // 释放未提交的原会话或已完整回滚的文件候选, 防止下次保存重放已失败的删除.
                 if (draft is not null && await ReleaseDraftAsync(draft, error)) draft = null;
                 configurationBeforeSave = null;
             }
@@ -407,11 +409,12 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
     /// <exception cref="AppException">未持有原待处理目标、身份变化或权威读取失败.</exception>
     public Task<ProjectSnapshot> VerifyPendingAsync(string workspaceId, CancellationToken token) => RunAsync("ModelEdit.VerifyPending", async () =>
     {
-        if (selected?.ProjectId != workspaceId || !HasPendingChanges)
+        // 重连原实例后没有旧会话草稿. 宿主持匹配回执租约, 仍可只读核验同一目标.
+        if (selected?.ProjectId != workspaceId)
             throw new AppException("EXECUTION_NEEDS_VERIFICATION", "请用 pbi-utils mcp executions 查看原回执, 核实结果后用 pbi-utils mcp resolve 登记", 3);
         var fresh = await ReadOriginalTargetAsync(token);
         // 已确认的部分保存阶段必须保留. 提交抛异常时 selected 仍可能带有上一次保存结果, 不能移作本次证据.
-        var facts = requiresVerification ? null : selected.SaveResult;
+        var facts = requiresVerification || !HasPendingChanges ? null : selected.SaveResult;
         return fresh with
         {
             HasPendingChanges = true,

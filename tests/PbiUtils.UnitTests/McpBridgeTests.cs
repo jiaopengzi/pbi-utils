@@ -466,6 +466,10 @@ public sealed class McpBridgeTests : IDisposable
             if (scenario == "unknown")
             {
                 Assert.Equal("EXECUTION_NEEDS_VERIFICATION", (await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("model.edit", request, default, 1))).Code);
+                // 断开前的草稿保护不得制造第二份未知提交, 否则原目标的独立核验也会被阻止.
+                Assert.Equal("UNSAVED_CHANGES", (await Assert.ThrowsAsync<AppException>(() =>
+                    session.InvokeMcpAsync("project.disconnect", Json(new { }), default, 1))).Code);
+                Assert.Equal("not_committed", Assert.Single(journal.List(), item => item.Record.Method == "project.disconnect").Record.State);
                 var original = journal.List();
                 var input = Json(new { });
                 target.Snapshot = target.Snapshot with { ProjectId = "another" };
@@ -477,6 +481,17 @@ public sealed class McpBridgeTests : IDisposable
                 Assert.True(observed.HasPendingChanges);
                 Assert.Equal("EXECUTION_NEEDS_VERIFICATION", observed.SaveResult!.ErrorCode);
                 Assert.Contains("mcp resolve", observed.SaveResult.Message);
+                // 重连同一目标后没有上个会话的草稿, 仍可持原回执租约独立读取, 不能据此宣告提交成功.
+                using (var reconnected = new ModelEditService(target, target))
+                using (var lease = journal.AcquirePendingModelRead("workspace"))
+                {
+                    Assert.NotNull(lease);
+                    reconnected.Select(target.Snapshot);
+                    var reread = await reconnected.VerifyPendingAsync("workspace", default);
+                    Assert.Equal("observed", reread.BaselineId);
+                    Assert.Equal("EXECUTION_NEEDS_VERIFICATION", reread.SaveResult!.ErrorCode);
+                    Assert.False(reread.SaveResult.ModelSaved);
+                }
                 await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new
                 {
                     protocolVersion = 1,

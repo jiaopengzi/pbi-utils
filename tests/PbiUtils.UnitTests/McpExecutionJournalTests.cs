@@ -58,6 +58,31 @@ public sealed class McpExecutionJournalTests : IDisposable
         Assert.Equal("untouched", await File.ReadAllTextAsync(preserved));
     }
 
+    /// <summary>重启后可重新连接核验并查看日志, 不解除原回执, 不允许模型、文件写入或重置.</summary>
+    [Fact]
+    public void PendingModelAllowsInspectionWithoutReleasingWrites()
+    {
+        var journal = new ExecutionJournal(Root);
+        using (var edit = journal.Prepare(Guid.NewGuid().ToString("N"), "model.edit", Parameters, "workspace"))
+        {
+            edit.CommitStarted();
+            edit.Finish(false, "DESKTOP_SAVE_FAILED");
+        }
+        var original = Assert.Single(journal.List());
+        var restarted = new ExecutionJournal(Root);
+        foreach (var method in new[] { "project.connectLocal", "logging.openDirectory", "project.disconnect" })
+        {
+            using var inspection = restarted.Prepare(Guid.NewGuid().ToString("N"), method, Parameters, "application");
+            inspection.CommitStarted();
+            inspection.Finish(true);
+        }
+        Assert.Contains(original, restarted.List());
+        foreach (var method in new[] { "model.edit", "configuration.apply", "sample.generate", "project.openPath" })
+            Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(() =>
+                restarted.Prepare(Guid.NewGuid().ToString("N"), method, Parameters, "other")).Code);
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(restarted.RequireResetSafe).Code);
+    }
+
     /// <summary>已停用操作的磁盘回执仍可核验并解除阻塞, 该操作不能获得新回执.</summary>
     [Theory]
     [InlineData("change_apply")]
@@ -78,16 +103,37 @@ public sealed class McpExecutionJournalTests : IDisposable
         journal.RequireResetSafe();
     }
 
-    /// <summary>仅已进入模型提交且确认回滚的指定用例可登记确定失败, 其他提交异常跨重启保持阻断.</summary>
+    /// <summary>只按实际业务和已证实的失败阶段组合结案, 其他提交异常跨重启保持阻断.</summary>
     [Theory]
     [InlineData("model.edit", "DESKTOP_SAVE_ROLLED_BACK", true)]
+    [InlineData("model.edit", "CHANGE_ROLLED_BACK", true)]
+    [InlineData("configuration.apply", "CHANGE_ROLLED_BACK", true)]
+    [InlineData("configuration_apply", "CHANGE_ROLLED_BACK", true)]
+    [InlineData("configuration_apply", "DESKTOP_SAVE_ROLLED_BACK", false)]
+    [InlineData("model.edit", "RESTORE_REQUIRED", false)]
+    [InlineData("logging.save", "CHANGE_ROLLED_BACK", false)]
     [InlineData("model.save", "DESKTOP_SAVE_ROLLED_BACK", true)]
     [InlineData("configuration.apply", "DESKTOP_SAVE_ROLLED_BACK", true)]
     [InlineData("configuration.complete", "DESKTOP_SAVE_ROLLED_BACK", true)]
     [InlineData("logging.save", "DESKTOP_SAVE_ROLLED_BACK", false)]
     [InlineData("model.edit", "DESKTOP_SAVE_FAILED", false)]
     [InlineData("configuration.apply", "EXECUTION_NEEDS_VERIFICATION", false)]
-    public void OnlyConfirmedModelRollbackIsKnownFailure(string method, string code, bool known)
+    [InlineData("model.exportTables", "EXPORT_DESTINATION_CHANGED", true)]
+    [InlineData("model.exportTables", "EXPORT_NOT_PUBLISHED", true)]
+    [InlineData("model.exportTables", "EXPORT_PUBLISHED_CLEANUP_FAILED", true)]
+    [InlineData("model.exportTables", "EXPORT_RESTORE_CONFLICT", false)]
+    [InlineData("scaffold.create", "SCAFFOLD_NOT_PUBLISHED", true)]
+    [InlineData("scaffold_create", "SCAFFOLD_NOT_PUBLISHED", true)]
+    [InlineData("udf.catalogRefresh", "UDF_CATALOG_CLEANUP_FAILED", true)]
+    [InlineData("udf_local_update", "UDF_LOCAL_IMAGE_CLEANUP_FAILED", true)]
+    [InlineData("udf.localDelete", "UDF_LOCAL_IMAGE_CLEANUP_FAILED", true)]
+    [InlineData("udf.localSave", "UDF_LOCAL_ROLLED_BACK", true)]
+    [InlineData("logging.openDirectory", "DIRECTORY_UNAVAILABLE", true)]
+    [InlineData("scaffold.openTemplates", "DIRECTORY_UNAVAILABLE", false)]
+    [InlineData("ui.saveSettings", "USER_DATA_REPLACE_DENIED", true)]
+    [InlineData("remote.mutate", "USER_DATA_REPLACE_DENIED", true)]
+    [InlineData("model.edit", "USER_DATA_REPLACE_DENIED", false)]
+    public void OnlyConfirmedBusinessFailuresReleaseWrites(string method, string code, bool known)
     {
         using (var execution = new ExecutionJournal(Root).Prepare(Guid.NewGuid().ToString("N"), method, Parameters, "workspace"))
         {

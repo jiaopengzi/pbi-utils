@@ -77,8 +77,7 @@ public sealed class LocalPowerBiRecentModelStore(string directory, ILogger<Local
         token.ThrowIfCancellationRequested();
         if (items.Length == current.Length) return false;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(1, items), Json);
-        token.ThrowIfCancellationRequested(); committing?.Invoke();
-        try { UserDataStore.Write(FilePath, bytes); }
+        try { UserDataStore.WriteSingle(FilePath, bytes, committing, token); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { throw new AppException("SERVICE_RECENT_MODELS_SAVE_FAILED", "最近云端模型保存失败, 原记录保留; 可继续使用模型目录连接", 3); }
         return true;

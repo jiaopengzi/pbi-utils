@@ -6,6 +6,8 @@
 
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Udf.Sources;
+using PbiUtils.Infrastructure.Execution;
+using System.Text.Json;
 using System.Security.Cryptography;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
@@ -19,6 +21,87 @@ namespace PbiUtils.UnitTests;
 public sealed class ScaffoldWorkspaceTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-scaffold-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>提交裁决后被抢占或计划写锁明确拒绝时, 保留并发内容和草稿, 内外回执均允许后续操作.</summary>
+    /// <param name="scenario">竞争目录、文件或计划只读锁.</param>
+    [Theory]
+    [InlineData("directory")]
+    [InlineData("file")]
+    [InlineData("receipt")]
+    public async Task RejectedPublicationRestoresPreparedPlanAndReleasesJournal(string scenario)
+    {
+        var catalog = new FixtureCatalog();
+        var request = Request(catalog);
+        using var workspace = Workspace(catalog);
+        var plan = await workspace.PreviewAsync(request, Path.Combine(root, "output"), null, default);
+        var user = Path.Combine(root, "user");
+        var journal = new ExecutionJournal(user);
+        var store = new ScaffoldPlanStore(user);
+        var marker = scenario == "directory" ? Path.Combine(plan.OutputPath, "external") : plan.OutputPath;
+        using (var execution = journal.Prepare(Guid.NewGuid().ToString("N"), "scaffold.create", JsonSerializer.SerializeToElement(new { }), "test"))
+        {
+            using var locked = scenario == "receipt" ? File.OpenRead(Path.Combine(user, "scaffold", "plans", plan.Digest + ".json")) : null;
+            var error = await Assert.ThrowsAsync<AppException>(() => workspace.CreateAsync(plan.Digest, request, plan.OutputPath, null, default, () =>
+            {
+                execution.CommitStarted();
+                if (scenario == "directory") Directory.CreateDirectory(plan.OutputPath);
+                if (scenario != "receipt") File.WriteAllText(marker, "external");
+            }));
+            Assert.Equal("SCAFFOLD_NOT_PUBLISHED", error.Code);
+            execution.Finish(false, error.Code);
+        }
+        if (scenario != "receipt") Assert.Equal("external", File.ReadAllText(marker));
+        Assert.True(Directory.Exists(Stage(plan)));
+        Assert.Equal("prepared", store.Read(plan.Digest).State);
+        store.RequireResetSafe(false, default);
+        Assert.Equal("failed", Assert.Single(journal.List()).Record.State);
+        journal.RequireResetSafe();
+        Assert.True(await workspace.DiscardAsync(plan.Digest, default));
+    }
+
+    /// <summary>移动结果不明或计划恢复无法落盘时仍冻结内外回执, 不重放发布.</summary>
+    /// <param name="lockReceipt">锁定 committing 回执使恢复失败, 否则模拟暂存目录在发布时丢失.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UncertainPublicationOrFailedPlanRecoveryRemainsBlocked(bool lockReceipt)
+    {
+        var catalog = new FixtureCatalog();
+        var request = Request(catalog);
+        using var workspace = Workspace(catalog);
+        var plan = await workspace.PreviewAsync(request, Path.Combine(root, "output"), null, default);
+        var user = Path.Combine(root, "user");
+        var journal = new ExecutionJournal(user);
+        var store = new ScaffoldPlanStore(user);
+        FileStream? locked = null;
+        var progress = new PublishingProgress(() =>
+        {
+            if (lockReceipt)
+            {
+                locked = File.OpenRead(Path.Combine(user, "scaffold", "plans", plan.Digest + ".json"));
+                Directory.CreateDirectory(plan.OutputPath);
+            }
+            else Directory.Move(Stage(plan), Path.Combine(root, "displaced"));
+        });
+        try
+        {
+            using var execution = journal.Prepare(Guid.NewGuid().ToString("N"), "scaffold.create", JsonSerializer.SerializeToElement(new { }), "test");
+            var error = await Assert.ThrowsAsync<AppException>(() => workspace.CreateAsync(plan.Digest, request, plan.OutputPath, progress, default, execution.CommitStarted));
+            Assert.Equal("SCAFFOLD_NEEDS_VERIFICATION", error.Code);
+            execution.Finish(false, error.Code);
+        }
+        finally { locked?.Dispose(); }
+        Assert.Equal("committing", store.Read(plan.Digest).State);
+        Assert.Equal("needs_verification", Assert.Single(journal.List()).Record.State);
+        Assert.False(await workspace.DiscardAsync(plan.Digest, default));
+    }
+
+    /// <summary>同步模拟已持久化 committing 后、目录移动前的外部竞争.</summary>
+    private sealed class PublishingProgress(Action inject) : IProgress<ScaffoldProgress>
+    {
+        /// <summary>本用例只向创建传入观察者, 首次进度即发布前通知.</summary>
+        public void Report(ScaffoldProgress value) => inject();
+    }
 
     /// <summary>可靠回执尚未完成时不得发布, 完成后只提交一次且重读不再调用钩子.</summary>
     [Fact]

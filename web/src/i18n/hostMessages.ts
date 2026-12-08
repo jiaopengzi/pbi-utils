@@ -11,6 +11,17 @@ export const calendarRefreshWarning = "日期表数据尚未刷新；请在 Powe
 export const savedStageWarningPrefix = "当前 PBIP 文件已保存。临时目录尚未清理: "
 
 export const hostMessages: Record<string, string> = {
+    "项目未创建. 无法写入创建记录, 请检查文件占用和权限": "The project was not created. The creation record could not be written. Check locks and permissions.",
+    "项目未创建. 输出已被占用, 请选择新的项目目录": "The project was not created. Choose a different output directory.",
+    "项目未创建. 无法移动项目目录, 请检查目标冲突、占用和权限":
+        "The project was not created. The project directory could not be moved. Check destination conflicts, locks and permissions.",
+    "修改失败, 已恢复本轮修改前的文件": "The change failed. The original files were restored.",
+    "本地函数操作失败，原定义未改变。请检查文件占用或访问权限后重试。":
+        "The local function operation failed. The original definition is unchanged. Check file locks and permissions and try again.",
+    "未发布导出文件, 请检查占用和权限": "The export file was not published. Check locks and permissions.",
+    "未发布导出目录, 请检查占用和权限": "The export directory was not published. Check locks and permissions.",
+    "文件被占用或没有替换权限，本次未写入。请关闭占用文件的程序或检查权限后重试。":
+        "The file is locked or you lack permission to replace it. Nothing was written. Close the program using the file or check permissions and try again.",
     当前宿主未提供文档目录: "This host does not provide a documentation catalog.",
     当前宿主无法选择文档目录: "This host cannot open the documentation folder picker.",
     文档查询参数无效: "The documentation query parameters are invalid.",
