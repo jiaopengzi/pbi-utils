@@ -6,7 +6,7 @@
  * Description : 连接页平铺三种模型来源, 复用类型化桥接与实例操作并保留连接取消边界.
 -->
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref, watch } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import UiIcon from "@/ui/UiIcon.vue"
@@ -35,6 +35,9 @@ const {
     serviceRecents,
     recentStorageWarning,
     recentStorageReady,
+    serviceChecking,
+    serviceActionsBlocked,
+    beforeForeground,
     loginRules,
     models,
     workspace,
@@ -65,6 +68,11 @@ const {
     hostText,
     projectSummary,
 } = useConnectionWorkspace(props, emit)
+const serverVisited = ref(source.value === "server")
+watch(source, (current) => {
+    if (current === "server") serverVisited.value = true
+})
+defineExpose({ beforeForeground })
 // 筛选和下拉渲染使用相同的标签, 重名工作区继续显示服务端身份.
 const workspaceOptions = computed(() =>
     workspaces.value.map((item, _, items) => ({
@@ -78,7 +86,7 @@ useMessageNotices("connection-panel-errors", () => [!!error.value && { key: "err
 useMessageNotices(
     "connection-panel-selected-model",
     () => [!!selectedModel.value?.unavailableReason && { key: selectedModel.value.id, message: selectedModel.value.unavailableReason }],
-    { ready: () => source.value === "service" && !loading.value && recentStorageReady.value && !!selectedModel.value },
+    { ready: () => source.value === "service" && !loading.value && !serviceChecking.value && recentStorageReady.value && !!selectedModel.value },
 )
 useMessageNotices("connection-panel-info", () => [
     source.value === "service" && !!status.value?.isSimulation && { key: "simulation", message: t("connection.simulationHint"), type: "info", once: true },
@@ -90,7 +98,7 @@ useMessageNotices(
         { key: "storage", message: status.value?.storageWarning ?? "", ready: !!status.value },
         { key: "recent-storage", message: recentStorageWarning.value, ready: recentStorageReady.value },
     ],
-    { ready: () => source.value === "service" && !loading.value },
+    { ready: () => source.value === "service" && !loading.value && !serviceChecking.value },
 )
 </script>
 <template>
@@ -113,6 +121,7 @@ useMessageNotices(
                 :active-project="activeProject"
                 :disabled="blocked"
                 :operation-locked="preserveAppearance"
+                :before-connect="beforeForeground"
                 :file-opening="pendingMethod === 'project.open'"
                 :refresh-key="`${desktopRefreshKey ?? 0}:${desktopConnectionRevision}`"
                 @busy="setInstanceBusy"
@@ -121,8 +130,18 @@ useMessageNotices(
                 @view-model="viewModel"
             />
         </KeepAlive>
+        <RemoteConnectionPanel
+            v-if="serverVisited || source === 'server'"
+            v-show="source === 'server'"
+            :active="source === 'server'"
+            :bridge="bridge"
+            :disabled="blocked"
+            :operation-locked="preserveAppearance"
+            :before-connect="beforeForeground"
+            @busy="setRemoteBusy"
+            @connected="accept"
+        />
         <template v-if="source === 'server'">
-            <RemoteConnectionPanel :bridge="bridge" :disabled="blocked" :operation-locked="preserveAppearance" @busy="setRemoteBusy" @connected="accept" />
             <ModelInstanceCard
                 v-if="currentServer"
                 class="current-model-card"
@@ -191,7 +210,7 @@ useMessageNotices(
                             </el-option> </el-select
                     ></el-form-item>
                 </el-form>
-                <el-empty v-if="!loading && !models.length" :description="t('connection.noModels')" :image-size="48" />
+                <el-empty v-if="!loading && recentStorageReady && !models.length" :description="t('connection.noModels')" :image-size="48" />
                 <p v-for="model in visibleModels.filter((item) => item.unavailableReason)" :key="model.id" class="hint">
                     {{ model.name }}: {{ hostText(model.unavailableReason) }}
                 </p>
@@ -203,7 +222,7 @@ useMessageNotices(
                 :metadata="selectedModel.workspace"
                 :summary="selectedServiceSummary"
                 :current="selectedIsCurrent"
-                :disabled="blocked || !!selectedModel.unavailableReason"
+                :disabled="blocked || (!selectedIsCurrent && serviceActionsBlocked) || !!selectedModel.unavailableReason"
                 :operation-locked="preserveAppearance && !selectedModel.unavailableReason"
                 :action-label="t(selectedIsCurrent ? 'app.viewModel' : activeProject ? 'connection.switchSelected' : 'connection.connectSelected')"
                 @action="activateServiceModel"
@@ -228,6 +247,7 @@ useMessageNotices(
         :source="source"
         :service-signed-in="!!status?.account"
         :service-recents="serviceRecents"
+        :service-actions-blocked="serviceActionsBlocked"
         :open-service-recent="openServiceRecent"
         :delete-service-recent="deleteServiceRecent"
     />

@@ -166,7 +166,8 @@ it.each([
     await flushPromises()
     expect(request).toHaveBeenLastCalledWith("powerbi.serviceStatus", {})
     expect(document.querySelector(".operation-feedback")).toBeNull()
-    expect(wrapper.get("#tab-server").classes()).toContain("is-disabled")
+    expect(wrapper.get("#tab-server").classes()).not.toContain("is-disabled")
+    expect(wrapper.get(".connection-center").attributes("aria-busy")).toBe("false")
     status.resolve({
         account: signedIn ? { username: "preview@example.com", environmentName: "GlobalCloud", environmentLabel: "全球版" } : null,
         recentLogins: [],
@@ -190,10 +191,10 @@ it.each([
     request.mockReturnValueOnce({ id: "source-scan", promise: scan.promise })
     await wrapper.get("#tab-desktop").trigger("click")
     await flushPromises()
-    expect(request).toHaveBeenLastCalledWith("powerbi.instances", {})
+    expect(request).toHaveBeenLastCalledWith("powerbi.instances", { reuseRecentDetails: true })
     expect(wrapper.get(".instance-card").element).toBe(card)
-    expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeDefined()
-    expect(wrapper.get("#tab-service").classes()).toContain("is-disabled")
+    expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeUndefined()
+    expect(wrapper.get("#tab-service").classes()).not.toContain("is-disabled")
     expect(document.querySelector(".operation-feedback")).toBeNull()
     scan.reject(new BridgeError("SCAN_FAILED", "后台核验失败"))
     await flushPromises()
@@ -241,13 +242,51 @@ it("来源切回 Desktop 时复用原卡片并重新扫描", async () => {
         .trigger("click")
     await flushPromises()
     expect(wrapper.get(".powerbi-panel .instance-card").element).toBe(card)
-    expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeDefined()
+    expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeUndefined()
+    expect(wrapper.get("#tab-service").classes()).not.toContain("is-disabled")
     expect(request.mock.calls.filter(([method]) => method === "powerbi.instances")).toHaveLength(2)
     resolve({ timestamp: new Date().toISOString(), instances: [] })
     await flushPromises()
     expect(wrapper.find(".powerbi-panel .instance-card").exists()).toBe(false)
     wrapper.unmount()
     bridge.dispose()
+})
+
+it("切回 Desktop 立即可点击卡片, 实际连接等跨来源目录读取终态才发送", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const request = vi.spyOn(bridge, "request")
+    const directory = pendingResult<Methods["powerbi.serviceRecentModels"]["result"]>()
+    const wrapper = mount(ConnectionPanel, { props: { bridge } })
+    try {
+        await flushPromises()
+        request.mockReturnValueOnce({
+            id: "service-status",
+            promise: Promise.resolve({
+                account: { username: "preview@example.com", environmentName: "GlobalCloud", environmentLabel: "全球版" },
+                recentLogins: [],
+                isSimulation: true,
+            }),
+        })
+        request.mockReturnValueOnce({ id: "opening-directory", promise: directory.promise })
+        await wrapper.get("#tab-service").trigger("click")
+        await flushPromises()
+        expect(request).toHaveBeenCalledWith("powerbi.serviceRecentModels", {})
+        await wrapper.get("#tab-desktop").trigger("click")
+        await flushPromises()
+        expect(request).toHaveBeenCalledWith("request.cancel", { requestId: "opening-directory" })
+        expect(wrapper.get("#tab-desktop").attributes("aria-selected")).toBe("true")
+        expect(wrapper.get(".instance-connect-button").attributes("disabled")).toBeUndefined()
+        await wrapper.get(".instance-connect-button").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.some(([method]) => method === "project.connectLocal")).toBe(false)
+        directory.reject(new BridgeError("CANCELLED", "操作已取消"))
+        await flushPromises()
+        expect(request.mock.calls.filter(([method]) => method === "project.connectLocal")).toHaveLength(1)
+        expect(request.mock.calls.some(([method]) => method === "powerbi.serviceModels")).toBe(false)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
 })
 
 it.each(["zh-cn", "en-us"] as const)("%s 本地文件与已打开实例同在 Desktop 来源, 文件入口无路径参数且实例入口保留 PID", async (locale: AppLocale) => {
@@ -690,7 +729,7 @@ it.each(["removed", "failure"] as const)("云端最近连接重开先刷新权�
     bridge.dispose()
 })
 
-it.each(["failure", "cancelled"] as const)("重新进入 Service 时先清空旧历史, 登录状态读取 %s 后不恢复旧权限记录", async (outcome) => {
+it.each(["failure", "cancelled"] as const)("Service 重新核验期间保留历史, 登录状态读取 %s 后撤销旧权限记录", async (outcome) => {
     let recent!: RecentSlot
     const { bridge, request, wrapper, popup } = await serviceReady((value) => {
         recent = value
@@ -715,9 +754,9 @@ it.each(["failure", "cancelled"] as const)("重新进入 Service 时先清空旧
         .find((tab) => tab.text() === "Power BI Service")!
         .trigger("click")
     await flushPromises()
-    expect(recent.serviceRecents).toEqual([])
+    expect(recent.serviceRecents).toHaveLength(1)
     expect(document.querySelector(".operation-feedback")).toBeNull()
-    expect(popup.get(".connection-center").attributes("aria-busy")).toBe("true")
+    expect(popup.get(".connection-center").attributes("aria-busy")).toBe("false")
     reject(new BridgeError(outcome === "cancelled" ? "CANCELLED" : "STATUS_FAILED", outcome === "cancelled" ? "操作已取消" : "读取登录状态失败"))
     await flushPromises()
     expect(recent.serviceSignedIn).toBe(true)

@@ -8,6 +8,7 @@
 <!-- 模型列表与代码展示, 不把高亮视为执行或验证. -->
 <script setup lang="ts">
 import { useI18n } from "@/composables/i18n/useI18n"
+import { useOperationMessage } from "@/composables/ui/useFeedback"
 import { provideConnectionDraftTarget } from "@/composables/app/useConnectionDrafts"
 import UiPanel from "@/ui/UiPanel.vue"
 
@@ -21,7 +22,7 @@ import MeasuresPanel from "./MeasuresPanel.vue"
 import ModelTablesPanel from "./ModelTablesPanel.vue"
 import ConfigurationPanel from "@/features/configuration/ConfigurationPanel.vue"
 import type { ConfigurationSection } from "@/features/configuration/draft"
-import { isReadOnlyProject } from "@/bridge/modelAccess"
+import { hasPendingModelUpdate, isReadOnlyProject } from "@/bridge/modelAccess"
 const { t } = useI18n()
 const props = defineProps<{
     project: ProjectSnapshot
@@ -40,7 +41,8 @@ const emit = defineEmits<{
 provideConnectionDraftTarget(() => props.project)
 const readOnly = computed(() => isReadOnlyProject(props.project))
 const hasModelFunctions = computed(() => props.project.model.functions.length > 0)
-const canGenerateSample = ref(false)
+// 本地 PBIP 的入口可从当前快照显示, 配置上下文和提交仍由宿主核验写入能力.
+const canGenerateSample = computed(() => !readOnly.value && !hasPendingModelUpdate(props.project) && props.project.projectPath.toLowerCase().endsWith(".pbip"))
 const configurationSection = computed<ConfigurationSection>(() =>
     tab.value === "tables"
         ? "auxiliary"
@@ -78,6 +80,58 @@ function onBusy(value: boolean): void {
 }
 watch(ownBusy, (value) => emit("busy", value), { flush: "sync" })
 const tab = ref(tabs.value.some(([key]) => key === props.initialTab) ? props.initialTab! : "measures")
+const tablePanel = useTemplateRef<InstanceType<typeof ModelTablesPanel>>("tablePanel")
+const configurationPanel = useTemplateRef<InstanceType<typeof ConfigurationPanel>>("configurationPanel")
+const tableReadStopped = ref(false)
+const leavingTable = ref(false)
+const configurationRead = computed(() => configurationPanel.value?.loadMessage)
+const statisticsRead = computed(() => tablePanel.value?.statisticsStatus?.message)
+const statisticsKind = computed(() => tablePanel.value?.statisticsStatus?.kind)
+const tableActionsIdle = computed(() => !panelBusy.value && !lintBusy.value && !tablePanel.value?.actionsBusy && !props.editorBusy && !props.externalLocked)
+const canLeaveTable = computed(
+    () =>
+        tab.value === "tables" &&
+        !leavingTable.value &&
+        tableActionsIdle.value &&
+        (!configurationBusy.value || !!configurationRead.value) &&
+        (!!configurationRead.value || statisticsKind.value === "automatic" || statisticsKind.value === "focus"),
+)
+
+/** 停止表格页的自动读取链, 原请求仍负责取消排空和解除业务锁. */
+async function cancelTableRead(): Promise<void> {
+    tableReadStopped.value = true
+    await (configurationRead.value ?? statisticsRead.value)?.cancel?.()
+}
+/** 返回连接时立即关闭表格提示, 由应用在只读请求终结后导航. */
+function leaveTable(): void {
+    if (!canLeaveTable.value) return
+    leavingTable.value = true
+    void cancelTableRead()
+}
+defineExpose({ canLeaveTable, leaveTable })
+useOperationMessage(() => {
+    if (tab.value !== "tables" || leavingTable.value) return
+    if (statisticsKind.value === "manual") return statisticsRead.value
+    if (statisticsKind.value === "focus") return
+    const active = configurationRead.value ?? statisticsRead.value
+    if (!active && (configurationBusy.value || !tableActionsIdle.value || !tablePanel.value?.statisticsStatus?.needsRead)) return
+    return {
+        message: t("model.tablesLoading"),
+        cancel: active?.cancel ? cancelTableRead : undefined,
+        cancelLabel: active?.cancelLabel,
+        cancelDisabled: active?.cancelDisabled,
+    }
+})
+watch(tab, () => {
+    tableReadStopped.value = false
+    leavingTable.value = false
+})
+const configurationActive = computed(() => tab.value !== "measures")
+const configurationVisited = ref(configurationActive.value)
+// 首次访问需要配置的页签才挂载面板; 随后保留该面板已读取的上下文和草稿.
+watch(configurationActive, (active) => {
+    if (active) configurationVisited.value = true
+})
 watch([() => props.initialTab, () => props.navigationId], ([value]) => {
     if (value) tab.value = tabs.value.some(([key]) => key === value) ? value : "measures"
 })
@@ -96,24 +150,28 @@ watch(
     <MeasuresPanel v-if="tab === 'measures'" :project="project" :bridge="bridge" :locked="externalLocked" @busy="onBusy" @updated="emit('updated', $event)" />
     <ModelTablesPanel
         v-else-if="tab === 'tables'"
+        ref="tablePanel"
         :project="project"
         :bridge="bridge"
-        :locked="configurationBusy || panelBusy || editorBusy || externalLocked"
+        :locked="configurationBusy || panelBusy || editorBusy || externalLocked || leavingTable"
+        workspace-load-message
+        :suspend-statistics="tableReadStopped"
         @busy="exportBusy = $event"
         @updated="emit('updated', $event)"
     />
     <ConfigurationPanel
-        v-if="!readOnly"
+        v-if="!readOnly && configurationVisited"
+        ref="configurationPanel"
         :workspace-recovery-notices="workspaceRecoveryNotices"
-        v-show="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
+        :workspace-load-message="tab === 'tables'"
+        v-show="configurationActive"
         :project="project"
         :bridge="bridge"
         :section="configurationSection"
-        :active="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
+        :active="configurationActive"
         :external-locked="exportBusy || panelBusy || lintBusy || editorBusy || externalLocked"
         @busy="configurationBusy = $event"
         @updated="emit('updated', $event)"
-        @capability="canGenerateSample = $event"
     />
     <UiPanel v-if="tab === 'udf' && (readOnly || hasModelFunctions)"
         ><h2 ref="functionsHeading" tabindex="-1">{{ t("model.currentFunctions", { count: project.model.functions.length }) }}</h2>

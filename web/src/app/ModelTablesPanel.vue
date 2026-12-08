@@ -23,7 +23,7 @@ import type { ProjectSnapshot } from "@/bridge/client"
 import { useModelTableStatistics } from "@/composables/app/useModelTableStatistics"
 import { useModelExportLocation } from "@/composables/app/useModelExportLocation"
 import { useModelTableDeletion } from "@/composables/app/useModelTableDeletion"
-const props = defineProps<ModelTableExportProps>()
+const props = defineProps<ModelTableExportProps & { workspaceLoadMessage?: boolean; suspendStatistics?: boolean }>()
 const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnapshot] }>()
 const parentOutlets = useTableOutlets()
 const localEditors = parentOutlets ? undefined : provideTableEditors(() => props.project)
@@ -79,7 +79,14 @@ const statistics = useModelTableStatistics(
     (project) => emit("updated", project),
     () => exporting.busy.value || locations.busy.value || deletion.busy.value,
 )
-const operationBusy = computed(() => editing.value || busy.value || statistics.busy.value || locations.busy.value || deletion.busy.value)
+const actionsBusy = computed(() => editing.value || busy.value || locations.busy.value || deletion.busy.value)
+const operationBusy = computed(() => actionsBusy.value || statistics.busy.value)
+const statisticsStatus = computed(() => ({
+    kind: statistics.readKind.value,
+    message: statistics.operationMessage.value,
+    needsRead: statistics.needsRead.value,
+}))
+defineExpose({ actionsBusy, statisticsStatus })
 const locked = computed(() => operationBusy.value || !!props.locked)
 const query = ref("")
 const visibleTables = computed(() => {

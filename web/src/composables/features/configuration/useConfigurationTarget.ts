@@ -57,7 +57,6 @@ function bindPeriods(draft: ConfigurationDraft, entries: readonly ScaffoldPeriod
 
 type ConfigurationTargetEmit = {
     (event: "updated", value: ProjectSnapshot): void
-    (event: "capability", value: boolean): void
 }
 
 /** 按响应式工作区输入提供当前目标、预览能力及草稿绑定, 通过 emit 发布权威变化. 请求和错误归配置操作所有. */
@@ -118,13 +117,11 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         saved.udfsEnabled = true
         remember()
         draft.value = saved
-        emit("capability", value.canGenerateSample)
         return periodBaseRemoved
     }
     /** 重新读取前立即撤销旧目标的可写能力, 即使后续取消或失败也不会继续使用旧上下文. */
     function clearForLoad(): void {
         context.value = undefined
-        emit("capability", false)
     }
     /** 记录当前操作成功读到的三个模板目录, 不发布配置目标或写入模型. */
     function setCatalog(values: Methods["scaffold.templates"]["result"]): void {

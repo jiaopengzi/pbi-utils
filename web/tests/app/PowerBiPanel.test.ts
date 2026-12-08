@@ -137,15 +137,17 @@ function pendingResult<T>() {
     return { promise, resolve, reject }
 }
 
-/** 首次后台扫描不弹在途消息, 仍阻止连接并保留真实错误与重试入口. */
-it.each(["success", "failure"] as const)("首次自动扫描 %s 保持静默和业务锁", async (outcome) => {
+/** 首次扫描等待实际实例时保留文件入口, 未知目标不显示可连接卡片. */
+it.each(["success", "failure"] as const)("首次自动扫描 %s 保持静默且文件入口可用", async (outcome) => {
     const bridge = new BridgeClient(new MockTransport())
     const initial = pendingResult<PowerBiSnapshot>()
     vi.spyOn(bridge, "request").mockReturnValueOnce({ id: "initial-scan", promise: initial.promise })
     const wrapper = mount(PowerBiPanel, { props: { bridge } })
     await flushPromises()
-    expect(wrapper.get(".powerbi-panel").attributes("aria-busy")).toBe("true")
-    expect(wrapper.get(".desktop-file-button").attributes("disabled")).toBeDefined()
+    expect(wrapper.get(".powerbi-panel").attributes("aria-busy")).toBe("false")
+    expect(wrapper.get(".desktop-file-button").attributes("disabled")).toBeUndefined()
+    expect(wrapper.find(".instance-connect-button").exists()).toBe(false)
+    expect(wrapper.emitted("busy")).toBeUndefined()
     expect(document.querySelector(".operation-feedback")).toBeNull()
     if (outcome === "success") initial.resolve({ timestamp: new Date().toISOString(), instances: [] })
     else initial.reject(new Error("首次扫描失败"))

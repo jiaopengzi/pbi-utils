@@ -7,7 +7,7 @@
 -->
 <!-- 导航只管理显示状态; 业务读取由共享 C# 服务完成. -->
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, useTemplateRef } from "vue"
 import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { modelRecoveryMessage } from "@/features/configuration/saveStatus"
 import { modelReadIdentity } from "@/features/model/modelTarget"
@@ -32,6 +32,8 @@ import ConnectionPanel from "./ConnectionPanel.vue"
 import RecentConnectionsPanel from "./RecentConnectionsPanel.vue"
 import { useApplicationWorkspace } from "@/composables/app/useApplicationWorkspace"
 import { useProductUpdates } from "@/composables/app/useProductUpdates"
+const modelPanel = useTemplateRef<InstanceType<typeof ModelPanel>>("modelPanel")
+const connectionPanel = useTemplateRef<InstanceType<typeof ConnectionPanel>>("connectionPanel")
 const {
     loss,
     saveReminder,
@@ -44,6 +46,8 @@ const {
     collapsed,
     targetTab,
     navigationId,
+    connectionNavigationPending,
+    connectionNavigationDisabled,
     operationBusy,
     udfBusy,
     udfDisabled,
@@ -82,7 +86,10 @@ const {
     showRecentFiles,
     t,
     elementLocale,
-} = useApplicationWorkspace()
+} = useApplicationWorkspace(
+    () => modelPanel.value,
+    () => connectionPanel.value?.beforeForeground?.(),
+)
 const productUpdates = useProductUpdates(
     () => bridge.value,
     () => !initializing.value,
@@ -138,7 +145,7 @@ useMessageNotices("application-workspace", () => [
                             :aria-label="item[1]"
                             :aria-current="page === item[0] ? 'page' : undefined"
                             :title="item[1]"
-                            :disabled="busy || initializing"
+                            :disabled="item[0] === 'connections' ? connectionNavigationDisabled : busy || initializing"
                             @click="navigate(item[0]!)"
                             ><UiIcon :name="item[2]!" /><span class="nav-label">{{ item[1] }}</span></el-button
                         >
@@ -220,17 +227,18 @@ useMessageNotices("application-workspace", () => [
                     <template v-if="page === 'connections'">
                         <ConnectionPanel
                             v-if="bridge"
+                            ref="connectionPanel"
                             :bridge="bridge"
                             :active-project="project"
                             :desktop-refresh-key="desktopRefreshKey"
-                            :disabled="busy || pendingChanges"
-                            :operation-locked="busy && !pendingChanges"
+                            :disabled="busy || pendingChanges || connectionNavigationPending"
+                            :operation-locked="(busy || connectionNavigationPending) && !pendingChanges"
                             @busy="operationBusy = $event"
                             @connected="acceptConnection"
                             @disconnected="project = undefined"
                             @view-model="navigate('model')"
                         >
-                            <template #recent="{ source, serviceSignedIn, serviceRecents, openServiceRecent, deleteServiceRecent }">
+                            <template #recent="{ source, serviceSignedIn, serviceRecents, serviceActionsBlocked, openServiceRecent, deleteServiceRecent }">
                                 <RecentConnectionsPanel
                                     v-if="showRecentFiles && (source === 'desktop' || (source === 'service' && serviceSignedIn))"
                                     :items="
@@ -242,7 +250,7 @@ useMessageNotices("application-workspace", () => [
                                                   detail: item.workspace,
                                               }))
                                     "
-                                    :disabled="requestBusy || pendingChanges"
+                                    :disabled="requestBusy || pendingChanges || (source === 'service' && serviceActionsBlocked)"
                                     :empty-description="source === 'service' ? t('connection.recentEmptyCloud') : undefined"
                                     :visibility-disabled="busy || !bridge || initializing"
                                     @hide="updateRecentVisibility(false)"
@@ -255,6 +263,7 @@ useMessageNotices("application-workspace", () => [
                     </template>
                     <ModelPanel
                         v-else-if="page === 'model' && project && bridge"
+                        ref="modelPanel"
                         :key="`model:${project.projectId}`"
                         :initial-tab="targetTab"
                         :navigation-id="navigationId"

@@ -5,22 +5,24 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 按当前账号与云核验 Service 模型目录、工作区选择及最近模型记录.
  */
-import { computed, nextTick, readonly, ref, shallowRef, watch, type Ref } from "vue"
+import { computed, nextTick, ref, shallowRef, watch, type Ref } from "vue"
 import type { ModelSummary, PowerBiServiceModel, PowerBiServiceStatus, ProjectSnapshot, RecentPowerBiServiceModel } from "@/bridge/client"
 import { projectSummary } from "@/features/model/modelSummary"
-import type { ServiceAccountCall } from "@/composables/app/useServiceAccount"
+import type { ServiceAccountCall, ServiceReadAction } from "@/composables/app/useServiceAccount"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback } from "@/composables/ui/useFeedback"
 
 type ServiceCatalogOptions = {
     source: Ref<string>
     blocked: Readonly<Ref<boolean>>
+    previewBlocked: Readonly<Ref<boolean>>
     status: Ref<PowerBiServiceStatus | undefined>
     serviceRecents: Ref<RecentPowerBiServiceModel[]>
     recentStorageWarning: Ref<string>
+    recentStorageReady: Ref<boolean>
     call: ServiceAccountCall
     run: (action: () => Promise<void>, showProgress?: boolean) => Promise<void>
-    runPreview: (action: () => Promise<void>) => Promise<void>
+    runPreview: (action: ServiceReadAction) => Promise<void>
     getActiveProject: () => ProjectSnapshot | undefined
     isMounted: () => boolean
     accept: (snapshot: ProjectSnapshot) => void
@@ -35,9 +37,11 @@ function workspaceKey(model: PowerBiServiceModel) {
 export function useServiceCatalog({
     source,
     blocked,
+    previewBlocked,
     status,
     serviceRecents,
     recentStorageWarning,
+    recentStorageReady,
     call,
     run,
     runPreview,
@@ -49,7 +53,6 @@ export function useServiceCatalog({
     const { t } = useI18n()
     const { showFeedback } = useFeedback()
     const models = ref<PowerBiServiceModel[]>([])
-    const recentStorageReady = ref(false)
     const workspace = ref("")
     const modelId = ref("")
     const workspaces = computed(() => [
@@ -66,6 +69,7 @@ export function useServiceCatalog({
         return undefined
     })
     const preview = shallowRef<{ target: PowerBiServiceModel; summary: ModelSummary }>()
+    const previewLoading = ref(false)
     let attempted: PowerBiServiceModel | undefined
     const selectedServiceSummary = computed(() => {
         if (selectedIsCurrent.value && currentService.value) return projectSummary(currentService.value)
@@ -73,18 +77,19 @@ export function useServiceCatalog({
         return null
     })
 
-    // 仅预读已选条目. 与连接共享请求门闩, 目录替换后丢弃旧回复且同一次选择不反复请求.
+    // 仅静默预读已选条目; 旧摘要排空后尝试最新选择, 迟到响应不能覆盖新来源或条目.
     watch(
-        [previewTarget, blocked],
-        ([target, locked]) => {
+        [previewTarget, blocked, previewBlocked, previewLoading],
+        ([target, locked, checking, reading]) => {
             if (!target || (preview.value && preview.value.target !== target)) preview.value = undefined
             if (!target) attempted = undefined
-            if (!target || locked || target === attempted) return
+            if (!target || locked || checking || reading || target === attempted) return
             attempted = target
-            void runPreview(async () => {
-                const summary = await call("powerbi.serviceModelSummary", { modelId: target.id })
-                if (isMounted() && previewTarget.value === target) preview.value = { target, summary }
-            })
+            previewLoading.value = true
+            void runPreview(async (read, isCurrent) => {
+                const summary = await read("powerbi.serviceModelSummary", { modelId: target.id })
+                if (isCurrent() && previewTarget.value === target) preview.value = { target, summary }
+            }).finally(() => (previewLoading.value = false))
         },
         { flush: "post" },
     )
@@ -95,16 +100,27 @@ export function useServiceCatalog({
         return `${model.name}${repeated ? ` · ${model.modelId || model.id}` : ""}${model.unavailableReason ? t("connection.unsupported") : ""}`
     }
 
-    /** 账号目录刷新后清理已失效选择, 同名模型仍以独立句柄区分. */
-    async function loadModels() {
+    /** 清除已失效的目录和记录. 换账号或退出时一并清除旧选择. */
+    function clearCatalog(resetSelection = false): void {
         recentStorageReady.value = false
         serviceRecents.value = []
         recentStorageWarning.value = ""
         models.value = []
+        if (resetSelection) {
+            workspace.value = ""
+            modelId.value = ""
+        }
+    }
+
+    /** 后台核验沿用旧显示直到两次读取成功. 显式刷新按原流程撤销旧目录, 失败清理已无法确认的目录. */
+    async function loadModels(background?: { read: ServiceAccountCall; isCurrent: () => boolean }) {
+        const { read, isCurrent } = background ?? { read: call, isCurrent: isMounted }
+        if (!background) clearCatalog()
         try {
-            const recent = await loadServiceRecents(false)
-            const result = await call("powerbi.serviceModels", {})
-            if (!isMounted()) return
+            const recent = await read("powerbi.serviceRecentModels", {})
+            if (!isCurrent()) return
+            const result = await read("powerbi.serviceModels", {})
+            if (!isCurrent()) return
             models.value = result
             // 两次读取均成功后才发布历史, 以最后的目录再次剔除已撤销或不可连接的模型.
             serviceRecents.value = recent.items.flatMap((item) => {
@@ -117,23 +133,23 @@ export function useServiceCatalog({
                 workspace.value = current ? workspaceKey(current) : (workspaces.value[0]?.id ?? "")
             // 工作区 watch 清空旧选项后再恢复宿主绑定的当前目录条目, 不用名称推断当前模型.
             await Promise.resolve()
+            if (!isCurrent()) return
             if (!visibleModels.value.some((model) => model.id === modelId.value)) modelId.value = ""
             if (!modelId.value && current && workspaceKey(current) === workspace.value) modelId.value = current.id
             recentStorageReady.value = true
         } catch (cause) {
-            serviceRecents.value = []
-            recentStorageWarning.value = ""
+            if (!background && isCurrent()) clearCatalog()
             throw cause
         }
     }
 
-    /** 读取当前账号、云和最新权限核验的历史; publish 为 false 时暂存结果, 等完整目录成功后发布. */
-    async function loadServiceRecents(publish = true) {
+    /** 实际连接后读取当前账号、云和最新权限核验的历史. */
+    async function loadServiceRecents() {
         recentStorageReady.value = false
         serviceRecents.value = []
         recentStorageWarning.value = ""
         const result = await call("powerbi.serviceRecentModels", {})
-        if (isMounted() && status.value?.account && publish) {
+        if (isMounted() && status.value?.account) {
             serviceRecents.value = result.items
             recentStorageWarning.value = result.storageWarning ?? ""
             recentStorageReady.value = true
@@ -178,11 +194,6 @@ export function useServiceCatalog({
     watch(workspace, () => {
         modelId.value = ""
     })
-    // 来源切换后的登录核验也属于未读取状态; 失败或取消不能把临时空警告发布为真实清除.
-    watch(source, () => {
-        recentStorageReady.value = false
-    })
-
     return {
         models,
         workspace,
@@ -195,8 +206,8 @@ export function useServiceCatalog({
         selectedServiceSummary,
         modelLabel,
         loadModels,
+        clearCatalog,
         loadServiceRecents,
-        recentStorageReady: readonly(recentStorageReady),
         openServiceRecent,
         deleteServiceRecent,
     }

@@ -362,7 +362,11 @@ export class BridgeClient {
                         "model.openExportDirectory",
                         "documentation.export",
                         "sample.verifyTimeIntelligence",
+                        "powerbi.instances",
+                        "powerbi.serviceModels",
+                        "powerbi.serviceRecentModels",
                         "powerbi.serviceModelSummary",
+                        "remote.form",
                     ].includes(method)
                 ) {
                     const entry = this.pending.get(id)

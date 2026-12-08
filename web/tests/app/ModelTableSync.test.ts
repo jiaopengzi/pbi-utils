@@ -200,6 +200,61 @@ it("表格新快照经模型面板转发到工作区, 不局限在统计子组�
     }
 })
 
+/** 从全局在途提示栈取得真实 DOM 节点, 便于比对阶段交接时是否重新挂载. */
+function tableLoadNotices() {
+    return document.querySelectorAll(".operation-messages [role='status']")
+}
+
+it("表格配置与首次统计共用同一条原位提示, 两段完成后关闭", async () => {
+    const project = desktopProject()
+    const transport = controlledBridge(project, { autoStatistics: false })
+    const wrapper = mount(ModelPanel, { props: { project, bridge: transport.bridge, initialTab: "tables" } })
+    try {
+        await flushPromises()
+        expect(tableLoadNotices()).toHaveLength(1)
+        const notice = tableLoadNotices()[0]!
+        expect(notice.textContent).toContain("正在加载表格模型")
+        transport.send({
+            id: transport.sent.find((request) => request.method === "scaffold.templates")!.id,
+            result: new ScaffoldMock().handle("scaffold.templates", {}),
+        })
+        await flushPromises()
+        transport.send({ id: transport.sent.find((request) => request.method === "configuration.context")!.id, result: configurationContext(project) })
+        await flushPromises()
+        expect(transport.statisticsRequests).toHaveLength(1)
+        expect(tableLoadNotices()).toHaveLength(1)
+        expect(tableLoadNotices()[0]).toBe(notice)
+        transport.replyStatistics(transport.statisticsRequests[0]!)
+        await flushPromises()
+        expect(tableLoadNotices()).toHaveLength(0)
+    } finally {
+        wrapper.unmount()
+        transport.bridge.dispose()
+    }
+})
+
+it("取消表格页的配置准备后不再启动同一轮自动统计", async () => {
+    const project = desktopProject()
+    const transport = controlledBridge(project, { autoStatistics: false })
+    const wrapper = mount(ModelPanel, { props: { project, bridge: transport.bridge, initialTab: "tables" } })
+    try {
+        await flushPromises()
+        const catalog = transport.sent.find((request) => request.method === "scaffold.templates")!
+        document.querySelector<HTMLButtonElement>(".operation-messages button")!.click()
+        await flushPromises()
+        const cancel = transport.sent.find((request) => request.method === "request.cancel")!
+        expect(cancel.params).toEqual({ requestId: catalog.id })
+        transport.send({ id: cancel.id, result: { accepted: true } })
+        transport.send({ id: catalog.id, error: { code: "CANCELLED", message: "操作已取消" } })
+        await flushPromises()
+        expect(transport.statisticsRequests).toHaveLength(0)
+        expect(document.querySelector(".operation-messages")).toBeNull()
+    } finally {
+        wrapper.unmount()
+        transport.bridge.dispose()
+    }
+})
+
 it("新基线等待隐藏配置读链排空再统计, 第二次过期不因父级更新重置恢复次数", async () => {
     const project = desktopProject()
     const transport = controlledBridge(project, { autoStatistics: false })

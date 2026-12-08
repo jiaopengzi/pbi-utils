@@ -47,7 +47,7 @@ public sealed record PowerBiFileIdentity(string? Path, string Status, string? Er
 /// <summary>一次实际扫描的结果, 空列表表示没有打开的实例.</summary>
 public sealed record PowerBiSnapshot(string Timestamp, IReadOnlyList<PowerBiInstance> Instances);
 
-/// <summary>本机发现与只读连接适配边界.</summary>
+/// <summary>本机发现与只读连接适配边界. 不同 Desktop 窗口的详情查询可以并行执行.</summary>
 public interface IPowerBiReader
 {
     /// <summary>发现当前登录会话的 Desktop 及其本地引擎; 失败抛出安全应用错误.</summary>
@@ -89,63 +89,33 @@ public sealed class PowerBiService(IPowerBiReader reader, TimeProvider clock, IL
         try
         {
             var endpoints = await reader.DiscoverAsync(cancellationToken);
+            var orderedDetails = new (long ReadAt, PowerBiInstance? Instance)[endpoints.Count];
+            // 不同窗口的 TOM、UIA 与 Bridge 读取互不依赖. 同一窗口的候选仍串行, 整轮至多读取两个窗口.
+            var windows = endpoints.Select((endpoint, index) => (Endpoint: endpoint, Index: index)).GroupBy(item => item.Endpoint.ProcessId);
+            await Parallel.ForEachAsync(windows, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancellationToken }, async (window, token) =>
+            {
+                foreach (var (endpoint, index) in window)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (reuseRecentDetails && recentDetails.TryGetValue(endpoint, out var cached)
+                        && clock.GetElapsedTime(cached.ReadAt) < TimeSpan.FromSeconds(15))
+                        orderedDetails[index] = cached;
+                    else
+                    {
+                        var detail = await ReadInstanceAsync(endpoint, token);
+                        orderedDetails[index] = (clock.GetTimestamp(), detail);
+                    }
+                }
+            });
+            cancellationToken.ThrowIfCancellationRequested();
             List<PowerBiInstance> instances = [];
             Dictionary<PowerBiEndpoint, (long ReadAt, PowerBiInstance Detail)> nextDetails = [];
-            foreach (var endpoint in endpoints)
+            for (var index = 0; index < orderedDetails.Length; index++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (reuseRecentDetails && recentDetails.TryGetValue(endpoint, out var cached)
-                    && clock.GetElapsedTime(cached.ReadAt) < TimeSpan.FromSeconds(15))
-                {
-                    instances.Add(cached.Detail);
-                    nextDetails[endpoint] = cached;
-                    continue;
-                }
-                if (endpoint.ErrorCode is { } code)
-                {
-                    instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", code, "无法访问此实例, 请使用相同 Windows 用户和权限运行后刷新", []));
-                    continue;
-                }
-                try
-                {
-                    IReadOnlyList<PowerBiModel> models = [];
-                    AppException? modelFailure = null;
-                    if (endpoint.Port is not null)
-                    {
-                        try { models = await reader.ReadAsync(endpoint, cancellationToken); }
-                        catch (AppException ex) when (ex.Code != "POWER_BI_INSTANCE_CLOSED") { modelFailure = ex; }
-                        cancellationToken.ThrowIfCancellationRequested();
-                    }
-                    // TOM 返回后再核对文件与实例身份. 仍在运行的报表即使不能读取模型也可显示自己的路径.
-                    var file = await reader.ReadFileIdentityAsync(endpoint, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (endpoint.Port is null)
-                    {
-                        var verified = file.Status == "verified";
-                        instances.Add(new(endpoint.ProcessId, endpoint.Title, null, verified ? "unavailable" : "starting",
-                            verified ? DesktopModelAvailability.NoLocalModelCode : null,
-                            verified ? DesktopModelAvailability.NoLocalModelMessage : "尚未发现本地模型端口, 请打开报表后刷新", [],
-                            FilePath: file.Path, FileIdentityStatus: file.Status, FileIdentityErrorCode: file.ErrorCode));
-                        continue;
-                    }
-                    if (modelFailure is not null)
-                    {
-                        instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", modelFailure.Code, modelFailure.Message, [],
-                            FilePath: file.Path, FileIdentityStatus: file.Status, FileIdentityErrorCode: file.ErrorCode));
-                        continue;
-                    }
-                    var detail = new PowerBiInstance(endpoint.ProcessId, endpoint.Title, endpoint.Port, models.Count == 0 ? "unavailable" : "connected",
-                        models.Count == 0 ? DesktopModelAvailability.NoLocalModelCode : null, models.Count == 0 ? DesktopModelAvailability.NoLocalModelMessage : null,
-                        models, endpoint.InstanceId, file.Path, file.Status, file.ErrorCode);
-                    instances.Add(detail);
-                    if (detail.InstanceId is not null) nextDetails[endpoint] = (clock.GetTimestamp(), detail);
-                }
-                catch (AppException ex)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (ex.Code == "POWER_BI_INSTANCE_CLOSED") continue;
-                    instances.Add(new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", ex.Code, ex.Message, []));
-                }
+                var (readAt, instance) = orderedDetails[index];
+                if (instance is null) continue;
+                instances.Add(instance);
+                if (instance.InstanceId is not null) nextDetails[endpoints[index]] = (readAt, instance);
             }
             cancellationToken.ThrowIfCancellationRequested();
             recentDetails = nextDetails;
@@ -153,4 +123,47 @@ public sealed class PowerBiService(IPowerBiReader reader, TimeProvider clock, IL
         }
         finally { gate.Release(); }
     });
+
+    /// <summary>读取同一候选的模型概要及权威路径, 关闭的实例不发布, 其他已知失败保留单卡片状态.</summary>
+    /// <param name="endpoint">本轮发现的准确候选.</param>
+    /// <param name="token">扫描取消或同轮其他候选发生意外故障时停止启动后续工作.</param>
+    /// <returns>完整卡片, 已关闭时为 null; 取消及未预期失败传播到本轮扫描.</returns>
+    private async Task<PowerBiInstance?> ReadInstanceAsync(PowerBiEndpoint endpoint, CancellationToken token)
+    {
+        if (endpoint.ErrorCode is { } code)
+            return new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", code, "无法访问此实例, 请使用相同 Windows 用户和权限运行后刷新", []);
+        try
+        {
+            IReadOnlyList<PowerBiModel> models = [];
+            AppException? modelFailure = null;
+            if (endpoint.Port is not null)
+            {
+                try { models = await reader.ReadAsync(endpoint, token); }
+                catch (AppException ex) when (ex.Code != "POWER_BI_INSTANCE_CLOSED") { modelFailure = ex; }
+                token.ThrowIfCancellationRequested();
+            }
+            // TOM 返回后再核对文件与实例身份. 仍在运行的报表即使不能读取模型也可显示自己的路径.
+            var file = await reader.ReadFileIdentityAsync(endpoint, token);
+            token.ThrowIfCancellationRequested();
+            if (endpoint.Port is null)
+            {
+                var verified = file.Status == "verified";
+                return new(endpoint.ProcessId, endpoint.Title, null, verified ? "unavailable" : "starting",
+                    verified ? DesktopModelAvailability.NoLocalModelCode : null,
+                    verified ? DesktopModelAvailability.NoLocalModelMessage : "尚未发现本地模型端口, 请打开报表后刷新", [],
+                    FilePath: file.Path, FileIdentityStatus: file.Status, FileIdentityErrorCode: file.ErrorCode);
+            }
+            if (modelFailure is not null)
+                return new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", modelFailure.Code, modelFailure.Message, [],
+                    FilePath: file.Path, FileIdentityStatus: file.Status, FileIdentityErrorCode: file.ErrorCode);
+            return new(endpoint.ProcessId, endpoint.Title, endpoint.Port, models.Count == 0 ? "unavailable" : "connected",
+                models.Count == 0 ? DesktopModelAvailability.NoLocalModelCode : null, models.Count == 0 ? DesktopModelAvailability.NoLocalModelMessage : null,
+                models, endpoint.InstanceId, file.Path, file.Status, file.ErrorCode);
+        }
+        catch (AppException ex)
+        {
+            token.ThrowIfCancellationRequested();
+            return ex.Code == "POWER_BI_INSTANCE_CLOSED" ? null : new(endpoint.ProcessId, endpoint.Title, endpoint.Port, "unavailable", ex.Code, ex.Message, []);
+        }
+    }
 }

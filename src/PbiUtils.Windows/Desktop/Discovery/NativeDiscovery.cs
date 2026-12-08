@@ -5,6 +5,7 @@
 // Description : 使用 Windows 进程快照和 TCP owner 表读取父进程与回环监听端口.
 
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -16,6 +17,17 @@ internal static partial class NativeDiscovery
 {
     internal sealed record ProcessEntry(int Id, int ParentId, string Name);
     internal sealed record Listener(int ProcessId, int Port);
+
+    /// <summary>查询指定进程的会话, 避免逐个读取 Process.SessionId 时重复枚举所有进程.</summary>
+    /// <param name="process">调用者持有并继续核验身份的本机进程.</param>
+    /// <returns>Windows 进程会话编号.</returns>
+    /// <exception cref="InvalidOperationException">进程已退出或无关联进程.</exception>
+    /// <exception cref="Win32Exception">两种查询方式均无法访问该进程.</exception>
+    internal static int GetSessionId(Process process)
+    {
+        // 原生查询可能缺少进程查询权限. 此时仍尝试从系统进程快照取得会话, 保留原访问限制.
+        return ProcessIdToSessionId(process.Id, out var sessionId) ? sessionId : process.SessionId;
+    }
 
     /// <summary>获取一次父子进程快照; 系统调用失败时抛 Win32Exception.</summary>
     internal static unsafe IReadOnlyList<ProcessEntry> Processes()
@@ -88,6 +100,11 @@ internal static partial class NativeDiscovery
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ProcessIdToSessionId(int processId, out int sessionId);
+
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool Process32FirstW(SafeFileHandle snapshot, ref ProcessEntry32 entry);

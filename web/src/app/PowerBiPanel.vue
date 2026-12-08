@@ -15,6 +15,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import ModelInstanceCard from "./ModelInstanceCard.vue"
 import { useDesktopInstances, type DesktopInstancesProps } from "@/composables/app/useDesktopInstances"
 const props = defineProps<DesktopInstancesProps>()
+// 后台枚举更新卡片, 只有显式扫描或连接占用连接页的操作锁.
 const emit = defineEmits<{ busy: [value: boolean]; connected: [value: ProjectSnapshot]; openFile: []; viewModel: [] }>()
 const {
     snapshot,

@@ -55,7 +55,7 @@ it("首次读取后直接平铺, 空闲无桥接请求或导航锁; Enter 不隐
     const { wrapper, request, connect } = await harness()
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(request).toHaveBeenCalledExactlyOnceWith("remote.form", {})
-    expect(wrapper.emitted("busy")).toEqual([[true], [false]])
+    expect(wrapper.emitted("busy")).toBeUndefined()
     expect(connect().attributes("disabled")).toBeUndefined()
     expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe("")
     const submit = new Event("submit", { cancelable: true, bubbles: true })
@@ -63,6 +63,114 @@ it("首次读取后直接平铺, 空闲无桥接请求或导航锁; Enter 不隐
     expect(submit.defaultPrevented).toBe(true)
     expect(request).toHaveBeenCalledTimes(1)
 })
+
+it("后台核验期间可编辑, 成功后保留已输入的目标和密码", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const context = pending<RemoteConnectionForm>()
+    const request = vi.spyOn(bridge, "request").mockReturnValueOnce({ id: "form-initial", promise: context.promise })
+    const wrapper = mount(RemoteConnectionPanel, { props: { bridge }, attachTo: document.body })
+    closes.push(() => {
+        wrapper.unmount()
+        bridge.dispose()
+    })
+    const server = wrapper.get<HTMLInputElement>('input[aria-label="服务器"]')
+    await flushPromises()
+    expect(server.element.disabled).toBe(false)
+    await server.setValue("another.example")
+    await wrapper.get('input[aria-label="数据库 / 模型"]').setValue("other")
+    wrapper.getComponent(ElSelect).vm.$emit("update:modelValue", "windows")
+    await flushPromises()
+    await wrapper.get('input[aria-label="Windows 账号"]').setValue("domain\\other")
+    const password = wrapper.get<HTMLInputElement>('input[type="password"]')
+    await password.setValue("new-password-during-check")
+    const connect = () => wrapper.findAll("button").find((item) => item.text() === "连接")!
+    expect(connect().attributes("disabled")).toBeDefined()
+    await connect().trigger("click")
+    expect(request).toHaveBeenCalledExactlyOnceWith("remote.form", {})
+
+    context.resolve(saved)
+    await flushPromises()
+    expect(server.element.value).toBe("another.example")
+    expect(password.element.value).toBe("new-password-during-check")
+    expect(connect().attributes("disabled")).toBeUndefined()
+    expect(wrapper.emitted("busy")).toBeUndefined()
+})
+
+it("离开自动核验时清空秘密, 回到表单后排空原请求且不采用迟到上下文", async () => {
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const original = pending<RemoteConnectionForm>()
+    const renewed = pending<RemoteConnectionForm>()
+    const request = vi.spyOn(bridge, "request").mockReturnValueOnce({ id: "old-form", promise: original.promise })
+    const wrapper = mount(RemoteConnectionPanel, { props: { bridge, active: true }, attachTo: document.body })
+    closes.push(() => {
+        wrapper.unmount()
+        bridge.dispose()
+    })
+    const server = wrapper.get<HTMLInputElement>('input[aria-label="服务器"]')
+    await server.setValue("another.example")
+    await wrapper.get('input[aria-label="数据库 / 模型"]').setValue("other")
+    wrapper.getComponent(ElSelect).vm.$emit("update:modelValue", "windows")
+    await flushPromises()
+    await wrapper.get('input[aria-label="Windows 账号"]').setValue("domain\\other")
+    const password = wrapper.get<HTMLInputElement>('input[type="password"]')
+    await password.setValue("temporary-only")
+    request.mockReturnValueOnce({ id: "cancel-old", promise: Promise.resolve({ accepted: false }) })
+    await wrapper.setProps({ active: false })
+    expect(password.element.value).toBe("")
+    expect(request).toHaveBeenLastCalledWith("request.cancel", { requestId: "old-form" })
+
+    request.mockReturnValueOnce({ id: "renewed-form", promise: renewed.promise })
+    await wrapper.setProps({ active: true })
+    expect(request.mock.calls.filter(([method]) => method === "remote.form")).toHaveLength(1)
+    original.resolve(saved)
+    await flushPromises()
+    expect(request.mock.calls.filter(([method]) => method === "remote.form")).toHaveLength(2)
+    expect(wrapper.find(".remote-connection__recent").exists()).toBe(false)
+    expect(server.element.value).toBe("another.example")
+    expect(password.element.value).toBe("")
+
+    renewed.resolve({ formId: "updated", recent: [] })
+    await flushPromises()
+    expect(
+        wrapper
+            .findAll("button")
+            .find((item) => item.text() === "连接")!
+            .attributes("disabled"),
+    ).toBeDefined()
+    expect(wrapper.emitted("busy")).toBeUndefined()
+})
+it.each([true, false])("显式连接等待后台读取前即清空密码, 仍活动=%s 时才提交", async (stayActive) => {
+    const { wrapper, request, connect } = await harness()
+    const preparation = pending<void>()
+    await wrapper.setProps({ beforeConnect: () => preparation.promise })
+    const password = wrapper.get<HTMLInputElement>('input[type="password"]')
+    await password.setValue("password-before-drain")
+    await connect().trigger("click")
+
+    expect(password.element.value).toBe("")
+    expect(request).toHaveBeenCalledExactlyOnceWith("remote.form", {})
+    expect(wrapper.emitted("busy")?.at(-1)).toEqual([true])
+    if (stayActive) {
+        request.mockReturnValueOnce({ id: "connect-next", promise: Promise.resolve(previewProject) })
+        request.mockReturnValueOnce({ id: "context-next", promise: Promise.resolve({ ...saved, formId: "new-form" }) })
+    } else await wrapper.setProps({ active: false })
+
+    preparation.resolve(undefined)
+    await flushPromises()
+    if (stayActive) {
+        expect(request).toHaveBeenCalledWith("project.connectRemote", {
+            formId: saved.formId,
+            values: expect.objectContaining({ password: "password-before-drain" }),
+        })
+        expect(wrapper.emitted("connected")?.at(-1)).toEqual([previewProject])
+    } else {
+        expect(request).toHaveBeenCalledExactlyOnceWith("remote.form", {})
+        expect(wrapper.emitted("connected")).toBeUndefined()
+    }
+    expect(password.element.value).toBe("")
+    expect(wrapper.emitted("busy")?.at(-1)).toEqual([false])
+})
+
 it("切换当前身份收起凭据并清空秘密, 再选指定身份不得恢复旧密码", async () => {
     const { wrapper, request } = await harness()
     const password = wrapper.get('input[type="password"]')

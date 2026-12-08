@@ -8,7 +8,7 @@
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 import { projectSummary, scannedSummary } from "@/features/model/modelSummary"
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue"
-import { BridgeClient, type ProjectSnapshot, type PowerBiInstance, type PowerBiSnapshot } from "@/bridge/client"
+import type { BridgeClient, ProjectSnapshot, PowerBiInstance, PowerBiSnapshot } from "@/bridge/client"
 import { hostText } from "@/i18n"
 import { useI18n } from "@/composables/i18n/useI18n"
 
@@ -19,6 +19,7 @@ export type DesktopInstancesProps = {
     operationLocked?: boolean
     fileOpening?: boolean
     refreshKey?: string | number
+    beforeConnect?: () => Promise<void> | undefined
 }
 export type DesktopInstancesEmit = {
     (event: "busy", ...args: [value: boolean]): void
@@ -26,6 +27,11 @@ export type DesktopInstancesEmit = {
     (event: "openFile", ...args: []): void
     (event: "viewModel", ...args: []): void
 }
+
+type InstanceScan = { id: string; promise: Promise<PowerBiSnapshot> }
+
+// 连接页可在后台核验中退出, 新挂载等待原请求排空, 避免争用宿主的扫描门闩.
+const instanceScans = new WeakMap<BridgeClient, { checked: boolean; pending?: InstanceScan }>()
 
 /** 判断扫描是否实际提供唯一模型; 同一判定供摘要、卡片和连接守卫复用. */
 function hasReadableModel(instance: PowerBiInstance): boolean {
@@ -36,6 +42,8 @@ function hasReadableModel(instance: PowerBiInstance): boolean {
 export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopInstancesEmit) {
     const { locale, t } = useI18n()
     const { showFeedback } = useFeedback()
+    const scans = instanceScans.get(props.bridge) ?? { checked: false }
+    instanceScans.set(props.bridge, scans)
 
     const snapshot = ref<PowerBiSnapshot>()
     const snapshotFresh = ref(false)
@@ -55,8 +63,23 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     let activatedOnce = false
     let panelActive = true
     let pollTimer: ReturnType<typeof setInterval> | undefined
-    let pollRequest: { id: string; promise: Promise<PowerBiSnapshot> } | undefined
+    let pollRequest: InstanceScan | undefined
+    let waitingForScan: InstanceScan | undefined
     let pollGeneration = 0
+
+    /** 为当前桥接会话登记实例枚举, 终态后释放; reuseDetails 仅允许宿主复用新枚举中仍匹配的详情. */
+    function startScan(reuseDetails: boolean): InstanceScan {
+        const request = props.bridge.request("powerbi.instances", reuseDetails ? { reuseRecentDetails: true } : {})
+        scans.pending = request
+        void request.promise.then(
+            () => {
+                scans.checked = true
+                scans.pending = undefined
+            },
+            () => (scans.pending = undefined),
+        )
+        return request
+    }
 
     /** 采用同一完整扫描结果, 同步实例数量、可操作状态及文件位置. */
     function applySnapshot(result: PowerBiSnapshot) {
@@ -65,23 +88,24 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
         snapshotStale.value = false
     }
 
-    /** 可见且空闲时重新枚举当前实例. 后台请求不占用操作栏, 前台动作优先, 隐藏或卸载后丢弃迟到结果. */
-    async function pollInstances() {
-        if (!mounted || !panelActive || document.hidden || loading.value || props.disabled || pollRequest) return
+    /** 前后台均使用宿主枚举; reportError 只在进入来源后的核验失败时展示具体错误. */
+    async function pollInstances(reportError = false) {
+        if (!mounted || !panelActive || (!reportError && document.hidden) || loading.value || props.disabled || scans.pending) return
         const generation = pollGeneration
-        const current = () => generation === pollGeneration && mounted && panelActive && !document.hidden && !loading.value && !props.disabled
-        const request = (pollRequest = props.bridge.request("powerbi.instances", { reuseRecentDetails: true }))
+        const current = () => generation === pollGeneration && mounted && panelActive && (reportError || !document.hidden) && !loading.value && !props.disabled
+        const request = (pollRequest = startScan(scans.checked))
         try {
             const result = await request.promise
             if (current()) {
                 if (snapshotStale.value && operation.value === "scan") error.value = ""
                 applySnapshot(result)
             }
-        } catch {
+        } catch (failure) {
             // 自动核对失败保留上次卡片并标明过期, 用户主动刷新仍显示具体错误.
             if (current()) {
                 snapshotFresh.value = false
                 snapshotStale.value = true
+                if (reportError) error.value = failure instanceof Error ? failure.message : t("powerbi.readFailed")
             }
         } finally {
             pollRequest = undefined
@@ -98,7 +122,9 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     }
     function visibilityChanged() {
         updatePolling()
-        if (!document.hidden) void pollInstances()
+        if (document.hidden) return
+        if (deferredRefresh) refreshWhenAvailable()
+        else void pollInstances()
     }
 
     useOperationMessage(() =>
@@ -112,10 +138,10 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
             : undefined,
     )
 
-    /** 扫描保留旧卡片和身份锁; showProgress 仅为主动扫描显示消息, 后台重验失败仍展示真实错误. */
-    async function refresh(showProgress = true) {
+    /** 主动刷新保留旧卡片并临时锁定动作; 与已有后台枚举排空后执行完整读取. */
+    async function refresh() {
         if (loading.value || props.disabled) return
-        operationMessageVisible.value = showProgress
+        operationMessageVisible.value = true
         operation.value = "scan"
         loading.value = true
         cancellationRequested.value = false
@@ -124,10 +150,10 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
         snapshotFresh.value = false
         pollGeneration++
         try {
-            // 手动/重新激活的完整扫描等待后台请求退出共享门闩, 避免 BUSY 或旧卡片覆盖新快照.
-            if (pollRequest) await pollRequest.promise.catch(() => undefined)
+            // 原轮询或上一页面的扫描尚未排空时, 当前页不能提交第二次枚举.
+            if (scans.pending) await scans.pending.promise.catch(() => undefined)
             if (!mounted) return
-            const request = props.bridge.request("powerbi.instances", {})
+            const request = startScan(false)
             requestId.value = request.id
             const result = await request.promise
             if (mounted) applySnapshot(result)
@@ -140,7 +166,7 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
             requestId.value = undefined
             loading.value = false
             cancellationRequested.value = false
-            emit("busy", false)
+            if (mounted) emit("busy", false)
         }
     }
 
@@ -205,6 +231,9 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
         emit("busy", true)
         error.value = ""
         try {
+            const pending = props.beforeConnect?.()
+            if (pending) await pending
+            if (!mounted || !panelActive) return
             const request = props.bridge.request("project.connectLocal", {
                 processId: String(instance.processId),
                 ...(instance.instanceId ? { instanceId: instance.instanceId } : {}),
@@ -239,8 +268,20 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     /** 文件连接成功后由父级更新刷新标记; 合并在途变更, 等待原请求排空和导航锁解除后只补一次扫描. */
     function refreshWhenAvailable() {
         if (!mounted || !panelActive || props.disabled || loading.value || !deferredRefresh) return
+        const pending = scans.pending
+        if (pending) {
+            if (waitingForScan === pending) return
+            waitingForScan = pending
+            /** 旧来源的请求必须先排空. 当前已有的已核验卡片仍可查看, 实际连接由宿主再次核对身份. */
+            const resume = () => {
+                if (waitingForScan === pending) waitingForScan = undefined
+                refreshWhenAvailable()
+            }
+            void pending.promise.then(resume, resume)
+            return
+        }
         deferredRefresh = false
-        void refresh(false)
+        void pollInstances(true)
     }
 
     /** 面板在最近文件连接中挂载时延后首次扫描, 父请求结束后只补一次, 失败不循环重试. */
@@ -253,8 +294,8 @@ export function useDesktopInstances(props: DesktopInstancesProps, emit: DesktopI
     /** 来源切回 Desktop 时复用卡片并重新核验; 首次挂载沿用原扫描, 不重复提交. */
     onActivated(() => {
         panelActive = true
-        updatePolling()
         if (activatedOnce) {
+            updatePolling()
             deferredRefresh = true
             refreshWhenAvailable()
         }

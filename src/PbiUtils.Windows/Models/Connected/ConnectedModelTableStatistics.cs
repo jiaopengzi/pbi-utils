@@ -76,7 +76,8 @@ public sealed partial class ConnectedModelReader
     {
         token.ThrowIfCancellationRequested();
         if (!targets.TryGetValue(snapshot.ProjectPath, out var target)) throw new AppException("MODEL_DISCONNECTED", "模型连接已断开", 3);
-        AssertStatisticsSnapshot(snapshot, await ReadAsync(snapshot.ProjectPath, token));
+        // 统计前后复核同一引擎定义; 报表页、保存状态和文件路径不参与定义基线.
+        AssertStatisticsSnapshot(snapshot, await ReadSnapshotAsync(snapshot.ProjectPath, includeDesktopReport: false, token));
         if (target.Endpoint is not null) await VerifyLocalAsync(snapshot.ProjectPath, token);
         var service = target.ServiceModelId is not null ? await cloud!.ResolveAsync(target.ServiceModelId, token) : null;
         var limited = service?.Server.StartsWith("pbiazure://", StringComparison.Ordinal) == true;
@@ -116,7 +117,7 @@ public sealed partial class ConnectedModelReader
             }
         }), token);
         token.ThrowIfCancellationRequested();
-        AssertStatisticsSnapshot(snapshot, await ReadAsync(snapshot.ProjectPath, token));
+        AssertStatisticsSnapshot(snapshot, await ReadSnapshotAsync(snapshot.ProjectPath, includeDesktopReport: false, token));
         if (target.Endpoint is not null) await VerifyLocalAsync(snapshot.ProjectPath, token);
         token.ThrowIfCancellationRequested();
         return new(snapshot.ProjectId, snapshot.BaselineId, tables);

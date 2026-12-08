@@ -707,6 +707,29 @@ describe("类型化桥接", () => {
     })
 })
 
+it.each(["powerbi.instances", "powerbi.serviceModels", "powerbi.serviceRecentModels", "remote.form"] as const)(
+    "连接来源后台读取 %s 超时请求取消, 主请求仍等待宿主终态",
+    async (method) => {
+        vi.useFakeTimers()
+        const { bridge, postMessage, send } = requestHarness()
+        try {
+            const request = bridge.request(method, {})
+            const settled = vi.fn()
+            const result = request.promise.catch((error: unknown) => error)
+            void result.then(settled)
+            await vi.advanceTimersByTimeAsync(30001)
+            expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ method: "request.cancel", params: { requestId: request.id } }))
+            expect(settled).not.toHaveBeenCalled()
+            send({ id: request.id, error: { code: "TIMEOUT", message: "请求超时" } })
+            await expect(result).resolves.toMatchObject({ code: "TIMEOUT" })
+            expect(settled).toHaveBeenCalledOnce()
+        } finally {
+            bridge.dispose()
+            vi.useRealTimers()
+        }
+    },
+)
+
 it.each(["scaffold.openDirectory"] as const)("受限打开 %s 启动后排空原请求, 不超时取消或重放", async (method) => {
     vi.useFakeTimers()
     const { bridge, postMessage, send } = requestHarness()

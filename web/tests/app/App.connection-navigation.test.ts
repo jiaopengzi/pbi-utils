@@ -11,7 +11,7 @@ import { ElMessage } from "element-plus"
 import App from "@/app/App.vue"
 import ConnectionPanel from "@/app/ConnectionPanel.vue"
 import ModelPanel from "@/app/ModelPanel.vue"
-import { BridgeClient, BridgeError, type ProjectSnapshot } from "@/bridge/client"
+import { BridgeClient, BridgeError, type PowerBiSnapshot, type ProjectSnapshot } from "@/bridge/client"
 import lostNotice from "../../../tests/contracts/bridge-connection-lost.json"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
@@ -117,6 +117,74 @@ it.each(["CONNECTION_FAILED", "CANCELLED"])("连接 %s 保留原页面和模型,
         expect(wrapper.get(".header-actions").text()).toContain("Original.pbip")
         expect(wrapper.findComponent(ModelPanel).exists()).toBe(false)
         expect(wrapper.get(".content").attributes("aria-busy")).toBe("false")
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("离开连接页可以取消静默实例核验, 快速返回时等待旧请求排空后重查", async () => {
+    const { wrapper, bridge } = await prepare("instance")
+    try {
+        const connections = () => wrapper.get('nav button[aria-label="连接"]')
+        const model = () => wrapper.get('nav button[aria-label="模型"]')
+        await model().trigger("click")
+        await flushPromises()
+        const pending = pendingResult<PowerBiSnapshot>()
+        const request = vi.spyOn(bridge, "request").mockReturnValueOnce({ id: "scan-on-return", promise: pending.promise })
+        await connections().trigger("click")
+        await flushPromises()
+        expect(wrapper.get(".powerbi-panel").attributes("aria-busy")).toBe("false")
+        expect(wrapper.get("#tab-service").classes()).not.toContain("is-disabled")
+        expect(model().attributes("disabled")).toBeUndefined()
+        expect(request).toHaveBeenCalledWith("powerbi.instances", { reuseRecentDetails: true })
+
+        await model().trigger("click")
+        expect(request).toHaveBeenCalledWith("request.cancel", { requestId: "scan-on-return" })
+        await connections().trigger("click")
+        await flushPromises()
+        const scans = () => request.mock.calls.filter(([method]) => method === "powerbi.instances")
+        expect(scans()).toHaveLength(1)
+        pending.resolve({ timestamp: new Date().toISOString(), instances: [] })
+        await flushPromises()
+        expect(scans()).toHaveLength(2)
+        expect(wrapper.find(".instance-card").exists()).toBe(true)
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it.each(["configuration.context", "model.tableStatistics"] as const)("表格自动读取 %s 时点连接只取消本次读取, 无需再次点击", async (phase) => {
+    const { wrapper, bridge, action } = await prepare("instance")
+    try {
+        await action()
+        await flushPromises()
+        const reading = pendingResult<never>()
+        const original = bridge.request.bind(bridge)
+        const request = vi.spyOn(bridge, "request").mockImplementation((method, ...args) => {
+            const forward = () => original(method, ...args)
+            if (method === phase) return { id: "automatic-table-read", promise: reading.promise }
+            if (method === "request.cancel") return { id: "cancel-table-read", promise: Promise.resolve({ accepted: true }) }
+            return forward()
+        })
+        await wrapper.get("#tab-tables").trigger("click")
+        await flushPromises()
+        expect(document.querySelector(".operation-feedback")?.textContent).toContain("正在加载表格模型")
+        const connections = () => wrapper.get('nav button[aria-label="连接"]')
+        expect(connections().attributes("disabled")).toBeUndefined()
+        expect(wrapper.get('nav button[aria-label="设置"]').attributes("disabled")).toBeDefined()
+        await connections().trigger("click")
+        await flushPromises()
+        expect(request).toHaveBeenCalledWith("request.cancel", { requestId: "automatic-table-read" })
+        expect(document.querySelector(".operation-feedback")).toBeNull()
+        expect(wrapper.findComponent(ModelPanel).exists()).toBe(true)
+        expect(connections().attributes("disabled")).toBeDefined()
+
+        reading.reject(new BridgeError("CANCELLED", "操作已取消"))
+        await flushPromises()
+        expect(connections().attributes("aria-current")).toBe("page")
+        expect(wrapper.findComponent(ModelPanel).exists()).toBe(false)
+        expect(request.mock.calls.filter(([method]) => method === "model.tableStatistics")).toHaveLength(phase === "model.tableStatistics" ? 1 : 0)
+        expect(request.mock.calls.filter(([method]) => method === "request.cancel")).toHaveLength(1)
     } finally {
         wrapper.unmount()
     }

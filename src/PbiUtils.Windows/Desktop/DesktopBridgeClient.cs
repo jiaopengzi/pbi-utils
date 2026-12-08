@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 using PbiUtils.Core;
+using PbiUtils.Windows.Desktop.Discovery;
 
 namespace PbiUtils.Windows.Desktop;
 
@@ -84,7 +85,8 @@ public static partial class DesktopBridgeClient
         {
             using var process = Process.GetProcessById(processId);
             using var self = Process.GetCurrentProcess();
-            if (process.ProcessName != "PBIDesktop" || process.SessionId != self.SessionId || process.StartTime.ToUniversalTime() != started)
+            if (process.ProcessName != "PBIDesktop" || NativeDiscovery.GetSessionId(process) != NativeDiscovery.GetSessionId(self)
+                || process.StartTime.ToUniversalTime() != started)
                 throw new AppException("DESKTOP_INSTANCE_CHANGED", "Desktop 实例身份已变化", 3);
             await using var pipe = new NamedPipeClientStream(".", "pbi-desktop-bridge-" + processId, PipeDirection.InOut, PipeOptions.Asynchronous);
             await pipe.ConnectAsync(deadline.Token);

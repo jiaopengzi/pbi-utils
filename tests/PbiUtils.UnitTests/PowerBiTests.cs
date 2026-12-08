@@ -159,6 +159,35 @@ public sealed class PowerBiTests
         Assert.Null(result.Instances[2].InstanceId);
     }
 
+    /// <summary>两个独立窗口可以同时读取, 最慢实例完成前保持原发现顺序, 避免在同一轮中无界启动读取.</summary>
+    [Fact]
+    public async Task ReadsTwoIndependentWindowsConcurrentlyInDiscoveryOrder()
+    {
+        var firstWindowEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondWindowEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWindows = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new Reader
+        {
+            Endpoints = [new(1, "A", 10, 1, 1000), new(2, "B", 20, 1, 2000), new(3, "C", 30, 1, 3000)],
+            Read = async (endpoint, token) =>
+            {
+                if (endpoint.ProcessId == 1) firstWindowEntered.SetResult();
+                if (endpoint.ProcessId == 2) secondWindowEntered.SetResult();
+                if (endpoint.ProcessId is 1 or 2) await releaseWindows.Task.WaitAsync(token);
+                return [new("模型", 1600, 3, 7)];
+            }
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var pending = new PowerBiService(reader, TimeProvider.System).ExecuteAsync(cancellationToken: timeout.Token);
+        try
+        {
+            await Task.WhenAll(firstWindowEntered.Task, secondWindowEntered.Task).WaitAsync(timeout.Token);
+            Assert.Equal(2, reader.ReadCount);
+        }
+        finally { releaseWindows.SetResult(); }
+        Assert.Equal([1, 2, 3], (await pending).Instances.Select(instance => instance.ProcessId));
+    }
+
     /// <summary>展示身份忽略报表标题, 任一进程、引擎启动时间或端口变化均隔离旧连接.</summary>
     [Fact]
     public void InstanceIdentityTracksEngineInsteadOfTitle()
@@ -286,7 +315,8 @@ public sealed class PowerBiTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(ReadFile(endpoint));
         }
-        public int ReadCount { get; private set; }
+        private int readCount;
+        public int ReadCount => Volatile.Read(ref readCount);
         public int DiscoveryCount { get; private set; }
         public Func<PowerBiEndpoint, CancellationToken, Task<IReadOnlyList<PowerBiModel>>> Read { get; set; } = (_, _) => Task.FromResult<IReadOnlyList<PowerBiModel>>([]);
         /// <summary>返回已配置候选或传播发现错误.</summary>
@@ -300,7 +330,7 @@ public sealed class PowerBiTests
         /// <summary>记录实际读取并传播令牌.</summary>
         public Task<IReadOnlyList<PowerBiModel>> ReadAsync(PowerBiEndpoint endpoint, CancellationToken cancellationToken)
         {
-            ReadCount++;
+            Interlocked.Increment(ref readCount);
             return Read(endpoint, cancellationToken);
         }
     }

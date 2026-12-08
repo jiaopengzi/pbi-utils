@@ -32,11 +32,12 @@ export type ConfigurationProps = {
     active: boolean
     externalLocked?: boolean
     workspaceRecoveryNotices?: boolean
+    /** 表格模型父级统一显示配置读取与表统计的在途提示. */
+    workspaceLoadMessage?: boolean
 }
 export type ConfigurationEmit = {
     (event: "busy", ...args: [value: boolean]): void
     (event: "updated", ...args: [value: ProjectSnapshot]): void
-    (event: "capability", ...args: [value: boolean]): void
 }
 
 /** 管理当前模型目标隔离的配置草稿、应用和保存恢复; props 为当前响应式输入, emit 转发权威结果, root 为视图提供的只读根节点引用, 用于定位并聚焦校验失败控件, 返回视图绑定与操作; 请求失败保留原错误和输入. */
@@ -64,6 +65,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     provide(scaffoldValidationKey, issue)
     provide(scaffoldValidationPrefixKey, prefix)
     const busy = ref(false),
+        loading = ref(false),
         childBusy = ref(false),
         dialog = ref(false),
         error = ref(""),
@@ -156,7 +158,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         },
         { deep: true, flush: "sync" },
     )
-    useOperationMessage(() =>
+    const operationMessage = computed(() =>
         busy.value && !relationshipWarning.value && !periodRemoval.value
             ? {
                   message: t(committed.value ? "configuration.committing" : "configuration.working"),
@@ -166,6 +168,8 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
               }
             : undefined,
     )
+    const loadMessage = computed(() => (loading.value ? operationMessage.value : undefined))
+    useOperationMessage(() => (props.workspaceLoadMessage && loading.value ? undefined : operationMessage.value))
     /** 提交边界来自宿主事件, 不从提示文本推断. */
     function phase(value: BridgePhase): void {
         if (value === "committing") committed.value = true
@@ -183,6 +187,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         finishWarning()
         finishPeriodRemoval()
         clearForLoad()
+        loading.value = true
         busy.value = true
         error.value = ""
         committed.value = false
@@ -206,6 +211,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             if (own === generation) {
                 requestId.value = ""
                 busy.value = false
+                loading.value = false
             }
         }
     }
@@ -516,6 +522,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         previewContext,
         canApply,
         load,
+        loadMessage,
         apply,
         reloadMeasures,
         selectMeasureMode,

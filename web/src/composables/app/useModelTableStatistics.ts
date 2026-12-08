@@ -14,32 +14,45 @@ import type { ModelTableExportProps } from "./useModelTableExport"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 
+type StatisticsProps = ModelTableExportProps & { workspaceLoadMessage?: boolean; suspendStatistics?: boolean }
+type StatisticsRead = "automatic" | "manual" | "focus"
+
 /**
  * 按当前目标和基线自动读取统计, 与导出共用操作锁, 未提供的值显示为-.
  * onUpdated 发布同目标权威快照, operationBlocked 核验相邻操作; 返回统计和刷新入口.
  * 过期基线仅自动核验一次, 失败时显示宿主反馈.
  */
-export function useModelTableStatistics(props: ModelTableExportProps, onUpdated: (project: ProjectSnapshot) => void, operationBlocked: () => boolean) {
+export function useModelTableStatistics(props: StatisticsProps, onUpdated: (project: ProjectSnapshot) => void, operationBlocked: () => boolean) {
     const { t, hostText, locale } = useI18n(),
         { showFeedback } = useFeedback()
     const cache = modelReadCache(props.bridge)
     const cached = cache.statistics?.identity === modelReadIdentity(props.project) ? cache.statistics.result : undefined
     const result = shallowRef<ModelTableStatisticsResult | undefined>(cached),
-        busy = ref(false),
+        readKind = ref<StatisticsRead>(),
+        busy = computed(() => readKind.value !== undefined),
         cancelRequested = ref(false),
         expired = ref(false),
         cancelling = computed(() => cancelRequested.value || expired.value)
+    const attempted = ref(cached ? identity() : ""),
+        recoveryTarget = ref("")
     let disposed = false,
         generation = 0,
-        attempted = cached ? identity() : "",
         recoveryAttempted = false,
-        recoveryTarget = "",
         active: { id: string; bridge: typeof props.bridge } | undefined
     /** 完整目标与基线共同绑定统计结果, 同名表和可复用模型 ID 不能替代宿主身份. */
     function identity(project = props.project): string {
         return JSON.stringify([modelReadIdentity(project), cache.revision.value])
     }
     const blocked = () => !!props.locked || operationBlocked() || hasPendingModelUpdate(props.project)
+    const needsRead = computed(() => {
+        const target = identity()
+        return (
+            !props.suspendStatistics &&
+            !hasPendingModelUpdate(props.project) &&
+            target !== attempted.value &&
+            (!recoveryTarget.value || recoveryTarget.value === target)
+        )
+    })
     const byTable = computed(() => new Map(result.value?.tables.map((table) => [table.table, table])))
     /** 仅展示当前目标的失败, 用户主动取消不显示错误, 到期取消仍报告超时. */
     function notify(error: unknown, epoch: number): void {
@@ -57,8 +70,8 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
             if (disposed || epoch !== generation || cancelling.value || target !== identity() || hasPendingModelUpdate(props.project)) return
             if (!sameModelTarget(project, fresh)) throw new BridgeError("STALE_CONFIGURATION_TARGET", "配置目标已失效, 请重新读取")
             if (hasPendingModelUpdate(fresh)) throw new BridgeError("UNSAVED_CHANGES", "上次保存未完成, 请先完成保存或核验")
-            recoveryTarget = identity(fresh)
-            attempted = ""
+            recoveryTarget.value = identity(fresh)
+            attempted.value = ""
             active = undefined
             onUpdated(fresh)
         } catch (error) {
@@ -79,7 +92,7 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
             }
         }
     }
-    useOperationMessage(() =>
+    const operationMessage = computed(() =>
         busy.value
             ? {
                   message: t(cancelling.value ? "model.statisticsCancelling" : "model.statisticsLoading"),
@@ -89,17 +102,18 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
               }
             : undefined,
     )
+    useOperationMessage(() => (props.workspaceLoadMessage || readKind.value === "focus" ? undefined : operationMessage.value))
     /** 在当前身份下读取一次统计; 刷新只替换成功结果, 失败不将未知数伪装为0. */
-    async function read(): Promise<void> {
+    async function read(kind: StatisticsRead): Promise<void> {
         if (disposed || busy.value || blocked()) return
         const epoch = ++generation,
             target = identity(),
             project = props.project,
             bridge = props.bridge
-        attempted = target
+        attempted.value = target
         cache.statistics = undefined
-        recoveryTarget = ""
-        busy.value = true
+        recoveryTarget.value = ""
+        readKind.value = kind
         cancelRequested.value = false
         expired.value = false
         try {
@@ -133,10 +147,10 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
             active = undefined
             // 待处理状态中断自动读取后, 显式恢复即使不改变基线也应继续读取, 不能沿用失败的已尝试标记.
             if (hasPendingModelUpdate(props.project)) {
-                attempted = ""
+                attempted.value = ""
                 recoveryAttempted = false
             }
-            busy.value = false
+            readKind.value = undefined
             cancelRequested.value = false
             expired.value = false
         }
@@ -145,7 +159,7 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
     function refresh(): Promise<void> {
         if (disposed || busy.value || blocked()) return Promise.resolve()
         recoveryAttempted = false
-        return read()
+        return read("manual")
     }
     /** 查询计数受当前账号可见范围约束; 明确不可计数与尚未读取分开标注. */
     function countKind(table: string): "query" | "storage" | "unknown" | "unavailable" {
@@ -160,18 +174,17 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
             generation++
             result.value = undefined
             cache.statistics = undefined
-            attempted = ""
-            if (target !== recoveryTarget) {
+            attempted.value = ""
+            if (target !== recoveryTarget.value) {
                 recoveryAttempted = false
-                recoveryTarget = ""
+                recoveryTarget.value = ""
             }
             void cancel()
         },
     )
     /** 仅在当前快照已被父级接纳且相邻读链排空后自动统计, 同一恢复目标不重置次数. */
     function readWhenReady(): void {
-        const target = identity()
-        if (!disposed && !blocked() && !busy.value && target !== attempted && (!recoveryTarget || recoveryTarget === target)) void read()
+        if (!disposed && !blocked() && !busy.value && needsRead.value) void read("automatic")
     }
     watch(
         [() => identity(), blocked, busy],
@@ -179,9 +192,21 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
         // 父级新快照会同时触发隐藏配置读取, 必须等其 busy 传回 props 后再进入同一宿主门闩.
         { flush: "post" },
     )
-    /** 返回当前 Desktop 表格页时自动更新只读统计, 隐藏、挂起保存和相邻操作期间不插入请求. */
+    /** 返回可见 Desktop 表格页时静默核验, 让同一轮导航先卸载旧视图. */
     function resume(): void {
-        if (document.visibilityState !== "hidden" && isConnectedDesktopProject(props.project)) void refresh()
+        void nextTick(() => {
+            if (
+                disposed ||
+                props.suspendStatistics ||
+                blocked() ||
+                busy.value ||
+                document.visibilityState === "hidden" ||
+                !isConnectedDesktopProject(props.project)
+            )
+                return
+            recoveryAttempted = false
+            void read("focus")
+        })
     }
     onMounted(() => {
         window.addEventListener("focus", resume)
@@ -219,5 +244,5 @@ export function useModelTableStatistics(props: ModelTableExportProps, onUpdated:
         document.removeEventListener("visibilitychange", resume)
         void cancel()
     })
-    return { busy, countKind, refresh, rowCount, hasRows, size }
+    return { busy, readKind, needsRead, operationMessage, countKind, refresh, rowCount, hasRows, size }
 }

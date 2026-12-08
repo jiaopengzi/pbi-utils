@@ -12,12 +12,13 @@ import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import UiIcon from "@/ui/UiIcon.vue"
 import { useRemoteConnection, type RemoteConnectionProps } from "@/composables/app/useRemoteConnection"
 const formRoot = useTemplateRef<HTMLElement>("formRoot")
-const props = defineProps<RemoteConnectionProps>()
+const props = withDefaults(defineProps<RemoteConnectionProps>(), { active: true })
 const emit = defineEmits<{ connected: [value: ProjectSnapshot]; busy: [value: boolean] }>()
 const {
     context,
     form,
     loading,
+    checking,
     connecting,
     error,
     recent,
@@ -40,7 +41,7 @@ useMessageNotices("remote-connection-panel", () => [
 ])
 </script>
 <template>
-    <section ref="formRoot" class="remote-connection" :aria-busy="loading">
+    <section ref="formRoot" class="remote-connection" :aria-busy="loading || checking">
         <p class="remote-connection__hint">{{ t("hostDialog.remoteMessage") }}</p>
 
         <el-form label-position="top" @submit.prevent>
@@ -148,7 +149,7 @@ useMessageNotices("remote-connection-panel", () => [
             </div>
             <p v-show="explicitWindows" class="remote-connection__hint">{{ t("hostDialog.passwordHint") }}</p>
             <div class="remote-connection__actions">
-                <el-button v-if="!context?.formId && !connecting" :disabled="blocked" @click="loadForm">
+                <el-button v-if="!context?.formId && !connecting && !checking" :disabled="blocked" @click="loadForm()">
                     <UiIcon name="refresh-cw" monochrome />{{ t("connection.retryRemote") }}
                 </el-button>
                 <el-button

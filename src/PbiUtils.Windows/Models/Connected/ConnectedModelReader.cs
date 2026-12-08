@@ -125,7 +125,14 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
         pendingFileSaves.Remove(id);
     }
     /// <summary>文件交给原适配器; 在线只读连接在同步 SDK 边界检查取消.</summary>
-    public async Task<ProjectSnapshot> ReadAsync(string projectPath, CancellationToken cancellationToken) => await BusinessLog.RunAsync<ProjectSnapshot>(log, "ConnectedModelReader.Read", async () =>
+    public Task<ProjectSnapshot> ReadAsync(string projectPath, CancellationToken cancellationToken) => ReadSnapshotAsync(projectPath, includeDesktopReport: true, cancellationToken);
+
+    /// <summary>读取完整引擎定义与基线. 仅展示用快照读取报表窗口和文件状态, 以及核查配置清理回执.</summary>
+    /// <param name="projectPath">已绑定的模型句柄或离线项目路径.</param>
+    /// <param name="includeDesktopReport">是否补充 Desktop 报表观测与配置恢复状态.</param>
+    /// <param name="cancellationToken">发现、SDK 读取与可选报表观测的取消令牌.</param>
+    /// <returns>已核验的模型快照; 目标失效、定义读取失败或取消时不使用旧快照.</returns>
+    private Task<ProjectSnapshot> ReadSnapshotAsync(string projectPath, bool includeDesktopReport, CancellationToken cancellationToken) => BusinessLog.RunAsync<ProjectSnapshot>(log, "ConnectedModelReader.Read", async () =>
     {
         if (!projectPath.StartsWith("model://", StringComparison.Ordinal)) return await files.ReadAsync(projectPath, cancellationToken);
         if (!targets.TryGetValue(projectPath, out var target)) throw new AppException("MODEL_DISCONNECTED", "模型连接已断开", 3);
@@ -208,17 +215,16 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
                 throw SsasConnection.Failure(stage, e);
             }
         }), cancellationToken);
-        if (target.Endpoint is { } fileEndpoint)
+        if (!includeDesktopReport || target.Endpoint is not { } fileEndpoint) return snapshot;
+
+        var pageCount = await Task.Run(() => DesktopReportPageCount.Read(fileEndpoint, cancellationToken), cancellationToken);
+        var file = await discovery.ReadFileIdentityAsync(fileEndpoint, cancellationToken);
+        snapshot = snapshot with
         {
-            var pageCount = await Task.Run(() => DesktopReportPageCount.Read(fileEndpoint, cancellationToken), cancellationToken);
-            var file = await discovery.ReadFileIdentityAsync(fileEndpoint, cancellationToken);
-            snapshot = snapshot with
-            {
-                LinkedReportPageCount = pageCount,
-                Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode, DesktopHasUnsavedChanges = file.HasUnsavedChanges }
-            };
-        }
-        return target.Endpoint is null ? snapshot : await RetryCompletedConfigurationCleanupAsync(snapshot, target, cancellationToken);
+            LinkedReportPageCount = pageCount,
+            Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode, DesktopHasUnsavedChanges = file.HasUnsavedChanges }
+        };
+        return await RetryCompletedConfigurationCleanupAsync(snapshot, target, cancellationToken);
     });
     /// <summary>按已认证的服务器、实际数据库 ID、引擎启动时间和账号构造目标身份, 与模型定义变化独立.</summary>
     private static string ModelIdentity(Target target, PowerBiServiceTarget? service, string databaseId)

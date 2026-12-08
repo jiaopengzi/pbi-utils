@@ -38,30 +38,20 @@ async function setup(page: "connections" | "model") {
     }
     let resolve!: (snapshot: ProjectSnapshot) => void
     let reject!: (reason: Error) => void
-    let authoritative = structuredClone(previewProject)
     const pending = new Promise<ProjectSnapshot>((done, fail) => {
-        resolve = (snapshot) => {
-            authoritative = snapshot
-            done(snapshot)
-        }
+        resolve = done
         reject = fail
     })
     const original = bridge.request.bind(bridge)
     const request = vi.spyOn(bridge, "request").mockImplementation((method, ...args) => {
-        const forward = () => original(method, ...args)
         if (method === "project.inspect") return { id: "refresh-pending", promise: pending }
-        if (method === "configuration.context") {
-            // 两个只读入口属于同一宿主, 后续配置读取必须使用刷新后权威模型, 不能回复夹具旧基线.
-            const context = original("configuration.context", { target: "current" })
-            return { ...context, promise: context.promise.then((value) => ({ ...value, project: authoritative })) }
-        }
-        return forward()
+        return original(method, ...args)
     })
     const refresh = wrapper.findAll(".header-actions button").find((button) => button.text() === "刷新模型")!
     return { wrapper, request, refresh, resolve, reject }
 }
 
-it.each(["connections", "model"] as const)("%s 刷新在途及无变化回读保留原节点, 不刷新无关最近列表", async (page) => {
+it.each(["connections", "model"] as const)("%s 刷新在途及无变化回读保留原节点, 不读取无关列表和配置", async (page) => {
     const { wrapper, request, refresh, resolve } = await setup(page)
     try {
         const selector = page === "connections" ? ".connection-center" : ".measures-panel"
@@ -88,9 +78,7 @@ it.each(["connections", "model"] as const)("%s 刷新在途及无变化回读保
             expect(wrapper.get(".cm-editor").element).toBe(editor)
             expect(wrapper.getComponent(ModelPanel).props("project")).toBe(projectBefore)
         }
-        expect(request.mock.calls.map(([method]) => method)).toEqual(
-            page === "model" ? ["project.inspect", "scaffold.templates", "configuration.context"] : ["project.inspect"],
-        )
+        expect(request.mock.calls.map(([method]) => method)).toEqual(["project.inspect"])
     } finally {
         wrapper.unmount()
     }

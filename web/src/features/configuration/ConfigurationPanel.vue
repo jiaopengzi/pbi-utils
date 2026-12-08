@@ -19,7 +19,7 @@ import "../scaffold/scaffold.scss"
 import { useConfiguration, type ConfigurationProps } from "@/composables/features/configuration/useConfiguration"
 const root = useTemplateRef<HTMLElement>("root")
 const props = defineProps<ConfigurationProps>()
-const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnapshot]; capability: [value: boolean] }>()
+const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnapshot] }>()
 const {
     context,
     auxiliaryQueries,
@@ -33,6 +33,7 @@ const {
     previewContext,
     canApply,
     load,
+    loadMessage,
     apply,
     reloadMeasures,
     selectMeasureMode,
@@ -45,6 +46,7 @@ const {
     childBusy,
     dialog,
 } = useConfiguration(props, emit, root)
+defineExpose({ loadMessage })
 </script>
 <template>
     <section ref="root" class="scaffold-panel configuration-panel" :aria-busy="locked">

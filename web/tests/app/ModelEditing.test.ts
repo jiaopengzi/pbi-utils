@@ -55,6 +55,31 @@ it("Desktop 可编辑且没有变更预览, 打开页面不会隐式保存", asy
     bridge.dispose()
 })
 
+it("度量页不提前读取配置, PBIP 示例仍可直接打开且往返复用本次读取", async () => {
+    const project = structuredClone(previewProject)
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const request = vi.spyOn(bridge, "request")
+    const wrapper = mount(ModelPanel, { props: { project, bridge } })
+    try {
+        await flushPromises()
+        const reads = () => request.mock.calls.filter(([method]) => method === "configuration.context")
+        expect(reads()).toHaveLength(0)
+        expect(wrapper.findComponent(MeasuresPanel).exists()).toBe(true)
+        await wrapper.get("#tab-sample").trigger("click")
+        await flushPromises()
+        expect(wrapper.get("#tab-sample").attributes("aria-selected")).toBe("true")
+        expect(reads()).toHaveLength(1)
+
+        await wrapper.get("#tab-measures").trigger("click")
+        await wrapper.get("#tab-sample").trigger("click")
+        await flushPromises()
+        expect(reads()).toHaveLength(1)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
 it("顶栏仅在保存未完成时提供重试, 放弃需要确认, 重试直接交给宿主", async () => {
     vi.stubGlobal("chrome", { webview: new MockTransport() })
     const request = vi.spyOn(BridgeClient.prototype, "request")

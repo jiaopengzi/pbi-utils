@@ -513,6 +513,8 @@ it.each(["recent-pbip", "recent-pbix"])("连接页 %s 最近文件只提交宿�
     await wrapper.get(`nav button[aria-label="连接"]`).trigger("click")
     await flushPromises()
     const record = transport.records.find((item) => item.id === recentId)!
+    const scans = () => request.mock.calls.filter(([message]) => (message as { method: string }).method === "powerbi.instances").length
+    const before = scans()
     await wrapper
         .findAll(".recent-project-open")
         .find((button) => button.text().includes(record.name))!
@@ -522,6 +524,7 @@ it.each(["recent-pbip", "recent-pbix"])("连接页 %s 最近文件只提交宿�
     expect(wrapper.get(".header-actions").text()).toContain("Power BI Desktop")
     expect(wrapper.get(".header-actions").text()).toContain(record.name)
     expect(wrapper.get('nav button[aria-label="模型"]').attributes("aria-current")).toBe("page")
+    expect(scans()).toBe(before)
     await wrapper.get('nav button[aria-label="连接"]').trigger("click")
     await flushPromises()
     expect(wrapper.findAll(".recent-project-open")).toHaveLength(2)

@@ -29,6 +29,7 @@ public sealed class LocalPowerBiReader : IPowerBiReader
             var processes = NativeDiscovery.Processes();
             var ports = NativeDiscovery.Ports();
             using var current = Process.GetCurrentProcess();
+            var sessionId = NativeDiscovery.GetSessionId(current);
             List<PowerBiEndpoint> result = [];
             foreach (var desktop in processes.Where(p => p.Name.Equals("PBIDesktop.exe", StringComparison.OrdinalIgnoreCase)))
             {
@@ -36,14 +37,14 @@ public sealed class LocalPowerBiReader : IPowerBiReader
                 try
                 {
                     using var process = Process.GetProcessById(desktop.Id);
-                    if (process.SessionId != current.SessionId) continue;
+                    if (NativeDiscovery.GetSessionId(process) != sessionId) continue;
                     var title = string.IsNullOrWhiteSpace(process.MainWindowTitle) ? "Power BI Desktop" : process.MainWindowTitle;
                     var engines = processes.Where(p => p.ParentId == desktop.Id && p.Name.Equals("msmdsrv.exe", StringComparison.OrdinalIgnoreCase)).ToArray();
                     var found = false;
                     foreach (var engine in engines)
                     {
                         using var child = Process.GetProcessById(engine.Id);
-                        if (child.SessionId != current.SessionId || child.StartTime < process.StartTime) continue;
+                        if (NativeDiscovery.GetSessionId(child) != sessionId || child.StartTime < process.StartTime) continue;
                         foreach (var port in ports.Where(p => p.ProcessId == engine.Id).Select(p => p.Port).Distinct())
                         {
                             result.Add(new(desktop.Id, title, engine.Id, child.StartTime.ToUniversalTime().Ticks, port));

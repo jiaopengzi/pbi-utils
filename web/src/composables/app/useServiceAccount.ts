@@ -15,6 +15,7 @@ export type ServiceLoginDraft = { email: string; environmentName: string; rememb
 
 /** 连接工作区提供相同请求身份和锁; 账号模块不另开请求通道. */
 export type ServiceAccountCall = <M extends keyof Methods>(method: M, params: Methods[M]["params"]) => Promise<Methods[M]["result"]>
+export type ServiceReadAction = (read: ServiceAccountCall, isCurrent: () => boolean) => Promise<void>
 type ServiceAccountOptions = {
     blocked: Readonly<Ref<boolean>>
     serviceLoginPhase: Ref<"discoveringEnvironment" | "authenticating">
@@ -61,6 +62,18 @@ export function useServiceAccount({
             { type: "email", message: t("connection.emailInvalid"), trigger: "blur", transform: (value: string) => value.trim() },
         ],
     }))
+
+    /** 接纳本轮核验的账号与记录; 账号或云变化时清空旧目录, 已编辑邮箱不回填. */
+    function acceptVerifiedStatus(result: PowerBiServiceStatus): void {
+        const previous = status.value?.account
+        const current = result.account
+        if (previous?.username.toLowerCase() !== current?.username.toLowerCase() || previous?.environmentName !== current?.environmentName) resetModels()
+        status.value = result
+        if (!current && !login.value.email && result.recentLogins.length) {
+            recentLoginId.value = result.recentLogins[0]!.id
+            selectRecentLogin()
+        }
+    }
 
     /** 同一按钮执行发现和登录; 仅多云时等待选择, 单云由后端直接认证. */
     async function signIn() {
@@ -146,6 +159,7 @@ export function useServiceAccount({
         serviceRecents,
         recentStorageWarning,
         loginRules,
+        acceptVerifiedStatus,
         signIn,
         selectRecentLogin,
         deleteRecentLogin,

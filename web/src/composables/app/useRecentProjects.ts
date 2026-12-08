@@ -11,7 +11,7 @@ import { setUiSettings } from "@/i18n"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback } from "@/composables/ui/useFeedback"
 
-/** bridge 为本应用会话; busy/initializing/pendingChanges 保留全局禁止条件, error 接收共享留页错误, isMounted 阻止迟到结果; 返回列表、操作锁及两种用户操作, 失败保留已有记录和偏好. */
+/** 管理本应用最近工程和显示偏好; beforeDeletion 排空连接区后台核验, 失败保留已有记录和偏好. */
 export function useRecentProjects(
     bridge: ShallowRef<BridgeClient | undefined>,
     busy: Readonly<Ref<boolean>>,
@@ -19,6 +19,7 @@ export function useRecentProjects(
     pendingChanges: Readonly<Ref<boolean>>,
     error: Ref<string>,
     isMounted: () => boolean,
+    beforeDeletion: () => Promise<void> | undefined,
 ) {
     const { showRecentFiles, t } = useI18n()
     const { showFeedback } = useFeedback()
@@ -48,6 +49,9 @@ export function useRecentProjects(
         recentDeleting.value = true
         error.value = ""
         try {
+            const pending = beforeDeletion()
+            if (pending) await pending
+            if (!isMounted()) return
             const result = await bridge.value.request("project.deleteRecent", { id }).promise
             if (!isMounted()) return
             recentProjects.value = recentProjects.value.filter((item) => item.id !== id)

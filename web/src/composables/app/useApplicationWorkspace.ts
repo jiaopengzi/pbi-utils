@@ -19,8 +19,11 @@ import { BridgeClient, BridgeError, hostTransport, type ProjectSnapshot } from "
 import { provideTableEditors } from "./useTableEditors"
 import { modelReadIdentity } from "@/features/model/modelTarget"
 import { invalidateModelReads, modelReadCache } from "@/features/model/modelReadCache"
-/** 管理桥接启动、权威工作区与全局导航锁; 返回视图绑定及宿主操作; 请求失败保留错误和输入. */
-export function useApplicationWorkspace() {
+
+type ModelPanelNavigation = { canLeaveTable: boolean; leaveTable: () => void }
+
+/** 管理桥接、当前工作区与导航锁. modelPanel 提供表格离开入口, beforeConnectionAction 排空可能占用宿主门闩的后台读取. */
+export function useApplicationWorkspace(modelPanel: () => ModelPanelNavigation | null, beforeConnectionAction: () => Promise<void> | undefined) {
     const { showRecentFiles, t, hostText } = useI18n()
 
     const modules = computed(() => [
@@ -38,6 +41,7 @@ export function useApplicationWorkspace() {
     const collapsed = ref(false)
     const targetTab = ref("")
     const navigationId = ref(0)
+    let navigationAttempt = 0
     const pageOperationBusy = ref(false)
     const modelPanelBusy = ref(false)
     const modelEditorBusy = ref(false)
@@ -53,9 +57,13 @@ export function useApplicationWorkspace() {
     const projectInspecting = ref(false)
     const activeProjectRequestId = ref("")
     const projectCancellationRequested = ref(false)
-    const requestBusy = computed(() => operationBusy.value || preferenceSaving.value || projectLoading.value || recentDeleting.value)
+    const requestBusyOutsideModelPanel = computed(
+        () => pageOperationBusy.value || modelEditorBusy.value || preferenceSaving.value || projectLoading.value || recentDeleting.value,
+    )
+    const requestBusy = computed(() => modelPanelBusy.value || requestBusyOutsideModelPanel.value)
+    const navigationBusyOutsideModelPanel = computed(() => requestBusyOutsideModelPanel.value || recentConfirming.value || hostDialogActive.value)
     // UDF 的请求和模态有独立占用, 不把其自身的占用传回库组件作为外层禁用状态.
-    const udfDisabled = computed(() => requestBusy.value || recentConfirming.value || hostDialogActive.value)
+    const udfDisabled = computed(() => modelPanelBusy.value || navigationBusyOutsideModelPanel.value)
     const busy = computed(() => udfBusy.value || udfDisabled.value)
     const { showFeedback } = useFeedback()
     const initializing = ref(true)
@@ -64,6 +72,17 @@ export function useApplicationWorkspace() {
     const project = shallowRef<ProjectSnapshot>()
     const tableEditors = provideTableEditors(() => project.value)
     const connectionNavigationPending = ref(false)
+    const leaveTablePending = ref(false)
+    const canLeaveTable = computed(
+        () =>
+            page.value === "model" &&
+            modelPanelBusy.value &&
+            !navigationBusyOutsideModelPanel.value &&
+            !udfBusy.value &&
+            !leaveTablePending.value &&
+            modelPanel()?.canLeaveTable === true,
+    )
+    const connectionNavigationDisabled = computed(() => initializing.value || leaveTablePending.value || (busy.value && !canLeaveTable.value))
     const desktopRefreshKey = ref(0)
     const bridge = shallowRef<BridgeClient>()
     // 隐藏路由也丢弃旧目标/基线统计, 防止之后回到相同标识时复用更早的一份结果.
@@ -90,6 +109,7 @@ export function useApplicationWorkspace() {
     const { loss, saveReminder, recoveryPath, checking, copyLostDraft, verifyLostConnection } = useConnectionLoss(bridge, project, tableEditors.drafts, () => {
         project.value = undefined
         connectionNavigationPending.value = false
+        leaveTablePending.value = false
         saveMessage.value = ""
         error.value = ""
         modelPanelBusy.value = false
@@ -106,6 +126,7 @@ export function useApplicationWorkspace() {
         pendingChanges,
         error,
         () => mounted,
+        beforeConnectionAction,
     )
     const needsVerification = computed(() => requiresModelVerification(project.value))
     const connectedDesktop = computed(() => isConnectedDesktopProject(project.value))
@@ -191,6 +212,9 @@ export function useApplicationWorkspace() {
         error.value = ""
         connectionMessage.value = refresh ? "app.refreshingModel" : "connection.connectingDesktop"
         try {
+            const pending = beforeConnectionAction()
+            if (pending) await pending
+            if (!mounted) return
             const request = recentId
                 ? bridge.value.request("project.openRecent", { id: recentId }, undefined, () => {
                       if (mounted) connectionMessage.value = "connection.connectingDesktop"
@@ -276,6 +300,9 @@ export function useApplicationWorkspace() {
         error.value = ""
         saveMessage.value = ""
         try {
+            const pending = beforeConnectionAction()
+            if (pending) await pending
+            if (!mounted) return
             const snapshot = await bridge.value.request(discard ? "model.discard" : "model.save", {}).promise
             acceptEdit(snapshot)
             if (!hasPendingModelUpdate(snapshot) && !saveMessage.value && snapshot.saveResult?.message)
@@ -286,15 +313,33 @@ export function useApplicationWorkspace() {
             operationBusy.value = false
         }
     }
-    /** 按当前模块导航; 在途或未知目标不改变页面, tab 仅定位当前模块内区域. */
+    /** 按 target 与 tab 导航. 自动表格读取允许排队返回连接页, 原请求排空前保留页面与模型锁. */
     function navigate(target: string, tab = "") {
-        if (!busy.value && !initializing.value && modules.value.some(([key]) => key === target)) {
+        if (initializing.value || leaveTablePending.value) return
+        const attempt = ++navigationAttempt
+        if (target === "connections" && canLeaveTable.value) {
+            const panel = modelPanel()
+            if (!panel) return
+            leaveTablePending.value = true
+            panel.leaveTable()
+            return
+        }
+        if (!busy.value && modules.value.some(([key]) => key === target)) {
             // 用户可在模型内手动切换页签, 再次搜索同一目标时仍需通知面板定位.
             if (page.value === target && targetTab.value === tab && !(target === "model" && tab)) return
-            page.value = target
-            targetTab.value = tab
-            navigationId.value++
+            const pending = page.value === "connections" && target !== "connections" ? beforeConnectionAction() : undefined
+            if (pending)
+                void pending.then(() => {
+                    if (mounted && !busy.value && attempt === navigationAttempt) showPage(target, tab)
+                })
+            else showPage(target, tab)
         }
+    }
+    /** 应用已校验的导航目标, 更新同页可重复定位的页签订阅. */
+    function showPage(target: string, tab: string) {
+        page.value = target
+        targetTab.value = tab
+        navigationId.value++
     }
     /** 断开同时清除当前工作区展示和宿主持有的在线目标. */
     async function disconnect() {
@@ -302,6 +347,9 @@ export function useApplicationWorkspace() {
         operationBusy.value = true
         error.value = ""
         try {
+            const pending = beforeConnectionAction()
+            if (pending) await pending
+            if (!mounted) return
             await bridge.value.request("project.disconnect", {}).promise
             project.value = undefined
             invalidateModelReads(bridge.value)
@@ -327,13 +375,18 @@ export function useApplicationWorkspace() {
                     error.value = e instanceof Error ? e.message : t("app.recentFailed")
                 })
     }
-    // 连接来源仍拥有完整请求链和 busy 生命周期; 成功导航不能绕过在途或初始化锁.
+    // 连接成功和离开表格都在原请求链排空后导航, 取消受理本身不解除全局锁.
     watch(
-        [connectionNavigationPending, busy, initializing],
-        ([pending, blocked, starting]) => {
-            if (!mounted || !pending || blocked || starting) return
-            connectionNavigationPending.value = false
-            navigate("model")
+        [connectionNavigationPending, leaveTablePending, busy, initializing],
+        ([connected, leavingTable, blocked, starting]) => {
+            if (!mounted || blocked || starting) return
+            if (leavingTable) {
+                leaveTablePending.value = false
+                navigate("connections")
+            } else if (connected) {
+                connectionNavigationPending.value = false
+                navigate("model")
+            }
         },
         { flush: "post" },
     )
@@ -357,6 +410,8 @@ export function useApplicationWorkspace() {
         collapsed,
         targetTab,
         navigationId,
+        connectionNavigationPending,
+        connectionNavigationDisabled,
         operationBusy,
         udfBusy,
         udfDisabled,
