@@ -71,6 +71,17 @@ try {
         $read.section = 'measures'; $read.includeExpressions = $true
         $measures = Invoke-ProbeTool $client 'desktop_project_inspect' @{ parameters = @{}; read = $read }
         if ($measures.items.Count -ne 1 -or $measures.items[0].name -cne 'MCP Probe' -or !$measures.items[0].expression.Contains('VAR Result = 42')) { throw '度量表达式不符' }
+        # 只核对同一基线的摘要和明细总数, 不把模型权限内容写入验收记录.
+        foreach ($pair in @{ relationships = 'relationshipCount'; roles = 'roleCount' }.GetEnumerator()) {
+            $page = Invoke-ProbeTool $client 'desktop_project_inspect' @{
+                parameters = @{}
+                read = @{ projectId = $opened.projectId; baselineId = $opened.baselineId; section = $pair.Key; limit = 1 }
+            }
+            $expected = $opened.summary[$pair.Value]
+            if ($null -eq $expected -or $page.total -ne $expected -or $page.items.Count -ne [Math]::Min(1, [int]$expected)) {
+                throw ('摘要与明细数量不符: ' + $pair.Key)
+            }
+        }
         # 独立 ADOMD 连接只计算固定探针, 不刷新业务数据或发送 processing 命令.
         [void][Reflection.Assembly]::LoadFrom((Join-Path $PublishRoot 'Microsoft.AnalysisServices.AdomdClient.dll'))
         $connection = [Microsoft.AnalysisServices.AdomdClient.AdomdConnection]::new('Data Source=localhost:' + $instance[0].port + ';Connect Timeout=15')

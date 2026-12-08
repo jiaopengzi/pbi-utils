@@ -120,6 +120,42 @@ public sealed class ExecutionJournal
         return ReadView(file);
     }
 
+    /// <summary>只为原目标的待核验模型操作持锁回读, 不创建执行身份、不修改回执、不授予写权限.</summary>
+    /// <param name="workspaceId">宿主当前已绑定的目标身份, 不从请求参数取得.</param>
+    /// <returns>有匹配未决记录时返回必须持有到回读结束的租约. 无未决记录返回 null, 正常操作仍须重新 Prepare.</returns>
+    /// <exception cref="AppException">其他未决操作、损坏记录或并发占用均阻止进入核验.</exception>
+    public IDisposable? AcquirePendingModelRead(string workspaceId)
+    {
+        UserDataStore.Check(directory);
+        if (!Directory.Exists(directory)) return null;
+        var lease = UserDataStore.Lock(Path.Combine(directory, ".lock"));
+        var matched = false;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                var record = ReadView(file).Record;
+                if (!NeedsReview(record)) continue;
+                if (record.WorkspaceId != workspaceId || !IsModelCommit(record.Method)) throw Pending(record);
+                matched = true;
+            }
+            if (matched) return lease;
+        }
+        catch { lease.Dispose(); throw; }
+        lease.Dispose();
+        return null;
+    }
+
+    /// <summary>只识别可进入当前目标模型提交的固定宿主方法.</summary>
+    private static bool IsModelCommit(string method) => method is "model.edit" or "model.save" or "configuration.apply" or "configuration.complete";
+
+    /// <summary>中断或明确未知且未人工核销的记录持续阻止写入和重置.</summary>
+    private static bool NeedsReview(ExecutionRecord record) => record.State is "commit_started" or "needs_verification" && record.ReviewOutcome is null;
+
+    /// <summary>仅提示固定方法和人工核验入口, 不回显目标或回执正文.</summary>
+    private static AppException Pending(ExecutionRecord record) => new("EXECUTION_NEEDS_VERIFICATION",
+        $"上次操作 {record.Method} 的结果待核验, 已暂停写入和重置. 请用 pbi-utils mcp executions 查看回执, 核实结果后用 mcp resolve 登记.", 3);
+
     /// <summary>持有全局租约时逐文件核实状态; 不按当前模型过滤未知执行.</summary>
     private void RequireSafeCore()
     {
@@ -142,8 +178,7 @@ public sealed class ExecutionJournal
         {
             if (bytes.Length > MaximumBytes) throw Invalid();
             var record = Parse(bytes, executionId);
-            if (record.State is "commit_started" or "needs_verification" && record.ReviewOutcome is null)
-                throw new AppException("EXECUTION_NEEDS_VERIFICATION", $"上次操作 {record.Method} 的结果待核验, 已暂停写入和重置. 请用 pbi-utils mcp executions 查看回执, 核实结果后用 mcp resolve 登记.", 3);
+            if (NeedsReview(record)) throw Pending(record);
         }
         catch (JsonException) { throw Invalid(); }
     }
@@ -235,9 +270,10 @@ public sealed class ExecutionJournal
         public void Finish(bool succeeded, string? errorCode = null)
         {
             if (finished) return;
-            // 文件事务已验证回滚, 或验证工程的原子移动明确因目标已存在被拒绝. 其他提交后故障仍待核验.
+            // 模型或文件事务已验证回滚, 或验证工程的原子移动明确因目标已存在被拒绝. 其他提交后故障仍待核验.
             if (!succeeded && (errorCode == SampleDataPublication.RolledBack &&
                 record.Method is "sample.generate" or "sample.clear" or "sample_generate" or "sample_append" or "sample_clear"
+                || record.CommitStarted && IsModelCommit(record.Method) && errorCode == "DESKTOP_SAVE_ROLLED_BACK"
                 || record.CommitStarted && record.Method == "documentation.export" && errorCode == "DOCUMENTATION_EXPORT_ROLLED_BACK"
                 || record.CommitStarted && errorCode == "OUTPUT_EXISTS" && record.Method is "sample.verifyTimeIntelligence" or "sample_verify_time_intelligence"))
             {

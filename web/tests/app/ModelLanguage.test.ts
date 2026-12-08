@@ -58,7 +58,8 @@ it("英文模型表格与 UDF 显示计数和能力限制, 模型对象与函数
         expect(wrapper.findAll(".table-list-head .table-title span").map((cell) => cell.text())).toEqual(["Table", "Rows", "Size", "Columns"])
         const tableHeader = wrapper.get(".el-collapse-item__header")
         expect(tableHeader.findAll(".table-title span").map((cell) => cell.text())).toEqual(["销售", "-", "-", "1"])
-        expect(wrapper.text()).toContain("2 relationships · 0 roles")
+        expect(wrapper.text()).toContain("Relationships (0)")
+        expect(wrapper.text()).toContain("Roles (1)")
         await tableHeader.trigger("click")
         expect(tableHeader.attributes("aria-expanded")).toBe("true")
         expect(wrapper.findAll("th").map((cell) => cell.text())).not.toContain("Kind")
@@ -91,6 +92,10 @@ it("英文模型表格与 UDF 显示计数和能力限制, 模型对象与函数
         expect(wrapper.text()).toContain("原始说明")
         expect(wrapper.find("code").text()).toBe("(x) => x + 1")
         expect(wrapper.get(".code-toolbar button").text()).toBe("Copy DAX")
+        // 再次搜索同一表格入口, 即使 initialTab 未改变也应从手动选择的 UDF 返回.
+        await wrapper.setProps({ navigationId: 2 })
+        await flushPromises()
+        expect(wrapper.get(".roles-panel h2").text()).toBe("Roles (1)")
     } finally {
         wrapper.unmount()
         bridge.dispose()

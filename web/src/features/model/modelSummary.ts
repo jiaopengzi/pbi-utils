@@ -13,6 +13,8 @@ export function projectSummary(project: ProjectSnapshot): ModelSummary {
         project.summary ?? {
             compatibilityLevel: project.connection?.isLimited || project.model.compatibilityLevel <= 0 ? null : project.model.compatibilityLevel,
             tableCount: project.model.tables.length,
+            relationshipCount: project.connection?.isLimited ? null : project.model.relationshipCount,
+            roleCount: project.connection?.isLimited ? null : project.model.roleCount,
             measureCount: project.model.measures.length,
             reportPageCount:
                 project.projectPath.startsWith("model://") || (project.connection && project.connection.kind !== "pbip") ? null : project.pages.length,
@@ -26,6 +28,8 @@ export function scannedSummary(model: PowerBiModel): ModelSummary {
         model.summary ?? {
             compatibilityLevel: model.compatibilityLevel > 0 ? model.compatibilityLevel : null,
             tableCount: model.tableCount,
+            relationshipCount: null,
+            roleCount: null,
             measureCount: model.measureCount,
             reportPageCount: null,
         }

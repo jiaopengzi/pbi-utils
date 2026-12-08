@@ -24,6 +24,9 @@ public sealed class McpDesktopReadTests
         {
             var properties = runtime.Tools.Single(tool => tool.Name == name).InputSchema.GetProperty("properties");
             Assert.True(properties.TryGetProperty("read", out var read));
+            var sections = read.GetProperty("properties").GetProperty("section").GetProperty("enum").EnumerateArray().Select(item => item.GetString());
+            Assert.Contains("relationships", sections);
+            Assert.Contains("roles", sections);
             Assert.Equal(100, read.GetProperty("properties").GetProperty("limit").GetProperty("maximum").GetInt32());
         }
         Assert.False(runtime.Tools.Single(tool => tool.Name == "desktop_app_info").InputSchema.GetProperty("properties").TryGetProperty("read", out _));
@@ -41,6 +44,9 @@ public sealed class McpDesktopReadTests
         Assert.False(summary.GetProperty("saveResult").GetProperty("fileSaved").GetBoolean());
         Assert.Equal(7, result.ConnectionRevision);
         Assert.False(summary.GetProperty("model").TryGetProperty("measures", out _));
+        Assert.False(summary.GetProperty("model").TryGetProperty("relationships", out _));
+        Assert.False(summary.GetProperty("model").TryGetProperty("roles", out _));
+        Assert.DoesNotContain("PRIVATE_FILTER", summary.GetRawText());
         Assert.DoesNotContain("SECRET_EXPRESSION", summary.GetRawText());
         Assert.Contains("SECRET_EXPRESSION", Assert.IsType<JsonElement>(source.Value).GetRawText());
     }
@@ -59,6 +65,19 @@ public sealed class McpDesktopReadTests
         Assert.Equal(JsonValueKind.Null, second.GetProperty("nextOffset").ValueKind);
         Assert.Equal("STALE_BASELINE", Assert.Throws<AppException>(() => new McpDesktopRead("measures", BaselineId: "stale").Apply(Snapshot())).Code);
         Assert.Equal("STALE_BASELINE", Assert.Throws<AppException>(() => new McpDesktopRead("measures", ProjectId: "other").Apply(Snapshot())).Code);
+    }
+
+    /// <summary>受限来源未提供关系或角色时明确拒绝, 已知没有关系则正常返回空页.</summary>
+    [Fact]
+    public void UnavailableMetadataIsDistinctFromEmptyPages()
+    {
+        var source = Snapshot();
+        var empty = Assert.IsType<JsonElement>(new McpDesktopRead("relationships").Apply(source).Value);
+        Assert.Equal(0, empty.GetProperty("total").GetInt32());
+        var model = new { tables = Array.Empty<object>(), relationships = Array.Empty<object>(), roles = Array.Empty<object>(), relationshipCount = (int?)null, roleCount = (int?)null };
+        var limited = source with { Value = new { projectId = "p", baselineId = "b", model } };
+        foreach (var section in new[] { "relationships", "roles" })
+            Assert.Equal("MODEL_METADATA_UNAVAILABLE", Assert.Throws<AppException>(() => new McpDesktopRead(section).Apply(limited)).Code);
     }
 
     /// <summary>大表的表摘要不回传全部列, 列使用相同目标基线独立分页, 错误表名明确拒绝.</summary>
@@ -86,6 +105,8 @@ public sealed class McpDesktopReadTests
     /// <summary>参数在启动宿主前严格拒绝, 不让 schema 成为唯一校验.</summary>
     [Theory]
     [InlineData("{\"read\":{\"offset\":1}}")]
+    [InlineData("{\"read\":{\"section\":\"relationships\",\"includeExpressions\":true}}")]
+    [InlineData("{\"read\":{\"section\":\"roles\",\"table\":\"Sales\"}}")]
     [InlineData("{\"read\":{\"limit\":101}}")]
     [InlineData("{\"read\":{\"section\":\"columns\"}}")]
     [InlineData("{\"read\":{\"section\":\"configuration\"}}")]
@@ -123,7 +144,9 @@ public sealed class McpDesktopReadTests
             compatibilityLevel = 1606,
             culture = "zh-CN",
             relationshipCount = 0,
-            roleCount = 0,
+            roleCount = 1,
+            relationships = Array.Empty<object>(),
+            roles = new[] { new { name = "Region", tablePermissions = new[] { new { table = "Sales", filterExpression = "PRIVATE_FILTER" } } } },
             tables = new[] { new { name = "Sales", columns = new[] { new { name = "Amount", kind = "Data" } } } },
             measures = new[] { new { name = "First", table = "Sales", expression = "SECRET_EXPRESSION" }, new { name = "Second", table = "Sales", expression = "2" } },
             functions = Array.Empty<object>()

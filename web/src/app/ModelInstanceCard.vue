@@ -36,6 +36,8 @@ const { t } = useI18n()
 const statistics = computed(() => [
     { key: "compatibilityLevel", label: t("powerbi.compatibility"), value: props.summary?.compatibilityLevel },
     { key: "tableCount", label: t("powerbi.tables"), value: props.summary?.tableCount },
+    { key: "relationshipCount", label: t("powerbi.relationships"), value: props.summary?.relationshipCount },
+    { key: "roleCount", label: t("powerbi.roles"), value: props.summary?.roleCount },
     { key: "measureCount", label: t("powerbi.measures"), value: props.summary?.measureCount },
     { key: "reportPageCount", label: t("app.pages"), value: props.summary?.reportPageCount },
 ])

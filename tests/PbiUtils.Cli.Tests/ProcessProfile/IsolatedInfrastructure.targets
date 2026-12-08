@@ -1,0 +1,20 @@
+<!--
+ * FilePath    : pbi-utils\tests\PbiUtils.Cli.Tests\ProcessProfile\IsolatedInfrastructure.targets
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 只在独立测试编译中替换用户目录来源, 不改变产品构建或发布输入.
+-->
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PbiUtils.Infrastructure'">
+    <IntermediateOutputPath>$(CliProfileBuild)obj/</IntermediateOutputPath>
+    <OutputPath>$(CliProfileBuild)bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <Target Name="UseCliProcessProfile" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'PbiUtils.Infrastructure'">
+    <ItemGroup>
+      <Compile Remove="Diagnostics\RuntimeEnvironment.UserData.cs" />
+      <Compile Include="$(MSBuildThisFileDirectory)RuntimeEnvironment.UserData.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

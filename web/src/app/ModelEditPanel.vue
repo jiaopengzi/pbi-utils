@@ -70,7 +70,6 @@ useMessageNotices(
         props.template === "period" && { key: "period", once: true, message: t("model.periodNotice"), type: "info" },
         !props.template && operation.value === "udf.set" && { key: "udf", once: true, message: t("model.udfValidation") },
         !!error.value && { key: "error", message: error.value, type: "error" },
-        hasPendingModelUpdate(props.project) && { key: "pending", message: t("model.pendingEdit") },
         conflict.value && { key: "conflict", message: t("model.externalPropertyChanged"), identity: "external-property-changed" },
     ],
     { ready: () => props.active },

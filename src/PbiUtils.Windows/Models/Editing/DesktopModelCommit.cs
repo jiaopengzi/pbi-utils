@@ -9,6 +9,8 @@ using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Scaffolding;
+using Microsoft.Extensions.Logging;
+using PbiUtils.Application.Logging;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 namespace PbiUtils.Windows.Models.Editing;
@@ -29,6 +31,27 @@ public sealed class DesktopModelCommit(TOM.Database original, Func<CancellationT
 {
     /// <summary>模型提交及完整回读事实, 不表示文件已保存.</summary>
     public const string SavedMessage = ModelSaveResult.ConnectedDesktopMessage;
+
+    /// <summary>仅表明仍在显式事务内且未调用 CommitTransaction. 还需等待资产恢复、回滚和会话释放.</summary>
+    internal sealed class TransactionWriteFailed : Exception;
+
+    /// <summary>分开记录事务内写入与最终提交的安全诊断. 一旦进入最终提交, 即使后续清理成功也不推定未提交.</summary>
+    /// <param name="log">沿用本次请求关联的业务日志, 不传递 SDK 异常正文.</param>
+    /// <param name="upgrade">是否通过 Database.Update 写入已批准的升档.</param>
+    /// <param name="write">在已开启的专属事务内执行一次 Update 或 SaveChanges.</param>
+    /// <param name="commit">持久化资产提交标记, 提交同一事务并通知原会话.</param>
+    /// <exception cref="TransactionWriteFailed">事务内写入失败, 交给草稿完成清理后裁决.</exception>
+    /// <exception cref="AppException">最终提交或确认异常, 保持待核验.</exception>
+    internal static void SubmitTransaction(ILogger log, bool upgrade, Action write, Action commit)
+    {
+        try { BusinessLog.Run(log, upgrade ? "DesktopModel.Update" : "DesktopModel.SaveChanges", write); }
+        catch (Exception) { throw new TransactionWriteFailed(); }
+        try { BusinessLog.Run(log, "DesktopModel.CommitTransaction", commit); }
+        catch (Exception) { throw Unconfirmed(); }
+    }
+
+    /// <summary>提交或清理结果未知时返回统一安全错误, 不向客户端传递模型或 SDK 正文.</summary>
+    internal static AppException Unconfirmed() => new("DESKTOP_SAVE_FAILED", "Desktop 模型提交结果未确认, 请重新读取核验; 不得重复提交", 4);
 
     /// <summary>在原事务持有提交锁并完成最终独立复核, 再提交原对象一次; 提交后排空完整权威回读.</summary>
     /// <param name="baseline">原目标及编辑前完整定义, 不能以 dirty 对象替代.</param>

@@ -281,7 +281,7 @@ export function useApplicationWorkspace() {
         project.value = snapshot
         const result = snapshot.saveResult
         saveMessage.value =
-            result && connectedDesktop.value && (isModelUpdateComplete(snapshot) || (requiresModelVerification(snapshot) && !result.errorCode))
+            hasPendingModelUpdate(snapshot) || (result && connectedDesktop.value && isModelUpdateComplete(snapshot))
                 ? ""
                 : result && (result.errorCode || !result.modelSaved || !result.fileSaved || !result.desktopSynchronized)
                   ? result.message
@@ -324,7 +324,8 @@ export function useApplicationWorkspace() {
     /** 按当前模块导航; 在途或未知目标不改变页面, tab 仅定位当前模块内区域. */
     function navigate(target: string, tab = "") {
         if (!busy.value && !initializing.value && modules.value.some(([key]) => key === target)) {
-            if (page.value === target && targetTab.value === tab) return
+            // 用户可在模型内手动切换页签, 再次搜索同一目标时仍需通知面板定位.
+            if (page.value === target && targetTab.value === tab && !(target === "model" && tab)) return
             page.value = target
             targetTab.value = tab
             navigationId.value++

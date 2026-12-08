@@ -37,6 +37,11 @@ public static class ModelSnapshotMapper
             ScaffoldTemplateQueries.All.Where(item => m.Tables.ContainsName(item.Id) || m.Expressions.ContainsName(item.Id))
                 .Select(item => item.Id).ToArray())
         {
+            Relationships = [.. m.Relationships.Cast<TOM.SingleColumnRelationship>().Select(link => new RelationshipInfo(
+                link.Name, link.FromTable.Name, link.FromColumn.Name, link.ToTable.Name, link.ToColumn.Name,
+                link.IsActive, link.FromCardinality.ToString(), link.ToCardinality.ToString(),
+                link.CrossFilteringBehavior.ToString(), link.SecurityFilteringBehavior.ToString()))],
+            Roles = [.. m.Roles.Select(MapRole)],
             TemplateConfigTable = templates?.Mode == "config" ? TemplateMeasureConfigurationStorage.ConfigTableName(m) : null,
             PeriodMeasures = [.. ownedPeriods.Select(item =>
                 {
@@ -47,6 +52,15 @@ public static class ModelSnapshotMapper
                 .OrderBy(item => item.BaseMeasure, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.Ordinal)]
         };
     }
+
+    /// <summary>映射显式权限, 不读取成员集合, 不计算或改写行筛选.</summary>
+    /// <param name="role">当前只读 TOM 角色.</param>
+    /// <returns>实际表列权限及原始 DAX. SDK 读取失败交给调用方处理.</returns>
+    private static RoleInfo MapRole(TOM.ModelRole role)
+        => new(role.Name, role.Description, role.ModelPermission.ToString(),
+            [.. role.TablePermissions.Select(table => new TablePermissionInfo(table.Name, table.FilterExpression,
+                table.MetadataPermission.ToString(), [.. table.ColumnPermissions.Select(column =>
+                    new ColumnPermissionInfo(column.Name, column.MetadataPermission.ToString()))]))]);
 
     /// <summary>已核验的生成日期表按持久显示顺序展示, 其他表沿用原列顺序.</summary>
     /// <param name="table">当前只读模型中的表.</param>

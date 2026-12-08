@@ -52,6 +52,42 @@ public sealed class McpDesktopTypedReadTests
         Assert.Equal("SECRET_EXPRESSION", snapshot.Model.Measures[0].Expression);
     }
 
+    /// <summary>同一模型的关系和角色可按权限只读查看, 角色行筛选只在明确选择时返回原文.</summary>
+    [Fact]
+    public async Task RelationshipAndRolePagesPreserveMetadataAndProtectFilters()
+    {
+        var source = Snapshot();
+        var model = source.Model with
+        {
+            RelationshipCount = 1,
+            Relationships = [new("Link", "Sales", "Date", "Dates", "Day", false, "Many", "One", "OneDirection", "OneDirection")],
+            RoleCount = 2,
+            Roles = [new("Reader", null, "Read", []), new("Region", null, "Read",
+                [new("Sales", "[Region] = \"West\"", "Default", [new("Amount", "None")]), new("Dates", null, "Read", [])])]
+        };
+        await using var runtime = Runtime(new(new(source with { Model = model }, false, null, false, 7)));
+        var relationships = await CallAsync(runtime, "desktop_project_inspect", new { parameters = new { }, read = new { section = "relationships" } });
+        Assert.False(relationships.IsError);
+        var link = Assert.Single(relationships.StructuredContent!.Value.GetProperty("items").EnumerateArray());
+        Assert.False(link.GetProperty("isActive").GetBoolean());
+        Assert.Equal("Many", link.GetProperty("fromCardinality").GetString());
+        Assert.Equal("Day", link.GetProperty("toColumn").GetString());
+
+        var read = new { section = "roles", offset = 1, limit = 1, projectId = "p", baselineId = "b", includeExpressions = false };
+        var hidden = await CallAsync(runtime, "desktop_project_inspect", new { parameters = new { }, read });
+        Assert.False(hidden.IsError);
+        Assert.DoesNotContain("West", hidden.StructuredContent!.Value.GetRawText());
+        var permissions = hidden.StructuredContent.Value.GetProperty("items")[0].GetProperty("tablePermissions");
+        Assert.True(permissions[0].GetProperty("hasFilter").GetBoolean());
+        Assert.False(permissions[1].GetProperty("hasFilter").GetBoolean());
+        Assert.Equal("None", permissions[0].GetProperty("columnPermissions")[0].GetProperty("metadataPermission").GetString());
+
+        var included = await CallAsync(runtime, "desktop_project_inspect", new { parameters = new { }, read = read with { includeExpressions = true } });
+        Assert.False(included.IsError);
+        var filters = included.StructuredContent!.Value.GetProperty("items")[0].GetProperty("tablePermissions");
+        Assert.Equal("[Region] = \"West\"", filters[0].GetProperty("filterExpression").GetString());
+    }
+
     /// <summary>真实表分页遵守 limit/offset 和目标基线, 不泄露表列或度量完整定义.</summary>
     [Fact]
     public async Task TypedTablePagesRemainBoundedAndRejectChangedIdentity()

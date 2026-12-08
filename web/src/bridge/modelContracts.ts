@@ -67,6 +67,8 @@ export interface ConfigurationContext {
 export interface ModelSummary {
     compatibilityLevel: number | null
     tableCount: number | null
+    relationshipCount: number | null
+    roleCount: number | null
     measureCount: number | null
     reportPageCount: number | null
 }
@@ -316,8 +318,32 @@ export interface ProjectSnapshot {
         templateMeasureConfiguration?: { mode: TemplateMeasureMode; measures: TemplateMeasureDefinition[] } | null
         /** 宿主核验的同名表和命名表达式, 只保留固定目录 ID. */
         existingAuxiliaryIds?: string[] | null
-        relationshipCount: number
-        roleCount: number
+        /** 受限连接未提供详情时计数为 null, 与已知空集合区分. */
+        relationshipCount: number | null
+        roleCount: number | null
+        relationships: {
+            name: string
+            fromTable: string
+            fromColumn: string
+            toTable: string
+            toColumn: string
+            isActive: boolean
+            fromCardinality: string
+            toCardinality: string
+            crossFilteringBehavior: string
+            securityFilteringBehavior: string
+        }[]
+        roles: {
+            name: string
+            description: string | null
+            modelPermission: string
+            tablePermissions: {
+                table: string
+                filterExpression: string | null
+                metadataPermission: string
+                columnPermissions: { column: string; metadataPermission: string }[]
+            }[]
+        }[]
     }
     pages: {
         id: string

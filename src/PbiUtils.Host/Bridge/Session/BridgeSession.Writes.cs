@@ -10,6 +10,7 @@ using PbiUtils.Core;
 using PbiUtils.Infrastructure.Mcp;
 
 using PbiUtils.Infrastructure.Execution;
+using static PbiUtils.Host.Bridge.Protocol.BridgeRequestParameters;
 
 namespace PbiUtils.Host.Bridge.Session;
 
@@ -48,6 +49,24 @@ public sealed partial class BridgeSession
     private async Task<object?> DispatchWriteAsync(string method, JsonElement parameters, string id, Flight flight)
     {
         var journal = mcpJournal ?? throw new AppException("MCP_WRITE_UNAVAILABLE", "当前宿主未提供可靠工具执行回执", 3);
+        // 未核销时只允许原目标独立回读. 不进入普通 discard, 不创建新回执或改变连接代际.
+        if (method == "model.discard" && workspaceId is { } target && edits is not null)
+        {
+            RequireEmpty(parameters);
+            using var verification = journal.AcquirePendingModelRead(target);
+            if (verification is not null)
+            {
+                if (!await projectGate.WaitAsync(0, flight.Cancellation.Token)) throw new AppException("BUSY", "模型操作正在执行", 3);
+                try
+                {
+                    lock (sync) RequireConnectionRevision(flight);
+                    var observed = await edits.VerifyPendingAsync(target, flight.Cancellation.Token);
+                    flight.WriteOutcome = ClassifyResult(observed);
+                    return observed;
+                }
+                finally { projectGate.Release(); }
+            }
+        }
         using var execution = journal.Prepare(Guid.NewGuid().ToString("N"), method, parameters, workspaceId ?? "application");
         flight.Execution = execution;
         try

@@ -46,7 +46,7 @@ public sealed partial class McpBusinessRuntime
             });
         Register<ProjectInput>("project_inspect", "Read a specific local PBIP project, full baseline, model metadata and report pages. Does not execute DAX/M or refresh data sources.", false,
             async (input, token) => await InspectAsync(input.Project, token));
-        Register<ProjectInput>("model_inspect", "Read local PBIP model metadata and its complete baseline.", false,
+        Register<ProjectInput>("model_inspect", "Read local PBIP model metadata, including relationships, roles with table filters and column permissions, and the complete baseline.", false,
             async (input, token) => { var value = await InspectAsync(input.Project, token); return new { value.ProjectId, value.BaselineId, value.Model, value.Warnings }; });
         Register<ProjectInput>("measure_list", "List measures from a local PBIP project, including expressions and formatting.", false,
             async (input, token) => { var value = await InspectAsync(input.Project, token); return new { value.ProjectId, value.BaselineId, value.Model.Measures, value.Warnings }; });

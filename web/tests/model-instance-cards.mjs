@@ -55,23 +55,25 @@ function installFixtures(MockTransport) {
                 { id: "service-unavailable", name: "不可用目录模型", workspace: "同名工作区", workspaceId: "one", unavailableReason: "模拟目录不可用" },
             ]
         }
-        if (payload.result?.model && /^project\.(open|inspect|connectLocal|connectRemote|connectService)$/.test(request?.method || "")) {
+        if (payload.result?.model && /^project\.(open|openRecent|inspect|connectLocal|connectRemote|connectService)$/.test(request?.method || "")) {
             const snapshot = payload.result
             snapshot.model.name = longTitle
             snapshot.summary = {
                 compatibilityLevel: snapshot.connection.kind === "powerbi-service" ? null : 1702,
                 tableCount: 17,
+                relationshipCount: 7,
+                roleCount: 0,
                 measureCount: 23,
                 reportPageCount: snapshot.connection.kind === "desktop" ? 9 : null,
             }
             if (request.method === "project.connectLocal") snapshot.connection.instanceId = `mock-desktop-instance-${request.params.processId}`
-            if (snapshot.connection.kind === "powerbi-service") snapshot.connection.modelId = request.params.modelId || this.currentProject.connection.modelId
+            if (snapshot.connection.kind === "powerbi-service") snapshot.connection.modelId = request.params.modelId || snapshot.connection.modelId
             if (snapshot.connection.kind === "ssas-xmla") snapshot.connection.instanceId = "mock-desktop-instance-1000"
             snapshot.hasPendingChanges = state.pendingSave
             snapshot.saveResult = state.pendingSave
                 ? { modelSaved: true, fileSaved: false, desktopSynchronized: false, errorCode: "DESKTOP_FILE_SAVE_FAILED", message: "模拟文件保存未完成" }
                 : null
-            this.currentProject = structuredClone(snapshot)
+            this.workspace.currentProject = structuredClone(snapshot)
         }
         originalSend.call(this, payload)
     }
@@ -101,11 +103,27 @@ function installFixtures(MockTransport) {
                                     compatibilityLevel: 1600,
                                     tableCount: processId === 1000 ? 6 : 0,
                                     measureCount: processId === 1000 ? 12 : null,
+                                    relationshipCount: null,
+                                    roleCount: null,
                                     reportPageCount: null,
                                 },
                             },
                         ],
                     })),
+                },
+            })
+        } else if (message.method === "powerbi.serviceModelSummary") {
+            const known = message.params.modelId === "preview-service-model"
+            transport.send({
+                protocolVersion: 1,
+                id: message.id,
+                result: {
+                    compatibilityLevel: null,
+                    tableCount: known ? 17 : null,
+                    relationshipCount: known ? 7 : null,
+                    roleCount: known ? 0 : null,
+                    measureCount: known ? 23 : null,
+                    reportPageCount: null,
                 },
             })
         } else if (message.method === "project.connectService" && message.params.modelId === "service-second") {
@@ -192,7 +210,7 @@ async function checkLayout(page, locale, source, size) {
     for (const card of geometry.cards) {
         assert.ok(card.scrollWidth <= card.width + 1, JSON.stringify(card))
         assert.ok(Math.abs(card.action.left - card.row.left) <= 1, JSON.stringify(card))
-        assert.equal(card.stats.length, 4)
+        assert.equal(card.stats.length, 6)
         assert.ok(
             card.stats.every((stat) => Math.abs(stat.top - card.stats[0].top) <= 1),
             JSON.stringify(card),
@@ -221,29 +239,25 @@ async function checkView(page, locale, source) {
         () => window.modelInstanceTest.calls.filter((call) => /^project\.(open|connectLocal|connectRemote|connectService)$/.test(call.method)).length,
     )
     await page.locator(".instance-card.is-current .instance-connect-button").click()
-    await page
-        .getByRole("navigation")
-        .getByRole("button", { name: locale === "zh-cn" ? "模型" : "Model", exact: true })
-        .waitFor()
-    assert.equal(
-        await page
-            .getByRole("navigation")
-            .getByRole("button", { name: locale === "zh-cn" ? "模型" : "Model", exact: true })
-            .getAttribute("aria-current"),
-        "page",
-    )
+    await returnToConnections(page, locale)
     assert.equal(
         await page.evaluate(
             () => window.modelInstanceTest.calls.filter((call) => /^project\.(open|connectLocal|connectRemote|connectService)$/.test(call.method)).length,
         ),
         before,
     )
+    rows.push({ locale, scenario: `${source}-view-without-reconnect`, status: "PASS" })
+}
+
+/** 连接成功和主动查看都会打开模型页, 核对导航后返回连接页检查卡片. */
+async function returnToConnections(page, locale) {
+    const model = page.getByRole("navigation").getByRole("button", { name: locale === "zh-cn" ? "模型" : "Model", exact: true })
+    await model.and(page.locator('[aria-current="page"]')).waitFor()
     await page
         .getByRole("navigation")
         .getByRole("button", { name: locale === "zh-cn" ? "连接" : "Connections", exact: true })
         .click()
     await settled(page)
-    rows.push({ locale, scenario: `${source}-view-without-reconnect`, status: "PASS" })
 }
 
 try {
@@ -257,11 +271,11 @@ try {
         assert.equal(await desktopCards.nth(1).locator('[data-stat="tableCount"] dd').innerText(), "0")
         assert.equal(await desktopCards.nth(1).locator('[data-stat="measureCount"] dd').innerText(), unknown)
         await center.locator(".desktop-file-button").click()
-        await settled(page)
+        await returnToConnections(page, locale)
         const current = center.locator(".instance-card.is-current")
         assert.equal(await current.locator(".instance-connect-button").innerText(), view)
-        assert.deepEqual(await current.locator(".instance-stat dd").allTextContents(), ["1702", "17", "23", "9"])
-        assert.deepEqual(await desktopCards.nth(1).locator(".instance-stat dd").allTextContents(), ["1600", "0", unknown, "0"])
+        assert.deepEqual(await current.locator(".instance-stat dd").allTextContents(), ["1702", "17", "7", "0", "23", "9"])
+        assert.deepEqual(await desktopCards.nth(1).locator(".instance-stat dd").allTextContents(), ["1600", "0", unknown, unknown, unknown, "0"])
         for (const size of sizes) await checkLayout(page, locale, "desktop", size)
         await checkView(page, locale, "desktop")
         await center.getByRole("tab", { name: "Power BI Service", exact: true }).click()
@@ -275,15 +289,25 @@ try {
         await center.locator(".el-select").last().click()
         await page.getByRole("option", { name: / · db1$/, exact: false }).click()
         const serviceCard = center.locator(".instance-card").first()
-        assert.deepEqual(await serviceCard.locator(".instance-stat dd").allTextContents(), [unknown, unknown, unknown, "0"])
-        await serviceCard.locator(".instance-connect-button").click()
         await settled(page)
+        assert.deepEqual(await serviceCard.locator(".instance-stat dd").allTextContents(), [unknown, "17", "7", "0", "23", "0"])
+        await serviceCard.locator(".instance-connect-button").click()
+        await returnToConnections(page, locale)
         assert.equal(await center.locator(".instance-card.is-current .instance-connect-button").innerText(), view)
         await center.locator(".el-select").last().click()
         await page.getByRole("option", { name: / · db2$/, exact: false }).click()
         assert.equal(await center.locator(".instance-card").count(), 2)
         assert.equal(await center.locator(".current-model-card .instance-connect-button").innerText(), view)
-        assert.equal(await center.locator(".instance-card:not(.is-current) [data-stat=tableCount] dd").innerText(), unknown)
+        await settled(page)
+        assert.deepEqual(await center.locator(".instance-card:not(.is-current) .instance-stat dd").allTextContents(), [
+            unknown,
+            unknown,
+            unknown,
+            unknown,
+            unknown,
+            "0",
+        ])
+        assert.deepEqual(await center.locator(".current-model-card .instance-stat dd").allTextContents(), [unknown, "17", "7", "0", "23", "0"])
         for (const size of sizes) await checkLayout(page, locale, "service", size)
         await checkView(page, locale, "service")
         await center.getByRole("tab", { name: "Power BI Desktop", exact: true }).click()
@@ -294,8 +318,8 @@ try {
         await center.getByRole("textbox", { name: locale === "zh-cn" ? "服务器" : "Server", exact: true }).fill("ssas.example")
         await center.getByRole("textbox", { name: locale === "zh-cn" ? "数据库 / 模型" : "Database / model", exact: true }).fill("demo")
         await center.getByRole("button", { name: locale === "zh-cn" ? "连接" : "Connect", exact: true }).click()
-        await settled(page)
-        assert.deepEqual(await center.locator(".current-model-card .instance-stat dd").allTextContents(), ["1702", "17", "23", "0"])
+        await returnToConnections(page, locale)
+        assert.deepEqual(await center.locator(".current-model-card .instance-stat dd").allTextContents(), ["1702", "17", "7", "0", "23", "0"])
         for (const size of sizes) await checkLayout(page, locale, "ssas", size)
         await checkView(page, locale, "ssas")
         await center.getByRole("tab", { name: "Power BI Desktop", exact: true }).click()
@@ -307,7 +331,7 @@ try {
         await center.getByRole("tab", { name: "Power BI Desktop", exact: true }).click()
         await settled(page)
         await page.locator(".recent-projects button").first().click()
-        await settled(page)
+        await returnToConnections(page, locale)
         assert.equal(await center.getByRole("tab", { name: "Power BI Desktop", exact: true }).getAttribute("aria-selected"), "true")
         await center.locator(".instance-card.is-current .instance-connect-button").waitFor()
         assert.equal(await center.locator(".instance-card.is-current .instance-connect-button").innerText(), view)

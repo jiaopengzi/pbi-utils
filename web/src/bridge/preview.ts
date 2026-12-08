@@ -18,8 +18,17 @@ export const previewProject: ProjectSnapshot = {
         name: "零售演示（模拟）",
         compatibilityLevel: 1702,
         culture: "zh-CN",
-        relationshipCount: 2,
-        roleCount: 0,
+        relationshipCount: 0,
+        roleCount: 1,
+        relationships: [],
+        roles: [
+            {
+                name: "销售可见",
+                description: null,
+                modelPermission: "Read",
+                tablePermissions: [{ table: "销售", filterExpression: "[金额] > 0", metadataPermission: "Default", columnPermissions: [] }],
+            },
+        ],
         tables: [
             {
                 name: "销售",

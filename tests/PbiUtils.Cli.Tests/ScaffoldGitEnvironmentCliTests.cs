@@ -122,7 +122,7 @@ public sealed class ScaffoldGitEnvironmentCliTests : IDisposable
     /// <summary>只删除 output 与 digest 同时匹配的本轮持久回执, 然后清理独占临时树.</summary>
     public void Dispose()
     {
-        var plans = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".pbi-utils", "scaffold", "plans");
+        var plans = Path.Combine(CliProcessProfile.Root, "scaffold", "plans");
         foreach (var (digest, output) in ownReceipts)
         {
             var receipt = Path.Combine(plans, digest + ".json");

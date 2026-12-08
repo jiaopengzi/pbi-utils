@@ -149,7 +149,7 @@ it("快照无关变化和语言切换保留草稿, 当前字段外部变化时�
         const unrelated = structuredClone(project)
         unrelated.baselineId = "another-baseline"
         unrelated.model.measures[0]!.expression = "42"
-        unrelated.summary = { compatibilityLevel: 1702, tableCount: 2, measureCount: 1, reportPageCount: 1 }
+        unrelated.summary = { compatibilityLevel: 1702, relationshipCount: 7, roleCount: 0, tableCount: 2, measureCount: 1, reportPageCount: 1 }
         await wrapper.setProps({ project: unrelated })
         setLocale("en-us")
         await flushPromises()

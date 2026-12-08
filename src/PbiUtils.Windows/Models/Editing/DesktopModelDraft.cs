@@ -137,6 +137,12 @@ public sealed class DesktopModelDraft(ProjectSnapshot baseline, TOM.Database ori
             operationGate.Release(); ownsGate = false;
             // 清理任务独立报告资源错误; 本业务路径必须保留原取消/提交异常和附加事实.
             await cleanup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // 只有事务内写入失败且资产恢复、原事务回滚和连接释放全部确认, 才能结束本轮写阻断.
+            if (error is DesktopModelCommit.TransactionWriteFailed)
+            {
+                if (!cleanup.IsCompletedSuccessfully) throw DesktopModelCommit.Unconfirmed();
+                throw new AppException("DESKTOP_SAVE_ROLLED_BACK", "Desktop 无法应用本次修改，事务已回滚。请检查模型约束和对象依赖。", 4);
+            }
             throw;
         }
         finally { if (ownsGate) operationGate.Release(); }

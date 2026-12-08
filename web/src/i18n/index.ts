@@ -115,6 +115,11 @@ export function hostText(value: string | null | undefined): string {
     const original = hostOriginals.get(value)
     if (original) return locale.value === "en-us" ? value : original
     if (locale.value === "en-us") {
+        const pending = value.match(
+            /^上次操作 ([a-zA-Z0-9._-]+) 的结果待核验, 已暂停写入和重置\. 请用 pbi-utils mcp executions 查看回执, 核实结果后用 mcp resolve 登记\.$/,
+        )
+        if (pending)
+            return `The previous ${pending[1]} operation needs verification. Writes and resets are paused. Review the receipt with pbi-utils mcp executions, verify the result, and record it with pbi-utils mcp resolve.`
         if (value.startsWith(savedStageWarningPrefix))
             return `The PBIP file was saved. Temporary folders remain: ${value.slice(savedStageWarningPrefix.length)}`
         const appendRecovery = "部分追加文件无法安全恢复, 请核对当前文件、变更清单和本轮原件: "

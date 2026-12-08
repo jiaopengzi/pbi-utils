@@ -9,6 +9,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
+    <Compile Remove="ProcessProfile/RuntimeEnvironment.UserData.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
@@ -26,5 +27,21 @@
       <BusinessHostTestFile Include="../../src/PbiUtils.Host/bin/$(Configuration)/$(TargetFramework)/**/*" Exclude="../../src/PbiUtils.Host/bin/$(Configuration)/$(TargetFramework)/**/*.pdb;../../src/PbiUtils.Host/bin/$(Configuration)/$(TargetFramework)/win-x64/**" />
     </ItemGroup>
     <Copy SourceFiles="@(BusinessHostTestFile)" DestinationFiles="@(BusinessHostTestFile->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <!-- 复用已还原资产和正常项目引用输出, 独立编译目录避免与产品编译、发布和其他测试竞争. -->
+    <PropertyGroup>
+      <_ProfileBuild>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)process-profile/</_ProfileBuild>
+      <_ProfileTargets>$(MSBuildProjectDirectory)/ProcessProfile/IsolatedInfrastructure.targets</_ProfileTargets>
+    </PropertyGroup>
+    <MSBuild Projects="../../src/PbiUtils.Infrastructure/PbiUtils.Infrastructure.csproj" Targets="Build"
+             Properties="BuildProjectReferences=false;CustomAfterDirectoryBuildProps=$(_ProfileTargets);CliProfileBuild=$(_ProfileBuild)"
+             RemoveProperties="OutDir">
+      <Output TaskParameter="TargetOutputs" ItemName="_ProfileAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(_ProfileAssembly)" DestinationFolder="$(OutDir)" />
+    <Copy SourceFiles="$(_ProfileBuild)bin/PbiUtils.Infrastructure.pdb" DestinationFolder="$(OutDir)"
+          Condition="Exists('$(_ProfileBuild)bin/PbiUtils.Infrastructure.pdb')" />
+  </Target>
+  <Target Name="CleanCliProcessProfile" AfterTargets="Clean">
+    <RemoveDir Directories="$(IntermediateOutputPath)process-profile" />
   </Target>
 </Project>

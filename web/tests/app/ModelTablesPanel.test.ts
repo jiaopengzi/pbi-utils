@@ -32,7 +32,8 @@ it.each([
         wrapper.findComponent(ElSelect).vm.$emit("update:modelValue", format)
         await flushPromises()
         expect(wrapper.get(".table-export-button").attributes("disabled")).toBeUndefined()
-        expect(wrapper.text()).toContain("未提供关系与角色信息")
+        expect(wrapper.text()).toContain("未提供关系信息")
+        expect(wrapper.text()).toContain("未提供角色信息")
         await wrapper.get(".table-export-button").trigger("click")
         expect(sent).toHaveLength(1)
         expect(sent[0]).toMatchObject({
@@ -68,8 +69,9 @@ it("受限Service可选择导出时仍只读, 关系/隐藏/UDF未知事实保�
         await selectTable(wrapper, "销售")
         expect(wrapper.findComponent(ModelEditPanel).exists()).toBe(false)
         expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["度量值", "表格模型", "UDF"])
-        expect(wrapper.text()).toContain("未提供关系与角色信息")
-        expect(wrapper.text()).not.toContain("0 个角色")
+        expect(wrapper.get(".relationships-panel h2").text()).toBe("关系 (-)")
+        expect(wrapper.get(".roles-panel h2").text()).toBe("角色 (-)")
+        expect(wrapper.find(".roles-panel article").exists()).toBe(false)
         expect(tableItem(wrapper, "销售").find("tbody tr td:last-child").text()).toBe("未提供")
         expect(wrapper.get(".table-export-button").attributes("disabled")).toBeUndefined()
         await wrapper

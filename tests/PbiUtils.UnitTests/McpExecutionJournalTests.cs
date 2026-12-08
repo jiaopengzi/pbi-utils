@@ -78,6 +78,52 @@ public sealed class McpExecutionJournalTests : IDisposable
         journal.RequireResetSafe();
     }
 
+    /// <summary>仅已进入模型提交且确认回滚的指定用例可登记确定失败, 其他提交异常跨重启保持阻断.</summary>
+    [Theory]
+    [InlineData("model.edit", "DESKTOP_SAVE_ROLLED_BACK", true)]
+    [InlineData("model.save", "DESKTOP_SAVE_ROLLED_BACK", true)]
+    [InlineData("configuration.apply", "DESKTOP_SAVE_ROLLED_BACK", true)]
+    [InlineData("configuration.complete", "DESKTOP_SAVE_ROLLED_BACK", true)]
+    [InlineData("logging.save", "DESKTOP_SAVE_ROLLED_BACK", false)]
+    [InlineData("model.edit", "DESKTOP_SAVE_FAILED", false)]
+    [InlineData("configuration.apply", "EXECUTION_NEEDS_VERIFICATION", false)]
+    public void OnlyConfirmedModelRollbackIsKnownFailure(string method, string code, bool known)
+    {
+        using (var execution = new ExecutionJournal(Root).Prepare(Guid.NewGuid().ToString("N"), method, Parameters, "workspace"))
+        {
+            execution.CommitStarted();
+            execution.Finish(false, code);
+        }
+        var restarted = new ExecutionJournal(Root);
+        var record = Assert.Single(restarted.List()).Record;
+        Assert.True(record.CommitStarted);
+        Assert.Equal(code, record.ErrorCode);
+        Assert.Equal(known ? "failed" : "needs_verification", record.State);
+        if (known) restarted.RequireResetSafe();
+        else Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(restarted.RequireResetSafe).Code);
+    }
+
+    /// <summary>跨重启只允许原目标核验, 回读期间人工核销与其他写入不能越过租约.</summary>
+    [Fact]
+    public void PendingReadRequiresOriginalWorkspaceAndRetainsJournalLock()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        using (var execution = new ExecutionJournal(Root).Prepare(id, "configuration.apply", Parameters, "workspace"))
+            execution.CommitStarted();
+        var restarted = new ExecutionJournal(Root);
+        var original = Assert.Single(restarted.List());
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(() => restarted.AcquirePendingModelRead("other")).Code);
+        using (var lease = restarted.AcquirePendingModelRead("workspace"))
+        {
+            Assert.NotNull(lease);
+            Assert.Throws<AppException>(() => restarted.Resolve(id, original.RecordDigest, "verified-complete", new string('a', 64)));
+        }
+        Assert.Equal(original, Assert.Single(restarted.List()));
+        Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(restarted.RequireResetSafe).Code);
+        restarted.Resolve(id, original.RecordDigest, "verified-complete", new string('a', 64));
+        Assert.Null(restarted.AcquirePendingModelRead("workspace"));
+    }
+
     /// <summary>人工核验必须匹配审阅修订和证据摘要, 保留原始未知状态且只解除阻塞.</summary>
     [Fact]
     public void ManualReviewKeepsOriginalUnknownFactsAndRejectsStaleReview()

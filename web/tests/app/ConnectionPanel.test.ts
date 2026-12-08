@@ -1425,7 +1425,7 @@ it.each(["zh-cn", "en-us"] as const)("%s Service 单行卡片按目录身份查�
         ...previewProject,
         model: { ...previewProject.model, name: "销售模型 (模拟)" },
         connection: { kind: "powerbi-service", label: "Power BI Service", modelId: "preview-service-model" },
-        summary: { compatibilityLevel: null, tableCount: 8, measureCount: 19, reportPageCount: null },
+        summary: { compatibilityLevel: null, relationshipCount: 7, roleCount: 0, tableCount: 8, measureCount: 19, reportPageCount: null },
     }
     await wrapper.setProps({ activeProject: active })
     const card = popup.get(".instance-card.is-current")
@@ -1465,7 +1465,7 @@ it.each(["zh-cn", "en-us"] as const)("%s SSAS 当前模型卡片展示权威统�
             activeProject: {
                 ...previewProject,
                 connection: { kind: "ssas-xmla", label: "SSAS / XMLA" },
-                summary: { compatibilityLevel: 1600, tableCount: 0, measureCount: 3, reportPageCount: null },
+                summary: { compatibilityLevel: 1600, relationshipCount: 7, roleCount: 0, tableCount: 0, measureCount: 3, reportPageCount: null },
             },
         },
     })

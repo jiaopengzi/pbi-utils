@@ -182,7 +182,22 @@ export class MockSettings {
                         status: "connected",
                         errorCode: null,
                         message: null,
-                        models: [{ name: "示例模型", compatibilityLevel: 1600, tableCount: 6, measureCount: 12 }],
+                        models: [
+                            {
+                                name: "示例模型",
+                                compatibilityLevel: 1600,
+                                tableCount: 6,
+                                measureCount: 12,
+                                summary: {
+                                    compatibilityLevel: 1600,
+                                    tableCount: 6,
+                                    relationshipCount: 5,
+                                    roleCount: 0,
+                                    measureCount: 12,
+                                    reportPageCount: null,
+                                },
+                            },
+                        ],
                     },
                 ],
             })

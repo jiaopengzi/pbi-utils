@@ -69,10 +69,11 @@ const {
         </UiDialog>
         <UiPanel
             ><el-button v-if="!context" :disabled="locked" @click="load"><UiIcon name="refresh-cw" monochrome />{{ t("configuration.reloadModel") }}</el-button>
+            <!-- 仅在顶栏明确接管提示时静默. 独立使用配置区时仍须展示自身回读结果. -->
             <ConfigurationRecovery
                 :context="context"
                 :locked="locked"
-                :active="active"
+                :active="active && !workspaceRecoveryNotices"
                 @complete="finish()"
                 @discard="finish(true)"
                 @dialog="dialog = $event"

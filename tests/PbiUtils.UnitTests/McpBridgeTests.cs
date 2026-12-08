@@ -464,7 +464,42 @@ public sealed class McpBridgeTests : IDisposable
             Assert.Equal(scenario == "unknown" ? "needs_verification" : "not_committed", editReceipt.State);
             Assert.Equal(scenario == "unknown", editReceipt.CommitStarted);
             if (scenario == "unknown")
+            {
                 Assert.Equal("EXECUTION_NEEDS_VERIFICATION", (await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("model.edit", request, default, 1))).Code);
+                var original = journal.List();
+                var input = Json(new { });
+                target.Snapshot = target.Snapshot with { ProjectId = "another" };
+                Assert.Equal("STALE_BASELINE", (await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("model.discard", input, default, 1))).Code);
+                target.Snapshot = target.Snapshot with { ProjectId = "workspace", BaselineId = "observed" };
+                var observed = Assert.IsType<ProjectSnapshot>(await session.InvokeMcpAsync("model.discard", input, default, 1));
+                Assert.Equal("observed", observed.BaselineId);
+                Assert.Equal("before", observed.Model.Tables[0].Description);
+                Assert.True(observed.HasPendingChanges);
+                Assert.Equal("EXECUTION_NEEDS_VERIFICATION", observed.SaveResult!.ErrorCode);
+                Assert.Contains("mcp resolve", observed.SaveResult.Message);
+                await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new
+                {
+                    protocolVersion = 1,
+                    id = "verify",
+                    method = "model.discard",
+                    @params = input,
+                    connectionRevision = 1
+                }));
+                var gui = messages.Last().GetProperty("result");
+                Assert.Equal("observed", gui.GetProperty("baselineId").GetString());
+                Assert.True(gui.GetProperty("hasPendingChanges").GetBoolean());
+                Assert.Contains("mcp executions", gui.GetProperty("saveResult").GetProperty("message").GetString());
+                Assert.True(edits.HasPendingChanges);
+                Assert.Equal(original.ToArray(), new ExecutionJournal(root).List().ToArray());
+                Assert.Equal("EXECUTION_NEEDS_VERIFICATION", Assert.Throws<AppException>(journal.RequireResetSafe).Code);
+                Assert.Equal("EXECUTION_NEEDS_VERIFICATION", (await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("model.edit", request, default, 1))).Code);
+                var pending = Assert.Single(original, item => item.Record.Method == "model.edit");
+                journal.Resolve(pending.Record.ExecutionId, pending.RecordDigest, "verified-not-applied", new string('a', 64));
+                var recovered = Assert.IsType<ProjectSnapshot>(await session.InvokeMcpAsync("model.discard", input, default, 1));
+                Assert.False(recovered.HasPendingChanges);
+                Assert.False(edits.HasPendingChanges);
+                journal.RequireResetSafe();
+            }
         }
         Assert.Equal(1, confirmations);
         Assert.Equal(scenario is "approve" or "unknown" ? 1 : 0, target.Writes);

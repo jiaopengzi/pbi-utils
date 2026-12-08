@@ -127,6 +127,8 @@ export class MockConnections {
             reply({
                 compatibilityLevel: previewProject.model.compatibilityLevel,
                 tableCount: previewProject.model.tables.length,
+                relationshipCount: previewProject.model.relationshipCount,
+                roleCount: previewProject.model.roleCount,
                 measureCount: previewProject.model.measures.length,
                 reportPageCount: null,
             } satisfies Methods["powerbi.serviceModelSummary"]["result"])

@@ -471,6 +471,15 @@ export const hostMessages: Record<string, string> = {
     "模型和文件已保存，Power BI Desktop 已同步；未重新查询数据源。":
         "The model and file were saved and Power BI Desktop synchronized. The data source was not queried again.",
     "模型会话或提交结果待核验, 不得重复保存模型修改": "The model session or commit result needs verification. Do not save the same model changes again.",
+    "原模型身份或完整基线无法核实, 已保留待处理状态": "The original model identity or full baseline could not be verified. The operation remains pending.",
+    "Desktop 模型提交结果未确认, 请重新读取核验; 不得重复提交":
+        "The Desktop model commit is unconfirmed. Reload the model to verify the result. Do not submit again.",
+    "Desktop 无法应用本次修改，事务已回滚。请检查模型约束和对象依赖。":
+        "Desktop could not apply the changes. The transaction was rolled back. Check model constraints and object dependencies.",
+    "请用 pbi-utils mcp executions 查看原回执, 核实结果后用 pbi-utils mcp resolve 登记":
+        "Review the original receipt with pbi-utils mcp executions. Verify the result and record it with pbi-utils mcp resolve.",
+    "已重新读取当前模型，上次提交结果仍待核验。请用 pbi-utils mcp executions 查看回执，核实模型并保存证据后用 pbi-utils mcp resolve 登记，再重新读取。核验前请勿重复提交。":
+        "The model was reloaded, but the previous commit still needs verification. Use pbi-utils mcp executions to review the receipt. Verify the model, save the evidence, record the result with pbi-utils mcp resolve, and reload the model again. Do not resubmit before verification.",
     "模型会话或提交结果待核验, 暂不接受新的修改": "The model session or commit result needs verification. New changes are currently blocked.",
     "上次模型会话或提交结果待核验, 不得重试模型修改; 请先回读核验":
         "The previous model session or commit result needs verification. Do not retry the changes; read back and verify the result first.",

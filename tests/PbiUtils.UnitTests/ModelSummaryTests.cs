@@ -6,6 +6,8 @@
 
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Connections;
+using PbiUtils.Infrastructure.Models;
+using TOM = Microsoft.AnalysisServices.Tabular;
 using System.Text.Json;
 using PbiUtils.Application;
 using Xunit;
@@ -70,13 +72,15 @@ public sealed class ModelSummaryTests
     [InlineData(-1)]
     public void ScanSummaryKeepsActualZeroCountsAndUnknownCapabilities(int compatibilityLevel)
     {
-        var model = new PowerBiModel("扫描模型", compatibilityLevel, 0, 0);
+        var model = new PowerBiModel("扫描模型", compatibilityLevel, 0, 0) { RelationshipCount = 3, RoleCount = 2 };
         var json = JsonSerializer.SerializeToElement(model, JsonSerializerOptions.Web);
         Assert.Equal(compatibilityLevel, json.GetProperty("compatibilityLevel").GetInt32());
         var summary = json.GetProperty("summary");
         Assert.Equal(JsonValueKind.Null, summary.GetProperty("compatibilityLevel").ValueKind);
         Assert.Equal(JsonValueKind.Null, summary.GetProperty("reportPageCount").ValueKind);
         Assert.Equal(0, summary.GetProperty("tableCount").GetInt32());
+        Assert.Equal(3, summary.GetProperty("relationshipCount").GetInt32());
+        Assert.Equal(2, summary.GetProperty("roleCount").GetInt32());
         Assert.Equal(0, summary.GetProperty("measureCount").GetInt32());
     }
 
@@ -89,11 +93,62 @@ public sealed class ModelSummaryTests
         Assert.Equal(2, snapshot.Summary.MeasureCount);
         Assert.Equal(0, refreshed.Summary.MeasureCount);
         var json = JsonSerializer.SerializeToElement(refreshed, JsonSerializerOptions.Web).GetProperty("summary");
-        Assert.Equal(4, json.EnumerateObject().Count());
+        Assert.Equal(6, json.EnumerateObject().Count());
         Assert.Equal(1600, json.GetProperty("compatibilityLevel").GetInt32());
         Assert.Equal(2, json.GetProperty("tableCount").GetInt32());
+        Assert.Equal(0, json.GetProperty("relationshipCount").GetInt32());
+        Assert.Equal(0, json.GetProperty("roleCount").GetInt32());
         Assert.Equal(0, json.GetProperty("measureCount").GetInt32());
         Assert.Equal(JsonValueKind.Null, json.GetProperty("reportPageCount").ValueKind);
+    }
+
+    /// <summary>真实 TOM 映射保留关系端点顺序、停用状态、两种筛选方向及角色的原始行列权限.</summary>
+    [Fact]
+    public void MapsRelationshipsAndExplicitRolePermissions()
+    {
+        using var database = new TOM.Database { Name = "model", CompatibilityLevel = 1606, Model = new TOM.Model() };
+        var sales = new TOM.Table { Name = "Sales detail" };
+        var calendar = new TOM.Table { Name = "日期" };
+        database.Model.Tables.Add(sales);
+        database.Model.Tables.Add(calendar);
+        var source = new TOM.DataColumn { Name = "Order date", DataType = TOM.DataType.DateTime };
+        var target = new TOM.DataColumn { Name = "日期键", DataType = TOM.DataType.DateTime };
+        sales.Columns.Add(source);
+        calendar.Columns.Add(target);
+        database.Model.Relationships.Add(new TOM.SingleColumnRelationship
+        {
+            Name = "order",
+            FromColumn = source,
+            ToColumn = target,
+            IsActive = false,
+            FromCardinality = TOM.RelationshipEndCardinality.Many,
+            ToCardinality = TOM.RelationshipEndCardinality.One,
+            CrossFilteringBehavior = TOM.CrossFilteringBehavior.BothDirections,
+            SecurityFilteringBehavior = TOM.SecurityFilteringBehavior.OneDirection
+        });
+        const string expression = "[日期键] >=\n    dt\"2026-12-09\"";
+        var reader = new TOM.ModelRole { Name = "reader", Description = "按日期读取", ModelPermission = TOM.ModelPermission.Read };
+        database.Model.Roles.Add(reader);
+        database.Model.Roles.Add(new TOM.ModelRole { Name = "empty" });
+        reader.TablePermissions.Add(new TOM.TablePermission { Name = calendar.Name, Table = calendar, FilterExpression = expression });
+        var objects = new TOM.TablePermission { Name = sales.Name, Table = sales };
+        reader.TablePermissions.Add(objects);
+        objects.ColumnPermissions.Add(new TOM.ColumnPermission { Name = source.Name, Column = source, MetadataPermission = TOM.MetadataPermission.None });
+
+        var model = ModelSnapshotMapper.Map(database);
+        var summary = (Snapshot() with { Model = model }).Summary;
+        Assert.Equal(1, summary.RelationshipCount);
+        Assert.Equal(2, summary.RoleCount);
+        Assert.Equal(new RelationshipInfo("order", sales.Name, source.Name, calendar.Name, target.Name, false,
+            "Many", "One", "BothDirections", "OneDirection"), Assert.Single(model.Relationships));
+        Assert.Empty(Assert.Single(model.Roles, role => role.Name == "empty").TablePermissions);
+        var role = Assert.Single(model.Roles, item => item.Name == reader.Name);
+        Assert.Equal(reader.Description, role.Description);
+        Assert.Equal("Read", role.ModelPermission);
+        Assert.Equal(expression, Assert.Single(role.TablePermissions, item => item.Table == calendar.Name).FilterExpression);
+        var permission = Assert.Single(role.TablePermissions, item => item.Table == sales.Name);
+        Assert.Equal("Default", permission.MetadataPermission);
+        Assert.Equal(new ColumnPermissionInfo(source.Name, "None"), Assert.Single(permission.ColumnPermissions));
     }
 
     /// <summary>建立包含隐藏对象的已读取模型快照, 不以对象可见性减少实际数量.</summary>

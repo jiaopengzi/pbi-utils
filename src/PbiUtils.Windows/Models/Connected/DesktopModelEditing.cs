@@ -146,7 +146,8 @@ public sealed partial class ConnectedModelReader
                 var db = DesktopDatabase(server);
                 AssertDesktopBaseline(db, baseline, target);
                 token.ThrowIfCancellationRequested();
-                return new DesktopModelDraft(baseline, db, server, () => server.BeginTransaction(), () => server.RollbackTransaction(),
+                return new DesktopModelDraft(baseline, db, server, () => server.BeginTransaction(),
+                    () => BusinessLog.Run(log, "DesktopModel.RollbackTransaction", () => server.RollbackTransaction()),
                     (edits, committing, committed, ct) => SaveDesktopAsync(baseline, db, server, edits, committing, committed, ct));
             }
             catch { server.Dispose(); throw; }
@@ -226,21 +227,20 @@ public sealed partial class ConnectedModelReader
                 if (hasUdfWrites) RequireDesktopUdfSupport(server, originalCompatibilityLevel, processTarget, 1702);
                 if (assetPlan?.AssetContext is { } configurationAssets) await configurationAssets.Verify(ct);
             }, ct => ReadDesktopAuthorityAsync(target, ct),
-            () => AcquireDesktopCommitLock(server, db), () =>
-            {
-                try
+            () => AcquireDesktopCommitLock(server, db), () => DesktopModelCommit.SubmitTransaction(log, allowUpgrade,
+                () =>
                 {
                     // Model.SaveChanges 不持久化父 Database 的兼容级别; 已批准升档使用原数据库的完整 Update.
                     if (allowUpgrade) db.Update(Microsoft.AnalysisServices.UpdateOptions.ExpandFull, Microsoft.AnalysisServices.UpdateMode.Update);
                     else db.Model.SaveChanges();
+                }, () =>
+                {
+                    // 显式事务内写入失败仍可恢复资产. 最终 Commit 前必须持久化不可重放标记.
+                    assetTransaction?.MarkCommitStarted();
+                    submissionStarted = true;
                     server.CommitTransaction();
                     committed();
-                }
-                catch (Exception)
-                {
-                    throw new AppException("DESKTOP_SAVE_FAILED", "Desktop 模型提交结果未确认, 请重新读取核验; 不得重复提交", 4);
-                }
-            }, ct => ReadAsync(baseline.ProjectPath, ct));
+                }), ct => ReadAsync(baseline.ProjectPath, ct));
             try
             {
                 var result = await transaction.SaveAsync(baseline, () =>
@@ -248,8 +248,6 @@ public sealed partial class ConnectedModelReader
                     assetTransaction?.Apply(token);
                     token.ThrowIfCancellationRequested();
                     committing?.Invoke();
-                    assetTransaction?.MarkCommitStarted();
-                    submissionStarted = true;
                 }, token, allowUpgrade);
                 try
                 {
@@ -272,7 +270,10 @@ public sealed partial class ConnectedModelReader
             {
                 if (!submissionStarted)
                 {
-                    try { assetTransaction?.Rollback(); }
+                    try
+                    {
+                        if (assetTransaction is not null) BusinessLog.Run(log, "DesktopConfigurationAsset.Rollback", assetTransaction.Rollback);
+                    }
                     catch (Exception)
                     {
                         operation.Fail(error);

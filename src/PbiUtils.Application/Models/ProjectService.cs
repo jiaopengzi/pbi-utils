@@ -25,12 +25,28 @@ public sealed record TableInfo(string Name, string? Description, bool IsHidden, 
     ScaffoldCalendarCapability? CalendarCapability = null);
 /// <summary>DAX UDF 完整定义.</summary>
 public sealed record FunctionInfo(string Name, string Expression, string? Description);
+/// <summary>原始关系两端及 TOM 枚举名称, 保留端点顺序以解释基数和筛选方向.</summary>
+public sealed record RelationshipInfo(string Name, string FromTable, string FromColumn, string ToTable, string ToColumn,
+    bool IsActive, string FromCardinality, string ToCardinality, string CrossFilteringBehavior, string SecurityFilteringBehavior);
+/// <summary>角色对单列显式声明的元数据访问权限.</summary>
+public sealed record ColumnPermissionInfo(string Column, string MetadataPermission);
+/// <summary>表的行筛选原文和对象权限, 空筛选不代表没有列权限.</summary>
+public sealed record TablePermissionInfo(string Table, string? FilterExpression, string MetadataPermission,
+    IReadOnlyList<ColumnPermissionInfo> ColumnPermissions);
+/// <summary>模型角色定义和显式权限, 不收集成员身份或推断最终用户的有效权限.</summary>
+public sealed record RoleInfo(string Name, string? Description, string ModelPermission, IReadOnlyList<TablePermissionInfo> TablePermissions);
 /// <summary>模型元数据快照; 辅助表占用仅列出与固定目录同名的表和命名表达式, 不暴露查询或连接正文.</summary>
 public sealed record ModelInfo(string Name, int CompatibilityLevel, string Culture, IReadOnlyList<TableInfo> Tables,
-    IReadOnlyList<MeasureInfo> Measures, IReadOnlyList<FunctionInfo> Functions, int RelationshipCount, int RoleCount,
+    IReadOnlyList<MeasureInfo> Measures, IReadOnlyList<FunctionInfo> Functions, int? RelationshipCount, int? RoleCount,
     ScaffoldPeriodOptions? Periods = null, TemplateMeasureConfiguration? TemplateMeasureConfiguration = null,
     IReadOnlyList<string>? ExistingAuxiliaryIds = null)
 {
+    /// <summary>只读关系明细. 架构来源未提供时集合为空且对应计数为 null.</summary>
+    public IReadOnlyList<RelationshipInfo> Relationships { get; init; } = [];
+
+    /// <summary>只读角色明细. 架构来源未提供时集合为空且对应计数为 null.</summary>
+    public IReadOnlyList<RoleInfo> Roles { get; init; } = [];
+
     /// <summary>当前模型中的配置表角色, 仅用于识别生成的查值公式, 不提供文件能力.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? TemplateConfigTable { get; init; }

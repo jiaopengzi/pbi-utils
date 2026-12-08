@@ -4,7 +4,9 @@
 
 ## 入口与所有权
 
-- 访问真实用户回执的验收须跨进程串行: CLI 测试的 `CLI User Data` 集合与独立 MCP smoke 共用 `scripts/tests/AcceptanceUserDataLease.cs` 测试租约. PowerShell 通过 `AcceptanceUserDataLease.ps1` 取得租约并在子进程排空/回执清理之后 finally 释放. 新的同类脚本沿用该入口; 子产品进程不重复申请, `mcp-write-positive.ps1` 由其 CLI 测试集合持有, 避免父子等待. 此锁只协调测试, 不替代产品并发保护, 不控制用户手动启动的程序; 超时明确失败, 不删除产品锁或清空回执.
+- CLI 进程测试使用真实 apphost、Host 和业务服务。测试项目在自己的 `obj` 下单独编译 Infrastructure，只把用户目录来源替换为 [测试适配器](../../../../tests/PbiUtils.Cli.Tests/ProcessProfile/RuntimeEnvironment.UserData.cs)，并将该程序集放入测试输出。[CliProcessProfile](../../../../tests/PbiUtils.Cli.Tests/CliProcessProfile.cs) 为本轮创建临时目录，验证适配器后让子进程继承。缺失测试目录或加载了正式适配器时测试须失败。后台排空且回执安全后才清理本轮目录。正式构建仍固定使用 Windows UserProfile，无运行时目录开关。不要将测试输出用于发布或真实模型验收。
+- `mcp-write-positive.ps1` 调用隔离的单元和 CLI 测试。使用 `-NoBuild` 前须用相同配置重新构建匹配当前源码的测试项目。新增测试须将账本、计划、事务及清理路径全部绑定到夹具或本轮测试目录，禁止为测试删除或核销真实用户回执。
+- 使用正式发布包的独立 MCP smoke 仍访问真实用户数据。此类验收须跨进程串行，PowerShell 通过 `scripts/tests/AcceptanceUserDataLease.ps1` 取得租约并在子进程排空和回执清理之后于 finally 释放。`CLI User Data` 测试集合也持有相同租约，子产品进程和 `mcp-write-positive.ps1` 外层不重复申请。租约只协调测试，不替代产品并发保护，也不控制用户手动启动的程序。超时明确失败，不删除产品锁或清空回执。
 
 - `src/PbiUtils.Cli/Mcp/` 以 `pbi-utils.exe mcp serve` 托管官方 C# MCP SDK 的 stdio 服务. 产品运行无需 Node 或开发 SDK, 不新增 HTTP 端口/系统常驻服务, 不自动修改第三方客户端配置.
 - 单次业务命令使用 `--json` 返回一个完整文档. 帮助和版本元命令优先, 输出文本. 显式 desktop session 每个请求即时返回一行 JSON, 首错退出, EOF 排空; MCP stdout 则只承载协议帧, 日志和诊断不得混入. 版本由中央配置与锁文件读取, 不手写旧协议实现或擅自扩大依赖升级.

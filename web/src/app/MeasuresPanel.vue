@@ -72,7 +72,6 @@ const { width, resizing, minWidth, maxWidth, startResize, autoFit, onKeydown } =
 useMessageNotices("measures-panel", () => [
     readOnly.value && !!current.value && !current.value.expression && { key: "dax-unavailable", message: t("model.daxUnavailable") },
     !!error.value && { key: "error", message: error.value, type: "error" },
-    !!(props.project.hasPendingChanges || props.project.saveResult?.errorCode) && { key: "pending", message: t("model.pendingSave") },
 ])
 </script>
 <template>

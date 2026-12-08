@@ -63,6 +63,10 @@ public sealed class PowerBiSchemaTests
         Assert.Null(snapshot.Connection.InstanceId);
         Assert.Equal(1606, snapshot.Summary.CompatibilityLevel);
         Assert.Null(snapshot.Summary.ReportPageCount);
+        Assert.Null(snapshot.Summary.RelationshipCount);
+        Assert.Null(snapshot.Summary.RoleCount);
+        Assert.Empty(snapshot.Model.Relationships);
+        Assert.Empty(snapshot.Model.Roles);
         Assert.Equal(1, snapshot.Summary.TableCount);
         Assert.Equal(1, snapshot.Summary.MeasureCount);
         Assert.Equal("Service sales", snapshot.Model.Name);

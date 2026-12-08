@@ -5,6 +5,7 @@
 // Description : 真实人工 CLI 账本查询和核销参数边界, 不创建或核销用户执行记录.
 
 using System.Text.Json;
+using PbiUtils.Infrastructure.Execution;
 using Xunit;
 
 namespace PbiUtils.Cli.Tests;
@@ -13,6 +14,21 @@ namespace PbiUtils.Cli.Tests;
 [Collection("CLI User Data")]
 public sealed class McpJournalCliTests
 {
+    /// <summary>真实 CLI 和独立后台必须读到本轮隔离回执, 不能因进程边界切回实际用户目录.</summary>
+    [Fact]
+    public async Task HostReadsOnlyTheTestProfileJournal()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var journal = new ExecutionJournal(CliProcessProfile.Root);
+        using (var execution = journal.Prepare(id, "model.edit", JsonSerializer.SerializeToElement(new { }), "application"))
+            execution.Finish(false, "INVALID_ARGUMENT");
+        var (code, output, _) = await CliTests.Run(CliTests.Executable, "mcp", "executions", "--json");
+        Assert.Equal(0, code);
+        using var document = JsonDocument.Parse(output);
+        var records = document.RootElement.GetProperty("data").GetProperty("executions").EnumerateArray();
+        Assert.Contains(records, item => item.GetProperty("record").GetProperty("executionId").GetString() == id);
+    }
+
     /// <summary>人工查询保留常规 CLI 单文档 JSON 契约, 不进入 stdio MCP 协议.</summary>
     [Fact]
     public async Task ExecutionsUsesNormalCliJsonEnvelope()

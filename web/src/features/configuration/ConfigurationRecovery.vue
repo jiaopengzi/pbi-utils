@@ -11,12 +11,12 @@ import { ElMessageBox } from "element-plus"
 import type { ConfigurationContext } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
-import { configurationRecoveryKey } from "./saveStatus"
+import { modelRecoveryMessage } from "./saveStatus"
 import { modelReadIdentity } from "@/features/model/modelTarget"
 import { hasPendingModelUpdate, isConnectedDesktopProject, requiresModelVerification } from "@/bridge/modelAccess"
 const props = withDefaults(defineProps<{ context?: ConfigurationContext; locked: boolean; active?: boolean }>(), { active: true })
 const emit = defineEmits<{ complete: []; discard: []; dialog: [value: boolean] }>()
-const { t, hostText } = useI18n()
+const { t } = useI18n()
 const pending = computed(() => hasPendingModelUpdate(props.context?.project))
 const unknown = computed(() => requiresModelVerification(props.context?.project))
 const connectedDesktop = computed(() => isConnectedDesktopProject(props.context?.project))
@@ -25,10 +25,7 @@ useMessageNotices(
     () => [
         pending.value && {
             key: `${props.context?.targetId}:recovery`,
-            message:
-                unknown.value && !props.context?.project.saveResult?.errorCode
-                    ? t(configurationRecoveryKey(props.context?.project))
-                    : hostText(props.context?.project.saveResult?.message) || t(configurationRecoveryKey(props.context?.project)),
+            message: modelRecoveryMessage(props.context?.project),
         },
     ],
     { ready: () => props.active !== false },

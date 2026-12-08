@@ -30,8 +30,9 @@ it("架构只读模型明确显示未提供范围, 隐藏空 DAX 与零角色/�
         .findAll('[role="tab"]')
         .find((tab) => tab.text() === "表格模型")!
         .trigger("click")
-    expect(wrapper.text()).toContain("未提供关系与角色信息")
-    expect(wrapper.text()).not.toContain("0 个角色")
+    expect(wrapper.text()).toContain("未提供关系信息")
+    expect(wrapper.text()).toContain("未提供角色信息")
+    expect(wrapper.findComponent(CodeBlock).exists()).toBe(false)
     await wrapper
         .findAll('[role="tab"]')
         .find((tab) => tab.text() === "UDF")!

@@ -31,6 +31,9 @@ const props = defineProps<{
     project: ProjectSnapshot
     bridge: BridgeClient
     initialTab?: string
+    navigationId?: number
+    /** 顶栏持有恢复提示时, 配置区只维护恢复操作和独立异常. */
+    workspaceRecoveryNotices?: boolean
     editSession?: ModelEditSession
     externalEditor?: boolean
     /** 应用持有编辑器时, 将辅助表放入其下方的实际 DOM 容器. */
@@ -98,12 +101,9 @@ watch(
     (state) => emit("editor-state", state),
     { immediate: true, flush: "sync" },
 )
-watch(
-    () => props.initialTab,
-    (value) => {
-        if (value) tab.value = tabs.value.some(([key]) => key === value) ? value : "measures"
-    },
-)
+watch([() => props.initialTab, () => props.navigationId], ([value]) => {
+    if (value) tab.value = tabs.value.some(([key]) => key === value) ? value : "measures"
+})
 watch(
     () => props.project.baselineId,
     () => {
@@ -142,6 +142,7 @@ watch(
     <Teleport :to="auxiliaryOutlet ?? 'body'" :disabled="tab !== 'tables' || !auxiliaryOutlet">
         <ConfigurationPanel
             v-if="!readOnly"
+            :workspace-recovery-notices="workspaceRecoveryNotices"
             v-show="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
             :project="project"
             :bridge="bridge"

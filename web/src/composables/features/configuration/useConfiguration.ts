@@ -15,7 +15,7 @@ import { configurationRequest, sectionEnabled, type ConfigurationOperation, type
 import { sameConfigurationTarget, saveStateKey } from "@/features/configuration/context"
 import { canApplyPeriods, deselectedPeriodNames } from "@/features/configuration/periodSelections"
 import { isTemplateMeasureDraftStale, selectTemplateMeasureMode } from "@/features/configuration/templateMeasureDraft"
-import { configurationRecoveryKey } from "@/features/configuration/saveStatus"
+import { modelRecoveryMessage } from "@/features/configuration/saveStatus"
 import { scaffoldValidationKey, scaffoldValidationPrefixKey } from "@/features/scaffold/validationContext"
 import { auxiliaryTableRequest } from "@/features/scaffold/auxiliaryTables"
 import { auxiliaryTableIssue, validateConfiguration, type ScaffoldValidationIssue } from "@/features/scaffold/validation"
@@ -25,7 +25,14 @@ import { sameModelTarget } from "@/features/model/modelTarget"
 import { useConfigurationTarget } from "./useConfigurationTarget"
 import { useConfigurationFeedback } from "./useConfigurationFeedback"
 
-export type ConfigurationProps = { bridge: BridgeClient; project: ProjectSnapshot; section: ConfigurationSection; active: boolean; externalLocked?: boolean }
+export type ConfigurationProps = {
+    bridge: BridgeClient
+    project: ProjectSnapshot
+    section: ConfigurationSection
+    active: boolean
+    externalLocked?: boolean
+    workspaceRecoveryNotices?: boolean
+}
 export type ConfigurationEmit = {
     (event: "busy", ...args: [value: boolean]): void
     (event: "updated", ...args: [value: ProjectSnapshot]): void
@@ -85,7 +92,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     const visibleError = computed(() => {
         const message = hostText(error.value)
         const project = context.value?.project
-        const recovery = hasPendingModelUpdate(project) ? hostText(project?.saveResult?.message) || t(configurationRecoveryKey(project)) : ""
+        const recovery = hasPendingModelUpdate(project) ? modelRecoveryMessage(project) : ""
         return message === recovery ? "" : message
     })
     /** 核验该段的开启状态与写入条件. UDF 直接使用步骤提供的目录有效性, 模型回读不重置目录校验.
@@ -384,7 +391,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             emit("updated", value.project)
             await nextTick()
             const partial = hasPendingModelUpdate(value.project)
-            if (partial) error.value = hostText(value.project.saveResult?.message) || t(configurationRecoveryKey(value.project))
+            if (partial) error.value = modelRecoveryMessage(value.project)
             else if (isModelUpdateComplete(value.project)) {
                 showApplied(operation, current, value, request)
             }
@@ -430,7 +437,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             if (!sameConfigurationTarget(current, value)) throw new BridgeError("STALE_CONFIGURATION_TARGET", t("configuration.measureTargetChanged"))
             bind(value)
             emit("updated", value.project)
-            if (hasPendingModelUpdate(value.project)) error.value = hostText(value.project.saveResult?.message) || t(configurationRecoveryKey(value.project))
+            if (hasPendingModelUpdate(value.project)) error.value = modelRecoveryMessage(value.project)
             else {
                 showRecovered(current, value, discard, measureRecovery)
             }

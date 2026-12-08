@@ -126,7 +126,7 @@ it.each(["zh-cn", "en-us"] as const)("%s 连接页连接后移除重复信息模
     expect(wrapper.find(".stats-grid").exists()).toBe(false)
     expect(wrapper.find(".recent-files-panel").exists()).toBe(true)
     const current = wrapper.get(".instance-card.is-current")
-    expect(current.findAll(".instance-stat")).toHaveLength(4)
+    expect(current.findAll(".instance-stat")).toHaveLength(6)
     expect(current.get(".instance-connect-button").text()).toBe(locale === "zh-cn" ? "查看模型" : "View model")
     const connectionsBefore = calls.mock.calls.filter(([message]) =>
         /^(project\.open|project\.connectLocal|project\.connectRemote|project\.connectService)$/.test((message as { method: string }).method),

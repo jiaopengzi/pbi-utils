@@ -698,7 +698,11 @@
       "readOnly": true,
       "category": "prerequisite-rejected",
       "arguments": {
-        "parameters": {}
+        "parameters": {},
+        "read": {
+          "section": "roles",
+          "includeExpressions": true
+        }
       },
       "errorCode": "PROJECT_NOT_SELECTED",
       "fields": [],

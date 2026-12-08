@@ -12,7 +12,7 @@ import { ElMessageBox, type MessageBoxData } from "element-plus"
 import { BridgeClient, type ProjectSnapshot } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
-import { setLocale } from "@/i18n"
+import { hostText, setLocale } from "@/i18n"
 import App from "@/app/App.vue"
 import ModelPanel from "@/app/ModelPanel.vue"
 import ModelEditPanel from "@/app/ModelEditPanel.vue"
@@ -216,6 +216,64 @@ it.each(["original", "differentModel", "resolved"])("Desktop 恢复确认遇到 
         wrapper.unmount()
         request.mockRestore()
         confirm.mockRestore()
+        vi.unstubAllGlobals()
+    }
+})
+
+it("待核验仅由工作区提示, 切换表格、度量值与语言不重放, 新核销指引持续可查", async () => {
+    vi.stubGlobal("chrome", { webview: new MockTransport() })
+    const notices = vi.spyOn(messages, "showMessage")
+    const wrapper = mount(App)
+    try {
+        await flushPromises()
+        const project: ProjectSnapshot = {
+            ...structuredClone(previewProject),
+            projectPath: "model://desktop-pending",
+            connection: { kind: "desktop", label: "Power BI Desktop" },
+        }
+        wrapper.findComponent(PowerBiPanel).vm.$emit("connected", project)
+        await flushPromises()
+        const panel = wrapper.getComponent(ModelPanel)
+        const message = "模型会话或提交结果待核验, 不得重复保存模型修改"
+        const result = { modelSaved: false, fileSaved: false, desktopSynchronized: false, errorCode: "EXECUTION_NEEDS_VERIFICATION", message }
+        const pending = { ...project, hasPendingChanges: true, saveResult: result }
+        panel.vm.$emit("updated", pending)
+        await flushPromises()
+        /** 逐次等待页签切换和配置加载完成, 模拟用户在同一模型内往返. */
+        const switchTab = async (tab: string) => {
+            await panel
+                .findAll('[role="tab"]')
+                .find((item) => item.text() === tab)!
+                .trigger("click")
+            await flushPromises()
+        }
+        await switchTab("表格模型")
+        await switchTab("度量值")
+        await switchTab("表格模型")
+        panel.vm.$emit("updated", structuredClone(pending))
+        await flushPromises()
+        expect(notices.mock.calls.filter(([text]) => text === message)).toHaveLength(1)
+        expect(notices.mock.calls.flat().join(" ")).not.toMatch(/重试保存|放弃修改/)
+        const guidance =
+            "已重新读取当前模型，上次提交结果仍待核验。请用 pbi-utils mcp executions 查看回执，核实模型并保存证据后用 pbi-utils mcp resolve 登记，再重新读取。核验前请勿重复提交。"
+        panel.vm.$emit("updated", { ...pending, saveResult: { ...result, message: guidance } })
+        await flushPromises()
+        expect(wrapper.get(".header-actions span[role=status][aria-label]").attributes("aria-label")).toContain(guidance)
+        setLocale("en-us")
+        await flushPromises()
+        expect(wrapper.get(".header-actions span[role=status][aria-label]").attributes("aria-label")).toContain("Use pbi-utils mcp executions")
+        expect(notices.mock.calls.filter(([text]) => text.includes("mcp resolve"))).toHaveLength(1)
+        expect(wrapper.get(".header-actions").text()).toContain("Reload model")
+        expect(wrapper.get(".header-actions").text()).not.toMatch(/Retry save|Discard changes/)
+        expect(hostText("Desktop 无法应用本次修改，事务已回滚。请检查模型约束和对象依赖。")).toContain("transaction was rolled back")
+        panel.vm.$emit("updated", project)
+        await flushPromises()
+        expect(wrapper.find(".header-actions span[role=status][aria-label]").exists()).toBe(false)
+        expect(notices.mock.calls.filter(([text]) => text.includes("mcp resolve"))).toHaveLength(1)
+    } finally {
+        wrapper.unmount()
+        notices.mockRestore()
+        setLocale("zh-cn")
         vi.unstubAllGlobals()
     }
 })

@@ -21,6 +21,42 @@ namespace PbiUtils.Desktop.Tests;
 
 public sealed class DesktopModelDraftLifecycleTests
 {
+    /// <summary>只有最终提交尚未调用且事务和会话均已确认清理, 才允许下一轮编辑.</summary>
+    [Theory]
+    [InlineData(false, 0, 0, false)]
+    [InlineData(false, 1, 0, true)]
+    [InlineData(false, 0, 1, true)]
+    [InlineData(true, 0, 0, true)]
+    public async Task SubmissionFailureKeepsOnlyUncertainOutcomesPending(bool atCommit, int rollbackFailures, int disposeFailures, bool pending)
+    {
+        var commits = 0;
+        using var fixture = new Fixture
+        {
+            RollbackFailures = rollbackFailures,
+            DisposeFailures = disposeFailures,
+            BeforeCommit = () =>
+            {
+                DesktopModelCommit.SubmitTransaction(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, false,
+                    () => { if (!atCommit) throw new IOException("private model text"); },
+                    () => { commits++; throw new IOException("private commit text"); });
+                return Task.CompletedTask;
+            }
+        };
+        await using var edits = new ModelEditService(fixture, fixture);
+        edits.Select(fixture.Current);
+        var originalDescription = fixture.Current.Model.Tables.Single().Description;
+        await edits.StageAsync(new("table.set", "Dates", "description", "prepared"), default);
+        var error = await Assert.ThrowsAsync<AppException>(() => edits.SaveAsync(default));
+        Assert.Equal(pending ? "DESKTOP_SAVE_FAILED" : "DESKTOP_SAVE_ROLLED_BACK", error.Code);
+        Assert.DoesNotContain("private", error.Message);
+        Assert.Equal(pending, edits.HasPendingChanges);
+        Assert.Equal(atCommit ? 1 : 0, commits);
+        Assert.Equal(1, fixture.Rollbacks);
+        Assert.Equal(1, fixture.Disposals);
+        Assert.Equal(originalDescription, fixture.Current.Model.Tables.Single().Description);
+        if (pending) await edits.DiscardAsync(default);
+    }
+
     /// <summary>已提交后首次连接释放失败, 权威重读重试清理即可恢复, 不再次提交或回滚.</summary>
     [Fact]
     public async Task CommittedSessionCleanupCanRecoverWithoutReplayingSave()

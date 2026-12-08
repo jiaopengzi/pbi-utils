@@ -192,8 +192,13 @@ export class MockWorkspace {
                     const next = structuredClone(this.currentProject)
                     next.model.tables = next.model.tables.filter((table) => !names.has(table.name.toLowerCase()))
                     next.model.measures = next.model.measures.filter((measure) => !names.has(measure.table.toLowerCase()))
-                    // 展示夹具不含关系端点; 只有明确删除全部表时把模拟关系数清零, 不编造部分清理数量.
-                    if (!next.model.tables.length) next.model.relationshipCount = 0
+                    next.model.relationships = next.model.relationships.filter(
+                        (item) => !names.has(item.fromTable.toLowerCase()) && !names.has(item.toTable.toLowerCase()),
+                    )
+                    next.model.relationshipCount = next.model.relationships.length
+                    for (const role of next.model.roles) {
+                        role.tablePermissions = role.tablePermissions.filter((item) => !names.has(item.table.toLowerCase()))
+                    }
                     this.currentProject = next
                 }
                 if (params.operation === "measure.batch") {

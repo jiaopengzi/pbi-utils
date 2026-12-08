@@ -38,7 +38,7 @@ it("同名实例关闭后无需点击刷新并保留当前连接", async () => {
                 compatibilityLevel: 1600,
                 measureCount: 0,
                 tableCount: 1,
-                summary: { compatibilityLevel: 1600, measureCount: 0, tableCount: 1, reportPageCount: processId * 3 },
+                summary: { compatibilityLevel: 1600, relationshipCount: 7, roleCount: 0, measureCount: 0, tableCount: 1, reportPageCount: processId * 3 },
             },
         ],
     }))
@@ -206,7 +206,9 @@ it("单行实例保留模型统计与行首连接入口, 刷新能进入空态",
     const wrapper = mount(PowerBiPanel, { props: { bridge } })
     await flushPromises()
     expect(wrapper.text()).toContain("示例报表 (模拟数据)")
-    expect(wrapper.get('[data-stat="compatibilityLevel"] dt').text()).toBe("兼容级别")
+    expect(wrapper.findAll(".instance-stat dt").map((cell) => cell.text())).toEqual(["兼容级别", "表", "关系", "角色", "度量值", "报表页面"])
+    expect(wrapper.get('[data-stat="relationshipCount"] dd').text()).toBe("5")
+    expect(wrapper.get('[data-stat="roleCount"] dd').text()).toBe("0")
     expect(wrapper.get('[data-stat="compatibilityLevel"] dd').text()).toBe("1600")
     expect(wrapper.get('[data-stat="tableCount"]').text()).toContain("6")
     expect(wrapper.get('[data-stat="measureCount"]').text()).toContain("12")
@@ -581,7 +583,7 @@ it.each(["zh-cn", "en-us"] as const)("%s 当前模型统计覆盖旧扫描, 未�
                             compatibilityLevel: 1702,
                             tableCount: 0,
                             measureCount: 0,
-                            summary: { compatibilityLevel: 1702, tableCount: 0, measureCount: null, reportPageCount: null },
+                            summary: { compatibilityLevel: 1702, relationshipCount: 7, roleCount: 0, tableCount: 0, measureCount: null, reportPageCount: null },
                         },
                     ],
                 },
@@ -591,7 +593,7 @@ it.each(["zh-cn", "en-us"] as const)("%s 当前模型统计覆盖旧扫描, 未�
     const activeProject: ProjectSnapshot = {
         ...previewProject,
         connection: { kind: "desktop", label: "Power BI Desktop", instanceId: "desktop-current" },
-        summary: { compatibilityLevel: 1702, tableCount: 17, measureCount: 23, reportPageCount: 9 },
+        summary: { compatibilityLevel: 1702, relationshipCount: 7, roleCount: 0, tableCount: 17, measureCount: 23, reportPageCount: 9 },
     }
     const wrapper = mount(PowerBiPanel, { props: { bridge, activeProject } })
     await flushPromises()
@@ -751,7 +753,7 @@ it.each([
         ? {
               ...previewProject,
               connection: { kind: "desktop", label: "Power BI Desktop", instanceId: "desktop-multiple" },
-              summary: { compatibilityLevel: 1702, tableCount: 17, measureCount: 23, reportPageCount: 9 },
+              summary: { compatibilityLevel: 1702, relationshipCount: 7, roleCount: 0, tableCount: 17, measureCount: 23, reportPageCount: 9 },
           }
         : undefined
     const wrapper = mount(PowerBiPanel, { props: { bridge, activeProject } })
@@ -759,7 +761,7 @@ it.each([
     expect(wrapper.findAll(".instance-card")).toHaveLength(1)
     const card = wrapper.get(".instance-card")
     const values = card.findAll(".instance-stat dd").map((value) => value.text())
-    expect(values).toEqual(current ? ["1702", "17", "23", "9"] : ["-", "-", "-", "0"])
+    expect(values).toEqual(current ? ["1702", "17", "7", "0", "23", "9"] : ["-", "-", "-", "-", "-", "0"])
     expect(card.text()).not.toContain("不可擅自绑定的模型甲")
     expect(card.text()).not.toContain("不可擅自绑定的模型乙")
     expect(card.get("button").attributes("disabled") !== undefined).toBe(!current)

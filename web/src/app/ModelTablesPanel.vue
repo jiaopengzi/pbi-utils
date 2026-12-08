@@ -11,6 +11,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
 import ModelTableDetails from "./ModelTableDetails.vue"
+import ModelSecurityAndRelationships from "./ModelSecurityAndRelationships.vue"
 import ModelTableExportToolbar from "./ModelTableExportToolbar.vue"
 import { useModelTableExport, type ModelTableExportProps } from "@/composables/app/useModelTableExport"
 import type { ProjectSnapshot } from "@/bridge/client"
@@ -191,9 +192,8 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
             :description="t(project.model.tables.length ? 'model.tableSearchEmpty' : 'model.exportNoTables')"
             :image-size="64"
         />
-        <p v-if="project.connection?.isLimited">{{ t("model.relationsUnavailable") }}</p>
-        <p v-else>{{ t("model.relationCounts", { relationships: project.model.relationshipCount, roles: project.model.roleCount }) }}</p>
     </UiPanel>
+    <ModelSecurityAndRelationships :model="project.model" :limited="project.connection?.isLimited" />
 </template>
 <style scoped lang="scss">
 .model-tables-panel {

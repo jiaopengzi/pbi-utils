@@ -388,8 +388,9 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
         }
         catch (Exception error)
         {
-            // SDK 提交已经开始但没有确定结果, 保留核验状态; 所有入口均不得重放草稿.
-            if (commitStarted) requiresVerification = true;
+            // 只有原事务未进入最终提交且已确认回滚的 Desktop 操作, 才可按未提交释放. 其余提交异常不得重放.
+            var rolledBack = selected?.Connection?.Kind == "desktop" && error is AppException { Code: "DESKTOP_SAVE_ROLLED_BACK" };
+            if (commitStarted && !rolledBack) requiresVerification = true;
             else if (selected?.Connection?.Kind == "desktop")
             {
                 // 连接模型执行即时操作, 未提交的原会话不作为待保存业务状态; 用户可修改输入后重新提交.
@@ -399,16 +400,49 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             throw;
         }
     }
+    /// <summary>未核销期间仅从原目标回读, 不接纳新基线、不释放本地待核验状态、不推断原提交结果.</summary>
+    /// <param name="workspaceId">持有回执租约的宿主核对过的目标身份.</param>
+    /// <param name="token">等待编辑门闩和权威读取的取消信号.</param>
+    /// <returns>带有待核验标记和人工核销指引的当前权威模型.</returns>
+    /// <exception cref="AppException">未持有原待处理目标、身份变化或权威读取失败.</exception>
+    public Task<ProjectSnapshot> VerifyPendingAsync(string workspaceId, CancellationToken token) => RunAsync("ModelEdit.VerifyPending", async () =>
+    {
+        if (selected?.ProjectId != workspaceId || !HasPendingChanges)
+            throw new AppException("EXECUTION_NEEDS_VERIFICATION", "请用 pbi-utils mcp executions 查看原回执, 核实结果后用 pbi-utils mcp resolve 登记", 3);
+        var fresh = await ReadOriginalTargetAsync(token);
+        // 已确认的部分保存阶段必须保留. 提交抛异常时 selected 仍可能带有上一次保存结果, 不能移作本次证据.
+        var facts = requiresVerification ? null : selected.SaveResult;
+        return fresh with
+        {
+            HasPendingChanges = true,
+            SaveResult = new(facts?.ModelSaved == true, facts?.FileSaved == true, facts?.DesktopSynchronized == true,
+                "已重新读取当前模型，上次提交结果仍待核验。请用 pbi-utils mcp executions 查看回执，核实模型并保存证据后用 pbi-utils mcp resolve 登记，再重新读取。核验前请勿重复提交。",
+                "EXECUTION_NEEDS_VERIFICATION")
+        };
+    }, token);
+
     /// <summary>明确放弃后回读当前源; 回读失败保留草稿.</summary>
     public Task<ProjectSnapshot> DiscardAsync(CancellationToken token) => RunAsync("ModelEdit.Discard", async () =>
     {
-        var baseline = selected ?? throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
-        var fresh = await reader.ReadAsync(baseline.ProjectPath, token);
-        token.ThrowIfCancellationRequested();
+        var fresh = await ReadOriginalTargetAsync(token);
         if (draft is not null) await ReleaseDraftAsync(draft, null);
         draft = null; selected = fresh; requiresVerification = false; configurationBeforeSave = null;
         return fresh;
     }, token);
+    /// <summary>在编辑门闩内重新读取同一目标, 允许提交或外部修改改变完整定义基线.</summary>
+    /// <param name="token">读取及接收结果前的取消信号.</param>
+    /// <returns>原目标独立读取的快照, 不使用本地草稿.</returns>
+    /// <exception cref="AppException">未选择、目标已变化或未取得完整基线时不接收结果.</exception>
+    private async Task<ProjectSnapshot> ReadOriginalTargetAsync(CancellationToken token)
+    {
+        var baseline = selected ?? throw new AppException("PROJECT_NOT_SELECTED", "请先连接模型", 3);
+        var fresh = await reader.ReadAsync(baseline.ProjectPath, token);
+        token.ThrowIfCancellationRequested();
+        if (fresh.ProjectPath != baseline.ProjectPath || fresh.ProjectId != baseline.ProjectId
+            || !ModelConnectionInfo.SameTarget(fresh.Connection, baseline.Connection) || string.IsNullOrWhiteSpace(fresh.BaselineId))
+            throw new AppException("STALE_BASELINE", "原模型身份或完整基线无法核实, 已保留待处理状态", 3);
+        return fresh;
+    }
     /// <summary>结束当前候选且保留业务首错; 未确认释放仍由本服务拥有, 只允许回读或关闭重试清理.</summary>
     /// <param name="owned">门闩内唯一拥有的候选或操作会话, 失败后不可复用为新草稿.</param>
     /// <param name="primary">正在传播的业务或取消异常; 清理失败只附加安全事实, 不替换首错.</param>

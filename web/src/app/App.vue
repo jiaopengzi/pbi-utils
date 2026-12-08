@@ -7,7 +7,10 @@
 -->
 <!-- 导航只管理显示状态; 业务读取由共享 C# 服务完成. -->
 <script setup lang="ts">
-import { useTemplateRef } from "vue"
+import { computed, useTemplateRef } from "vue"
+import { hasPendingModelUpdate } from "@/bridge/modelAccess"
+import { modelRecoveryMessage } from "@/features/configuration/saveStatus"
+import { modelReadIdentity } from "@/features/model/modelTarget"
 import UiDialog from "@/ui/UiDialog.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
@@ -92,14 +95,19 @@ const productUpdates = useProductUpdates(
     () => bridge.value,
     () => !initializing.value,
 )
+// 由当前权威快照统一提示恢复状态. 切换编辑页或语言不重复弹出, 顶栏仍可查看完整指引.
+const recoveryMessage = computed(() => (hasPendingModelUpdate(project.value) ? modelRecoveryMessage(project.value) : ""))
+const recoveryLabel = computed(() =>
+    needsVerification.value ? t("app.verify") : project.value?.saveResult?.errorCode ? t("app.savePending") : t("app.unsaved"),
+)
 useMessageNotices("application-workspace", () => [
     !!error.value && { key: "error", message: error.value, type: "error" },
     !!saveMessage.value && { key: "save", message: saveMessage.value },
-    connectedDesktop.value &&
-        needsVerification.value &&
-        !project.value?.saveResult?.errorCode && {
-            key: "verification",
-            message: t("configuration.verification"),
+    project.value &&
+        !!recoveryMessage.value && {
+            key: "recovery",
+            message: recoveryMessage.value,
+            identity: modelReadIdentity(project.value),
         },
 ])
 </script>
@@ -164,9 +172,18 @@ useMessageNotices("application-workspace", () => [
                         <span class="project-name" :title="project?.projectPath">{{ projectName }}</span>
                         <el-tag :type="project ? 'primary' : 'info'">{{ connectionLabel }}</el-tag>
                         <el-tag v-if="saveReminder" type="warning" role="status">{{ t("app.saveDesktopFile") }}</el-tag>
-                        <el-tag v-if="pendingChanges" type="warning">{{
-                            needsVerification ? t("app.verify") : project?.saveResult?.errorCode ? t("app.savePending") : t("app.unsaved")
-                        }}</el-tag>
+                        <el-tooltip
+                            v-if="pendingChanges"
+                            :content="recoveryMessage"
+                            :disabled="!recoveryMessage"
+                            placement="bottom"
+                            effect="light"
+                            popper-class="model-recovery-tip"
+                        >
+                            <span role="status" :tabindex="recoveryMessage ? 0 : undefined" :aria-label="[recoveryLabel, recoveryMessage].join(' ').trim()">
+                                <el-tag type="warning">{{ recoveryLabel }}</el-tag>
+                            </span>
+                        </el-tooltip>
                         <template v-if="page !== 'udf'">
                             <el-button
                                 v-if="!connectedDesktop && writable && pendingChanges"
@@ -248,7 +265,9 @@ useMessageNotices("application-workspace", () => [
                         v-else-if="page === 'model' && project && bridge"
                         :key="`model:${project.projectId}`"
                         :initial-tab="targetTab"
+                        :navigation-id="navigationId"
                         :project="project"
+                        workspace-recovery-notices
                         :bridge="bridge"
                         external-editor
                         :auxiliary-outlet="auxiliaryOutlet"

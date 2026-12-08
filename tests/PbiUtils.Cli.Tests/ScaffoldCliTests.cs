@@ -183,7 +183,7 @@ public sealed class ScaffoldCliTests : IDisposable
     /// <summary>只删除输出身份匹配本测试根的回执及测试独占临时目录.</summary>
     public void Dispose()
     {
-        var plans = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".pbi-utils", "scaffold", "plans");
+        var plans = Path.Combine(CliProcessProfile.Root, "scaffold", "plans");
         foreach (var digest in digests)
         {
             var receipt = Path.Combine(plans, digest + ".json");

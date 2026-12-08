@@ -218,7 +218,8 @@ public sealed class PowerBiSchemaReader(Func<IPowerBiSchemaSession>? createSessi
             DaxName(Value(r, "MEASUREGROUP_NAME")), MeasureName(r), Value(r, "EXPRESSION"),
             Value(r, "DESCRIPTION"), Value(r, "DEFAULT_FORMAT_STRING"), Value(r, "MEASURE_DISPLAY_FOLDER"), Value(r, "MEASURE_IS_VISIBLE").Equals("False", StringComparison.OrdinalIgnoreCase)))
             .Where(m => m.Name.Length > 0).DistinctBy(m => (m.Table, m.Name)).ToArray();
-        return new(name, 0, "", tables, values, [], 0, 0);
+        // 当前架构行集没有关系或角色定义, 未读取与已核实为空分别表示.
+        return new(name, 0, "", tables, values, [], null, null);
     }
     /// <summary>从括号标识提取名称, 保留名称中转义的右括号和特殊字符.</summary>
     private static string DaxName(string value) => value.StartsWith('[') && value.EndsWith(']') ? value[1..^1].Replace("]]", "]", StringComparison.Ordinal) : value;

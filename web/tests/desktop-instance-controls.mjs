@@ -155,7 +155,7 @@ async function verifyLayout(page, root, locale, name) {
     assert.deepEqual(await root.locator('[data-stat="compatibilityLevel"] dd').allTextContents(), ["1600", "1600"])
     assert.equal(await root.getByRole("button", { name: locale === "zh-cn" ? "检查 UDF 能力" : "Check UDF capabilities", exact: true }).count(), 0)
     assert.doesNotMatch(await root.locator(".instance-card").first().innerText(), /可连接 · 读写|Available · Read\/write/)
-    assert.equal(await root.locator(".instance-stat").count(), 8)
+    assert.equal(await root.locator(".instance-stat").count(), 12)
     await assertInlineConnections(page)
     await page.screenshot({ path: evidence + `${locale}-${name}.png` })
     rows.push({ locale, scenario: name, status: "PASS", geometry: value })

@@ -27,6 +27,7 @@ const catalog = computed(() => [
     ["new", "new", t("app.new"), t("app.newDesc"), "folder"],
     ["sample", "", t("app.sample"), t("app.sampleDesc"), "flask-conical"],
     ["model", "measures", t("app.measures"), t("app.measuresDesc"), "database"],
+    ["model", "tables", t("app.tables"), t("app.tablesDesc"), "database"],
     ["model", "templates", t("scaffold.measures"), t("app.templatesDesc"), "braces"],
     ["model", "time", t("scaffold.calendar"), t("app.calendarDesc"), "calendar-days"],
     ["model", "udf", t("app.udf"), t("configuration.applyUdfs"), "braces"],

@@ -23,6 +23,9 @@ internal static class DesktopCommands
         pbi-utils desktop session [--allow-write] [--json]
         session 每行读取一个 {"name":"业务名","arguments":{}} 并立即输出该次结果. 首次失败即停止, EOF 退出.
         单次 run 各有独立连接. 连续的连接/读取/应用或预览/提交在同一 session 中执行.
+        离线 model inspect 返回关系和角色权限明细. 已连接会话可按下列方式分页读取, 角色筛选表达式需显式请求.
+        {"name":"desktop_project_inspect","arguments":{"parameters":{},"read":{"section":"relationships"}}}
+        {"name":"desktop_project_inspect","arguments":{"parameters":{},"read":{"section":"roles","includeExpressions":true}}}
         随包文档目录可离线读取; 使用 desktop list desktop_documentation_query 查看筛选与分页选项.
         desktop_documentation_export 需要 --allow-write. 导出参数示例:
         {"name":"desktop_documentation_export","arguments":{"parameters":{"outputPath":"C:\\Docs","allowOverwrite":false}}}
