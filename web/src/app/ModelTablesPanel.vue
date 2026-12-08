@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import UiDialog from "@/ui/UiDialog.vue"
+import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
@@ -108,8 +109,10 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
             </template>
             <template #footer><el-button @click="deletion.closeDependencies">{{ t("app.closeLoss") }}</el-button></template>
         </UiDialog>
-        <div class="tables-heading">
-            <h2>{{ t("model.tableCount", { count: project.model.tables.length }) }}</h2>
+        <UiDisclosure>
+            <template #summary>
+                <h2>{{ t("model.tableCount", { count: project.model.tables.length }) }}</h2>
+            </template>
             <div class="tables-actions">
                 <el-button v-if="deletion.writable.value" class="table-edit-button" :disabled="locked" @click="perform(() => emit('edit'))">{{
                     t("model.editCurrent")
@@ -118,106 +121,108 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                     <UiIcon name="refresh-cw" monochrome />{{ t("model.statisticsRefresh") }}
                 </el-button>
             </div>
-        </div>
-        <ModelTableExportToolbar
-            v-model:format="format"
-            v-model:include-log="includeLog"
-            v-model:scope="scope"
-            v-model:row-limit="rowLimit"
-            :locked="locked"
-            :busy="busy"
-            :export-available="exportAvailable"
-            :valid-limit="validLimit"
-            :location="locations.location.value"
-            :opening="locations.opening.value"
-            @export="perform(exportTables)"
-            @open-directory="perform(locations.open)"
-        />
-        <div class="table-search-toolbar">
-            <el-input v-model="query" clearable :disabled="locked" :aria-label="t('model.tableSearch')" :placeholder="t('model.tableSearch')" />
-            <span class="table-selection-count">{{ t("model.exportSelectedCount", { count: selectedTables.length }) }}</span>
-            <el-button
-                v-if="deletion.writable.value"
-                class="table-delete-button"
-                type="danger"
-                text
-                :disabled="locked || !selectedTables.length"
-                :loading="deletion.busy.value && !deletion.removingLocalDates.value"
-                :class="{ 'operation-lock': locked && selectedTables.length > 0 }"
-                @click="perform(deletion.deleteSelected)"
-            >
-                <UiIcon name="trash-2" monochrome />{{ t("model.deleteSelectedTables") }}
-            </el-button>
-            <el-button
-                v-if="deletion.showLocalDates.value"
-                class="local-date-delete-button"
-                type="danger"
-                text
-                :disabled="locked || !deletion.canRemoveLocalDates.value"
-                :loading="deletion.busy.value && deletion.removingLocalDates.value"
-                :class="{ 'operation-lock': locked && deletion.canRemoveLocalDates.value }"
-                @click="perform(deletion.removeLocalDates)"
-            >
-                <UiIcon name="trash-2" monochrome />{{ t("model.removeLocalDateTables") }}
-            </el-button>
-        </div>
-        <p class="table-search-summary" role="status">
-            {{
-                t("model.tableSearchSummary", {
-                    visible: visibleTables.length,
-                    total: project.model.tables.length,
-                    selected: selectedTables.length,
-                    hidden: hiddenSelected,
-                })
-            }}
-        </p>
-        <div class="table-list-head">
-            <el-checkbox
-                :model-value="allSelected"
-                :indeterminate="indeterminate"
-                :disabled="locked || !visibleEligible.length"
-                :aria-label="t(query.trim() ? 'model.tableSelectVisible' : deletion.writable.value ? 'model.tableDeleteSelectAll' : 'model.exportSelectAll')"
-                @update:model-value="!locked && selectAll(Boolean($event), visibleEligible)"
+            <ModelTableExportToolbar
+                v-model:format="format"
+                v-model:include-log="includeLog"
+                v-model:scope="scope"
+                v-model:row-limit="rowLimit"
+                :locked="locked"
+                :busy="busy"
+                :export-available="exportAvailable"
+                :valid-limit="validLimit"
+                :location="locations.location.value"
+                :opening="locations.opening.value"
+                @export="perform(exportTables)"
+                @open-directory="perform(locations.open)"
             />
-            <div class="table-title">
-                <span>{{ t("model.tableName") }}</span><span>{{ t("model.rowCount") }}</span><span>{{ t("model.storageSize") }}</span
-                ><span>{{ t("model.fieldCount") }}</span>
+            <div class="table-search-toolbar">
+                <el-input v-model="query" clearable :disabled="locked" :aria-label="t('model.tableSearch')" :placeholder="t('model.tableSearch')" />
+                <span class="table-selection-count">{{ t("model.exportSelectedCount", { count: selectedTables.length }) }}</span>
+                <el-button
+                    v-if="deletion.writable.value"
+                    class="table-delete-button"
+                    type="danger"
+                    text
+                    :disabled="locked || !selectedTables.length"
+                    :loading="deletion.busy.value && !deletion.removingLocalDates.value"
+                    :class="{ 'operation-lock': locked && selectedTables.length > 0 }"
+                    @click="perform(deletion.deleteSelected)"
+                >
+                    <UiIcon name="trash-2" monochrome />{{ t("model.deleteSelectedTables") }}
+                </el-button>
+                <el-button
+                    v-if="deletion.showLocalDates.value"
+                    class="local-date-delete-button"
+                    type="danger"
+                    text
+                    :disabled="locked || !deletion.canRemoveLocalDates.value"
+                    :loading="deletion.busy.value && deletion.removingLocalDates.value"
+                    :class="{ 'operation-lock': locked && deletion.canRemoveLocalDates.value }"
+                    @click="perform(deletion.removeLocalDates)"
+                >
+                    <UiIcon name="trash-2" monochrome />{{ t("model.removeLocalDateTables") }}
+                </el-button>
             </div>
-        </div>
-        <div v-for="table in visibleTables" :key="table.name" class="model-table-entry">
-            <el-checkbox
-                class="table-selection"
-                :model-value="selected.includes(table.name)"
-                :disabled="locked || !!selectionUnavailable(table)"
-                :aria-label="t('model.exportSelectTable', { table: table.name })"
-                :title="selectionUnavailable(table) ? t(selectionUnavailable(table)) : undefined"
-                @update:model-value="!locked && selectTable(table, Boolean($event))"
+            <p class="table-search-summary" role="status">
+                {{
+                    t("model.tableSearchSummary", {
+                        visible: visibleTables.length,
+                        total: project.model.tables.length,
+                        selected: selectedTables.length,
+                        hidden: hiddenSelected,
+                    })
+                }}
+            </p>
+            <div class="table-list-head">
+                <el-checkbox
+                    :model-value="allSelected"
+                    :indeterminate="indeterminate"
+                    :disabled="locked || !visibleEligible.length"
+                    :aria-label="
+                        t(query.trim() ? 'model.tableSelectVisible' : deletion.writable.value ? 'model.tableDeleteSelectAll' : 'model.exportSelectAll')
+                    "
+                    @update:model-value="!locked && selectAll(Boolean($event), visibleEligible)"
+                />
+                <div class="table-title">
+                    <span>{{ t("model.tableName") }}</span><span>{{ t("model.rowCount") }}</span><span>{{ t("model.storageSize") }}</span
+                    ><span>{{ t("model.fieldCount") }}</span>
+                </div>
+            </div>
+            <div v-for="table in visibleTables" :key="table.name" class="model-table-entry">
+                <el-checkbox
+                    class="table-selection"
+                    :model-value="selected.includes(table.name)"
+                    :disabled="locked || !!selectionUnavailable(table)"
+                    :aria-label="t('model.exportSelectTable', { table: table.name })"
+                    :title="selectionUnavailable(table) ? t(selectionUnavailable(table)) : undefined"
+                    @update:model-value="!locked && selectTable(table, Boolean($event))"
+                />
+                <el-collapse
+                    ><el-collapse-item :name="table.name">
+                        <template #title
+                            ><div class="table-title">
+                                <span class="table-name"><UiSearchHighlight :text="table.name" :query="query" /></span
+                                ><span :title="statistics.countKind(table.name) === 'query' ? t('model.queryRowCount') : undefined">{{
+                                    statistics.rowCount(table.name)
+                                }}</span
+                                ><span>{{ statistics.size(table.name) }}</span><span>{{ fieldCount(table) }}</span>
+                            </div></template
+                        >
+                        <ModelTableDetails
+                            :table="table"
+                            :limited="!!project.connection?.isLimited"
+                            :row-count="statistics.rowCount(table.name)"
+                            :storage-size="statistics.size(table.name)"
+                            :count-kind="statistics.countKind(table.name)"
+                        /> </el-collapse-item
+                ></el-collapse>
+            </div>
+            <el-empty
+                v-if="!visibleTables.length"
+                :description="t(project.model.tables.length ? 'model.tableSearchEmpty' : 'model.exportNoTables')"
+                :image-size="64"
             />
-            <el-collapse
-                ><el-collapse-item :name="table.name">
-                    <template #title
-                        ><div class="table-title">
-                            <span class="table-name"><UiSearchHighlight :text="table.name" :query="query" /></span
-                            ><span :title="statistics.countKind(table.name) === 'query' ? t('model.queryRowCount') : undefined">{{
-                                statistics.rowCount(table.name)
-                            }}</span
-                            ><span>{{ statistics.size(table.name) }}</span><span>{{ fieldCount(table) }}</span>
-                        </div></template
-                    >
-                    <ModelTableDetails
-                        :table="table"
-                        :limited="!!project.connection?.isLimited"
-                        :row-count="statistics.rowCount(table.name)"
-                        :storage-size="statistics.size(table.name)"
-                        :count-kind="statistics.countKind(table.name)"
-                    /> </el-collapse-item
-            ></el-collapse>
-        </div>
-        <el-empty
-            v-if="!visibleTables.length"
-            :description="t(project.model.tables.length ? 'model.tableSearchEmpty' : 'model.exportNoTables')"
-            :image-size="64"
-        />
+        </UiDisclosure>
     </UiPanel>
     <ModelSecurityAndRelationships :model="project.model" :limited="project.connection?.isLimited" />
 </template>
@@ -247,21 +252,13 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
     font-size: 12px;
     margin: 12px 0;
 }
-.tables-heading {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 16px 24px;
-    margin-bottom: 16px;
-    h2 {
-        margin: 0 0 8px;
-    }
-}
 .tables-actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 12px;
     align-items: center;
+    margin-block: 16px;
     :deep(.el-button + .el-button) {
         margin-left: 0;
     }

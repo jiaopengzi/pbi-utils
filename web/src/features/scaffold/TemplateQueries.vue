@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, provide, ref, useId, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback } from "@/composables/ui/useFeedback"
+import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import CodeEditor from "../code/CodeEditor.vue"
 import ScaffoldField from "./ScaffoldField.vue"
@@ -124,12 +125,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <details class="template-queries" :open="expanded" @toggle="toggleDetails">
-        <summary :id="`${prefix}-title`" @click="(disabled || !!issue) && $event.preventDefault()">
+    <UiDisclosure
+        class="template-queries"
+        :open="expanded"
+        :summary-id="`${prefix}-title`"
+        @toggle="toggleDetails"
+        @summary-click="(disabled || !!issue) && $event.preventDefault()"
+    >
+        <template #summary>
             {{ t("scaffold.queryTitle") }}
             <span class="muted">{{ t("scaffold.helperSelection", { count: selected.length }) }}</span>
             <span v-if="issue" class="template-query-issue">{{ t("scaffold.helperFixErrors") }}</span>
-        </summary>
+        </template>
         <p class="muted">{{ t("scaffold.queryHint") }}</p>
         <slot name="hint" />
         <div class="template-query-toolbar">
@@ -217,24 +224,17 @@ onBeforeUnmount(() => {
                 />
             </div>
         </article>
-    </details>
+    </UiDisclosure>
 </template>
 
 <style scoped lang="scss">
 .template-queries {
-    min-width: 0;
     margin-top: 24px;
-    summary {
-        cursor: pointer;
-        font-weight: 600;
+    > :deep(summary) {
         padding-block: 10px;
         span {
             margin-left: 12px;
             font-weight: 400;
-        }
-        &:focus-visible {
-            outline: 2px solid var(--el-color-primary);
-            outline-offset: 4px;
         }
     }
 }

@@ -9,6 +9,7 @@
 import { computed } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
+import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import ModelRolesPanel from "./ModelRolesPanel.vue"
 
@@ -39,39 +40,50 @@ function cardinality(value: string): string {
 </script>
 <template>
     <UiPanel class="relationships-panel">
-        <h2>{{ t("powerbi.relationships") }} ({{ relationshipCount ?? t("powerbi.unknown") }})</h2>
-        <p v-if="relationshipCount === null">{{ t("model.relationshipsUnavailable") }}</p>
-        <p v-else-if="!model.relationships.length">{{ t("model.noRelationships") }}</p>
-        <div v-else class="relationship-scroll">
-            <table :aria-label="t('powerbi.relationships')">
-                <thead>
-                    <tr>
-                        <th scope="col" class="endpoint">{{ t("model.fromField") }}</th>
-                        <th scope="col">{{ t("model.crossFilter") }}</th>
-                        <th scope="col" class="endpoint">{{ t("model.toField") }}</th>
-                        <th scope="col">{{ t("model.cardinality") }}</th>
-                        <th scope="col">{{ t("model.relationState") }}</th>
-                        <th scope="col" class="relationship-name">{{ t("model.relationName") }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="row in model.relationships" :key="row.name">
-                        <td class="endpoint"><strong>{{ row.fromTable }}</strong>[{{ row.fromColumn }}]</td>
-                        <td>{{ label(row.crossFilteringBehavior) }}</td>
-                        <td class="endpoint"><strong>{{ row.toTable }}</strong>[{{ row.toColumn }}]</td>
-                        <td>{{ cardinality(row.fromCardinality) }}:{{ cardinality(row.toCardinality) }}</td>
-                        <td>
-                            <el-tag :type="row.isActive ? 'success' : 'info'" size="small">{{ t(row.isActive ? "model.active" : "model.inactive") }}</el-tag>
-                        </td>
-                        <td class="relationship-name">{{ row.name }}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <UiDisclosure>
+            <template #summary>
+                <h2>{{ t("powerbi.relationships") }} ({{ relationshipCount ?? t("powerbi.unknown") }})</h2>
+            </template>
+            <div class="relationship-details">
+                <p v-if="relationshipCount === null">{{ t("model.relationshipsUnavailable") }}</p>
+                <p v-else-if="!model.relationships.length">{{ t("model.noRelationships") }}</p>
+                <div v-else class="relationship-scroll">
+                    <table :aria-label="t('powerbi.relationships')">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="endpoint">{{ t("model.fromField") }}</th>
+                                <th scope="col">{{ t("model.crossFilter") }}</th>
+                                <th scope="col" class="endpoint">{{ t("model.toField") }}</th>
+                                <th scope="col">{{ t("model.cardinality") }}</th>
+                                <th scope="col">{{ t("model.relationState") }}</th>
+                                <th scope="col" class="relationship-name">{{ t("model.relationName") }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in model.relationships" :key="row.name">
+                                <td class="endpoint"><strong>{{ row.fromTable }}</strong>[{{ row.fromColumn }}]</td>
+                                <td>{{ label(row.crossFilteringBehavior) }}</td>
+                                <td class="endpoint"><strong>{{ row.toTable }}</strong>[{{ row.toColumn }}]</td>
+                                <td>{{ cardinality(row.fromCardinality) }}:{{ cardinality(row.toCardinality) }}</td>
+                                <td>
+                                    <el-tag :type="row.isActive ? 'success' : 'info'" size="small">{{
+                                        t(row.isActive ? "model.active" : "model.inactive")
+                                    }}</el-tag>
+                                </td>
+                                <td class="relationship-name">{{ row.name }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </UiDisclosure>
     </UiPanel>
     <ModelRolesPanel :count="roleCount" :roles="model.roles" />
 </template>
 <style scoped lang="scss">
+.relationship-details {
+    margin-top: 16px;
+}
 .relationship-scroll {
     overflow: auto;
 }

@@ -82,7 +82,7 @@ it("按角色分组多张表, 省略默认权限并保留非默认权限和 DAX 
     const model = { ...previewProject.model, roleCount: 2, roles }
     const wrapper = mount(ModelSecurityAndRelationships, { props: { model } })
     try {
-        const groups = wrapper.findAll("details")
+        const groups = wrapper.findAll<HTMLDetailsElement>("details.role-group")
         expect(groups.map((group) => group.element.open)).toEqual([false, false])
         expect(groups[0]!.get("summary").text()).toContain("区域主管")
         expect(groups[0]!.get("summary").text()).toContain("3 张表")
@@ -106,7 +106,7 @@ it("按角色分组多张表, 省略默认权限并保留非默认权限和 DAX 
         expect(groups[1]!.get("summary").text()).toContain("Model permission · Administrator")
         expect(rows[0]!.get("code").element.textContent).toBe(filterExpression)
         await wrapper.setProps({ model: { ...model, roleCount: 1, roles: roles.slice(1) } })
-        expect(wrapper.get("details").element.open).toBe(true)
+        expect(wrapper.get<HTMLDetailsElement>("details.role-group").element.open).toBe(true)
         await wrapper.setProps({ model: { ...model, roleCount: 0, roles: [] } })
         expect(wrapper.text()).toContain("This model has no roles.")
         expect(wrapper.text()).not.toContain("区域主管")

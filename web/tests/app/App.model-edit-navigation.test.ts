@@ -16,6 +16,7 @@ import UiSettingsPanel from "@/app/UiSettingsPanel.vue"
 import { BridgeClient, type ProjectSnapshot } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
+import { selectTable } from "./ModelTablesPanel.support"
 
 afterEach(() => {
     vi.restoreAllMocks()
@@ -99,6 +100,51 @@ it("表格页将辅助表置于当前模型编辑器之后, 页签往返保持�
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
         expectHelpersAfterEditor()
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("从最近记录连接 Desktop 后四个分区各自折叠, 重新展开保留表格搜索和勾选", async () => {
+    vi.stubGlobal("chrome", { webview: new MockTransport() })
+    const wrapper = mount(App, { attachTo: document.body })
+    try {
+        await flushPromises()
+        await wrapper.get(".desktop-file-button").trigger("click")
+        await flushPromises()
+        await wrapper.get('nav button[aria-label="连接"]').trigger("click")
+        await flushPromises()
+        await wrapper.get(".recent-project-open").trigger("click")
+        await flushPromises()
+        expect(wrapper.getComponent(ModelPanel).props("project").connection?.kind).toBe("desktop")
+        await wrapper.get("#tab-tables").trigger("click")
+        await flushPromises()
+
+        const tables = wrapper.get<HTMLDetailsElement>(".model-tables-panel details")
+        const relationships = wrapper.get<HTMLDetailsElement>(".relationships-panel details")
+        const roles = wrapper.get<HTMLDetailsElement>(".roles-panel details")
+        const auxiliary = wrapper.get<HTMLDetailsElement>(".template-queries")
+        const disclosures = [tables, relationships, roles, auxiliary]
+        const openSections = () => disclosures.map(({ element }) => element.open)
+        expect(openSections()).toEqual([false, false, false, false])
+
+        tables.get("summary").element.click()
+        const search = tables.get<HTMLInputElement>('input[placeholder="搜索表格"]')
+        await search.setValue("销")
+        await selectTable(wrapper, "销售")
+        expect(openSections()).toEqual([true, false, false, false])
+
+        tables.get("summary").element.click()
+        relationships.get("summary").element.click()
+        expect(openSections()).toEqual([false, true, false, false])
+        roles.get("summary").element.click()
+        auxiliary.get("summary").element.click()
+        expect(openSections()).toEqual([false, true, true, true])
+
+        tables.get("summary").element.click()
+        expect(openSections()).toEqual([true, true, true, true])
+        expect(search.element.value).toBe("销")
+        expect(tables.get<HTMLInputElement>('[aria-label="选择表 销售"] input').element.checked).toBe(true)
     } finally {
         wrapper.unmount()
     }

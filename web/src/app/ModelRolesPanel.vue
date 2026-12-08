@@ -9,6 +9,7 @@
 import type { ProjectSnapshot } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
 import CodeBlock from "@/features/code/CodeBlock.vue"
+import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 
 /** count 为当前角色总数, null 表示来源未提供角色数据; roles 为当前模型的只读快照. */
@@ -33,56 +34,65 @@ function permissionLabel(value: string, labels: ReadonlyMap<string, string>): st
 </script>
 <template>
     <UiPanel class="roles-panel">
-        <h2>{{ t("powerbi.roles") }} ({{ count ?? t("powerbi.unknown") }})</h2>
-        <p v-if="count === null">{{ t("model.rolesUnavailable") }}</p>
-        <p v-else-if="!roles.length">{{ t("model.noRoles") }}</p>
-        <template v-else>
-            <details v-for="role in roles" :key="role.name" class="role-group" :open="roles.length === 1">
-                <summary class="role-summary">
-                    <span class="role-title">
-                        <strong>{{ role.name }}</strong>
-                        <span v-if="role.modelPermission !== 'Read'" class="permission-label">
-                            {{ t("model.modelPermission") }} · {{ permissionLabel(role.modelPermission, modelPermissions) }}
-                        </span>
-                    </span>
-                    <span v-if="role.tablePermissions.length" class="role-table-count">
-                        {{ t("model.roleTableCount", { count: role.tablePermissions.length }) }}
-                    </span>
-                </summary>
-                <p v-if="role.description" class="role-description">{{ role.description }}</p>
-                <p v-if="!role.tablePermissions.length" class="role-empty">{{ t("model.noTablePermissions") }}</p>
-                <ul v-else class="role-table-list">
-                    <li v-for="permission in role.tablePermissions" :key="permission.table" class="role-table-row">
-                        <div class="role-table-name">
-                            <strong>{{ permission.table }}</strong>
-                            <span v-if="permission.metadataPermission !== 'Default'" class="permission-label">
-                                {{
-                                    permission.metadataPermission === "None"
-                                        ? t("model.roleMetadataRestricted")
-                                        : `${t("model.metadataPermission")} · ${permission.metadataPermission || t("powerbi.unknown")}`
-                                }}
+        <UiDisclosure>
+            <template #summary>
+                <h2>{{ t("powerbi.roles") }} ({{ count ?? t("powerbi.unknown") }})</h2>
+            </template>
+            <div class="role-details">
+                <p v-if="count === null">{{ t("model.rolesUnavailable") }}</p>
+                <p v-else-if="!roles.length">{{ t("model.noRoles") }}</p>
+                <template v-else>
+                    <details v-for="role in roles" :key="role.name" class="role-group" :open="roles.length === 1">
+                        <summary class="role-summary">
+                            <span class="role-title">
+                                <strong>{{ role.name }}</strong>
+                                <span v-if="role.modelPermission !== 'Read'" class="permission-label">
+                                    {{ t("model.modelPermission") }} · {{ permissionLabel(role.modelPermission, modelPermissions) }}
+                                </span>
                             </span>
-                        </div>
-                        <div class="role-table-details">
-                            <CodeBlock v-if="permission.filterExpression" :code="permission.filterExpression" language="dax" compact />
-                            <span v-else class="no-row-filter">{{ t("model.roleNoRowFilter") }}</span>
-                            <div v-if="permission.columnPermissions.length" class="column-permissions">
-                                <span>{{ t("model.roleColumnPermissions") }}</span>
-                                <dl>
-                                    <div v-for="column in permission.columnPermissions" :key="column.column" class="permission-label">
-                                        <dt>{{ column.column }}</dt>
-                                        <dd>{{ permissionLabel(column.metadataPermission, columnPermissions) }}</dd>
+                            <span v-if="role.tablePermissions.length" class="role-table-count">
+                                {{ t("model.roleTableCount", { count: role.tablePermissions.length }) }}
+                            </span>
+                        </summary>
+                        <p v-if="role.description" class="role-description">{{ role.description }}</p>
+                        <p v-if="!role.tablePermissions.length" class="role-empty">{{ t("model.noTablePermissions") }}</p>
+                        <ul v-else class="role-table-list">
+                            <li v-for="permission in role.tablePermissions" :key="permission.table" class="role-table-row">
+                                <div class="role-table-name">
+                                    <strong>{{ permission.table }}</strong>
+                                    <span v-if="permission.metadataPermission !== 'Default'" class="permission-label">
+                                        {{
+                                            permission.metadataPermission === "None"
+                                                ? t("model.roleMetadataRestricted")
+                                                : `${t("model.metadataPermission")} · ${permission.metadataPermission || t("powerbi.unknown")}`
+                                        }}
+                                    </span>
+                                </div>
+                                <div class="role-table-details">
+                                    <CodeBlock v-if="permission.filterExpression" :code="permission.filterExpression" language="dax" compact />
+                                    <span v-else class="no-row-filter">{{ t("model.roleNoRowFilter") }}</span>
+                                    <div v-if="permission.columnPermissions.length" class="column-permissions">
+                                        <span>{{ t("model.roleColumnPermissions") }}</span>
+                                        <dl>
+                                            <div v-for="column in permission.columnPermissions" :key="column.column" class="permission-label">
+                                                <dt>{{ column.column }}</dt>
+                                                <dd>{{ permissionLabel(column.metadataPermission, columnPermissions) }}</dd>
+                                            </div>
+                                        </dl>
                                     </div>
-                                </dl>
-                            </div>
-                        </div>
-                    </li>
-                </ul>
-            </details>
-        </template>
+                                </div>
+                            </li>
+                        </ul>
+                    </details>
+                </template>
+            </div>
+        </UiDisclosure>
     </UiPanel>
 </template>
 <style scoped lang="scss">
+.role-details {
+    margin-top: 16px;
+}
 p,
 ul,
 dl,

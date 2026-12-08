@@ -54,7 +54,8 @@ it("英文模型表格与 UDF 显示计数和能力限制, 模型对象与函数
     const wrapper = mount(ModelPanel, { props: { bridge, project, initialTab: "tables" } })
     try {
         await flushPromises()
-        expect(wrapper.text()).toContain("1 tables")
+        const tableSummary = wrapper.get(".model-tables-panel summary")
+        expect(tableSummary.text()).toBe("Tables (1)")
         expect(wrapper.findAll(".table-list-head .table-title span").map((cell) => cell.text())).toEqual(["Table", "Rows", "Size", "Columns"])
         const tableHeader = wrapper.get(".el-collapse-item__header")
         expect(tableHeader.findAll(".table-title span").map((cell) => cell.text())).toEqual(["销售", "-", "-", "1"])
@@ -69,6 +70,7 @@ it("英文模型表格与 UDF 显示计数和能力限制, 模型对象与函数
         expect(wrapper.findAll(".table-metadata dt").map((cell) => cell.text())).toEqual(["Columns", "Rows", "Size", "Partition type"])
         setLocale("zh-cn")
         await flushPromises()
+        expect(tableSummary.text()).toBe("表（1）")
         expect(wrapper.findAll(".table-list-head .table-title span").map((cell) => cell.text())).toEqual(["表", "行数", "大小", "列数"])
         expect(wrapper.get(".table-metadata").attributes("aria-label")).toBe("表元信息")
         expect(tableHeader.attributes("aria-expanded")).toBe("true")
