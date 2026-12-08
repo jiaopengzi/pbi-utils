@@ -32,9 +32,9 @@ function label(value: string): string {
     return key ? t(key) : value || t("powerbi.unknown")
 }
 
-/** 将关系单端基数转成 1 或 N, 未识别值原样展示. */
+/** 将关系单端基数转成 Power BI 使用的 1 或 *, 未识别值原样展示. */
 function cardinality(value: string): string {
-    return value === "One" ? "1" : value === "Many" ? "N" : value || t("powerbi.unknown")
+    return value === "One" ? "1" : value === "Many" ? "*" : value || t("powerbi.unknown")
 }
 </script>
 <template>
@@ -51,7 +51,6 @@ function cardinality(value: string): string {
                         <th scope="col" class="endpoint">{{ t("model.toField") }}</th>
                         <th scope="col">{{ t("model.cardinality") }}</th>
                         <th scope="col">{{ t("model.relationState") }}</th>
-                        <th scope="col">{{ t("model.securityFilter") }}</th>
                         <th scope="col" class="relationship-name">{{ t("model.relationName") }}</th>
                     </tr>
                 </thead>
@@ -64,7 +63,6 @@ function cardinality(value: string): string {
                         <td>
                             <el-tag :type="row.isActive ? 'success' : 'info'" size="small">{{ t(row.isActive ? "model.active" : "model.inactive") }}</el-tag>
                         </td>
-                        <td>{{ label(row.securityFilteringBehavior) }}</td>
                         <td class="relationship-name">{{ row.name }}</td>
                     </tr>
                 </tbody>

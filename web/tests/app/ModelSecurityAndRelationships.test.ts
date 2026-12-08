@@ -12,7 +12,7 @@ import ModelSecurityAndRelationships from "@/app/ModelSecurityAndRelationships.v
 import { previewProject } from "@/bridge/preview"
 import { setLocale } from "@/i18n"
 
-it("按 From、To 顺序展示基数, 单向筛选从 To 指向 From, 安全筛选与交叉筛选独立", async () => {
+it("基数按 From、To 顺序以 1 和 * 展示, 关系表仅显示交叉筛选方向", async () => {
     const first = {
         name: "订单日期",
         fromTable: "订单",
@@ -34,18 +34,21 @@ it("按 From、To 顺序展示基数, 单向筛选从 To 指向 From, 安全筛�
         crossFilteringBehavior: "BothDirections",
         securityFilteringBehavior: "OneDirection",
     }
-    const model = { ...previewProject.model, relationshipCount: 2, relationships: [first, second] }
+    const relationships = [first, second, { ...first, name: "多对多", toCardinality: "Many" }, { ...second, name: "一对一", toCardinality: "One" }]
+    const model = { ...previewProject.model, relationshipCount: relationships.length, relationships }
     const wrapper = mount(ModelSecurityAndRelationships, { props: { model } })
     try {
+        const headers = wrapper.findAll("thead th")
         const rows = wrapper.findAll("tbody tr")
-        expect(rows[0]!.findAll("td").map((cell) => cell.text())).toEqual(["订单[日期]", "← 单向", "日历[日期键]", "N:1", "已启用", "无", "订单日期"])
-        expect(rows[1]!.findAll("td").map((cell) => cell.text())).toEqual(["订单[日期]", "↔ 双向", "日历[日期键]", "1:N", "未启用", "← 单向", "历史关系"])
+        expect(headers.map((cell) => cell.text())).toEqual(["源字段", "交叉筛选方向", "目标字段", "基数", "状态", "关系名称"])
+        expect(rows[0]!.findAll("td").map((cell) => cell.text())).toEqual(["订单[日期]", "← 单向", "日历[日期键]", "*:1", "已启用", "订单日期"])
+        expect(rows[1]!.findAll("td").map((cell) => cell.text())).toEqual(["订单[日期]", "↔ 双向", "日历[日期键]", "1:*", "未启用", "历史关系"])
+        expect(rows.map((row) => row.findAll("td")[3]!.text())).toEqual(["*:1", "1:*", "*:*", "1:1"])
         setLocale("en-us")
         await nextTick()
         expect(wrapper.get("table").attributes("aria-label")).toBe("Relationships")
-        expect(rows[1]!.text()).toContain("Inactive")
-        expect(rows[1]!.text()).toContain("← Single")
-        expect(rows[1]!.text()).toContain("历史关系")
+        expect(headers.map((cell) => cell.text())).toEqual(["From field", "Cross-filter direction", "To field", "Cardinality", "State", "Relationship name"])
+        expect(rows[1]!.findAll("td").map((cell) => cell.text())).toEqual(["订单[日期]", "↔ Both", "日历[日期键]", "1:*", "Inactive", "历史关系"])
     } finally {
         wrapper.unmount()
     }
