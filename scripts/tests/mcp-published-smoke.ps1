@@ -115,6 +115,15 @@ try {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
     if ($names -contains 'desktop_documentation_refresh') { throw 'MCP 发布包仍公开已移除的文档在线更新工具' }
+    $edit = @($tools.tools | Where-Object name -CEQ 'desktop_model_edit')[0]
+    $editFields = $edit.inputSchema.properties.parameters.properties
+    $inspect = @($tools.tools | Where-Object name -CEQ 'desktop_project_inspect')[0]
+    if ($edit.annotations.readOnlyHint -or $editFields.operation.enum -cnotcontains 'table.removeLocalDateTables' -or
+        $inspect.inputSchema.properties.read.properties.section.description -cnotmatch 'localDateReport' -or
+        $inspect.inputSchema.properties.read.properties.section.description -cnotmatch 'localDateVariationTable' -or
+        $editFields.operation.description -cnotmatch 'localDateVariationTable' -or
+        $editFields.operation.description -notmatch 'inactive' -or $edit.description -notmatch 'desktop_project_inspect' -or
+        $editFields.confirm.type -cne 'boolean') { throw 'MCP 发布包未声明冗余日期表的关系保护、检查入口及删除确认' }
     $null = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_refresh'; arguments = @{} } -ExpectedProtocolError -32602
     # 隔离只读发现与设置写授权, 不依赖真实外网或打开浏览器.
     $docPage = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_query'; arguments = @{ parameters = @{ language = 'm'; view = 'alpha'; group = '#'; limit = 1 } } }

@@ -10,12 +10,17 @@ import { hasPendingModelUpdate, isConnectedDesktopProject, isReadOnlyProject } f
 import { sameModelTarget } from "./modelTarget"
 
 /**
- * Desktop 操作准备前只读最新模型; onRequest 交接当前请求身份以支持取消.
+ * Desktop 操作准备前只读最新模型. refreshReport 为真时离线工程也须重读报表引用, onRequest 交接请求身份以支持取消.
  * 返回同目标权威快照, 其他来源保留原快照; 身份变化或待处理状态抛出稳定错误, 不重放写入.
  */
-export async function readModelForOperation(bridge: BridgeClient, original: ProjectSnapshot, onRequest: (id: string) => void): Promise<ProjectSnapshot> {
+export async function readModelForOperation(
+    bridge: BridgeClient,
+    original: ProjectSnapshot,
+    onRequest: (id: string) => void,
+    refreshReport = false,
+): Promise<ProjectSnapshot> {
     if (hasPendingModelUpdate(original)) throw new BridgeError("UNSAVED_CHANGES", "上次保存未完成, 请先完成保存或核验")
-    if (!isConnectedDesktopProject(original)) return original
+    if (!refreshReport && !isConnectedDesktopProject(original)) return original
     const request = bridge.request("project.inspect", {})
     onRequest(request.id)
     const fresh = await request.promise

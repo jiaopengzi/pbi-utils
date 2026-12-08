@@ -18,6 +18,10 @@ export const hostMessages: Record<string, string> = {
     "修改失败, 已恢复本轮修改前的文件": "The change failed. The original files were restored.",
     "本地函数操作失败，原定义未改变。请检查文件占用或访问权限后重试。":
         "The local function operation failed. The original definition is unchanged. Check file locks and permissions and try again.",
+    "移除冗余日期表仅允许名称以 LocalDateTable_ 开头且后缀非空的表。":
+        "Only tables whose names begin with LocalDateTable_ and have a nonblank suffix can be removed as redundant date tables.",
+    "报表引用状态已变化或无法核实，请保存工程并刷新模型后重试。":
+        "Report references changed or could not be verified. Save the project and refresh the model before trying again.",
     当前宿主无法确认删除表: "This host cannot confirm table deletion.",
     "未发布导出文件, 请检查占用和权限": "The export file was not published. Check locks and permissions.",
     "未发布导出目录, 请检查占用和权限": "The export directory was not published. Check locks and permissions.",

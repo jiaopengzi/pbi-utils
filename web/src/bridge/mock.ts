@@ -15,6 +15,7 @@ import { MockConnections } from "./mockConnections"
 import { MockSettings } from "./mockSettings"
 import { mockDocumentationQuery } from "./mockDocumentation"
 import { MockUpdates } from "./mockUpdates"
+import { localDateTables, variationTarget } from "./modelAccess"
 
 /** 仅用于浏览器显式预览, 不代表 C# 或 WebView2 验收. */
 export class MockTransport implements Transport {
@@ -109,7 +110,7 @@ export class MockTransport implements Transport {
             return true
         }
         if (!this.showDialogs || this.authorizedDialogs.delete(id)) return false
-        if (method === "model.edit" && params.operation === "table.deleteBatch") {
+        if (method === "model.edit" && (params.operation === "table.deleteBatch" || params.operation === "table.removeLocalDateTables")) {
             let tables: unknown
             try {
                 tables = (JSON.parse(String(params.value)) as { tables?: unknown }).tables
@@ -117,7 +118,17 @@ export class MockTransport implements Transport {
                 return false
             }
             if (!Array.isArray(tables) || !tables.length || tables.some((name) => typeof name !== "string")) return false
-            this.prompt(request, "confirm", "hostDialog.deleteTables", { tables })
+            if (params.operation === "table.removeLocalDateTables") {
+                const { links, removable, reportSkips } = localDateTables(this.workspace.currentProject)
+                const selected = new Set((tables as string[]).map((name) => name.toLowerCase()))
+                const targets = new Set(removable.map((name) => name.toLowerCase()).filter((name) => selected.has(name)))
+                this.prompt(request, "confirm", "hostDialog.removeLocalDateTables", {
+                    tables,
+                    relationships: links,
+                    reportSkips,
+                    removedRelationships: this.workspace.currentProject.model.relationships.filter((link) => targets.has(variationTarget(link) ?? "")),
+                })
+            } else this.prompt(request, "confirm", "hostDialog.deleteTables", { tables })
         } else if (method === "sample.clear") this.prompt(request, "confirm", "hostDialog.sampleClear")
         else if (method === "sample.generate" && this.settings.sampleState.hasData && params.mode === "full")
             this.prompt(request, "confirm", "hostDialog.sampleOverwrite")

@@ -8,6 +8,7 @@
 
 import type { Methods, ProjectSnapshot } from "./client"
 import type { MockRequest, MockSend } from "./mockRequest"
+import { localDateTables } from "./modelAccess"
 import { previewProject } from "./preview"
 
 /** 维护显式预览的模型快照、编辑与本地最近记录. */
@@ -155,7 +156,7 @@ export class MockWorkspace {
                     fail("UNSUPPORTED")
                     return true
                 }
-                if (params.operation === "table.deleteBatch") {
+                if (params.operation === "table.deleteBatch" || params.operation === "table.removeLocalDateTables") {
                     if (!params.value || params.value.length > 30000) {
                         fail("VALIDATION_ERROR")
                         return true
@@ -188,6 +189,13 @@ export class MockWorkspace {
                     ) {
                         fail("OBJECT_NOT_FOUND")
                         return true
+                    }
+                    if (params.operation === "table.removeLocalDateTables") {
+                        const allowed = new Set(localDateTables(this.currentProject).removable.map((name) => name.toLowerCase()))
+                        if ([...names].some((name) => !allowed.has(name))) {
+                            fail("VALIDATION_ERROR")
+                            return true
+                        }
                     }
                     const next = structuredClone(this.currentProject)
                     next.model.tables = next.model.tables.filter((table) => !names.has(table.name.toLowerCase()))

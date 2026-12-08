@@ -29,7 +29,7 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
         {
           "type":"object","additionalProperties":false,
           "properties":{
-            "section":{"type":"string","enum":["summary","tables","columns","relationships","roles","measures","functions","periodMeasures","calendarOverrides","configuration"]},
+            "section":{"type":"string","description":"For local date tables, tables items may include localDateReport with status clear, used or unknown and a references array of report locations. Only clear permits cleanup. Missing checks count as unknown. Relationship items include both endpoints. Optional localDateVariationTable names the date table whose variation uses this relationship. A missing or null value identifies no paired table.","enum":["summary","tables","columns","relationships","roles","measures","functions","periodMeasures","calendarOverrides","configuration"]},
             "offset":{"type":"integer","minimum":0,"maximum":1000000},
             "limit":{"type":"integer","minimum":1,"maximum":100},
             "table":{"type":"string","minLength":1,"maxLength":512},

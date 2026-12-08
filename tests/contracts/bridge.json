@@ -178,6 +178,21 @@
     }
   },
   {
+    "id": "remove-local-date-stale-contract",
+    "method": "model.edit",
+    "params": {
+      "operation": "table.removeLocalDateTables",
+      "objectName": "tables",
+      "property": "items",
+      "value": "{\"projectId\":\"contract\",\"baselineId\":\"obsolete\",\"tables\":[\"LocalDateTable_example\"]}",
+      "table": ""
+    },
+    "error": {
+      "code": "STALE_BASELINE",
+      "message": "模型已变化, 请刷新后重新选择要删除的表"
+    }
+  },
+  {
     "id": "edit-contract",
     "method": "model.edit",
     "params": {

@@ -296,6 +296,8 @@ export interface ProjectSnapshot {
         culture: string
         tables: {
             name: string
+            /** 仅针对当前绑定报表的日期表引用核验. 缺失时视为无法核实. */
+            localDateReport?: { status: "clear" | "used" | "unknown"; references: string[] } | null
             description: string | null
             isHidden: boolean
             columns: { name: string; kind: string; dataType: string; isHidden: boolean; description: string | null }[]
@@ -328,6 +330,8 @@ export interface ProjectSnapshot {
             toTable: string
             toColumn: string
             isActive: boolean
+            /** 宿主已核实的自动日期变体目标. 未标注时按独立关系保护两端. */
+            localDateVariationTable?: string | null
             fromCardinality: string
             toCardinality: string
             crossFilteringBehavior: string

@@ -26,15 +26,19 @@ namespace PbiUtils.Desktop.Tests;
 public sealed class DesktopModelBaselineTests
 {
     /// <summary>所选表缺失仍需完整定义一致, 不能漏掉关系或保留表的外部更改后宣布落盘完成.</summary>
-    [Fact]
-    public void SelectedTableDeletionReadbackRequiresAbsenceAndFullDefinition()
+    [Theory]
+    [InlineData("table.deleteBatch")]
+    [InlineData("table.removeLocalDateTables")]
+    public void SelectedTableDeletionReadbackRequiresAbsenceAndFullDefinition(string operation)
     {
         using var original = Create();
         using var expected = Create();
+        const string target = "LocalDateTable_fixture";
+        original.Model.Tables["T"].Name = target;
         expected.Model.Tables.Remove(expected.Model.Tables["T"]);
-        ModelEditRequest[] edits = [new("table.deleteBatch", "tables", "items", JsonSerializer.Serialize(new TableDeleteBatch("p", "b", ["T"]), JsonSerializerOptions.Web))];
+        ModelEditRequest[] edits = [new(operation, "tables", "items", JsonSerializer.Serialize(new TableDeleteBatch("p", "b", [target]), JsonSerializerOptions.Web))];
         Assert.False(DesktopFileSync.EditsPersisted(ModelSnapshotMapper.Map(expected), ModelSnapshotMapper.Map(original), edits));
-        original.Model.Tables.Remove(original.Model.Tables["T"]);
+        original.Model.Tables.Remove(original.Model.Tables[target]);
         var fingerprint = ModelConfigurationReadback.Fingerprint(expected);
         Assert.True(DesktopFileSync.EditsPersistedWithDefinition(ModelSnapshotMapper.Map(expected), ModelSnapshotMapper.Map(original), edits, fingerprint, ModelConfigurationReadback.Fingerprint(original)));
         original.Model.Annotations.Add(new TOM.Annotation { Name = "ExternalChange", Value = "must-not-ignore" });

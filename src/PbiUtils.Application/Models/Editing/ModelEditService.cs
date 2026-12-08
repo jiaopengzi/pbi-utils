@@ -151,11 +151,11 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
     /// <param name="request">绑定当前模型的精确手工修改.</param>
     /// <param name="token">准备和提交开始前的取消令牌.</param>
     /// <param name="committing">宿主进入不可重放提交阶段的回调.</param>
-    /// <param name="confirmPrepared">预检通过后展示独立确认. 拒绝时抛出取消并释放本次候选.</param>
+    /// <param name="confirmPrepared">预检通过后用本轮权威基线展示独立确认. 拒绝时抛出取消并释放本次候选.</param>
     /// <returns>提交后的权威模型快照及实际保存阶段.</returns>
     /// <exception cref="AppException">请求、目标、基线或恢复状态不允许写入.</exception>
     public Task<ProjectSnapshot> EditAndSaveAsync(ModelEditRequest request, CancellationToken token, Action? committing = null,
-        Func<CancellationToken, Task>? confirmPrepared = null)
+        Func<ProjectSnapshot, CancellationToken, Task>? confirmPrepared = null)
         => RunAsync(TableDeleteBatch.IsDeletion(request.Operation) ? "ModelEdit.DeleteTables" : "ModelEdit.EditAndSave", async () =>
         {
             var baseline = RequireWritable();
@@ -167,7 +167,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             try
             {
                 await operation.ApplyAsync(prepared, token);
-                if (confirmPrepared is not null) await confirmPrepared(token);
+                if (confirmPrepared is not null) await confirmPrepared(baseline, token);
                 token.ThrowIfCancellationRequested();
                 draft = operation; operation = null;
                 return await SaveCoreAsync(committing, token, immediateDeletion: TableDeleteBatch.IsDeletion(prepared.Operation));
@@ -499,6 +499,18 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             var batch = TableDeleteBatch.Parse(request.Value);
             if (batch.ProjectId != snapshot.ProjectId || batch.BaselineId != snapshot.BaselineId)
                 throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重新选择要删除的表", 3);
+            if (request.Operation == TableDeleteBatch.RemoveLocalDateTables)
+            {
+                batch.RequireLocalDateTables();
+                if (snapshot.Model.RelationshipCount != snapshot.Model.Relationships.Count)
+                    throw new AppException("TABLE_RELATIONSHIP_UNSUPPORTED", "模型包含无法安全核验端点的关系, 未删除表", 3);
+                var names = batch.Tables.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                TableDeleteBatch.RequireNoRelationships(snapshot.Model.Relationships
+                    .Where(link => (names.Contains(link.FromTable) || names.Contains(link.ToTable))
+                        && (link.LocalDateVariationTable is null || !names.Contains(link.LocalDateVariationTable)))
+                    .Select(link => (link.FromTable, link.FromColumn, link.ToTable, link.ToColumn)));
+                batch.RequireReportClear(snapshot.Model);
+            }
         }
         if (request.Operation == "udf.deleteUnused")
         {

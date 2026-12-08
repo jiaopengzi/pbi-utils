@@ -7,6 +7,8 @@
  */
 export const hostDialogMessages = {
     "zh-cn": {
+        "hostDialog.removeLocalDateTablesTitle": "确认移除冗余日期表",
+        "hostDialog.removeLocalDateTablesMessage": "仅检查当前报表。移除时一并清理日期变体和配套关系，保留业务列。",
         "hostDialog.deleteTablesTitle": "确认删除所选表",
         "hostDialog.deleteTablesMessage":
             "将删除以下表及其关联关系。若其他模型对象仍依赖这些表，整批删除将被阻止。请自行核对报表视觉对象及外部引用。是否继续？",
@@ -97,6 +99,9 @@ export const hostDialogMessages = {
         "hostDialog.operation.model.save": "保存模型",
     },
     "en-us": {
+        "hostDialog.removeLocalDateTablesTitle": "Remove redundant date tables?",
+        "hostDialog.removeLocalDateTablesMessage":
+            "Only this report was checked. Date variations and associated relationships will also be removed. Business columns are kept.",
         "hostDialog.deleteTablesTitle": "Delete selected tables?",
         "hostDialog.deleteTablesMessage":
             "The following tables and their relationships will be deleted. Dependencies in other model objects will block the entire batch. Check report visuals and external references before continuing.",

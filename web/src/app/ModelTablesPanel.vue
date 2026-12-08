@@ -12,6 +12,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
 import ModelTableDetails from "./ModelTableDetails.vue"
+import LocalDateRelationships from "./LocalDateRelationships.vue"
 import ModelSecurityAndRelationships from "./ModelSecurityAndRelationships.vue"
 import ModelTableExportToolbar from "./ModelTableExportToolbar.vue"
 import { useModelTableExport, type ModelTableExportProps } from "@/composables/app/useModelTableExport"
@@ -102,6 +103,9 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
             @update:model-value="deletion.closeDependencies"
         >
             <p v-if="deletion.dependencyMessage.value" class="table-dependencies">{{ deletion.dependencyMessage.value }}</p>
+            <template v-if="deletion.review.value">
+                <LocalDateRelationships :relationships="deletion.review.value.links" :report-skips="deletion.review.value.reportSkips" />
+            </template>
             <template #footer><el-button @click="deletion.closeDependencies">{{ t("app.closeLoss") }}</el-button></template>
         </UiDialog>
         <div class="tables-heading">
@@ -138,11 +142,23 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                 type="danger"
                 text
                 :disabled="locked || !selectedTables.length"
-                :loading="deletion.busy.value"
+                :loading="deletion.busy.value && !deletion.removingLocalDates.value"
                 :class="{ 'operation-lock': locked && selectedTables.length > 0 }"
                 @click="perform(deletion.deleteSelected)"
             >
                 <UiIcon name="trash-2" monochrome />{{ t("model.deleteSelectedTables") }}
+            </el-button>
+            <el-button
+                v-if="deletion.showLocalDates.value"
+                class="local-date-delete-button"
+                type="danger"
+                text
+                :disabled="locked || !deletion.canRemoveLocalDates.value"
+                :loading="deletion.busy.value && deletion.removingLocalDates.value"
+                :class="{ 'operation-lock': locked && deletion.canRemoveLocalDates.value }"
+                @click="perform(deletion.removeLocalDates)"
+            >
+                <UiIcon name="trash-2" monochrome />{{ t("model.removeLocalDateTables") }}
             </el-button>
         </div>
         <p class="table-search-summary" role="status">

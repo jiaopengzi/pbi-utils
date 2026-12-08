@@ -77,7 +77,7 @@ public sealed partial class BridgeSession
                         result = await edits.EditAndSaveAsync(new(fields["operation"], fields["objectName"], fields["property"], fields["value"], fields["table"]),
                             flight.Cancellation.Token, () => BeginModelCommit(id, flight),
                             TableDeleteBatch.IsDeletion(fields["operation"])
-                                ? ct => ConfirmTableDeletionAsync(fields["value"], ct)
+                                ? (baseline, ct) => ConfirmTableDeletionAsync(fields["operation"], fields["value"], baseline, ct)
                                 : null);
                     }
                     else
@@ -96,14 +96,49 @@ public sealed partial class BridgeSession
     }
 
     /// <summary>仅桌面手工删表在整批依赖预检通过后确认一次. 取消或缺少交互通道时不进入提交.</summary>
+    /// <param name="operation">专用日期清理分别展示保留的独立关系和随表解除的变体关系.</param>
     /// <param name="value">本轮已校验且绑定目标与基线的不可变批次.</param>
+    /// <param name="baseline">与本次预检一致的权威快照, 不从其他会话或客户端读取保留名单.</param>
     /// <param name="token">等待回复期间仍可取消原操作.</param>
     /// <exception cref="AppException">没有交互通道或用户未确认时停止提交.</exception>
-    private async Task ConfirmTableDeletionAsync(string value, CancellationToken token)
+    private async Task ConfirmTableDeletionAsync(string operation, string value, ProjectSnapshot baseline, CancellationToken token)
     {
         if (dialogs is null) throw new AppException("UNSUPPORTED", "当前宿主无法确认删除表", 3);
-        var reply = await dialogs.ShowAsync(new("confirm", "hostDialog.deleteTablesTitle", "hostDialog.deleteTablesMessage",
-            Data: new { tables = TableDeleteBatch.Parse(value).Tables }), token);
+        var localDates = operation == TableDeleteBatch.RemoveLocalDateTables;
+        var tables = TableDeleteBatch.Parse(value).Tables;
+        object data = new { tables };
+        if (localDates)
+        {
+            var targets = tables.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var links = baseline.Model.Relationships
+                .Where(link => TableDeleteBatch.IsLocalDateTable(link.FromTable) || TableDeleteBatch.IsLocalDateTable(link.ToTable))
+                .Select(link => new { link.FromTable, link.FromColumn, link.ToTable, link.ToColumn, link.IsActive, link.LocalDateVariationTable })
+                .ToArray();
+            // 无法读取报表时也给出配套关系的业务端, 便于定位 GUID 表. 仅用于展示, 不改变引用判断.
+            var sources = links.Where(link => link.LocalDateVariationTable is not null)
+                .ToLookup(link => link.LocalDateVariationTable!,
+                    link => link.FromTable.Equals(link.LocalDateVariationTable, StringComparison.OrdinalIgnoreCase)
+                        ? $"{link.ToTable}[{link.ToColumn}]"
+                        : $"{link.FromTable}[{link.FromColumn}]", StringComparer.OrdinalIgnoreCase);
+            data = new
+            {
+                tables,
+                reportSkips = baseline.Model.Tables
+                    .Where(table => TableDeleteBatch.IsLocalDateTable(table.Name) && table.LocalDateReport?.Status != "clear")
+                    .Select(table => new
+                    {
+                        table = table.Name,
+                        status = table.LocalDateReport?.Status == "used" ? "used" : "unknown",
+                        references = (table.LocalDateReport?.References ?? []).Concat(sources[table.Name]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                    }).ToArray(),
+                relationships = links.Where(link => link.LocalDateVariationTable is null).ToArray(),
+                removedRelationships = links.Where(link => link.LocalDateVariationTable is { } date && targets.Contains(date)).ToArray()
+            };
+        }
+        var reply = await dialogs.ShowAsync(new("confirm",
+            localDates ? "hostDialog.removeLocalDateTablesTitle" : "hostDialog.deleteTablesTitle",
+            localDates ? "hostDialog.removeLocalDateTablesMessage" : "hostDialog.deleteTablesMessage",
+            Data: data), token);
         if (reply.Action != "confirm") throw new AppException("CANCELLED", "操作已取消", 130);
     }
 

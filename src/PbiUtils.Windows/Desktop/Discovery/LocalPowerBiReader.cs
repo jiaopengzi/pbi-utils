@@ -128,7 +128,8 @@ public sealed class LocalPowerBiReader : IPowerBiReader
         }
         catch (AppException error) when (error.Code == "DESKTOP_FILE_REQUIRED") { return new(null, "unsaved", error.Code); }
         catch (AppException error) when (error.Code != "POWER_BI_INSTANCE_CLOSED") { return new(null, "unavailable", error.Code); }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or KeyNotFoundException
+            or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return new(null, "unavailable", "DESKTOP_FILE_IDENTITY_UNAVAILABLE");

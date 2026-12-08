@@ -112,6 +112,28 @@ public sealed class ProjectReader : IProjectReader
             _ = database.Model ?? throw new AppException("MODEL_MISSING", "工程没有模型定义");
             var modelInfo = ModelSnapshotMapper.Map(database);
             var pages = reportFormat == "PBIR" ? ReadPages(scan, report!) : [];
+            if (modelInfo.LocalDateBindingId is not null)
+            {
+                var references = new PbirDateReferences(database.Model, pages, token);
+                if (reportFormat == "PBIR")
+                {
+                    var definition = Path.Combine(report!, "definition");
+                    foreach (var file in scan.ReportFiles(definition, references))
+                    {
+                        var relative = Path.GetRelativePath(definition, file).Replace('\\', '/');
+                        try
+                        {
+                            references.Read(relative, scan.Json(file));
+                        }
+                        catch (Exception error) when (error is JsonException or AppException { Code: "INVALID_PROJECT" })
+                        {
+                            // 附加定义不完整时仍可查看模型, 但不得以未命中代替无引用.
+                            references.Incomplete();
+                        }
+                    }
+                }
+                modelInfo = modelInfo with { Tables = [.. modelInfo.Tables.Select(references.Attach)] };
+            }
             var files = scan.Verify();
             var baseline = Hash(Encoding.UTF8.GetBytes(string.Join('\n', files.Select(f => f.Path + ":" + f.Sha256))));
             return new(entry ?? full, Hash(Encoding.UTF8.GetBytes(entry ?? full)), baseline, tmdl ? "TMDL" : "TMSL",
@@ -174,6 +196,8 @@ public sealed class ProjectReader : IProjectReader
     private sealed class Scan(string root, CancellationToken token)
     {
         private readonly Dictionary<string, string> hashes = new(StringComparer.Ordinal);
+        private string? reportRoot;
+        private string[]? reportFiles;
         private long total;
 
         /// <summary>解析相对绑定, 允许工程内兄弟目录, 拒绝绝对路径和根外访问.</summary>
@@ -199,7 +223,7 @@ public sealed class ProjectReader : IProjectReader
             token.ThrowIfCancellationRequested();
             Check(path);
             var size = new FileInfo(path).Length;
-            if (size > 8 * 1024 * 1024 || total + size > 64 * 1024 * 1024 || hashes.Count >= 4096)
+            if (size > 8 * 1024 * 1024 || !hashes.ContainsKey(path) && (total + size > 64 * 1024 * 1024 || hashes.Count >= 4096))
                 throw new AppException("PROJECT_TOO_LARGE", "工程超出当前读取大小限制", 3);
             var bytes = File.ReadAllBytes(path);
             var hash = Hash(bytes);
@@ -237,6 +261,43 @@ public sealed class ProjectReader : IProjectReader
             foreach (var file in Directory.GetFiles(directory)) Bytes(file);
             foreach (var child in Directory.GetDirectories(directory)) Tree(child);
         }
+
+        /// <summary>冻结完整报表定义清单, 包括书签和过滤器. 调用者逐项通过 Json 读取并登记摘要.</summary>
+        public string[] ReportFiles(string directory, PbirDateReferences references)
+        {
+            reportRoot = directory;
+            reportFiles = EnumerateReport(directory);
+            foreach (var folder in reportFiles.Where(Directory.Exists))
+            {
+                var parts = Path.GetRelativePath(directory, folder).Split(Path.DirectorySeparatorChar);
+                if (parts is ["pages", _] && !File.Exists(Path.Combine(folder, "page.json"))
+                    || parts is ["pages", _, "visuals", _] && !File.Exists(Path.Combine(folder, "visual.json")))
+                    references.Incomplete();
+            }
+            return [.. reportFiles.Where(path => !Directory.Exists(path))];
+        }
+
+        /// <summary>逐级核验链接并限制目录和文件数量. 新增或删除定义也须使当前扫描失效.</summary>
+        private string[] EnumerateReport(string directory)
+        {
+            var pending = new Stack<string>();
+            pending.Push(directory);
+            var files = new List<string>();
+            var count = 0;
+            while (pending.TryPop(out var folder))
+            {
+                Check(folder);
+                foreach (var path in Directory.EnumerateFileSystemEntries(folder))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (++count > 16384) throw new AppException("PROJECT_TOO_LARGE", "报表定义超出当前读取大小限制", 3);
+                    Check(path);
+                    if (Directory.Exists(path)) pending.Push(path);
+                    files.Add(path);
+                }
+            }
+            return [.. files.Order(StringComparer.Ordinal)];
+        }
         /// <summary>枚举可选目录的直接子定义, 逐级核验链接, 仅返回包含指定文件的目录.</summary>
         public IEnumerable<string> DefinitionDirectories(string directory, string fileName)
         {
@@ -258,6 +319,8 @@ public sealed class ProjectReader : IProjectReader
                 Check(pair.Key);
                 if (Hash(File.ReadAllBytes(pair.Key)) != pair.Value) throw new AppException("STALE_BASELINE", "读取期间工程已改变, 请重试", 3);
             }
+            if (reportRoot is not null && !EnumerateReport(reportRoot).SequenceEqual(reportFiles!))
+                throw new AppException("STALE_BASELINE", "读取期间报表定义清单已改变, 请重试", 3);
             return [.. hashes.Select(p => new ProjectFile(Path.GetRelativePath(root, p.Key).Replace('\\', '/'), p.Value)).OrderBy(p => p.Path, StringComparer.Ordinal)];
         }
     }

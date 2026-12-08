@@ -150,7 +150,7 @@ public static partial class DesktopFileSync
         if (Path.GetExtension(target.Path).Equals(".pbix", StringComparison.OrdinalIgnoreCase)) return true;
         var actual = await ReadSavedProjectAsync(target, token);
         // 配置、函数与表删除必须核验完整定义; 可见对象缺失不能证明关系和删除历史均已准确落盘.
-        if (edits.Any(edit => edit.Operation is "configuration.apply" or "udf.deleteUnused" or "table.deleteBatch"))
+        if (edits.Any(edit => edit.Operation is "configuration.apply" or "udf.deleteUnused" || TableDeleteBatch.IsDeletion(edit.Operation)))
             return EditsPersistedWithDefinition(expected.Model, actual.Model, edits, configurationFingerprint, await ModelConfigurationReadback.FingerprintFileAsync(actual, token));
         return EditsPersisted(expected.Model, actual.Model, edits);
     }
@@ -209,7 +209,7 @@ public static partial class DesktopFileSync
                 if (Normalize(value) != Normalize(edit.Value)) return false;
             }
             else if (edit.Operation == "table.set" && (actual.Tables.SingleOrDefault(t => t.Name == edit.ObjectName) is not { } table || Normalize(table.Description) != Normalize(edit.Value))) return false;
-            else if (edit.Operation == "table.deleteBatch" && TableDeleteBatch.Parse(edit.Value).Tables.Any(name => actual.Tables.Any(table => string.Equals(table.Name, name, StringComparison.OrdinalIgnoreCase)))) return false;
+            else if (TableDeleteBatch.IsDeletion(edit.Operation) && TableDeleteBatch.Parse(edit.Value).Tables.Any(name => actual.Tables.Any(table => string.Equals(table.Name, name, StringComparison.OrdinalIgnoreCase)))) return false;
             else if (edit.Operation == "udf.deleteUnused" && UdfDeleteBatch.Parse(edit.Value).Names.Any(name => actual.Functions.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)))) return false;
             else if (edit.Operation == "udf.set" && (actual.Functions.SingleOrDefault(f => f.Name == edit.ObjectName) is not { } function || Normalize(function.Expression) != Normalize(edit.Value))) return false;
             else if (edit.Operation == "calendar.create" && !actual.Tables.Any(t => t.Name == edit.ObjectName && t.Columns.Any(c => c.Name == "Date"))) return false;

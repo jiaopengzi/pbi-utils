@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using PbiUtils.Application.Code.Dax;
 using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Application.Models.Editing;
+using PbiUtils.Core;
 using PbiUtils.Infrastructure.Models.Configuration;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
@@ -21,9 +22,10 @@ internal static class ModelTableDeletion
     /// <param name="model">原事务持有的权威模型.</param>
     /// <param name="removed">已核实的精确删除集合, 集合内部引用随表消失.</param>
     /// <param name="links">本次随表删除的关系, 引用这些关系的其他对象仍须保护.</param>
+    /// <param name="detach">仅本次精确解除的日期变体. 普通删除传 null, 保持原有保守词法检查.</param>
     /// <param name="token">只读扫描可取消, 不尝试中断同步 SDK 调用.</param>
-    /// <exception cref="PbiUtils.Core.AppException">TABLE_REFERENCED 仅包含对象路径, 不回传公式.</exception>
-    internal static void RequireSafe(TOM.Model model, HashSet<TOM.Table> removed, TOM.Relationship[] links, CancellationToken token)
+    /// <exception cref="AppException">TABLE_REFERENCED 仅包含对象路径, 不回传公式.</exception>
+    internal static void RequireSafe(TOM.Model model, HashSet<TOM.Table> removed, TOM.Relationship[] links, TOM.Variation[]? detach, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var comparer = StringComparer.OrdinalIgnoreCase;
@@ -32,6 +34,7 @@ internal static class ModelTableDeletion
             .Select(table => table.Name).ToHashSet(comparer);
         var measures = removed.SelectMany(table => table.Measures).ToLookup(measure => measure.Name, comparer);
         var relationships = links.ToDictionary(link => link.Name, comparer);
+        var dateColumns = detach?.ToLookup(variation => variation.Column.Name, comparer);
         var references = new SortedSet<string>(StringComparer.Ordinal);
         var truncated = false;
         // 自动日期表可能只允许通过变体使用. 删除最后的来源也会破坏存活目标,
@@ -57,6 +60,7 @@ internal static class ModelTableDeletion
                     if (item is TOM.Table table && removed.Contains(table)) Block(table.Name, culture.Name);
 
         var definition = ModelConfigurationOwnership.Definition(model).AsObject();
+        if (detach is { Length: > 0 }) ExcludeDetachedVariations(definition, detach);
         foreach (var pair in definition)
         {
             // 关系自身两端随本批删除. 关系上的变体等外部引用仍由存活对象扫描.
@@ -91,7 +95,14 @@ internal static class ModelTableDeletion
                 return;
             }
             var candidates = new HashSet<string>(comparer);
-            if (!DaxFormatter.TryReadModelReferences(expression, out var fields, candidates, token)) { Block("?", owner); return; }
+            List<(string? Table, string Column)>? hierarchies = dateColumns is null ? null : [];
+            if (!DaxFormatter.TryReadModelReferences(expression, out var fields, candidates, hierarchies, token)) { Block("?", owner); return; }
+            // 普通日期列仍然存在. 只有访问其层级字段才依赖变体, 未限定或无法解析的表别名按同名来源保守处理.
+            if (dateColumns is not null && hierarchies is not null)
+                foreach (var (table, column) in hierarchies)
+                    foreach (var variation in dateColumns[column])
+                        if (table is null || model.Tables.Find(table) is not { } source || source == variation.Column.Table)
+                            Block((variation.DefaultHierarchy?.Table ?? variation.DefaultColumn.Table).Name, owner);
             foreach (var name in candidates)
                 if (targets.TryGetValue(name, out var target)) Block(target.Name, owner);
             foreach (var (table, name) in fields)
@@ -142,6 +153,27 @@ internal static class ModelTableDeletion
                 else Scan(pair.Value, owner, linguistic);
             }
         }
+    }
+
+    /// <summary>仅从预检定义排除本批解除的变体. 精确匹配表、列和变体名称, 不影响同名引用.</summary>
+    /// <param name="definition">独立 JSON 预检视图, 不改动 TOM 原对象.</param>
+    /// <param name="detach">已按原对象关系和默认目标核实的变体.</param>
+    /// <exception cref="AppException">无法在定义中核实全部变体时拒绝整批.</exception>
+    private static void ExcludeDetachedVariations(JsonObject definition, TOM.Variation[] detach)
+    {
+        var pending = detach.Select(value => (value.Column.Table.Name, value.Column.Name, value.Name)).ToHashSet();
+        foreach (var table in definition["tables"]!.AsArray().OfType<JsonObject>())
+        {
+            if (table["columns"] is not JsonArray columns) continue;
+            foreach (var column in columns.OfType<JsonObject>())
+            {
+                if (column["variations"] is not JsonArray variations) continue;
+                foreach (var variation in variations.OfType<JsonObject>().ToArray())
+                    if (pending.Remove((Text(table["name"])!, Text(column["name"])!, Text(variation["name"])!)))
+                        variations.Remove(variation);
+            }
+        }
+        if (pending.Count != 0) throw new AppException("TABLE_RELATIONSHIP_UNSUPPORTED", "模型包含无法安全核验端点的关系, 未删除表", 3);
     }
 
     /// <summary>只接受 SDK 字符串, 不把嵌套对象或数组格式化为可见名称.</summary>

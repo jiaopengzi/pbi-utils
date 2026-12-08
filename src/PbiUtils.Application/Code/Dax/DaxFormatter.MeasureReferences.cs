@@ -38,15 +38,16 @@ public static partial class DaxFormatter
     /// <param name="token">词法扫描取消令牌, 取消继续传播.</param>
     /// <returns>词法和括号完整时为 true; 未知词元或不完整结构返回 false, 不提供部分引用.</returns>
     public static bool TryReadMeasureReferences(string expression, out IReadOnlyList<(string? Table, string Name)> references, CancellationToken token = default) =>
-        TryReadModelReferences(expression, out references, null, token);
+        TryReadModelReferences(expression, out references, null, null, token);
 
     /// <summary>一次词法扫描收集字段及可能的表名, 避免整批删除时按表重复解析. 返回 false 时调用方必须丢弃全部结果.</summary>
     /// <param name="expression">完整 DAX 表达式.</param>
     /// <param name="references">可选表限定和字段名.</param>
     /// <param name="tables">接收非调用标识符及转义表名, 由调用方按模型身份筛选.</param>
+    /// <param name="variationColumns">仅日期清理提供集合, 单独接收 [列].[层级字段] 的源列. 其他调用遇到此语法仍返回 false.</param>
     /// <param name="token">取消时直接传播.</param>
     public static bool TryReadModelReferences(string expression, out IReadOnlyList<(string? Table, string Name)> references,
-        ISet<string>? tables, CancellationToken token)
+        ISet<string>? tables, ICollection<(string? Table, string Column)>? variationColumns, CancellationToken token)
     {
         references = [];
         try
@@ -78,7 +79,16 @@ public static partial class DaxFormatter
                     if (prior.Kind == Kind.Literal && prior.Text.StartsWith('\'')) table = prior.Text[1..^1].Replace("''", "'", StringComparison.Ordinal);
                     else if (prior.Kind == Kind.Word && !IsControlWord(prior)) table = prior.Text;
                 }
-                result.Add((table, item.Text[1..^1].Replace("]]", "]", StringComparison.Ordinal)));
+                var name = item.Text[1..^1].Replace("]]", "]", StringComparison.Ordinal);
+                // 只认两个完整方括号词元之间的点. 层级字段不是独立度量值引用.
+                if (variationColumns is not null && index + 2 < tokens.Length && tokens[index + 1].Text == "."
+                    && tokens[index + 2].Kind == Kind.Reference)
+                {
+                    if (index + 3 < tokens.Length && tokens[index + 3].Text == "(") return false;
+                    variationColumns.Add((table, name));
+                    index += 2;
+                }
+                else result.Add((table, name));
             }
             if (stack.Count != 0) return false;
             references = result;

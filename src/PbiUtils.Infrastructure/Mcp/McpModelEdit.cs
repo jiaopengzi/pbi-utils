@@ -14,7 +14,7 @@ namespace PbiUtils.Infrastructure.Mcp;
 
 public static class McpModelEdit
 {
-    private static readonly string[] Operations = ["table.set", "measure.batch", "measure.format", "table.deleteBatch", "udf.deleteUnused"];
+    private static readonly string[] Operations = ["table.set", "measure.batch", "measure.format", "table.deleteBatch", TableDeleteBatch.RemoveLocalDateTables, "udf.deleteUnused"];
     private static readonly string[] ConfirmationFields = ["confirm"];
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
@@ -46,7 +46,7 @@ public static class McpModelEdit
     }
 
     /// <summary>整项即删除的操作共用发现和强制确认规则. 混合度量批次另按实际内容检查.</summary>
-    private static bool RequiresConfirmation(string operation) => operation is "table.deleteBatch" or "udf.deleteUnused";
+    private static bool RequiresConfirmation(string operation) => TableDeleteBatch.IsDeletion(operation) || operation == "udf.deleteUnused";
 
     /// <summary>在宿主核对外部业务参数, 删除所选表、未使用函数或批次中的度量值均须明确确认.</summary>
     /// <param name="parameters">已检查外层请求大小与重复字段的业务参数.</param>
