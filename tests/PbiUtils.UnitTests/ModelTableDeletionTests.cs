@@ -18,6 +18,99 @@ namespace PbiUtils.UnitTests;
 /// <summary>只使用私有 TOM 对象验证删除, 不连接用户模型或触发业务数据刷新.</summary>
 public sealed class ModelTableDeletionTests
 {
+    /// <summary>自动日期变体必须同时保护存活的来源和仅可通过变体使用的目标. 双端明确同批删除时放行.</summary>
+    [Fact]
+    public void DateVariationProtectsBothSidesWithoutExpandingDeletion()
+    {
+        using var database = Database();
+        var dates = database.Model.Tables["Selected"];
+        dates.ShowAsVariationsOnly = true;
+        var hierarchy = new TOM.Hierarchy { Name = "Date Hierarchy" };
+        dates.Hierarchies.Add(hierarchy);
+        hierarchy.Levels.Add(new TOM.Level { Name = "Day", Column = dates.Columns["Id"], Ordinal = 0 });
+        database.Model.Tables["KeepA"].Columns["Id"].Variations.Add(new TOM.Variation
+        {
+            Name = "Variation",
+            IsDefault = true,
+            DefaultHierarchy = hierarchy,
+            Relationship = database.Model.Relationships["ToSelected"]
+        });
+        var template = new TOM.Table { Name = "DateTableTemplate_fixture", IsHidden = true };
+        database.Model.Tables.Add(template);
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        foreach (var name in new[] { "Selected", "KeepA" })
+        {
+            Assert.Equal("TABLE_REFERENCED", Assert.Throws<AppException>(() => Apply(database, name)).Code);
+            Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+        }
+        Apply(database, "Selected", "KeepA");
+        Assert.Same(template, database.Model.Tables[template.Name]);
+        Assert.Empty(database.Model.Relationships);
+    }
+
+    /// <summary>表参数、列、未限定度量及动态格式均绑定存活对象, 拒绝时连关系也保持原样.</summary>
+    [Theory]
+    [InlineData("COUNTROWS ( selected )", false)]
+    [InlineData("SUM ( 'Selected'[Id] )", false)]
+    [InlineData("[Original]", false)]
+    [InlineData("[Original]", true)]
+    public void SurvivingDaxBlocksWholeBatch(string expression, bool format)
+    {
+        using var database = Database();
+        database.Model.Tables["Selected"].Measures.Add(new TOM.Measure { Name = "Original", Expression = "1" });
+        var measure = new TOM.Measure { Name = "Consumer", Expression = format ? "1" : expression };
+        database.Model.Tables["KeepA"].Measures.Add(measure);
+        if (format) measure.FormatStringDefinition = new TOM.FormatStringDefinition { Expression = expression };
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => Apply(database, "OtherSelected", "Selected"));
+        Assert.Equal("TABLE_REFERENCED", error.Code);
+        Assert.Contains("Selected ← KeepA / Consumer", error.Message);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>共同删除对象间的引用、注释、字符串和无关同名列不阻止删除.</summary>
+    [Fact]
+    public void InternalDependenciesAndQuotedTextDoNotBlock()
+    {
+        using var database = Database();
+        database.Model.Tables["OtherSelected"].Measures.Add(new TOM.Measure { Name = "Internal", Expression = "COUNTROWS ( Selected )" });
+        database.Model.Tables["KeepA"].Measures.Add(new TOM.Measure { Name = "Consumer", Expression = """SUM ( KeepA[Id] ) /* Selected */ & "Selected" """ });
+        Apply(database, "Selected", "OtherSelected");
+        Assert.Single(database.Model.Relationships);
+    }
+
+    /// <summary>命名查询的引号标识符和角色的表权限独立阻断, 一次报告多个来源.</summary>
+    [Fact]
+    public void QueriesAndSecurityAreCheckedTogether()
+    {
+        using var database = Database();
+        database.Model.Tables["Selected"].Partitions.Add(new TOM.Partition { Name = "Partition", Source = new TOM.MPartitionSource { Expression = "1" } });
+        database.Model.Expressions.Add(new TOM.NamedExpression { Name = "ConsumerQuery", Kind = TOM.ExpressionKind.M, Expression = "#\"Selected\"" });
+        var role = new TOM.ModelRole { Name = "Reader", ModelPermission = TOM.ModelPermission.Read };
+        database.Model.Roles.Add(role);
+        role.TablePermissions.Add(new TOM.TablePermission { Table = database.Model.Tables["Selected"], FilterExpression = "TRUE ()" });
+        var error = Assert.Throws<AppException>(() => Apply(database, "Selected"));
+        Assert.Equal("TABLE_REFERENCED", error.Code);
+        Assert.Contains("ConsumerQuery", error.Message);
+        Assert.Contains("Reader", error.Message);
+    }
+
+    /// <summary>M 局部步骤、函数形参及记录字段不绑定同名查询. 同名步骤自身右值和动态环境仍需保护.</summary>
+    [Theory]
+    [InlineData("let Selected = 1 in Selected", false)]
+    [InlineData("(Selected) => [Selected = Selected][Selected]", false)]
+    [InlineData("let Selected = Selected in Selected", true)]
+    [InlineData("let Inner = (Selected) => Selected in Inner(Selected)", true)]
+    [InlineData("Record.Field(#shared, \"Selected\")", true)]
+    public void QueryScopesProtectOnlyExternalBindings(string expression, bool blocked)
+    {
+        using var database = Database();
+        database.Model.Tables["Selected"].Partitions.Add(new TOM.Partition { Name = "Partition", Source = new TOM.MPartitionSource { Expression = "1" } });
+        database.Model.Expressions.Add(new TOM.NamedExpression { Name = "Consumer", Kind = TOM.ExpressionKind.M, Expression = expression });
+        if (blocked) Assert.Equal("TABLE_REFERENCED", Assert.Throws<AppException>(() => Apply(database, "Selected")).Code);
+        else Apply(database, "Selected");
+    }
+
     /// <summary>同时清理所选表作为关系任一端的关系, 保留无关表、关系及其原对象.</summary>
     [Fact]
     public void SelectedTablesRemoveBothRelationshipEndpointsAndPreserveUnrelatedObjects()

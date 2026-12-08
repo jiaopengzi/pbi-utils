@@ -14,6 +14,26 @@ namespace PbiUtils.Cli.Tests;
 [Collection("CLI User Data")]
 public sealed class DesktopCommandsTests
 {
+    /// <summary>正式 CLI 单项发现须同时说明删除操作、确认字段和写权限.</summary>
+    [Fact]
+    public async Task ModelEditListsConfirmedTableRemoval()
+    {
+        var (code, output, _) = await CliTests.Run(CliTests.Executable, "desktop", "list", "desktop_model_edit", "--json");
+        Assert.Equal(0, code);
+        using var document = JsonDocument.Parse(output);
+        var tool = document.RootElement.GetProperty("data");
+        var parameters = tool.GetProperty("inputSchema").GetProperty("properties").GetProperty("parameters");
+        var fields = parameters.GetProperty("properties");
+        Assert.Contains("table.deleteBatch", fields.GetProperty("operation").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal("boolean", fields.GetProperty("confirm").GetProperty("type").GetString());
+        var confirmation = Assert.Single(parameters.GetProperty("allOf").EnumerateArray(), rule =>
+            rule.GetProperty("then").TryGetProperty("required", out var required) && required.EnumerateArray().Any(field => field.GetString() == "confirm"));
+        Assert.Contains("table.deleteBatch", confirmation.GetProperty("if").GetProperty("properties").GetProperty("operation")
+            .GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
+        Assert.True(confirmation.GetProperty("then").GetProperty("properties").GetProperty("confirm").GetProperty("const").GetBoolean());
+        Assert.False(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+    }
+
     /// <summary>CLI 必须发现每项独立机器清单中的桌面和共享业务; MCP 的协议自省保留在 MCP.</summary>
     [Fact]
     public async Task CliDiscoversExactBusinessCatalog()

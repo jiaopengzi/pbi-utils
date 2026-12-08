@@ -1335,6 +1335,7 @@
               },
               "value": {
                 "type": "string",
+                "description": "For table.deleteBatch use property=items and a JSON string containing projectId, baselineId and tables (the exact nonempty selection from the inspected model).",
                 "maxLength": 30000
               },
               "table": {
@@ -1348,6 +1349,12 @@
               "property",
               "value",
               "table"
+            ],
+            "allOf": [
+              {
+                "if": { "properties": { "operation": { "enum": ["table.deleteBatch"] } } },
+                "then": { "properties": { "property": { "const": "items" } } }
+              }
             ]
           }
         }

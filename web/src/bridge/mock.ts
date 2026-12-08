@@ -109,7 +109,16 @@ export class MockTransport implements Transport {
             return true
         }
         if (!this.showDialogs || this.authorizedDialogs.delete(id)) return false
-        if (method === "sample.clear") this.prompt(request, "confirm", "hostDialog.sampleClear")
+        if (method === "model.edit" && params.operation === "table.deleteBatch") {
+            let tables: unknown
+            try {
+                tables = (JSON.parse(String(params.value)) as { tables?: unknown }).tables
+            } catch {
+                return false
+            }
+            if (!Array.isArray(tables) || !tables.length || tables.some((name) => typeof name !== "string")) return false
+            this.prompt(request, "confirm", "hostDialog.deleteTables", { tables })
+        } else if (method === "sample.clear") this.prompt(request, "confirm", "hostDialog.sampleClear")
         else if (method === "sample.generate" && this.settings.sampleState.hasData && params.mode === "full")
             this.prompt(request, "confirm", "hostDialog.sampleOverwrite")
         else return false

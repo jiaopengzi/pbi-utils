@@ -75,7 +75,10 @@ public sealed partial class BridgeSession
                     {
                         var fields = Strings(parameters, ["operation", "objectName", "property", "value", "table"], 30000);
                         result = await edits.EditAndSaveAsync(new(fields["operation"], fields["objectName"], fields["property"], fields["value"], fields["table"]),
-                            flight.Cancellation.Token, () => BeginModelCommit(id, flight));
+                            flight.Cancellation.Token, () => BeginModelCommit(id, flight),
+                            TableDeleteBatch.IsDeletion(fields["operation"])
+                                ? ct => ConfirmTableDeletionAsync(fields["value"], ct)
+                                : null);
                     }
                     else
                     {
@@ -90,6 +93,18 @@ public sealed partial class BridgeSession
             default: throw new AppException("UNKNOWN_METHOD", "未注册的方法");
         }
         return result;
+    }
+
+    /// <summary>仅桌面手工删表在整批依赖预检通过后确认一次. 取消或缺少交互通道时不进入提交.</summary>
+    /// <param name="value">本轮已校验且绑定目标与基线的不可变批次.</param>
+    /// <param name="token">等待回复期间仍可取消原操作.</param>
+    /// <exception cref="AppException">没有交互通道或用户未确认时停止提交.</exception>
+    private async Task ConfirmTableDeletionAsync(string value, CancellationToken token)
+    {
+        if (dialogs is null) throw new AppException("UNSUPPORTED", "当前宿主无法确认删除表", 3);
+        var reply = await dialogs.ShowAsync(new("confirm", "hostDialog.deleteTablesTitle", "hostDialog.deleteTablesMessage",
+            Data: new { tables = TableDeleteBatch.Parse(value).Tables }), token);
+        if (reply.Action != "confirm") throw new AppException("CANCELLED", "操作已取消", 130);
     }
 
     /// <summary>从当前完整基线读取并批量预览度量值格式, 不向客户端索取原 DAX, 不创建模型草稿.</summary>

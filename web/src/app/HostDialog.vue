@@ -34,6 +34,7 @@ const detailFields = computed(() =>
         ? Object.entries(data.value.detail).filter(([, value]) => typeof value === "string" || typeof value === "number")
         : [],
 )
+const tables = computed(() => (Array.isArray(data.value.tables) ? data.value.tables.filter((name): name is string => typeof name === "string") : []))
 const changes = computed(() =>
     Array.isArray(data.value.changes) ? (data.value.changes as { objectName: string; property: string; before: string | null; after: string | null }[]) : [],
 )
@@ -121,6 +122,9 @@ useMessageNotices("host-dialog", () => [
         <template v-if="dialog">
             <p v-if="dialog.messageKey" class="host-dialog__message">{{ t(dialog.messageKey, messageArgs) }}</p>
 
+            <ul v-if="dialog.messageKey === 'hostDialog.deleteTablesMessage'" class="host-dialog__message">
+                <li v-for="table in tables" :key="table">{{ table }}</li>
+            </ul>
             <dl v-if="details.length || detailFields.length" class="host-dialog__details">
                 <template v-for="[key, value] in details" :key="key"
                     ><dt>{{ t(`hostDialog.${key}`) }}</dt>

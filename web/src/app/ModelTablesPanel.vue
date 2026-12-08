@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue"
+import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
@@ -94,6 +95,15 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
 </script>
 <template>
     <UiPanel class="model-tables-panel">
+        <UiDialog
+            v-if="deletion.showDependencies.value"
+            :model-value="true"
+            :title="deletion.dependencyTitle.value"
+            @update:model-value="deletion.closeDependencies"
+        >
+            <p v-if="deletion.dependencyMessage.value" class="table-dependencies">{{ deletion.dependencyMessage.value }}</p>
+            <template #footer><el-button @click="deletion.closeDependencies">{{ t("app.closeLoss") }}</el-button></template>
+        </UiDialog>
         <div class="tables-heading">
             <h2>{{ t("model.tableCount", { count: project.model.tables.length }) }}</h2>
             <div class="tables-actions">
@@ -308,6 +318,11 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
     :deep(.el-collapse-item__content) {
         padding-bottom: 0;
     }
+}
+.table-dependencies {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
 }
 .table-selection {
     align-self: start;

@@ -18,6 +18,7 @@ export const hostMessages: Record<string, string> = {
     "修改失败, 已恢复本轮修改前的文件": "The change failed. The original files were restored.",
     "本地函数操作失败，原定义未改变。请检查文件占用或访问权限后重试。":
         "The local function operation failed. The original definition is unchanged. Check file locks and permissions and try again.",
+    当前宿主无法确认删除表: "This host cannot confirm table deletion.",
     "未发布导出文件, 请检查占用和权限": "The export file was not published. Check locks and permissions.",
     "未发布导出目录, 请检查占用和权限": "The export directory was not published. Check locks and permissions.",
     "文件被占用或没有替换权限，本次未写入。请关闭占用文件的程序或检查权限后重试。":

@@ -22,30 +22,92 @@ public static partial class PowerQueryFormatter
     public static bool MayReferenceQuery(string expression, string queryName, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(queryName);
+        return !TryReadQueryIdentifiers(expression, out var names, cancellationToken, resolveLocals: false) || names.Contains(queryName);
+    }
+
+    /// <summary>一次扫描提取可能的静态查询标识符, 动态环境或无法核实的表达式返回 false, 调用方不得使用部分结果.</summary>
+    /// <param name="expression">完整 M 源码.</param>
+    /// <param name="names">忽略大小写的候选标识符, 包含已解码的引号名称.</param>
+    /// <param name="cancellationToken">取消扫描时直接传播.</param>
+    /// <param name="resolveLocals">删表时排除可证明的局部绑定, 旧查询重命名仍采用全部词法候选.</param>
+    public static bool TryReadQueryIdentifiers(string expression, out HashSet<string> names, CancellationToken cancellationToken, bool resolveLocals = true)
+    {
+        names = new(StringComparer.OrdinalIgnoreCase);
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            if (string.IsNullOrWhiteSpace(expression) || Utf8.GetByteCount(expression) > MaximumInputBytes) return true;
+            if (string.IsNullOrWhiteSpace(expression) || Utf8.GetByteCount(expression) > MaximumInputBytes) return false;
             var tokens = Lex(expression, cancellationToken).Where(value => value.Kind is not (TokenKind.LineComment or TokenKind.BlockComment)).ToArray();
             for (var index = 0; index < tokens.Length; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var token = tokens[index];
                 var name = QueryIdentifier(token, cancellationToken);
-                if (name.Equals(queryName, StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("#shared", StringComparison.OrdinalIgnoreCase)
+                if (name.Length != 0) names.Add(name);
+                if (name.Equals("#shared", StringComparison.OrdinalIgnoreCase)
                     || name.Equals("#sections", StringComparison.OrdinalIgnoreCase)
                     || name.Equals("Expression.Evaluate", StringComparison.OrdinalIgnoreCase)
-                    || token.Kind == TokenKind.Verbatim) return true;
+                    || token.Kind == TokenKind.Verbatim) return false;
                 if (name.Equals("Expression", StringComparison.OrdinalIgnoreCase) && index + 2 < tokens.Length
-                    && tokens[index + 1].Text == "." && QueryIdentifier(tokens[index + 2], cancellationToken).Equals("Evaluate", StringComparison.OrdinalIgnoreCase)) return true;
+                    && tokens[index + 1].Text == "." && QueryIdentifier(tokens[index + 2], cancellationToken).Equals("Evaluate", StringComparison.OrdinalIgnoreCase)) return false;
             }
-            return false;
+            if (resolveLocals)
+            {
+                var tree = new Parser(expression, tokens, cancellationToken).Parse();
+                names = ExternalNames(tree, tokens, cancellationToken);
+            }
+            return true;
         }
         // 词法或 UTF8 无法可靠读取时保留旧查询; 取消异常不在此捕获, 继续遵守调用方取消边界.
-        catch (AppException) { return true; }
-        catch (ArgumentException) { return true; }
-        catch (OverflowException) { return true; }
+        catch (AppException) { return false; }
+        catch (ArgumentException) { return false; }
+        catch (OverflowException) { return false; }
+    }
+
+    /// <summary>从已解析的 M 中收集外部名称. 字段名和局部步骤声明不构成引用, 同名步骤自身的右值仍可引用外层查询.</summary>
+    /// <param name="tree">完整语法树, 不对表达式求值.</param>
+    /// <param name="tokens">剔除注释且与节点位置一致的词元.</param>
+    /// <param name="token">取消扫描时直接传播.</param>
+    /// <returns>可能的外部查询名, 局部作用域按 M 规则精确区分大小写.</returns>
+    private static HashSet<string> ExternalNames(Node tree, Token[] tokens, CancellationToken token)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stack = new Stack<(Node Node, Func<string, bool> Local)>();
+        stack.Push((tree, _ => false));
+        while (stack.TryPop(out var current))
+        {
+            token.ThrowIfCancellationRequested();
+            var (node, local) = current;
+            if (node.Kind == "let")
+            {
+                var bindings = node.Children.SkipLast(1).Select(binding => QueryIdentifier(tokens[binding.Start], token)).ToHashSet(StringComparer.Ordinal);
+                foreach (var binding in node.Children.SkipLast(1))
+                {
+                    var own = QueryIdentifier(tokens[binding.Start], token);
+                    stack.Push((binding.Children[0], name => name != own && bindings.Contains(name) || local(name)));
+                }
+                stack.Push((node.Children[^1], name => bindings.Contains(name) || local(name)));
+            }
+            else if (node.Kind == "function")
+            {
+                var parameters = node.Children[0].Children.Select(parameter =>
+                    QueryIdentifier(tokens[parameter.Start + (tokens[parameter.Start].Text == "optional" ? 1 : 0)], token)).ToHashSet(StringComparer.Ordinal);
+                foreach (var signature in node.Children.SkipLast(1)) stack.Push((signature, local));
+                stack.Push((node.Children[^1], name => parameters.Contains(name) || local(name)));
+            }
+            else if (node.Kind == "atom")
+            {
+                for (var index = node.Start; index < node.End; index++)
+                {
+                    var name = QueryIdentifier(tokens[index], token);
+                    if (name.Length != 0 && (node.End != node.Start + 1 || !local(name))) result.Add(name);
+                }
+            }
+            else if (node.Kind == "field") stack.Push((node.Children[1], local));
+            else if (node.Kind != "selector")
+                foreach (var child in node.Children) stack.Push((child, local));
+        }
+        return result;
     }
 
     /// <summary>在有界 M 文本中识别明确的同名调用词元, 忽略注释、字符串及单纯的动态引用.</summary>

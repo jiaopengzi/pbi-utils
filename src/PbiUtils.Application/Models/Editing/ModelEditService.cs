@@ -147,14 +147,16 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
         finally { if (candidate is not null) await ReleaseDraftAsync(candidate, primary); }
     }, token);
 
-    /// <summary>一次操作完成原对象校验与直接提交, 不额外确认或创建历史备份; 连接模型准备失败释放本次会话, 不保留可重放草稿.</summary>
+    /// <summary>一次操作完成原对象校验与直接提交, 仅在具体破坏性操作需要时确认, 不创建历史备份.</summary>
     /// <param name="request">绑定当前模型的精确手工修改.</param>
     /// <param name="token">准备和提交开始前的取消令牌.</param>
     /// <param name="committing">宿主进入不可重放提交阶段的回调.</param>
+    /// <param name="confirmPrepared">预检通过后展示独立确认. 拒绝时抛出取消并释放本次候选.</param>
     /// <returns>提交后的权威模型快照及实际保存阶段.</returns>
     /// <exception cref="AppException">请求、目标、基线或恢复状态不允许写入.</exception>
-    public Task<ProjectSnapshot> EditAndSaveAsync(ModelEditRequest request, CancellationToken token, Action? committing = null)
-        => RunAsync("ModelEdit.EditAndSave", async () =>
+    public Task<ProjectSnapshot> EditAndSaveAsync(ModelEditRequest request, CancellationToken token, Action? committing = null,
+        Func<CancellationToken, Task>? confirmPrepared = null)
+        => RunAsync(TableDeleteBatch.IsDeletion(request.Operation) ? "ModelEdit.DeleteTables" : "ModelEdit.EditAndSave", async () =>
         {
             var baseline = RequireWritable();
             if (HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "上次操作未完成, 请先完成保存或重新读取核验", 3);
@@ -165,8 +167,10 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             try
             {
                 await operation.ApplyAsync(prepared, token);
+                if (confirmPrepared is not null) await confirmPrepared(token);
+                token.ThrowIfCancellationRequested();
                 draft = operation; operation = null;
-                return await SaveCoreAsync(committing, token, immediateDeletion: prepared.Operation == "table.deleteBatch");
+                return await SaveCoreAsync(committing, token, immediateDeletion: TableDeleteBatch.IsDeletion(prepared.Operation));
             }
             catch (Exception error) { primary = error; throw; }
             finally { if (operation is not null) await ReleaseDraftAsync(operation, primary); }
@@ -185,7 +189,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
     /// <exception cref="AppException">提案无变化、授权拒绝/失效或目标状态不允许写入.</exception>
     public Task<ProjectSnapshot> EditAuthorizedAndSaveAsync(ModelEditRequest request, string runId, string workspaceId, ToolWritePolicy policy,
         CancellationToken token, Action? committing = null, Func<CancellationToken, Task>? beforeCommit = null, Action<string>? phase = null)
-        => RunAsync("ModelEdit.AuthorizedEditAndSave", async () =>
+        => RunAsync(TableDeleteBatch.IsDeletion(request.Operation) ? "ModelEdit.DeleteTables" : "ModelEdit.AuthorizedEditAndSave", async () =>
         {
             var baseline = RequireWritable();
             if (HasPendingChanges) throw new AppException("UNSAVED_CHANGES", "上次保存未完成, 请先完成保存, 不得重复修改", 3);
@@ -200,7 +204,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
                 if (beforeCommit is not null) await beforeCommit(token);
                 token.ThrowIfCancellationRequested();
                 draft = candidate; candidate = null;
-                return await SaveCoreAsync(committing, token, immediateDeletion: prepared.Operation == "table.deleteBatch");
+                return await SaveCoreAsync(committing, token, immediateDeletion: TableDeleteBatch.IsDeletion(prepared.Operation));
             }
             catch (Exception error) { primary = error; throw; }
             finally { if (candidate is not null) await ReleaseDraftAsync(candidate, primary); }
@@ -477,7 +481,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
         {
             "measure.batch" => ["items"],
             "measure.format" when allowMeasureFormat => ["items"],
-            "table.deleteBatch" => ["items"],
+            var operation when TableDeleteBatch.IsDeletion(operation) => ["items"],
             "udf.deleteUnused" => ["items"],
             "configuration.apply" when request.Configuration is not null => ["config"],
             "measure.set" => ["description", "displayFolder", "formatString", "expression"],
@@ -490,7 +494,7 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
         ModelEditValueLimits.Validate(request.Operation, request.Property, request.Value);
         if (request.Operation == "measure.batch" && MeasureBatch.Parse(request.Value).BaselineId != snapshot.BaselineId)
             throw new AppException("STALE_BASELINE", "模型已变化, 请刷新后重新选择度量值", 3);
-        if (request.Operation == "table.deleteBatch")
+        if (TableDeleteBatch.IsDeletion(request.Operation))
         {
             var batch = TableDeleteBatch.Parse(request.Value);
             if (batch.ProjectId != snapshot.ProjectId || batch.BaselineId != snapshot.BaselineId)

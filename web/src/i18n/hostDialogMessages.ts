@@ -7,6 +7,9 @@
  */
 export const hostDialogMessages = {
     "zh-cn": {
+        "hostDialog.deleteTablesTitle": "确认删除所选表",
+        "hostDialog.deleteTablesMessage":
+            "将删除以下表及其关联关系。若其他模型对象仍依赖这些表，整批删除将被阻止。请自行核对报表视觉对象及外部引用。是否继续？",
         "hostDialog.externalToolArgumentsInvalid": "外部工具启动参数无效，请从 Power BI Desktop 重新启动 pbi-utils。",
         "hostDialog.resetDataTitle": "重置本地数据",
         "hostDialog.resetDataMessage":
@@ -94,6 +97,9 @@ export const hostDialogMessages = {
         "hostDialog.operation.model.save": "保存模型",
     },
     "en-us": {
+        "hostDialog.deleteTablesTitle": "Delete selected tables?",
+        "hostDialog.deleteTablesMessage":
+            "The following tables and their relationships will be deleted. Dependencies in other model objects will block the entire batch. Check report visuals and external references before continuing.",
         "hostDialog.externalToolArgumentsInvalid": "The external tool launch arguments are invalid. Start pbi-utils again from Power BI Desktop.",
         "hostDialog.resetDataTitle": "Reset local data",
         "hostDialog.resetDataMessage":

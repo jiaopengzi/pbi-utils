@@ -28,11 +28,16 @@ export function useModelTableDeletion(
 ) {
     const { t, hostText } = useI18n()
     const { showFeedback } = useFeedback()
+    const dependencies = ref("")
     const busy = ref(false),
         cancelling = ref(false),
         committing = ref(false)
     const active = shallowRef<{ id: string; bridge: BridgeClient }>()
     const writable = computed(() => !isReadOnlyProject(props.project))
+    const progressKey = computed(() => {
+        if (cancelling.value) return "model.tableDeleteCancelling"
+        return committing.value ? "model.tableDeleteProcessing" : "model.tableDeleteChecking"
+    })
     let disposed = false,
         generation = 0,
         stopRequested = false
@@ -54,21 +59,26 @@ export function useModelTableDeletion(
     useOperationMessage(() =>
         busy.value
             ? {
-                  message: t(cancelling.value ? "model.tableDeleteCancelling" : "model.tableDeleteProcessing"),
+                  message: t(progressKey.value),
                   cancel: active.value ? cancel : undefined,
                   cancelLabel: t("model.cancel"),
                   cancelDisabled: cancelling.value || committing.value,
               }
             : undefined,
     )
+    /** 关闭只读详情或切换目标时释放本轮冻结的关联清单. */
+    function closeDependencies() {
+        dependencies.value = ""
+    }
     watch(identity, () => {
+        closeDependencies()
         generation++
         void cancel()
     })
 
     /** 整批只发一次 model.edit, 不把破坏性选择自动改绑到刷新后的模型基线或重放失败提交. */
     async function deleteSelected(): Promise<void> {
-        if (disposed || busy.value || isLocked() || !writable.value || hasPendingModelUpdate(props.project)) return
+        if (disposed || dependencies.value || busy.value || isLocked() || !writable.value || hasPendingModelUpdate(props.project)) return
         const tables = [...getTables()]
         if (!tables.length) return
         const original = props.project,
@@ -111,6 +121,11 @@ export function useModelTableDeletion(
                 })
         } catch (error) {
             if (!current()) return
+            // 依赖拒绝发生在修改前, 用可滚动的只读清单保留引用名称, 不再弹出第二条错误.
+            if (error instanceof BridgeError && error.code === "TABLE_REFERENCED") {
+                dependencies.value = error.message || t("model.tableDeleteBlocked")
+                return
+            }
             const cancelled = error instanceof BridgeError && error.code === "CANCELLED"
             showFeedback({ message: error instanceof Error ? hostText(error.message) : t("model.saveFailed"), type: cancelled ? "warning" : "error" })
             if (writing) {
@@ -133,5 +148,13 @@ export function useModelTableDeletion(
         generation++
         void cancel()
     })
-    return { busy, writable, deleteSelected }
+    return {
+        busy,
+        writable,
+        deleteSelected,
+        showDependencies: computed(() => !!dependencies.value),
+        closeDependencies,
+        dependencyTitle: computed(() => t("model.tableDeleteBlocked")),
+        dependencyMessage: computed(() => (dependencies.value ? hostText(dependencies.value) : "")),
+    }
 }

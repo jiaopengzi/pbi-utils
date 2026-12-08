@@ -200,3 +200,16 @@ it.each(["zh-cn", "en-us"] as const)("工具日期精确授权展示真实保留
     expect(wrapper.text()).not.toContain("C28_Year")
     expect(wrapper.text()).not.toContain("hostDialog.calendar")
 })
+
+it("删除确认列出整批表名、关系处理和报表检查范围, 切换语言保留表名", async () => {
+    const { wrapper, open } = harness()
+    await open({ titleKey: "hostDialog.deleteTablesTitle", messageKey: "hostDialog.deleteTablesMessage", data: { tables: ["销售", "<客户>"] } })
+    expect(wrapper.text()).toContain("关系")
+    expect(wrapper.text()).toContain("视觉对象")
+    setLocale("en-us")
+    await flushPromises()
+    expect(wrapper.text()).toContain("relationships")
+    expect(wrapper.text()).toContain("销售")
+    expect(wrapper.text()).toContain("<客户>")
+    expect(wrapper.findAll("li").map((item) => item.text())).toEqual(["销售", "<客户>"])
+})

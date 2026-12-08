@@ -14,6 +14,14 @@ public sealed record TableDeleteBatch(string ProjectId, string BaselineId, IRead
 {
     public const int MaxTables = 2000;
 
+    /// <summary>整批删除须独立确认并在失败后释放本轮候选.</summary>
+    public static bool IsDeletion(string operation) => operation == "table.deleteBatch";
+
+    /// <summary>快照和模型预检共用依赖错误, 仅列出有限的对象路径, 不附加公式或业务值.</summary>
+    public static AppException Referenced(IEnumerable<string> details, bool truncated) =>
+        new("TABLE_REFERENCED", "所选表仍有模型依赖或无法安全核实引用，未删除任何表。请先检查以下对象。\n"
+            + string.Join('\n', details) + (truncated ? "\n…" : ""), 3);
+
     /// <summary>解析有界身份和表集合, 拒绝空目标、重复、未知字段及过大输入.</summary>
     /// <param name="value">当前桥接请求的嵌入 JSON, 不接受路径或连接地址.</param>
     /// <returns>只含用户明确选择目标的严格批次.</returns>

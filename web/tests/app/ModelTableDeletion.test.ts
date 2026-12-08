@@ -8,6 +8,7 @@
 import { expect, it } from "vitest"
 import { flushPromises } from "@vue/test-utils"
 import { BridgeClient, type ProjectSnapshot } from "@/bridge/client"
+import { setLocale } from "@/i18n"
 import { MockTransport } from "@/bridge/mock"
 import { previewProject } from "@/bridge/preview"
 import { selectTable, setupTables, tablesProject } from "./ModelTablesPanel.support"
@@ -275,5 +276,35 @@ it("显式浏览器模拟删除所选表及其度量值, 明确返回未提交�
         expect(previewProject.model.tables.some((table) => table.name === "销售")).toBe(true)
     } finally {
         bridge.dispose()
+    }
+})
+
+it("依赖阻止整批删除时仅展示可关闭的引用清单, 保留名称和选择", async () => {
+    const { wrapper, project, sent, send, cleanup } = await setupTables({ project: desktop() })
+    try {
+        await selectTable(wrapper, "销售")
+        await wrapper.get(".table-delete-button").trigger("click")
+        send({ id: sent[0]!.id, result: project })
+        await flushPromises()
+        const detail = "- 销售 ← 统计 / <金额>"
+        send({
+            id: sent[1]!.id,
+            error: { code: "TABLE_REFERENCED", message: "所选表仍有模型依赖或无法安全核实引用，未删除任何表。请先检查以下对象。\n" + detail },
+        })
+        await flushPromises()
+        expect(sent).toHaveLength(2)
+        expect(document.querySelector(".app-feedback-message")).toBeNull()
+        expect(document.body.textContent).toContain("未删除任何表")
+        setLocale("en-us")
+        await flushPromises()
+        expect(document.body.textContent).toContain("No tables were deleted")
+        expect(document.body.textContent).toContain(detail)
+        document.querySelector<HTMLButtonElement>(".el-dialog__footer button")!.click()
+        setLocale("zh-cn")
+        await flushPromises()
+        expect(wrapper.get<HTMLInputElement>('[aria-label="选择表 销售"] input').element.checked).toBe(true)
+        expect(sent.filter((request) => request.method === "model.edit")).toHaveLength(1)
+    } finally {
+        cleanup()
     }
 })

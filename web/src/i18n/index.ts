@@ -115,6 +115,12 @@ export function hostText(value: string | null | undefined): string {
     const original = hostOriginals.get(value)
     if (original) return locale.value === "en-us" ? value : original
     if (locale.value === "en-us") {
+        const blockedTables = "所选表仍有模型依赖或无法安全核实引用，未删除任何表。请先检查以下对象。"
+        if (value.startsWith(blockedTables))
+            return (
+                "No tables were deleted. Other model objects depend on the selection, or their references could not be verified. Review these objects." +
+                value.slice(blockedTables.length)
+            )
         const pending = value.match(
             /^上次操作 ([a-zA-Z0-9._-]+) 的结果待核验, 已暂停写入和重置\. 请用 pbi-utils mcp executions 查看回执, 核实结果后用 mcp resolve 登记\.$/,
         )

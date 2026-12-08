@@ -13,6 +13,7 @@ using PbiUtils.Application.Models;
 using PbiUtils.Application.Diagnostics;
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using PbiUtils.Host.Bridge;
@@ -174,6 +175,81 @@ public sealed class ModelEditingTests : IDisposable
         Assert.False(edits.HasPendingChanges);
         var next = await edits.EditAndSaveAsync(new("table.set", "Sales", "description", "still here"), default);
         Assert.Equal("still here", Assert.Single(next.Model.Tables).Description);
+    }
+
+    /// <summary>真实桌面桥接只在预检后发出一次精确确认. 取消保留原文件, 后续独立确认可正常删除.</summary>
+    [Fact]
+    public async Task BridgeConfirmsPreparedTableDeletionOnceAndHonorsCancellation()
+    {
+        const string operation = "table.deleteBatch";
+        const string name = "Sales";
+        const string messageKey = "hostDialog.deleteTablesMessage";
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        var log = new EditLog();
+        using var edits = new ModelEditService(reader, workspace, log);
+        ConcurrentQueue<string> messages = new();
+        ConcurrentQueue<JsonElement> prompts = new();
+        UiDialogBroker? broker = null;
+        var answer = "cancel";
+        using var dialogs = broker = new UiDialogBroker(text =>
+        {
+            var envelope = JsonSerializer.Deserialize<JsonElement>(text);
+            if (!envelope.TryGetProperty("uiDialog", out var prompt)) return;
+            prompts.Enqueue(prompt);
+            Assert.True(broker!.TryRespond(prompt.GetProperty("id").GetString()!, answer, JsonSerializer.SerializeToElement(new { })));
+        });
+        using var bridge = new BridgeSession(new OriginPolicy(false, null), new DoctorService(new RuntimeEnvironment()),
+            messages.Enqueue, "test", projects: new ProjectService(edits), selectProject: _ => Task.FromResult<string?>(Entry),
+            connections: new TestLocalFileConnection(edits).Service(), edits: edits, dialogs: dialogs);
+        var original = await reader.ReadAsync(Entry, default);
+        await Call("project.open", new { });
+        var deletion = new
+        {
+            operation,
+            objectName = "tables",
+            property = "items",
+            table = "",
+            value = JsonSerializer.Serialize(new TableDeleteBatch(original.ProjectId, original.BaselineId, [name]), JsonSerializerOptions.Web)
+        };
+        Assert.Equal("CANCELLED", (await Call("model.edit", deletion)).GetProperty("error").GetProperty("code").GetString());
+        var prompt = Assert.Single(prompts);
+        Assert.Equal(messageKey, prompt.GetProperty("messageKey").GetString());
+        Assert.Equal(name, Assert.Single(prompt.GetProperty("data").GetProperty("tables").EnumerateArray()).GetString());
+        Assert.False(edits.HasPendingChanges);
+        Assert.Equal(original.BaselineId, (await reader.ReadAsync(Entry, default)).BaselineId);
+        answer = "confirm";
+        Assert.True((await Call("model.edit", deletion)).TryGetProperty("result", out _));
+        Assert.Equal(2, prompts.Count);
+        var saved = (await reader.ReadAsync(Entry, default)).Model;
+        Assert.DoesNotContain(saved.Tables, table => table.Name == name);
+        Assert.Equal(original.Model.Relationships, saved.Relationships);
+        Assert.Equal(original.Model.Tables.Count - 1, saved.Tables.Count);
+        Assert.Equal(["Started", "Cancelled", "Started", "Completed"], log.Outcomes);
+
+        // 每次使用宿主最近公布的连接修订, 不绕过桌面请求身份核验.
+        async Task<JsonElement> Call(string method, object args)
+        {
+            var connectionRevision = messages.Select(text => JsonSerializer.Deserialize<JsonElement>(text))
+                .Where(message => message.TryGetProperty("connectionRevision", out _)).Select(message => message.GetProperty("connectionRevision").GetInt64()).DefaultIfEmpty().Max();
+            await bridge.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = Guid.NewGuid().ToString("N"), method, @params = args, connectionRevision }));
+            return JsonSerializer.Deserialize<JsonElement>(messages.Last());
+        }
+    }
+
+    /// <summary>只收集删表操作的结构化阶段, 检查每次操作的唯一终态及对象名称不入日志.</summary>
+    private sealed class EditLog : ILogger<ModelEditService>
+    {
+        internal List<string> Outcomes { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (state is not IEnumerable<KeyValuePair<string, object?>> fields) return;
+            var values = fields.ToDictionary();
+            if (values.GetValueOrDefault("Operation") is not "ModelEdit.DeleteTables") return;
+            Assert.DoesNotContain("Sales", formatter(state, exception));
+            Outcomes.Add(Assert.IsType<string>(values["Outcome"]));
+        }
     }
 
     /// <summary>共享服务独立拒绝远端所选表删除, 网页不能通过伪造本地按钮绕过只读来源.</summary>

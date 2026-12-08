@@ -35,7 +35,8 @@ public static class ModelMutation
         else if (request.Operation == "measure.batch") ApplyMeasures(db, MeasureBatch.Parse(request.Value), token);
         else if (request.Operation == "measure.format") ApplyMeasures(db, request.FormattedMeasures
             ?? throw new AppException("MEASURE_FORMAT_PLAN_REQUIRED", "批量格式化必须由宿主使用当前模型准备", 3), token);
-        else if (request.Operation == "table.deleteBatch") ApplyTableDeletion(model, TableDeleteBatch.Parse(request.Value));
+        else if (TableDeleteBatch.IsDeletion(request.Operation))
+            ApplyTableDeletion(model, TableDeleteBatch.Parse(request.Value), token);
         else if (request.Operation == "udf.deleteUnused") UdfModelLint.Delete(db, UdfDeleteBatch.Parse(request.Value));
         else if (request.Operation == "calendar.create") CalendarModelWriter.Calendar(model, request.ObjectName, CalendarTemplates.Parse<CalendarOptions>(request.Value));
         else if (request.Operation == "period.generate") CalendarModelWriter.Periods(model, request.ObjectName, CalendarTemplates.Parse<PeriodOptions>(request.Value));
@@ -79,16 +80,19 @@ public static class ModelMutation
     /// <summary>先整体核验准确表和 SDK 关系端点, 再在本轮原对象中清理关联关系与所选表, 不提交引擎.</summary>
     /// <param name="model">本轮唯一操作上下文拥有的模型, 不创建第二个 SDK 操作模型.</param>
     /// <param name="batch">已经绑定身份和完整基线的严格删除集合.</param>
-    /// <exception cref="AppException">目标缺失或关系端点无法安全识别时, 在任何修改前整批拒绝.</exception>
-    private static void ApplyTableDeletion(TOM.Model model, TableDeleteBatch batch)
+    /// <param name="token">预检和开始修改前观察取消.</param>
+    /// <exception cref="AppException">目标缺失、关系端点未知或仍有存活引用时, 在任何修改前整批拒绝.</exception>
+    private static void ApplyTableDeletion(TOM.Model model, TableDeleteBatch batch, CancellationToken token)
     {
         var tables = batch.Tables.Select(name => model.Tables.Find(name)
             ?? throw new AppException("OBJECT_NOT_FOUND", "目标表不存在", 3)).ToHashSet();
         var relationships = model.Relationships.ToArray();
         if (relationships.Any(relationship => relationship.FromTable is null || relationship.ToTable is null))
             throw new AppException("TABLE_RELATIONSHIP_UNSUPPORTED", "模型包含无法安全核验端点的关系, 未删除表", 3);
-        // 先移除关系, 显式覆盖所选表作为任一端的情况; 保留全部无关关系及原对象.
-        foreach (var relationship in relationships.Where(relationship => tables.Contains(relationship.FromTable) || tables.Contains(relationship.ToTable)))
+        var links = relationships.Where(relationship => tables.Contains(relationship.FromTable) || tables.Contains(relationship.ToTable)).ToArray();
+        ModelTableDeletion.RequireSafe(model, tables, links, token);
+        token.ThrowIfCancellationRequested();
+        foreach (var relationship in links)
             model.Relationships.Remove(relationship);
         foreach (var table in tables) model.Tables.Remove(table);
     }
