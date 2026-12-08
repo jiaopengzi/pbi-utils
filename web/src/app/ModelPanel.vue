@@ -15,10 +15,7 @@ import UiTabs from "@/ui/UiTabs.vue"
 import { computed, ref, useTemplateRef, watch } from "vue"
 import { scrollToWorkspaceSection } from "@/ui/scrollToWorkspaceSection"
 import type { ProjectSnapshot, BridgeClient } from "../bridge/client"
-import type { ModelEditorState, ModelEditSession } from "@/features/model/modelEditSession"
-import { modelTargetKey } from "@/features/model/modelTarget"
 import CodeBlock from "../features/code/CodeBlock.vue"
-import ModelEditPanel from "./ModelEditPanel.vue"
 import ModelUdfLint from "./ModelUdfLint.vue"
 import MeasuresPanel from "./MeasuresPanel.vue"
 import ModelTablesPanel from "./ModelTablesPanel.vue"
@@ -26,7 +23,6 @@ import ConfigurationPanel from "@/features/configuration/ConfigurationPanel.vue"
 import type { ConfigurationSection } from "@/features/configuration/draft"
 import { isReadOnlyProject } from "@/bridge/modelAccess"
 const { t } = useI18n()
-/** 默认组装内部编辑器; 外部宿主可独立拥有编辑器生命周期, editorBusy 仅参与控件锁, 不回传自身 busy. */
 const props = defineProps<{
     project: ProjectSnapshot
     bridge: BridgeClient
@@ -34,19 +30,12 @@ const props = defineProps<{
     navigationId?: number
     /** 顶栏持有恢复提示时, 配置区只维护恢复操作和独立异常. */
     workspaceRecoveryNotices?: boolean
-    editSession?: ModelEditSession
-    externalEditor?: boolean
-    /** 应用持有编辑器时, 将辅助表放入其下方的实际 DOM 容器. */
-    auxiliaryOutlet?: HTMLElement | null
     editorBusy?: boolean
     externalLocked?: boolean
 }>()
 const emit = defineEmits<{
     busy: [value: boolean]
     updated: [value: ProjectSnapshot]
-    "draft-change": [value: ModelEditSession]
-    "editor-state": [value: ModelEditorState]
-    edit: []
 }>()
 provideConnectionDraftTarget(() => props.project)
 const readOnly = computed(() => isReadOnlyProject(props.project))
@@ -77,14 +66,7 @@ const lintBusy = ref(false)
 const exportBusy = ref(false)
 const ownBusy = computed(() => configurationBusy.value || panelBusy.value || lintBusy.value || exportBusy.value)
 const busy = computed(() => ownBusy.value || !!props.editorBusy || !!props.externalLocked)
-const editor = useTemplateRef("editor")
 const functionsHeading = useTemplateRef<HTMLElement>("functionsHeading")
-/** 定位内部或宿主拥有的同一个编辑器, 不变更当前模型、选择或草稿. */
-function openEditor(): void {
-    if (busy.value || readOnly.value) return
-    if (props.externalEditor) emit("edit")
-    else editor.value?.focus()
-}
 /** 跳过导入目录直接阅读当前模型函数, 不触发导入、升级或扫描操作. */
 function showFunctions(): void {
     scrollToWorkspaceSection(functionsHeading.value ?? undefined)
@@ -96,11 +78,6 @@ function onBusy(value: boolean): void {
 }
 watch(ownBusy, (value) => emit("busy", value), { flush: "sync" })
 const tab = ref(tabs.value.some(([key]) => key === props.initialTab) ? props.initialTab! : "measures")
-watch(
-    () => ({ targetIdentity: modelTargetKey(props.project), active: !readOnly.value && tab.value === "tables", locked: ownBusy.value }),
-    (state) => emit("editor-state", state),
-    { immediate: true, flush: "sync" },
-)
 watch([() => props.initialTab, () => props.navigationId], ([value]) => {
     if (value) tab.value = tabs.value.some(([key]) => key === value) ? value : "measures"
 })
@@ -123,37 +100,21 @@ watch(
         :bridge="bridge"
         :locked="configurationBusy || panelBusy || editorBusy || externalLocked"
         @busy="exportBusy = $event"
-        @edit="openEditor"
         @updated="emit('updated', $event)"
     />
-    <ModelEditPanel
-        ref="editor"
-        v-if="!externalEditor && !readOnly && tab === 'tables'"
-        :key="tab + '-editor'"
-        initial-operation="table.set"
+    <ConfigurationPanel
+        v-if="!readOnly"
+        :workspace-recovery-notices="workspaceRecoveryNotices"
+        v-show="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
         :project="project"
         :bridge="bridge"
-        :locked="configurationBusy || exportBusy || externalLocked"
-        :edit-session="editSession"
-        @busy="onBusy"
+        :section="configurationSection"
+        :active="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
+        :external-locked="exportBusy || panelBusy || lintBusy || editorBusy || externalLocked"
+        @busy="configurationBusy = $event"
         @updated="emit('updated', $event)"
-        @draft-change="emit('draft-change', $event)"
+        @capability="canGenerateSample = $event"
     />
-    <Teleport :to="auxiliaryOutlet ?? 'body'" :disabled="tab !== 'tables' || !auxiliaryOutlet">
-        <ConfigurationPanel
-            v-if="!readOnly"
-            :workspace-recovery-notices="workspaceRecoveryNotices"
-            v-show="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
-            :project="project"
-            :bridge="bridge"
-            :section="configurationSection"
-            :active="['tables', 'templates', 'time', 'udf', 'sample'].includes(tab)"
-            :external-locked="exportBusy || panelBusy || lintBusy || editorBusy || externalLocked"
-            @busy="configurationBusy = $event"
-            @updated="emit('updated', $event)"
-            @capability="canGenerateSample = $event"
-        />
-    </Teleport>
     <UiPanel v-if="tab === 'udf' && (readOnly || hasModelFunctions)"
         ><h2 ref="functionsHeading" tabindex="-1">{{ t("model.currentFunctions", { count: project.model.functions.length }) }}</h2>
         <el-empty v-if="project.connection?.isLimited" :description="t('model.udfUnavailable')" :image-size="64" />

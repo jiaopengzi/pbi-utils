@@ -8,7 +8,6 @@
 
 import type { Methods, ProjectSnapshot } from "./client"
 import type { MockRequest, MockSend } from "./mockRequest"
-import { localDateTables } from "./modelAccess"
 import { previewProject } from "./preview"
 
 /** 维护显式预览的模型快照、编辑与本地最近记录. */
@@ -152,11 +151,12 @@ export class MockWorkspace {
                 return true
             }
             if (method === "model.edit") {
-                if (params.operation === "udf.deleteUnused" || params.operation === "measure.format") {
+                // 未开放的操作不能落入通用模拟保存分支并错误推进基线.
+                if (!["table.deleteBatch", "table.set", "measure.batch", "measure.set", "udf.set"].includes(params.operation ?? "")) {
                     fail("UNSUPPORTED")
                     return true
                 }
-                if (params.operation === "table.deleteBatch" || params.operation === "table.removeLocalDateTables") {
+                if (params.operation === "table.deleteBatch") {
                     if (!params.value || params.value.length > 30000) {
                         fail("VALIDATION_ERROR")
                         return true
@@ -189,13 +189,6 @@ export class MockWorkspace {
                     ) {
                         fail("OBJECT_NOT_FOUND")
                         return true
-                    }
-                    if (params.operation === "table.removeLocalDateTables") {
-                        const allowed = new Set(localDateTables(this.currentProject).removable.map((name) => name.toLowerCase()))
-                        if ([...names].some((name) => !allowed.has(name))) {
-                            fail("VALIDATION_ERROR")
-                            return true
-                        }
                     }
                     const next = structuredClone(this.currentProject)
                     next.model.tables = next.model.tables.filter((table) => !names.has(table.name.toLowerCase()))
@@ -244,6 +237,16 @@ export class MockWorkspace {
                             }
                         }
                     }
+                    this.currentProject = next
+                }
+                if (params.operation === "table.set" && params.property === "description") {
+                    const next = structuredClone(this.currentProject)
+                    const table = next.model.tables.find((item) => item.name === params.objectName)
+                    if (!table || (params.value?.length ?? 0) > 2000) {
+                        fail("VALIDATION_ERROR")
+                        return true
+                    }
+                    table.description = params.value || null
                     this.currentProject = next
                 }
                 const measure = this.currentProject.model.measures.find((m) => m.table === params.table && m.name === params.objectName)

@@ -25,7 +25,6 @@ public static class ModelSnapshotMapper
     public static ModelInfo Map(TOM.Database db, string? displayName = null)
     {
         var m = db.Model;
-        var dates = new LocalDateVariations(m);
         var templates = TemplateMeasureConfigurationStorage.Display(m);
         var measures = m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden, v.DataCategory))).ToArray();
         var ownedPeriods = ScaffoldPeriodMeasures.ReadOwned(m);
@@ -38,14 +37,10 @@ public static class ModelSnapshotMapper
             ScaffoldTemplateQueries.All.Where(item => m.Tables.ContainsName(item.Id) || m.Expressions.ContainsName(item.Id))
                 .Select(item => item.Id).ToArray())
         {
-            LocalDateBindingId = LocalDateReportBindings.Fingerprint(m),
             Relationships = [.. m.Relationships.Cast<TOM.SingleColumnRelationship>().Select(link => new RelationshipInfo(
                 link.Name, link.FromTable.Name, link.FromColumn.Name, link.ToTable.Name, link.ToColumn.Name,
                 link.IsActive, link.FromCardinality.ToString(), link.ToCardinality.ToString(),
-                link.CrossFilteringBehavior.ToString(), link.SecurityFilteringBehavior.ToString())
-            {
-                LocalDateVariationTable = dates.CompanionTarget(link)?.Name
-            })],
+                link.CrossFilteringBehavior.ToString(), link.SecurityFilteringBehavior.ToString()))],
             Roles = [.. m.Roles.Select(MapRole)],
             TemplateConfigTable = templates?.Mode == "config" ? TemplateMeasureConfigurationStorage.ConfigTableName(m) : null,
             PeriodMeasures = [.. ownedPeriods.Select(item =>

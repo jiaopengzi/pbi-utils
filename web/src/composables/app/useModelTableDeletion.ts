@@ -3,11 +3,11 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 冻结所选表或全模型本地日期表和完整基线, 复用共享编辑保存通道并等待取消与迟到请求排空.
+ * Description : 冻结所选表和完整基线, 复用共享编辑保存通道并等待取消与迟到请求排空.
  */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { BridgeError, type BridgeClient, type ProjectSnapshot } from "@/bridge/client"
-import { hasPendingModelUpdate, isLocalDateTable, isModelUpdateComplete, isReadOnlyProject, localDateTables } from "@/bridge/modelAccess"
+import { hasPendingModelUpdate, isModelUpdateComplete, isReadOnlyProject } from "@/bridge/modelAccess"
 import { readModelForOperation } from "@/features/model/operationFreshness"
 import { modelTargetKey, sameModelTarget } from "@/features/model/modelTarget"
 import { dismissTransientMessage } from "@/ui/message"
@@ -17,7 +17,7 @@ import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 type Props = { project: ProjectSnapshot; bridge: BridgeClient; locked?: boolean }
 
 /**
- * 普通删除绑定 getTables 与最后勾选时的 getBaseline. 清理日期表独立绑定整个当前模型, 不读取勾选状态.
+ * 删除 getTables 返回的精确表集合; getBaseline 为用户最后选择时的基线, 变化必须重新选择.
  * 返回可写状态、busy 和删除动作; onUpdated 只接收同一目标的权威结果, 失败保留选择.
  */
 export function useModelTableDeletion(
@@ -30,19 +30,13 @@ export function useModelTableDeletion(
     const { t, hostText } = useI18n()
     const { showFeedback } = useFeedback()
     const dependencies = ref("")
-    const reviewingLinks = ref(false)
-    const review = shallowRef<ReturnType<typeof localDateTables>>()
-    const removingLocalDates = ref(false)
     const busy = ref(false),
         cancelling = ref(false),
         committing = ref(false)
     const active = shallowRef<{ id: string; bridge: BridgeClient }>()
     const writable = computed(() => !isReadOnlyProject(props.project))
-    const showLocalDates = computed(() => writable.value && props.project.model.tables.some((table) => isLocalDateTable(table.name)))
-    const canRemoveLocalDates = computed(() => showLocalDates.value && !hasPendingModelUpdate(props.project))
     const progressKey = computed(() => {
         if (cancelling.value) return "model.tableDeleteCancelling"
-        if (removingLocalDates.value) return committing.value ? "model.localDateRemoving" : "model.localDateChecking"
         return committing.value ? "model.tableDeleteProcessing" : "model.tableDeleteChecking"
     })
     let disposed = false,
@@ -76,8 +70,6 @@ export function useModelTableDeletion(
     /** 关闭只读详情或切换目标时释放本轮冻结的关联清单. */
     function closeDependencies() {
         dependencies.value = ""
-        reviewingLinks.value = false
-        review.value = undefined
     }
     watch(identity, () => {
         closeDependencies()
@@ -86,74 +78,55 @@ export function useModelTableDeletion(
     })
 
     /** 整批只发一次 model.edit, 不把破坏性选择自动改绑到刷新后的模型基线或重放失败提交. */
-    async function remove(operation: "table.deleteBatch" | "table.removeLocalDateTables"): Promise<void> {
-        if (disposed || dependencies.value || reviewingLinks.value || busy.value || isLocked() || !writable.value || hasPendingModelUpdate(props.project))
-            return
-        const local = operation === "table.removeLocalDateTables"
-        const tables = local ? [] : [...getTables()]
-        if (local ? !canRemoveLocalDates.value : !tables.length) return
+    async function deleteSelected(): Promise<void> {
+        if (disposed || dependencies.value || busy.value || isLocked() || !writable.value || hasPendingModelUpdate(props.project)) return
+        const tables = [...getTables()]
+        if (!tables.length) return
         const original = props.project,
             bridge = props.bridge,
             target = identity(),
             epoch = ++generation
-        removingLocalDates.value = local
-        const baselineId = local ? original.baselineId : getBaseline()
-        const stale = () => new Error(t(local ? "model.localDateStale" : "model.tableDeleteStale"))
         let writing = false
         stopRequested = false
         const current = () => !disposed && epoch === generation && target === identity()
-        /** 名单确定后立即校验完整批次. 普通选择超限时连读取也不发送, 日期清理则须先核实报表. */
-        const checkedValue = () => {
-            const value = JSON.stringify({ projectId: original.projectId, baselineId, tables })
-            if (tables.length > 2000 || value.length > 30000) throw new Error(t(local ? "model.localDateBounds" : "model.tableDeleteBounds"))
-            return value
-        }
         try {
-            const selectedValue = local ? undefined : checkedValue()
-            if (baselineId !== original.baselineId) throw stale()
+            const value = JSON.stringify({ projectId: original.projectId, baselineId: getBaseline(), tables })
+            if (tables.length > 2000 || value.length > 30000) throw new Error(t("model.tableDeleteBounds"))
+            if (getBaseline() !== original.baselineId) throw new Error(t("model.tableDeleteStale"))
             dismissTransientMessage()
             busy.value = true
             cancelling.value = false
             committing.value = false
-            const fresh = await readModelForOperation(bridge, original, (id) => (active.value = { id, bridge }), local)
+            const fresh = await readModelForOperation(bridge, original, (id) => (active.value = { id, bridge }))
             if (!current() || stopRequested || !sameModelTarget(original, props.project)) return
-            if (props.project.baselineId !== baselineId) throw stale()
-            if (fresh.baselineId !== baselineId) {
+            if (props.project.baselineId !== original.baselineId) throw new Error(t("model.tableDeleteStale"))
+            if (fresh.baselineId !== original.baselineId) {
                 onUpdated(fresh)
-                throw stale()
+                throw new Error(t("model.tableDeleteStale"))
             }
-            // 报表可在模型基线不变时单独修改. 仅从本次重读生成名单, 无可移除表时只展示保护原因.
-            if (local) {
-                const dates = localDateTables(fresh)
-                if (!dates.complete) throw new Error(t("model.relationshipsUnavailable"))
-                review.value = dates
-                tables.push(...dates.removable)
-                if (!tables.length) {
-                    reviewingLinks.value = true
-                    return
-                }
-            }
-            const value = selectedValue ?? checkedValue()
             writing = true
-            const request = bridge.request("model.edit", { operation, objectName: "tables", property: "items", value, table: "" }, undefined, (phase) => {
-                if (current() && phase === "committing") committing.value = true
-            })
+            const request = bridge.request(
+                "model.edit",
+                { operation: "table.deleteBatch", objectName: "tables", property: "items", value, table: "" },
+                undefined,
+                (phase) => {
+                    if (current() && phase === "committing") committing.value = true
+                },
+            )
             active.value = { id: request.id, bridge }
             const snapshot = await request.promise
             if (!current()) return
             onUpdated(snapshot)
-            if (isModelUpdateComplete(snapshot)) {
-                const detail = hostText(snapshot.saveResult?.message)
-                const message = local
-                    ? [t("model.localDateRemoved", { count: tables.length }), detail || t("model.tableDeleteSimulation")].join("\n")
-                    : detail || t("model.tableDeleteSimulation")
-                showFeedback({ message, type: snapshot.saveResult ? "success" : "info" })
-            }
+            if (isModelUpdateComplete(snapshot))
+                showFeedback({
+                    message: snapshot.saveResult?.message ? hostText(snapshot.saveResult.message) : t("model.tableDeleteSimulation"),
+                    type: snapshot.saveResult ? "success" : "info",
+                })
         } catch (error) {
             if (!current()) return
             // 依赖拒绝发生在修改前, 用可滚动的只读清单保留引用名称, 不再弹出第二条错误.
             if (error instanceof BridgeError && error.code === "TABLE_REFERENCED") {
-                dependencies.value = error.message || t(local ? "model.localDateBlocked" : "model.tableDeleteBlocked")
+                dependencies.value = error.message || t("model.tableDeleteBlocked")
                 return
             }
             if (writing) {
@@ -172,7 +145,6 @@ export function useModelTableDeletion(
             const cancelled = error instanceof BridgeError && error.code === "CANCELLED"
             showFeedback({ message: error instanceof Error ? hostText(error.message) : t("model.saveFailed"), type: cancelled ? "warning" : "error" })
         } finally {
-            if (!reviewingLinks.value && !dependencies.value) review.value = undefined
             active.value = undefined
             busy.value = false
             cancelling.value = false
@@ -187,17 +159,10 @@ export function useModelTableDeletion(
     return {
         busy,
         writable,
-        removingLocalDates,
-        showLocalDates,
-        canRemoveLocalDates,
-        deleteSelected: () => remove("table.deleteBatch"),
-        removeLocalDates: () => remove("table.removeLocalDateTables"),
-        showDependencies: computed(() => reviewingLinks.value || !!dependencies.value),
-        review,
+        deleteSelected,
+        showDependencies: computed(() => !!dependencies.value),
         closeDependencies,
-        dependencyTitle: computed(() =>
-            t(reviewingLinks.value ? "model.localDateNone" : removingLocalDates.value ? "model.localDateBlocked" : "model.tableDeleteBlocked"),
-        ),
+        dependencyTitle: computed(() => t("model.tableDeleteBlocked")),
         dependencyMessage: computed(() => (dependencies.value ? hostText(dependencies.value) : "")),
     }
 }

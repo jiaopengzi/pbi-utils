@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 以清晰分区展示单表元信息和实体字段, 不改动模型或产生平台副作用.
+ * Description : 展示单表元信息和实体字段, 底部插槽与字段清单共用间距.
 -->
 <script setup lang="ts">
 import { computed } from "vue"
@@ -72,6 +72,7 @@ const fields = computed(() => props.table.columns.filter((column) => column.kind
                 </table>
             </div>
         </section>
+        <slot />
     </div>
 </template>
 <style scoped lang="scss">

@@ -23,8 +23,16 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
+/** 展开表分区及首张表, 等待编辑器挂载到字段清单之后. */
+async function expandFirst(wrapper: ReturnType<typeof mount>) {
+    const section = wrapper.get<HTMLDetailsElement>(".model-tables-panel details")
+    if (!section.element.open) section.get("summary").element.click()
+    await wrapper.get(".model-table-entry .el-collapse-item__header").trigger("click")
+    await flushPromises()
+}
+
 /** 挂载完整应用并由受控宿主连接到单表模型; 产品导航、设置和编辑组件保持真实.
- * @param visitTables 是否先进入表格页并选择表.
+ * @param visitTables 是否先进入表格页并展开表.
  * @param attach 是否挂载到 document.body; jsdom 对游离元素不计算样式, 断言 isVisible 的用例必须挂载.
  */
 async function setup(visitTables = true, attach = false) {
@@ -41,8 +49,8 @@ async function setup(visitTables = true, attach = false) {
     if (visitTables) {
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
-        const editor = wrapper.getComponent(ModelEditPanel)
-        await editor.findAllComponents(ElSelect)[0]!.setValue("销售")
+        await expandFirst(wrapper)
+
         await flushPromises()
     }
     let authoritative = project
@@ -83,6 +91,7 @@ async function navigateLanguage(wrapper: ReturnType<typeof mount>) {
     await flushPromises()
     await wrapper.get("#tab-tables").trigger("click")
     await flushPromises()
+    await expandFirst(wrapper)
 }
 
 it("表格页将辅助表置于当前模型编辑器之后, 页签往返保持相同的阅读和键盘顺序", async () => {
@@ -99,6 +108,7 @@ it("表格页将辅助表置于当前模型编辑器之后, 页签往返保持�
         expect(wrapper.find(".template-queries").exists()).toBe(false)
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
+        await expandFirst(wrapper)
         expectHelpersAfterEditor()
     } finally {
         wrapper.unmount()
@@ -204,8 +214,8 @@ it("表说明经过设置保存English后保留原textarea、草稿和选区, �
         await navigateLanguage(wrapper)
         expect(wrapper.getComponent(ModelPanel).vm.$.uid).not.toBe(previousPanel)
         const editor = wrapper.getComponent(ModelEditPanel)
-        expect(editor.findAllComponents(ElSelect)[0]!.props("modelValue")).toBe("销售")
-        expect(editor.get<HTMLTextAreaElement>('textarea[aria-label="Value"]').element.value).toBe("Draft stays across language")
+        expect(editor.findAllComponents(ElSelect)).toHaveLength(0)
+        expect(editor.get<HTMLTextAreaElement>('textarea[aria-label="Description"]').element.value).toBe("Draft stays across language")
         const input = editor.get<HTMLTextAreaElement>("textarea").element
         expect(input).toBe(previousInput)
         expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([6, 13, "backward"])
@@ -266,11 +276,16 @@ it.each(["changed", "removed"] as const)("设置页隐藏期间权威字段%s, �
         await flushPromises()
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
+        if (kind === "removed") {
+            expect(wrapper.findComponent(ModelEditPanel).exists()).toBe(false)
+            return
+        }
+        await expandFirst(wrapper)
         const editor = wrapper.getComponent(ModelEditPanel)
-        expect(editor.get("textarea").element.value).toBe(kind === "removed" ? "" : "Hidden-page draft")
-        expect(editor.findAllComponents(ElSelect)[0]!.props("modelValue")).toBe(kind === "removed" ? "" : "销售")
+        expect(editor.get("textarea").element.value).toBe("Hidden-page draft")
+
         expect(editor.get('button[type="submit"]').attributes("disabled")).toBeDefined()
-        expect(editor.findAll("button").some((button) => button.text() === "载入当前值")).toBe(kind === "changed")
+        expect(editor.findAll("button").some((button) => button.text() === "载入当前值")).toBe(true)
     } finally {
         wrapper.unmount()
     }
@@ -280,7 +295,7 @@ it("换绑和断开清空会话, 同名目标与迟到旧会话不能污染新�
     const { wrapper, project, setAuthoritative } = await setup()
     try {
         await wrapper.get(".copy-change textarea").setValue("Old model draft")
-        const oldSession = wrapper.getComponent(ModelEditPanel).props("editSession")
+        const oldSession = wrapper.getComponent(ModelEditPanel).emitted("draft-change")!.at(-1)![0]
         await wrapper.get('nav button[aria-label="连接"]').trigger("click")
         await flushPromises()
         const next = { ...structuredClone(project), projectId: "another-model", projectPath: "Another.pbip" }
@@ -289,11 +304,12 @@ it("换绑和断开清空会话, 同名目标与迟到旧会话不能污染新�
         await flushPromises()
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
+        await expandFirst(wrapper)
         wrapper.getComponent(ModelEditPanel).vm.$emit("draft-change", oldSession)
         await flushPromises()
-        expect(wrapper.getComponent(ModelEditPanel).props("editSession")?.targetIdentity).not.toBe(oldSession?.targetIdentity)
-        expect(wrapper.get(".copy-change textarea").element).toHaveProperty("value", "")
-        await wrapper.getComponent(ModelEditPanel).findAllComponents(ElSelect)[0]!.setValue("销售")
+        expect(wrapper.getComponent(ModelEditPanel).props("project").projectId).toBe(next.projectId)
+        expect(wrapper.get(".copy-change textarea").element).toHaveProperty("value", "虚构数据")
+
         await flushPromises()
         await wrapper.get(".copy-change textarea").setValue("Before disconnect")
         await wrapper
@@ -308,24 +324,25 @@ it("换绑和断开清空会话, 同名目标与迟到旧会话不能污染新�
         wrapper.getComponent(ConnectionPanel).vm.$emit("connected", next)
         await flushPromises()
         await wrapper.get("#tab-tables").trigger("click")
+        await expandFirst(wrapper)
         await flushPromises()
-        expect(wrapper.get(".copy-change textarea").element).toHaveProperty("value", "")
-        expect(wrapper.getComponent(ModelEditPanel).findAllComponents(ElSelect)[0]!.props("modelValue")).toBe("")
+        expect(wrapper.get(".copy-change textarea").element).toHaveProperty("value", "虚构数据")
     } finally {
         wrapper.unmount()
     }
 })
 
-it("属性编辑器首次Tables访问才创建, 子tab和设置导航只隐藏当前编辑器", async () => {
+it("说明编辑器首次展开表才创建, 子tab和设置导航只隐藏当前编辑器", async () => {
     const { wrapper, request } = await setup(false, true)
     try {
         expect(wrapper.findComponent(ModelEditPanel).exists()).toBe(false)
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
+        await expandFirst(wrapper)
         const editor = wrapper.getComponent(ModelEditPanel)
-        await editor.findAllComponents(ElSelect)[0]!.setValue("销售")
-        await editor.get("textarea").setValue("Only this editor persists")
         const input = editor.get("textarea").element
+        await editor.get("textarea").setValue("Only this editor persists")
+
         await wrapper.get("#tab-measures").trigger("click")
         await flushPromises()
         expect(editor.isVisible()).toBe(false)
@@ -384,8 +401,9 @@ it("相同projectId但完整宿主目标变化也销毁原生编辑器", async (
         expect(wrapper.findComponent(ModelEditPanel).exists()).toBe(false)
         await wrapper.get("#tab-tables").trigger("click")
         await flushPromises()
+        await expandFirst(wrapper)
         expect(wrapper.getComponent(ModelEditPanel).get("textarea").element).not.toBe(previous)
-        expect(wrapper.getComponent(ModelEditPanel).get("textarea").element).toHaveProperty("value", "")
+        expect(wrapper.getComponent(ModelEditPanel).get("textarea").element).toHaveProperty("value", "虚构数据")
     } finally {
         wrapper.unmount()
     }
@@ -398,7 +416,7 @@ it("新App实例不继承同模型的旧编辑会话", async () => {
     const second = await setup()
     try {
         expect(second.wrapper.get(".copy-change textarea").element).toHaveProperty("value", "虚构数据")
-        expect(second.wrapper.getComponent(ModelEditPanel).findAllComponents(ElSelect)[0]!.props("modelValue")).toBe("销售")
+        expect(second.wrapper.getComponent(ModelEditPanel).props("fixedTable")).toBe("销售")
     } finally {
         second.wrapper.unmount()
     }
@@ -441,6 +459,38 @@ it("应用模型修改期间导航仍锁定, 取消确认不会把请求状态�
     } finally {
         finish?.(project)
         await flushPromises()
+        wrapper.unmount()
+    }
+})
+
+it("多表说明独立绑定, 筛选往返保留输入, 只提交当前表的说明", async () => {
+    const { wrapper, project, request, setAuthoritative } = await setup()
+    try {
+        const next = structuredClone(project)
+        next.model.tables.push({ ...next.model.tables[0]!, name: "客户", description: "客户原文" })
+        setAuthoritative(next)
+        wrapper.getComponent(ModelPanel).vm.$emit("updated", next)
+        await flushPromises()
+        await wrapper.get(".model-table-entry textarea").setValue("销售草稿")
+        const search = wrapper.get('input[placeholder="搜索表格"]')
+        await search.setValue("客户")
+        await wrapper.get(".model-table-entry .el-collapse-item__header").trigger("click")
+        await flushPromises()
+        expect(wrapper.get(".model-table-entry textarea").element).toHaveProperty("value", "客户原文")
+        await wrapper.get(".model-table-entry textarea").setValue("客户草稿")
+        await search.setValue("")
+        await flushPromises()
+        const rows = wrapper.findAll(".model-table-entry")
+        expect(rows[0]!.get("textarea").element).toHaveProperty("value", "销售草稿")
+        expect(rows[1]!.get("textarea").element).toHaveProperty("value", "客户草稿")
+        request.mockReturnValueOnce({ id: "save-description", promise: Promise.resolve(next) } as ReturnType<BridgeClient["request"]>)
+        await rows[1]!.get("form").trigger("submit")
+        await flushPromises()
+        expect(request.mock.calls.filter(([method]) => method === "model.edit").map(([, params]) => params)).toEqual([
+            { operation: "table.set", table: "", objectName: "客户", property: "description", value: "客户草稿" },
+        ])
+        expect(rows[0]!.get("textarea").element).toHaveProperty("value", "销售草稿")
+    } finally {
         wrapper.unmount()
     }
 })

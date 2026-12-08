@@ -22,6 +22,7 @@ export type ModelEditProps = {
     bridge: BridgeClient
     project: ProjectSnapshot
     template?: "calendar" | "period"
+    fixedTable?: string
     initialOperation?: string
     locked?: boolean
     active?: boolean
@@ -50,7 +51,7 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
         props.template === "calendar" ? "calendar.create" : props.template === "period" ? "period.generate" : props.initialOperation || "measure.set",
     )
     const table = ref(restored?.table ?? "")
-    const objectName = ref(restored?.objectName ?? (props.template === "calendar" ? "Calendar" : ""))
+    const objectName = ref(props.fixedTable ?? restored?.objectName ?? (props.template === "calendar" ? "Calendar" : ""))
     const property = ref(restored?.property ?? (props.initialOperation === "udf.set" ? "expression" : "description"))
     const value = ref(restored?.value ?? "")
     const startYear = ref(2024)

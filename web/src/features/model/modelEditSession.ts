@@ -3,15 +3,8 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 描述当前应用实例拥有的单模型字段编辑会话, 不保存请求或授权状态.
+ * Description : 描述当前应用实例拥有的模型字段编辑会话, 不保存请求或授权状态.
  */
-
-/** 模型面板向外部属性编辑器声明当前显示意图和旁观锁, 不转交请求或模型写权限. */
-export interface ModelEditorState {
-    targetIdentity: string
-    active: boolean
-    locked: boolean
-}
 
 /** 原生文本选区只属于同一目标/字段和精确文本, 不保存焦点或浏览器撤销栈. */
 export interface ModelEditSelection {

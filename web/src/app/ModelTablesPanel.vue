@@ -12,8 +12,10 @@ import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
+import TableEditors from "./TableEditors.vue"
+import { provideTableEditors, useTableOutlets } from "@/composables/app/useTableEditors"
+import { modelTargetKey } from "@/features/model/modelTarget"
 import ModelTableDetails from "./ModelTableDetails.vue"
-import LocalDateRelationships from "./LocalDateRelationships.vue"
 import ModelSecurityAndRelationships from "./ModelSecurityAndRelationships.vue"
 import ModelTableExportToolbar from "./ModelTableExportToolbar.vue"
 import { useModelTableExport, type ModelTableExportProps } from "@/composables/app/useModelTableExport"
@@ -22,7 +24,26 @@ import { useModelTableStatistics } from "@/composables/app/useModelTableStatisti
 import { useModelExportLocation } from "@/composables/app/useModelExportLocation"
 import { useModelTableDeletion } from "@/composables/app/useModelTableDeletion"
 const props = defineProps<ModelTableExportProps>()
-const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnapshot]; edit: [] }>()
+const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnapshot] }>()
+const parentOutlets = useTableOutlets()
+const localEditors = parentOutlets ? undefined : provideTableEditors(() => props.project)
+const outlets = parentOutlets ?? localEditors!.outlets
+const expanded = ref(new Set<string>())
+/** 按折叠组件实际状态记录展开项, 搜索暂时隐藏后恢复原来的表. */
+function expandTable(name: string, value: unknown): void {
+    if (Array.isArray(value) && value.includes(name)) expanded.value.add(name)
+    else expanded.value.delete(name)
+}
+watch(
+    () => modelTargetKey(props.project),
+    () => expanded.value.clear(),
+)
+const editing = ref(false)
+/** 仅展开时登记真实容器, 隐藏后由应用保留已创建的编辑器. */
+function bindEditor(name: string, element: unknown): void {
+    if (element instanceof HTMLElement) outlets.set(name, element)
+    else if (outlets.has(name)) outlets.set(name, null)
+}
 const locations = useModelExportLocation(props)
 const exporting = useModelTableExport(
     props,
@@ -58,7 +79,7 @@ const statistics = useModelTableStatistics(
     (project) => emit("updated", project),
     () => exporting.busy.value || locations.busy.value || deletion.busy.value,
 )
-const operationBusy = computed(() => busy.value || statistics.busy.value || locations.busy.value || deletion.busy.value)
+const operationBusy = computed(() => editing.value || busy.value || statistics.busy.value || locations.busy.value || deletion.busy.value)
 const locked = computed(() => operationBusy.value || !!props.locked)
 const query = ref("")
 const visibleTables = computed(() => {
@@ -104,9 +125,6 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
             @update:model-value="deletion.closeDependencies"
         >
             <p v-if="deletion.dependencyMessage.value" class="table-dependencies">{{ deletion.dependencyMessage.value }}</p>
-            <template v-if="deletion.review.value">
-                <LocalDateRelationships :relationships="deletion.review.value.links" :report-skips="deletion.review.value.reportSkips" />
-            </template>
             <template #footer><el-button @click="deletion.closeDependencies">{{ t("app.closeLoss") }}</el-button></template>
         </UiDialog>
         <UiDisclosure>
@@ -114,9 +132,6 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                 <h2>{{ t("model.tableCount", { count: project.model.tables.length }) }}</h2>
             </template>
             <div class="tables-actions">
-                <el-button v-if="deletion.writable.value" class="table-edit-button" :disabled="locked" @click="perform(() => emit('edit'))">{{
-                    t("model.editCurrent")
-                }}</el-button>
                 <el-button :disabled="locked" :class="{ 'operation-lock': locked }" @click="perform(statistics.refresh)">
                     <UiIcon name="refresh-cw" monochrome />{{ t("model.statisticsRefresh") }}
                 </el-button>
@@ -144,23 +159,11 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                     type="danger"
                     text
                     :disabled="locked || !selectedTables.length"
-                    :loading="deletion.busy.value && !deletion.removingLocalDates.value"
+                    :loading="deletion.busy.value"
                     :class="{ 'operation-lock': locked && selectedTables.length > 0 }"
                     @click="perform(deletion.deleteSelected)"
                 >
                     <UiIcon name="trash-2" monochrome />{{ t("model.deleteSelectedTables") }}
-                </el-button>
-                <el-button
-                    v-if="deletion.showLocalDates.value"
-                    class="local-date-delete-button"
-                    type="danger"
-                    text
-                    :disabled="locked || !deletion.canRemoveLocalDates.value"
-                    :loading="deletion.busy.value && deletion.removingLocalDates.value"
-                    :class="{ 'operation-lock': locked && deletion.canRemoveLocalDates.value }"
-                    @click="perform(deletion.removeLocalDates)"
-                >
-                    <UiIcon name="trash-2" monochrome />{{ t("model.removeLocalDateTables") }}
                 </el-button>
             </div>
             <p class="table-search-summary" role="status">
@@ -197,7 +200,7 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                     :title="selectionUnavailable(table) ? t(selectionUnavailable(table)) : undefined"
                     @update:model-value="!locked && selectTable(table, Boolean($event))"
                 />
-                <el-collapse
+                <el-collapse :model-value="expanded.has(table.name) ? [table.name] : []" @change="expandTable(table.name, $event)"
                     ><el-collapse-item :name="table.name">
                         <template #title
                             ><div class="table-title">
@@ -214,7 +217,9 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                             :row-count="statistics.rowCount(table.name)"
                             :storage-size="statistics.size(table.name)"
                             :count-kind="statistics.countKind(table.name)"
-                        /> </el-collapse-item
+                        >
+                            <div v-if="deletion.writable.value && expanded.has(table.name)" :ref="(el) => bindEditor(table.name, el)" class="table-editor" />
+                        </ModelTableDetails> </el-collapse-item
                 ></el-collapse>
             </div>
             <el-empty
@@ -224,9 +229,26 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
             />
         </UiDisclosure>
     </UiPanel>
+    <TableEditors
+        v-if="localEditors"
+        :table-editors="localEditors"
+        :project="project"
+        :bridge="bridge"
+        active
+        :locked="locked"
+        @busy="editing = $event"
+        @updated="emit('updated', $event)"
+    />
     <ModelSecurityAndRelationships :model="project.model" :limited="project.connection?.isLimited" />
 </template>
 <style scoped lang="scss">
+.table-editor {
+    min-width: 0;
+    // 表详情网格已提供底部留白, 不叠加独立面板的外边距.
+    :deep(.copy-change) {
+        margin-bottom: 0;
+    }
+}
 .model-tables-panel {
     // 表头保留与折叠行一致的内边距、左边框和展开图标空间.
     --table-row-inline-padding: 16px;

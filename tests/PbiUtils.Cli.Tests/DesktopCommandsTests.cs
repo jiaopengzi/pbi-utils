@@ -14,25 +14,24 @@ namespace PbiUtils.Cli.Tests;
 [Collection("CLI User Data")]
 public sealed class DesktopCommandsTests
 {
-    /// <summary>正式 CLI 单项发现须同时说明清理范围、确认字段和写权限.</summary>
+    /// <summary>正式 CLI 单项发现须同时说明删表范围、确认字段和写权限.</summary>
     [Fact]
-    public async Task ModelEditListsConfirmedLocalDateRemoval()
+    public async Task ModelEditListsConfirmedTableDeletion()
     {
         var (code, output, _) = await CliTests.Run(CliTests.Executable, "desktop", "list", "desktop_model_edit", "--json");
         Assert.Equal(0, code);
         using var document = JsonDocument.Parse(output);
         var tool = document.RootElement.GetProperty("data");
-        Assert.Contains("LocalDateTable_", tool.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Contains("table.deleteBatch", tool.GetProperty("description").GetString(), StringComparison.Ordinal);
         Assert.Contains("desktop_project_inspect", tool.GetProperty("description").GetString(), StringComparison.Ordinal);
         var parameters = tool.GetProperty("inputSchema").GetProperty("properties").GetProperty("parameters");
         var fields = parameters.GetProperty("properties");
-        Assert.Contains("inactive", fields.GetProperty("operation").GetProperty("description").GetString(), StringComparison.Ordinal);
-        Assert.Contains("localDateVariationTable", fields.GetProperty("operation").GetProperty("description").GetString(), StringComparison.Ordinal);
-        Assert.Contains("table.removeLocalDateTables", fields.GetProperty("operation").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal(["measure.batch", "measure.format", "table.deleteBatch", "table.set", "udf.deleteUnused"],
+            fields.GetProperty("operation").GetProperty("enum").EnumerateArray().Select(item => item.GetString()).Order(StringComparer.Ordinal));
         Assert.Equal("boolean", fields.GetProperty("confirm").GetProperty("type").GetString());
         var confirmation = Assert.Single(parameters.GetProperty("allOf").EnumerateArray(), rule =>
             rule.GetProperty("then").TryGetProperty("required", out var required) && required.EnumerateArray().Any(field => field.GetString() == "confirm"));
-        Assert.Contains("table.removeLocalDateTables", confirmation.GetProperty("if").GetProperty("properties").GetProperty("operation")
+        Assert.Contains("table.deleteBatch", confirmation.GetProperty("if").GetProperty("properties").GetProperty("operation")
             .GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
         Assert.True(confirmation.GetProperty("then").GetProperty("properties").GetProperty("confirm").GetProperty("const").GetBoolean());
         Assert.False(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());

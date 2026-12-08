@@ -29,8 +29,7 @@ namespace PbiUtils.Infrastructure.Projects;
 public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogger<ChangeWorkspace>? logger = null) : IModelEditWorkspace, IDisposable
 {
     private readonly ILogger log = logger ?? NullLogger<ChangeWorkspace>.Instance;
-    private sealed record Prepared(string Source, string Staging, PbipTransactionScope Scope, Dictionary<string, string> Before,
-        Dictionary<string, string> After, IReadOnlyList<FileChange> Changes, TableDeleteBatch[] DateBatches);
+    private sealed record Prepared(string Source, string Staging, PbipTransactionScope Scope, Dictionary<string, string> Before, Dictionary<string, string> After, IReadOnlyList<FileChange> Changes);
     private readonly ConcurrentDictionary<string, Prepared> prepared = new();
     private readonly ProjectService projects = new(new ProjectReader());
 
@@ -43,9 +42,6 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
     internal async Task<string> PrepareAsync(ProjectSnapshot baseline, IReadOnlyList<ModelEditRequest> edits, CancellationToken token)
     {
         var fresh = await AssertBaselineAsync(baseline, token);
-        var dateBatches = edits.Where(edit => edit.Operation == TableDeleteBatch.RemoveLocalDateTables)
-            .Select(edit => TableDeleteBatch.Parse(edit.Value)).ToArray();
-        foreach (var batch in dateBatches) batch.RequireReportClear(fresh.Model);
         var entry = Path.GetFullPath(baseline.ProjectPath);
         var source = PbipProjectLayout.ProjectRoot(entry);
         var scope = PbipTransactionScope.Bind(fresh, source);
@@ -103,7 +99,7 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
             var changes = before.Keys.Union(after.Keys).Order(StringComparer.Ordinal).Where(f => before.GetValueOrDefault(f) != after.GetValueOrDefault(f))
                 .Select(f => new FileChange(f, before.GetValueOrDefault(f), after.GetValueOrDefault(f))).ToArray();
             await AssertBaselineAsync(baseline, token);
-            prepared[id] = new(source, staging, scope, before, after, changes, dateBatches);
+            prepared[id] = new(source, staging, scope, before, after, changes);
             return id;
         }
         catch (Exception failure)
@@ -171,12 +167,6 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
             var copy = Path.Combine(rollback, change.Path); Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             await CopyPrivateFileAsync(original, copy, false, token);
             if (FileHash(copy, token) != change.BeforeHash) throw new AppException("STALE_BASELINE", "本轮回滚快照与准备基线不一致", 3);
-        }
-        // 清单核实所有文件哈希. 新增但尚无 visual.json 的目录也会使报表检查失效, 需在提交前重新分析.
-        if (item.DateBatches.Length != 0)
-        {
-            var fresh = await projects.InspectAsync(entry, token);
-            foreach (var batch in item.DateBatches) batch.RequireReportClear(fresh.Model);
         }
         AssertSame(item.Before, item.Scope.Inventory(source, token));
         token.ThrowIfCancellationRequested();

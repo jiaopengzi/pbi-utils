@@ -22,7 +22,6 @@ using PbiUtils.Core;
 using PbiUtils.Host.Bridge;
 using PbiUtils.Infrastructure.Gui;
 using PbiUtils.Infrastructure;
-using PbiUtils.Infrastructure.Mcp;
 using PbiUtils.Infrastructure.Scaffolding;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
@@ -32,120 +31,6 @@ namespace PbiUtils.UnitTests;
 /// <summary>真实文件事务及 MCP 授权/代际/回执验收, 不连接任何用户模型.</summary>
 public sealed class McpWriteModelTests
 {
-    /// <summary>核对 MCP 关系分页上的配套目标、独立关系阻断及精确授权后落盘的变体和关系.</summary>
-    [Fact]
-    public async Task LocalDateRemovalRequiresExactConfirmedSubsetAndPreservesBusinessColumns()
-    {
-        await using var fixture = await ModelFixture.CreateAsync(withLocalDates: true);
-        var before = await fixture.InspectAsync();
-        const string target = "localdatetable_one";
-        // 与外部客户端一样将精确名单和观察基线编码为 value 内的 JSON 字符串.
-        JsonElement Request(string[] tables, bool confirm, string? baseline = null) => Json(new
-        {
-            operation = "table.removeLocalDateTables",
-            objectName = "tables",
-            property = "items",
-            value = Json(new TableDeleteBatch(before.ProjectId, baseline ?? before.BaselineId, tables)).GetRawText(),
-            table = "",
-            confirm
-        });
-        var denied = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Request([target], false)));
-        Assert.Equal("CONFIRMATION_REQUIRED", denied.Code);
-        var unconfirmed = Request([target], true).EnumerateObject().Where(field => field.Name != "confirm")
-            .ToDictionary(field => field.Name, field => field.Value);
-        var missing = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Json(unconfirmed)));
-        Assert.Equal("CONFIRMATION_REQUIRED", missing.Code);
-        foreach (var invalid in new[] { "销售", "DateTableTemplate_fixture", "LocalDateTable_" })
-        {
-            var error = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Request([target, invalid], true)));
-            Assert.Equal("VALIDATION_ERROR", error.Code);
-        }
-        var stale = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Request([target], true, "obsolete")));
-        Assert.Equal("STALE_BASELINE", stale.Code);
-        var page = Assert.IsType<JsonElement>(new McpDesktopRead("relationships").Apply(new(before, false, null, false)).Value);
-        Assert.Equal(before.BaselineId, page.GetProperty("baselineId").GetString());
-        var links = page.GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("name").GetString()!);
-        Assert.Equal(target, links["one"].GetProperty("localDateVariationTable").GetString());
-        Assert.Equal("LocalDateTable_two", links["two"].GetProperty("localDateVariationTable").GetString());
-        Assert.True(!links["business"].TryGetProperty("localDateVariationTable", out var marker) || marker.ValueKind == JsonValueKind.Null);
-        var tablePage = Assert.IsType<JsonElement>(new McpDesktopRead("tables").Apply(new(before, false, null, false)).Value);
-        var tables = tablePage.GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("name").GetString()!);
-        Assert.Equal("clear", tables[target].GetProperty("localDateReport").GetProperty("status").GetString());
-        var report = tables["LocalDateTable_spare"].GetProperty("localDateReport");
-        Assert.Equal("used", report.GetProperty("status").GetString());
-        Assert.Contains("筛选页", Assert.Single(report.GetProperty("references").EnumerateArray()).GetString(), StringComparison.Ordinal);
-        var used = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Request([target, "LocalDateTable_spare"], true)));
-        Assert.Equal("TABLE_REFERENCED", used.Code);
-        var retained = Assert.Single(before.Model.Relationships, link => link.Name == "business");
-        Assert.Equal("销售", retained.FromTable);
-        Assert.Equal("LocalDateTable_two", retained.ToTable);
-        Assert.False(retained.IsActive);
-        var linked = await Assert.ThrowsAsync<AppException>(() => fixture.CallAsync("model.edit", Request([target, retained.ToTable], true)));
-        Assert.Equal("TABLE_REFERENCED", linked.Code);
-        Assert.Contains($"{retained.FromTable}[{retained.FromColumn}]", linked.Message, StringComparison.Ordinal);
-        Assert.Contains($"{retained.ToTable}[{retained.ToColumn}]", linked.Message, StringComparison.Ordinal);
-        Assert.Empty(fixture.Proposals);
-        Assert.Equal(before.BaselineId, (await fixture.Reader.ReadAsync(fixture.Entry, default)).BaselineId);
-
-        var request = Request([target], true);
-        var saved = Assert.IsType<ProjectSnapshot>(await fixture.CallAsync("model.edit", request));
-        var proposal = Assert.Single(fixture.Proposals);
-        Assert.Equal("table.removeLocalDateTables", proposal.Request.Operation);
-        Assert.Equal(request.GetProperty("value").GetString(), proposal.Request.Value);
-        Assert.Equal(before.BaselineId, proposal.BaselineId);
-        Assert.NotEqual(before.BaselineId, saved.BaselineId);
-        Assert.Equal(saved.BaselineId, (await fixture.Reader.ReadAsync(fixture.Entry, default)).BaselineId);
-        var path = Path.Combine(Path.GetDirectoryName(fixture.Entry)!, "model", "model.bim");
-        using var actual = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(path));
-        Assert.False(actual.Model.Tables.ContainsName(target));
-        Assert.True(actual.Model.Tables.ContainsName("DateTableTemplate_fixture"));
-        Assert.True(actual.Model.Tables.ContainsName("LocalDateTable_two"));
-        Assert.True(actual.Model.Tables.ContainsName("LocalDateTable_spare"));
-        Assert.Empty(actual.Model.Tables["销售"].Columns["one"].Variations);
-        Assert.False(actual.Model.Relationships.ContainsName("one"));
-        var variation = Assert.Single(actual.Model.Tables["销售"].Columns["two"].Variations);
-        Assert.Same(actual.Model.Relationships["two"], variation.Relationship);
-        Assert.Same(actual.Model.Tables[retained.ToTable], variation.DefaultHierarchy.Table);
-        Assert.True(actual.Model.Relationships.ContainsName("business"));
-        Assert.Equal(before.Model.Relationships.Where(link => link.Name != "one").OrderBy(link => link.Name),
-            saved.Model.Relationships.OrderBy(link => link.Name));
-        var completed = Assert.Single(fixture.Journal.List(), item => item.Record.Method == "model.edit" && item.Record.CommitStarted);
-        Assert.Equal("completed", completed.Record.State);
-        fixture.Journal.RequireResetSafe();
-    }
-
-    /// <summary>两张表均有日期变体, 第二张另接非活动业务关系. 保留未选的第三张无关系表以核对精确子集.</summary>
-    /// <param name="model">临时销售模型, 构造失败直接交给测试报告.</param>
-    internal static void AddLocalDates(TOM.Model model)
-    {
-        model.Tables.Add(new TOM.Table { Name = "DateTableTemplate_fixture", IsHidden = true });
-        model.Tables.Add(new TOM.Table { Name = "LocalDateTable_spare", IsHidden = true });
-        foreach (var name in new[] { "one", "two" })
-        {
-            var source = new TOM.DataColumn { Name = name, DataType = TOM.DataType.DateTime, SourceColumn = name };
-            model.Tables["销售"].Columns.Add(source);
-            var table = new TOM.Table { Name = name == "one" ? "localdatetable_one" : "LocalDateTable_two", IsHidden = true, ShowAsVariationsOnly = true };
-            model.Tables.Add(table);
-            var date = new TOM.DataColumn { Name = "Date", DataType = TOM.DataType.DateTime, SourceColumn = "Date" };
-            table.Columns.Add(date);
-            var hierarchy = new TOM.Hierarchy { Name = "Date Hierarchy" };
-            table.Hierarchies.Add(hierarchy);
-            hierarchy.Levels.Add(new TOM.Level { Name = "Day", Column = date, Ordinal = 0 });
-            var relationship = new TOM.SingleColumnRelationship { Name = name, FromColumn = source, ToColumn = date };
-            model.Relationships.Add(relationship);
-            source.Variations.Add(new TOM.Variation { Name = "Variation", IsDefault = true, Relationship = relationship, DefaultHierarchy = hierarchy });
-        }
-        var business = new TOM.DataColumn { Name = "业务日期", DataType = TOM.DataType.DateTime, SourceColumn = "业务日期" };
-        model.Tables["销售"].Columns.Add(business);
-        model.Relationships.Add(new TOM.SingleColumnRelationship
-        {
-            Name = "business",
-            FromColumn = business,
-            ToColumn = model.Tables["LocalDateTable_two"].Columns["Date"],
-            IsActive = false
-        });
-    }
-
     /// <summary>精确授权基于真实 before/after, 成功响应及回执必须对应已落盘的新基线.</summary>
     [Fact]
     public async Task ModelEditPersistsAuthorizedChangeAndCompletedReceipt()
@@ -376,7 +261,7 @@ public sealed class McpWriteModelTests
         }
 
         /// <summary>建立真实临时工程, 经桥接文件连接选择并由 MCP inspect 观察当前代际.</summary>
-        internal static async Task<ModelFixture> CreateAsync(bool configuration = false, bool failFirstSave = false, bool withFunction = false, bool withLocalDates = false)
+        internal static async Task<ModelFixture> CreateAsync(bool configuration = false, bool failFirstSave = false, bool withFunction = false)
         {
             var fixture = new ModelFixture(failFirstSave);
             try
@@ -393,25 +278,12 @@ public sealed class McpWriteModelTests
                 else
                 {
                     fixture.Entry = PbipFixture.Create(project);
-                    if (withFunction || withLocalDates)
+                    if (withFunction)
                     {
                         var file = Path.Combine(project, "model", "model.bim");
                         using var model = Microsoft.AnalysisServices.Tabular.JsonSerializer.DeserializeDatabase(File.ReadAllText(file));
                         model.CompatibilityLevel = 1702;
-                        if (withFunction) model.Model.Functions.Add(new TOM.Function { Name = "Lib.Unused", Expression = "() => 1" });
-                        if (withLocalDates)
-                        {
-                            AddLocalDates(model.Model);
-                            var report = Path.Combine(project, "report", "definition");
-                            Directory.CreateDirectory(Path.Combine(report, "pages", "p"));
-                            File.WriteAllText(Path.Combine(report, "version.json"), """{"version":"2.0.0"}""");
-                            File.WriteAllText(Path.Combine(report, "pages", "pages.json"), """{"pageOrder":["p"]}""");
-                            File.WriteAllText(Path.Combine(report, "pages", "p", "page.json"), """
-                                {"name":"p","displayName":"筛选页","filterConfig":{"filters":[
-                                  {"field":{"Column":{"Expression":{"SourceRef":{"Entity":"LocalDateTable_spare"}},"Property":"Date"}}}
-                                ]}}
-                                """);
-                        }
+                        model.Model.Functions.Add(new TOM.Function { Name = "Lib.Unused", Expression = "() => 1" });
                         File.WriteAllText(file, Microsoft.AnalysisServices.Tabular.JsonSerializer.SerializeDatabase(model));
                     }
                 }

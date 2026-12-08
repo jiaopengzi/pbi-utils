@@ -58,11 +58,10 @@ public sealed class DesktopModelCommit(TOM.Database original, Func<CancellationT
     /// <param name="committing">所有前置成功后进入不可重放边界的宿主回调.</param>
     /// <param name="token">提交前取消令牌, 同步 SDK 调用仅在边界观察取消.</param>
     /// <param name="allowCompatibilityUpgrade">仅本次独立批准的低级别至 1702 的 UDF 升级.</param>
-    /// <param name="verifyReport">仅日期清理在最终提交边界复核独立于模型指纹的报表证据.</param>
     /// <returns>原引擎提交并完整回读后的结果, 文件持久化由用户负责.</returns>
     /// <exception cref="AppException">身份/基线变化或越界升级拒绝; 提交后不一致保持待核验.</exception>
     public async Task<ProjectSnapshot> SaveAsync(ProjectSnapshot baseline, Action? committing, CancellationToken token,
-        bool allowCompatibilityUpgrade = false, Func<CancellationToken, Task>? verifyReport = null)
+        bool allowCompatibilityUpgrade = false)
     {
         token.ThrowIfCancellationRequested();
         await verifyIdentity(token);
@@ -81,7 +80,6 @@ public sealed class DesktopModelCommit(TOM.Database original, Func<CancellationT
         if (ModelConfigurationReadback.Fingerprint(original) != expected)
             throw new AppException("MODEL_DEFINITION_MISMATCH", "本轮原对象暂存定义在提交前已变化, 未提交", 4);
         await verifyIdentity(token);
-        if (verifyReport is not null) await verifyReport(token);
         token.ThrowIfCancellationRequested();
         committing?.Invoke();
         submit();

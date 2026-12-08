@@ -7,54 +7,6 @@
  */
 import type { ProjectSnapshot } from "./client"
 
-export type DateRelationship = Pick<ProjectSnapshot["model"]["relationships"][number], "fromTable" | "fromColumn" | "toTable" | "toColumn" | "isActive">
-export type ReportSkip = { table: string; status: "used" | "unknown"; references: string[] }
-
-/** 前缀忽略大小写且后缀非空. 保留原名用于确认和精确提交. */
-export function isLocalDateTable(name: string): boolean {
-    const prefix = "localdatetable_"
-    return name.slice(0, prefix.length).toLowerCase() === prefix && !!name.slice(prefix.length).trim()
-}
-
-/** 仅宿主标注且目标是唯一日期表端点的配套关系可随目标解除. 缺失、错配或两端均为日期表时保护整条关系. */
-export function variationTarget(link: ProjectSnapshot["model"]["relationships"][number]): string | undefined {
-    const target = link.localDateVariationTable?.toLowerCase()
-    if (!target) return
-    const endpoints = [link.fromTable, link.toTable].filter(isLocalDateTable)
-    return endpoints.length === 1 && endpoints[0]?.toLowerCase() === target ? target : undefined
-}
-
-/** 同时列出独立关系和报表保护原因. 仅已核实当前报表无引用且没有独立关系的日期表可进入确认. */
-export function localDateTables(project: ProjectSnapshot) {
-    const { tables, relationships, relationshipCount } = project.model
-    const links: DateRelationship[] = []
-    const sources = new Map<string, string[]>()
-    for (const link of relationships) {
-        if (!isLocalDateTable(link.fromTable) && !isLocalDateTable(link.toTable)) continue
-        const target = variationTarget(link)
-        if (!target) {
-            links.push(link)
-            continue
-        }
-        // 配套关系的另一端只用于定位业务列, 不写回报表引用或参与核验状态判断.
-        const fields = sources.get(target) ?? []
-        fields.push(link.fromTable.toLowerCase() === target ? `${link.toTable}[${link.toColumn}]` : `${link.fromTable}[${link.fromColumn}]`)
-        sources.set(target, fields)
-    }
-    const linked = new Set(links.flatMap((link) => [link.fromTable.toLowerCase(), link.toTable.toLowerCase()]))
-    const complete = relationshipCount === relationships.length
-    const removable: string[] = []
-    const reportSkips: ReportSkip[] = []
-    for (const { name, localDateReport: report } of tables) {
-        if (!isLocalDateTable(name)) continue
-        if (report?.status !== "clear" || !Array.isArray(report.references) || report.references.length) {
-            const references = [...new Set([...(report?.references ?? []), ...(sources.get(name.toLowerCase()) ?? [])])]
-            reportSkips.push({ table: name, status: report?.status === "used" ? "used" : "unknown", references })
-        } else if (complete && !linked.has(name.toLowerCase())) removable.push(name)
-    }
-    return { complete, links, removable, reportSkips }
-}
-
 /** 本地 PBIP 和 Desktop 可编辑; 旧在线快照默认只读, 不推断远端写权限. */
 export function isReadOnlyProject(project: ProjectSnapshot): boolean {
     return project.connection ? !["pbip", "desktop"].includes(project.connection.kind) : project.projectPath.startsWith("model://")

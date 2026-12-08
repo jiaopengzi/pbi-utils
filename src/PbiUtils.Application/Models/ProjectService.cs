@@ -22,22 +22,12 @@ public sealed record MeasureInfo(string Table, string Name, string Expression, s
 public sealed record ColumnInfo(string Name, string Kind, string DataType, bool IsHidden, string? Description);
 /// <summary>表结构, 分区只返回类型, 不暴露连接信息.</summary>
 public sealed record TableInfo(string Name, string? Description, bool IsHidden, IReadOnlyList<ColumnInfo> Columns, IReadOnlyList<string> PartitionKinds,
-    ScaffoldCalendarCapability? CalendarCapability = null)
-{
-    /// <summary>当前绑定报表对自动日期表及其变体的引用检查. 缺少证据时不得清理.</summary>
-    public LocalDateReportCheck? LocalDateReport { get; init; }
-}
-/// <summary>仅 clear 表示已核实无引用. used 和 unknown 均保留, References 仅提供定位信息.</summary>
-public sealed record LocalDateReportCheck(string Status, IReadOnlyList<string> References);
+    ScaffoldCalendarCapability? CalendarCapability = null);
 /// <summary>DAX UDF 完整定义.</summary>
 public sealed record FunctionInfo(string Name, string Expression, string? Description);
 /// <summary>原始关系两端及 TOM 枚举名称, 保留端点顺序以解释基数和筛选方向.</summary>
 public sealed record RelationshipInfo(string Name, string FromTable, string FromColumn, string ToTable, string ToColumn,
-    bool IsActive, string FromCardinality, string ToCardinality, string CrossFilteringBehavior, string SecurityFilteringBehavior)
-{
-    /// <summary>由模型变体绑定核实的目标日期表. 仅对该端可随表解除, 未核实则按独立关系保护.</summary>
-    public string? LocalDateVariationTable { get; init; }
-}
+    bool IsActive, string FromCardinality, string ToCardinality, string CrossFilteringBehavior, string SecurityFilteringBehavior);
 /// <summary>角色对单列显式声明的元数据访问权限.</summary>
 public sealed record ColumnPermissionInfo(string Column, string MetadataPermission);
 /// <summary>表的行筛选原文和对象权限, 空筛选不代表没有列权限.</summary>
@@ -53,10 +43,6 @@ public sealed record ModelInfo(string Name, int CompatibilityLevel, string Cultu
 {
     /// <summary>只读关系明细. 架构来源未提供时集合为空且对应计数为 null.</summary>
     public IReadOnlyList<RelationshipInfo> Relationships { get; init; } = [];
-
-    /// <summary>仅供宿主比对内存模型与落盘报表对应的日期绑定, 不接受客户端声明.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string? LocalDateBindingId { get; init; }
 
     /// <summary>只读角色明细. 架构来源未提供时集合为空且对应计数为 null.</summary>
     public IReadOnlyList<RoleInfo> Roles { get; init; } = [];
@@ -80,10 +66,6 @@ public sealed record ProjectSnapshot(string ProjectPath, string ProjectId, strin
     /// <summary>当前 Desktop 窗口或当前云账号关联报表的实测页数, 不参与模型定义、基线或授权.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int? LinkedReportPageCount { get; init; }
-
-    /// <summary>连接 Desktop 时已核实的落盘工程指纹. 与模型基线分开, 仅用于清理提交前复核.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string? LocalDateReportBaseline { get; init; }
     /// <summary>从当前权威快照计算统一展示摘要, 不使用扫描或目录缓存补齐未知项.</summary>
     /// <value>当前实际模型计数及未提供能力.</value>
     public ModelSummary Summary => ModelSummaryFactory.FromSnapshot(this);

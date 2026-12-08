@@ -26,14 +26,10 @@ internal static class DesktopCommands
         离线 model inspect 返回关系和角色权限明细. 已连接会话可按下列方式分页读取, 角色筛选表达式需显式请求.
         {"name":"desktop_project_inspect","arguments":{"parameters":{},"read":{"section":"relationships"}}}
         {"name":"desktop_project_inspect","arguments":{"parameters":{},"read":{"section":"roles","includeExpressions":true}}}
-        移除冗余日期表需要 desktop session --allow-write. 先连接并用 desktop_project_inspect 读取当前项目、基线和完整表名.
-        将示例中的身份和名单换成本次选择. 仅接受前缀 LocalDateTable_（忽略大小写）且后缀非空的表，可选子集.
-        先按上面的 relationships 示例读完所有分页. localDateVariationTable 只标识该关系配套的日期表.
-        还须分页读取 tables. 仅提交 localDateReport.status 为 clear 且没有独立关系的表. 清理时同步移除对应变体和配套关系，保留业务列.
-        used 表示报表已引用，references 提供位置. unknown、缺失或其他状态均无法确认. 请列出并保留这些表.
-        缺少标记、值为 null 或标记指向其他表的关系均按独立关系处理（包括非活动关系）. 保留有独立关系的表并列出两端字段供业务核对.
-        混入受保护表、存在其他依赖或无法核实引用时整批停止. 仅核验当前可读取的绑定报表，其他报表请另行检查.
-        {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.removeLocalDateTables","objectName":"tables","property":"items","value":"{\"projectId\":\"PROJECT\",\"baselineId\":\"BASELINE\",\"tables\":[\"LocalDateTable_EXAMPLE\"]}","table":"","confirm":true}}}
+        在 desktop session --allow-write 中连接并读取模型后，可用 desktop_model_edit 修改表说明.
+        {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.set","objectName":"Sales","property":"description","value":"销售明细","table":""}}}
+        删除所选表需要本次观察的项目、基线和完整表名，并显式确认. 关联关系随表删除，保留对象仍有依赖时整批停止. 请另行核查报表引用.
+        {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.deleteBatch","objectName":"tables","property":"items","value":"{\"projectId\":\"PROJECT\",\"baselineId\":\"BASELINE\",\"tables\":[\"Sales\"]}","table":"","confirm":true}}}
         随包文档目录可离线读取; 使用 desktop list desktop_documentation_query 查看筛选与分页选项.
         desktop_documentation_export 需要 --allow-write. 导出参数示例:
         {"name":"desktop_documentation_export","arguments":{"parameters":{"outputPath":"C:\\Docs","allowOverwrite":false}}}

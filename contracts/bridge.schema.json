@@ -1323,7 +1323,7 @@
             "properties": {
               "operation": {
                 "type": "string",
-                "description": "table.removeLocalDateTables accepts only listed LocalDateTable_ names (case-insensitive prefix, nonblank suffix) with no independent relationships and a verified clear report check. A used, unknown or unavailable check blocks the entire batch. The model removes their date variations and paired relationships together, preserving business columns and DateTableTemplate tables. A relationship is paired only for the table named by its localDateVariationTable. Missing, null or different markers indicate an independent relationship for this target. Any such link, active or inactive, surviving dependency or unverifiable reference rejects the entire batch.",
+                "description": "table.set updates a table description. table.deleteBatch removes the selected tables and incident relationships after dependency checks and confirmation.",
                 "maxLength": 200
               },
               "objectName": {
@@ -1336,7 +1336,7 @@
               },
               "value": {
                 "type": "string",
-                "description": "For table.deleteBatch and table.removeLocalDateTables use property=items and a JSON string containing projectId, baselineId and tables (the exact nonempty selection from the inspected model).",
+                "description": "For table.deleteBatch use property=items and a JSON string containing projectId, baselineId and tables (the exact nonempty selection from the inspected model).",
                 "maxLength": 30000
               },
               "table": {
@@ -1353,7 +1353,7 @@
             ],
             "allOf": [
               {
-                "if": { "properties": { "operation": { "enum": ["table.deleteBatch", "table.removeLocalDateTables"] } } },
+                "if": { "properties": { "operation": { "const": "table.deleteBatch" } } },
                 "then": { "properties": { "property": { "const": "items" } } }
               }
             ]

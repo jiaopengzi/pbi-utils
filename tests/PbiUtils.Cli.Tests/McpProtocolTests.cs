@@ -113,12 +113,12 @@ public sealed class McpProtocolTests
         var names = listed.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToArray();
         var edit = listed.GetProperty("result").GetProperty("tools").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "desktop_model_edit");
         var fields = edit.GetProperty("inputSchema").GetProperty("properties").GetProperty("parameters").GetProperty("properties");
-        Assert.Contains("inactive", fields.GetProperty("operation").GetProperty("description").GetString(), StringComparison.Ordinal);
         var inspect = listed.GetProperty("result").GetProperty("tools").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "desktop_project_inspect");
         var section = inspect.GetProperty("inputSchema").GetProperty("properties").GetProperty("read").GetProperty("properties").GetProperty("section");
-        Assert.Contains("localDateReport", section.GetProperty("description").GetString(), StringComparison.Ordinal);
-        Assert.Contains("localDateVariationTable", section.GetProperty("description").GetString(), StringComparison.Ordinal);
-        Assert.Contains("table.removeLocalDateTables", fields.GetProperty("operation").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
+        var sections = section.GetProperty("enum").EnumerateArray().Select(item => item.GetString()).ToArray();
+        Assert.Contains("roles", sections);
+        Assert.Contains("relationships", sections);
+        Assert.Contains("table.deleteBatch", fields.GetProperty("operation").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
         Assert.Equal("boolean", fields.GetProperty("confirm").GetProperty("type").GetString());
         foreach (var name in new[] { "project_inspect", "format_m", "format_dax", "format_tmdl", "scaffold_templates", "scaffold_plan", "scaffold_create", "calendar_preview", "configuration_plan", "configuration_apply", "sample_generate", "sample_verify_time_intelligence", "desktop_sample_verifyTimeIntelligence", "udf_catalog_search" }) Assert.Contains(name, names);
         Assert.DoesNotContain("executions", names);
@@ -241,12 +241,12 @@ public sealed class McpProtocolTests
         }
         var parameters = new
         {
-            operation = "table.removeLocalDateTables",
+            operation = "table.deleteBatch",
             objectName = "tables",
             property = "items",
             table = "",
             confirm = true,
-            value = """{"projectId":"test","baselineId":"before","tables":["LocalDateTable_one"]}"""
+            value = """{"projectId":"test","baselineId":"before","tables":["Sales"]}"""
         };
         var confirmed = await client.RequestAsync("tools/call", new { name = "desktop_model_edit", arguments = new { parameters } });
         Assert.Equal("MCP_WRITE_DISABLED", confirmed.GetProperty("result").GetProperty("structuredContent").GetProperty("error").GetProperty("code").GetString());

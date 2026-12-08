@@ -178,46 +178,10 @@ public sealed class ModelEditingTests : IDisposable
     }
 
     /// <summary>真实桌面桥接只在预检后发出一次精确确认. 取消保留原文件, 后续独立确认可正常删除.</summary>
-    [Theory]
-    [InlineData("table.deleteBatch", "Sales", "hostDialog.deleteTablesMessage")]
-    [InlineData("table.removeLocalDateTables", "LocalDateTable_Sales", "hostDialog.removeLocalDateTablesMessage")]
-    public async Task BridgeConfirmsPreparedTableDeletionOnceAndHonorsCancellation(string operation, string name, string messageKey)
+    [Fact]
+    public async Task BridgeConfirmsPreparedTableDeletionOnceAndHonorsCancellation()
     {
-        var local = operation == TableDeleteBatch.RemoveLocalDateTables;
-        if (local)
-        {
-            Write("source/report/definition/version.json", """{"version":"2.0.0"}""");
-            Write("source/report/definition/pages/pages.json", """{"pageOrder":["p"]}""");
-            Write("source/report/definition/pages/p/page.json", """{"name":"p","displayName":"Page"}""");
-            Write("source/report/definition/pages/p/visuals/v/visual.json", """
-                {"name":"v","visual":{"visualType":"tableEx","query":{"queryState":{"Values":{"projections":[
-                  {"field":{"Column":{"Expression":{"SourceRef":{"Entity":"LocalDateTable_keep"}},"Property":"Day"}}}
-                ]}}}}}
-                """);
-            // 变体配套关系、非活动业务关系和无关关系并存. 弹窗须区分解除与保留的端点.
-            File.WriteAllText(ModelFile, $$"""
-                {"name":"sample","compatibilityLevel":1600,"model":{
-                  "culture":"en-US",
-                  "tables":[
-                    {"name":"{{name}}","columns":[{"name":"Day","dataType":"int64","sourceColumn":"Day"}],
-                     "hierarchies":[{"name":"Dates","levels":[{"name":"Day","ordinal":0,"column":"Day"}]}]},
-                    {"name":"LocalDateTable_keep","columns":[{"name":"Day","dataType":"int64","sourceColumn":"Day"}]},
-                    {"name":"Orders","columns":[{"name":"DateKey","dataType":"int64","sourceColumn":"DateKey",
-                     "variations":[{"name":"DateView","isDefault":true,"relationship":"automatic",
-                        "defaultHierarchy":{"table":"{{name}}","hierarchy":"Dates"} }]},
-                     {"name":"Ship","dataType":"int64","sourceColumn":"Ship","variations":[
-                       {"name":"ShipView","relationship":"shipping","defaultColumn":{"table":"LocalDateTable_keep","column":"Day"} }]}]},
-                    {"name":"Calendar","columns":[{"name":"Id","dataType":"int64","sourceColumn":"Id"}]}
-                  ],
-                  "relationships":[
-                    {"name":"automatic","fromTable":"Orders","fromColumn":"DateKey","toTable":"{{name}}","toColumn":"Day"},
-                    {"name":"shipping","fromTable":"Orders","fromColumn":"Ship","toTable":"LocalDateTable_keep","toColumn":"Day"},
-                    {"name":"keep","fromTable":"Orders","fromColumn":"DateKey","toTable":"LocalDateTable_keep","toColumn":"Day","isActive":false},
-                    {"name":"other","fromTable":"Orders","fromColumn":"DateKey","toTable":"Calendar","toColumn":"Id"}
-                  ]
-                } }
-                """);
-        }
+        const string name = "Sales";
         using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
         var log = new EditLog();
         using var edits = new ModelEditService(reader, workspace, log);
@@ -239,7 +203,7 @@ public sealed class ModelEditingTests : IDisposable
         await Call("project.open", new { });
         var deletion = new
         {
-            operation,
+            operation = "table.deleteBatch",
             objectName = "tables",
             property = "items",
             table = "",
@@ -247,25 +211,8 @@ public sealed class ModelEditingTests : IDisposable
         };
         Assert.Equal("CANCELLED", (await Call("model.edit", deletion)).GetProperty("error").GetProperty("code").GetString());
         var prompt = Assert.Single(prompts);
-        Assert.Equal(messageKey, prompt.GetProperty("messageKey").GetString());
+        Assert.Equal("hostDialog.deleteTablesMessage", prompt.GetProperty("messageKey").GetString());
         Assert.Equal(name, Assert.Single(prompt.GetProperty("data").GetProperty("tables").EnumerateArray()).GetString());
-        if (local)
-        {
-            var link = Assert.Single(prompt.GetProperty("data").GetProperty("relationships").EnumerateArray());
-            Assert.Equal("Orders", link.GetProperty("fromTable").GetString());
-            Assert.Equal("DateKey", link.GetProperty("fromColumn").GetString());
-            Assert.Equal("LocalDateTable_keep", link.GetProperty("toTable").GetString());
-            Assert.Equal("Day", link.GetProperty("toColumn").GetString());
-            Assert.False(link.GetProperty("isActive").GetBoolean());
-            var removed = Assert.Single(prompt.GetProperty("data").GetProperty("removedRelationships").EnumerateArray());
-            Assert.Equal(name, removed.GetProperty("localDateVariationTable").GetString());
-            Assert.Equal("DateKey", removed.GetProperty("fromColumn").GetString());
-            Assert.Equal(name, removed.GetProperty("toTable").GetString());
-            var skip = Assert.Single(prompt.GetProperty("data").GetProperty("reportSkips").EnumerateArray());
-            Assert.Equal("LocalDateTable_keep", skip.GetProperty("table").GetString());
-            Assert.Equal("used", skip.GetProperty("status").GetString());
-            Assert.Contains("Orders[Ship]", skip.GetProperty("references").EnumerateArray().Select(item => item.GetString()));
-        }
         Assert.False(edits.HasPendingChanges);
         Assert.Equal(original.BaselineId, (await reader.ReadAsync(Entry, default)).BaselineId);
         answer = "confirm";
@@ -273,7 +220,7 @@ public sealed class ModelEditingTests : IDisposable
         Assert.Equal(2, prompts.Count);
         var saved = (await reader.ReadAsync(Entry, default)).Model;
         Assert.DoesNotContain(saved.Tables, table => table.Name == name);
-        Assert.Equal(original.Model.Relationships.Where(link => link.Name != "automatic"), saved.Relationships);
+        Assert.Equal(original.Model.Relationships.Where(link => link.FromTable != name && link.ToTable != name), saved.Relationships);
         Assert.Equal(original.Model.Tables.Count - 1, saved.Tables.Count);
         Assert.Equal(["Started", "Cancelled", "Started", "Completed"], log.Outcomes);
 
@@ -301,28 +248,6 @@ public sealed class ModelEditingTests : IDisposable
             Assert.DoesNotContain("Sales", formatter(state, exception));
             Outcomes.Add(Assert.IsType<string>(values["Outcome"]));
         }
-    }
-
-    /// <summary>专用清理拒绝越界名单、错误目标及过期基线, 不弹确认或留下候选.</summary>
-    [Theory]
-    [InlineData("Sales", false, "VALIDATION_ERROR")]
-    [InlineData("DateTableTemplate_123", false, "VALIDATION_ERROR")]
-    [InlineData("LocalDateTable_", false, "VALIDATION_ERROR")]
-    [InlineData("OtherLocalDateTable_123", false, "VALIDATION_ERROR")]
-    [InlineData("LocalDateTable_123", true, "STALE_BASELINE")]
-    public async Task LocalDateCleanupRejectsInvalidBatchBeforeConfirmation(string name, bool stale, string code)
-    {
-        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
-        using var edits = new ModelEditService(reader, workspace);
-        var original = await reader.ReadAsync(Entry, default);
-        edits.Select(original);
-        var batch = new TableDeleteBatch(original.ProjectId, stale ? "old" : original.BaselineId, ["LocalDateTable_first", name]);
-        var request = new ModelEditRequest("table.removeLocalDateTables", "tables", "items", JsonSerializer.Serialize(batch, JsonSerializerOptions.Web));
-        var error = await Assert.ThrowsAsync<AppException>(() => edits.EditAndSaveAsync(request, default,
-            confirmPrepared: (_, _) => throw new InvalidOperationException("无效删除不能进入确认")));
-        Assert.Equal(code, error.Code);
-        Assert.False(edits.HasPendingChanges);
-        Assert.Equal(original.BaselineId, (await reader.ReadAsync(Entry, default)).BaselineId);
     }
 
     /// <summary>共享服务独立拒绝远端所选表删除, 网页不能通过伪造本地按钮绕过只读来源.</summary>

@@ -16,8 +16,8 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import { elementLocale, setUiSettings } from "@/i18n"
 import { savedStageWarningPrefix } from "@/i18n/hostMessages"
 import { BridgeClient, BridgeError, hostTransport, type ProjectSnapshot } from "@/bridge/client"
-import type { ModelEditorState, ModelEditSession } from "@/features/model/modelEditSession"
-import { modelReadIdentity, modelTargetKey } from "@/features/model/modelTarget"
+import { provideTableEditors } from "./useTableEditors"
+import { modelReadIdentity } from "@/features/model/modelTarget"
 import { invalidateModelReads, modelReadCache } from "@/features/model/modelReadCache"
 /** 管理桥接启动、权威工作区与全局导航锁; 返回视图绑定及宿主操作; 请求失败保留错误和输入. */
 export function useApplicationWorkspace() {
@@ -62,42 +62,7 @@ export function useApplicationWorkspace() {
     let mounted = true
     let startingBridge: BridgeClient | undefined
     const project = shallowRef<ProjectSnapshot>()
-    const modelEditSession = shallowRef<ModelEditSession>()
-    const modelEditorIdentity = computed(() => (project.value && !isReadOnlyProject(project.value) ? modelTargetKey(project.value) : ""))
-    const modelEditorCreatedFor = ref("")
-    const modelEditorState = shallowRef<ModelEditorState>()
-    const modelEditorCreated = computed(() => !!modelEditorIdentity.value && modelEditorCreatedFor.value === modelEditorIdentity.value)
-    const modelEditorActive = computed(() => modelEditorCreated.value && page.value === "model" && modelEditorState.value?.active === true)
-    const modelEditorLocked = computed(() => modelEditorState.value?.locked ?? true)
-    // 只保留当前属性编辑器的 DOM 生命周期; 离开模型路由即隐藏, 不保活模型配置、统计或其他子面板.
-    watch(page, () => (modelEditorState.value = undefined), { flush: "sync" })
-    watch(
-        modelEditorIdentity,
-        () => {
-            modelEditorCreatedFor.value = ""
-            modelEditorState.value = undefined
-        },
-        { flush: "sync" },
-    )
-    /** 只接纳当前可写目标的模型面板状态; 首次 Tables 访问才创建编辑器, 旧目标或隐藏路由事件无效. */
-    function acceptModelEditorState(state: ModelEditorState): void {
-        if (page.value !== "model" || !modelEditorIdentity.value || state.targetIdentity !== modelEditorIdentity.value) return
-        modelEditorState.value = state
-        if (state.active) modelEditorCreatedFor.value = state.targetIdentity
-    }
-    // 会话只属于当前应用和当前宿主目标; 断开或换绑立即清除, 不积累多个模型的草稿.
-    watch(
-        () => project.value && modelTargetKey(project.value),
-        (identity) => {
-            if (modelEditSession.value?.targetIdentity !== identity) modelEditSession.value = undefined
-        },
-        { flush: "sync" },
-    )
-    /** 接收当前模型表说明的精确会话; 迟到的旧目标事件、模板及其它编辑分支不进入持久工作区. */
-    function acceptModelEditSession(session: ModelEditSession): void {
-        if (!project.value || session.targetIdentity !== modelTargetKey(project.value) || session.operation !== "table.set") return
-        modelEditSession.value = session
-    }
+    const tableEditors = provideTableEditors(() => project.value)
     const connectionNavigationPending = ref(false)
     const desktopRefreshKey = ref(0)
     const bridge = shallowRef<BridgeClient>()
@@ -122,7 +87,7 @@ export function useApplicationWorkspace() {
               }
             : undefined,
     )
-    const { loss, saveReminder, recoveryPath, checking, copyLostDraft, verifyLostConnection } = useConnectionLoss(bridge, project, modelEditSession, () => {
+    const { loss, saveReminder, recoveryPath, checking, copyLostDraft, verifyLostConnection } = useConnectionLoss(bridge, project, tableEditors.drafts, () => {
         project.value = undefined
         connectionNavigationPending.value = false
         saveMessage.value = ""
@@ -397,11 +362,7 @@ export function useApplicationWorkspace() {
         udfDisabled,
         modelPanelBusy,
         modelEditorBusy,
-        modelEditorIdentity,
-        modelEditorCreated,
-        modelEditorActive,
-        modelEditorLocked,
-        acceptModelEditorState,
+        tableEditors,
         recentConfirming,
         hostDialogActive,
         projectInspecting,
@@ -409,8 +370,6 @@ export function useApplicationWorkspace() {
         busy,
         initializing,
         project,
-        modelEditSession,
-        acceptModelEditSession,
         desktopRefreshKey,
         recentLocalItems,
         bridge,

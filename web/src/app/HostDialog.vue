@@ -12,9 +12,6 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import CodeBlock from "@/features/code/CodeBlock.vue"
 import UiDialog from "@/ui/UiDialog.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
-import type { DateRelationship, ReportSkip } from "@/bridge/modelAccess"
-import LocalDateRelationships from "./LocalDateRelationships.vue"
-
 const props = defineProps<{ bridge?: BridgeClient }>()
 const emit = defineEmits<{ active: [value: boolean] }>()
 const { t } = useI18n()
@@ -37,28 +34,6 @@ const detailFields = computed(() =>
         : [],
 )
 const tables = computed(() => (Array.isArray(data.value.tables) ? data.value.tables.filter((name): name is string => typeof name === "string") : []))
-/** 宿主确认中只展示完整的关系两端和状态, 这些只读详情不参与回复参数. */
-function isRelationship(value: unknown): value is DateRelationship {
-    if (!value || typeof value !== "object") return false
-    const link = value as Record<string, unknown>
-    return typeof link.isActive === "boolean" && ["fromTable", "fromColumn", "toTable", "toColumn"].every((key) => typeof link[key] === "string")
-}
-/** 分别读取保留和移除两组端点, 不用网页快照替换宿主本次确认数据. */
-function dateRelationships(value: unknown): DateRelationship[] {
-    return Array.isArray(value) ? value.filter(isRelationship) : []
-}
-/** 仅显示宿主本次确认附带的表名和对象位置, 不将定位文本当成 HTML 或操作参数. */
-function isReportSkip(value: unknown): value is ReportSkip {
-    if (!value || typeof value !== "object") return false
-    const item = value as Record<string, unknown>
-    return (
-        typeof item.table === "string" &&
-        (item.status === "used" || item.status === "unknown") &&
-        Array.isArray(item.references) &&
-        item.references.every((text) => typeof text === "string")
-    )
-}
-const reportSkips = computed(() => (Array.isArray(data.value.reportSkips) ? data.value.reportSkips.filter(isReportSkip) : []))
 const changes = computed(() =>
     Array.isArray(data.value.changes) ? (data.value.changes as { objectName: string; property: string; before: string | null; after: string | null }[]) : [],
 )
@@ -146,10 +121,6 @@ useMessageNotices("host-dialog", () => [
             <p v-if="data.isSimulation" class="host-dialog__message">{{ t("hostDialog.simulation") }}</p>
             <p v-if="dialog.messageKey" class="host-dialog__message">{{ t(dialog.messageKey, messageArgs) }}</p>
 
-            <template v-if="dialog.messageKey === 'hostDialog.removeLocalDateTablesMessage'">
-                <LocalDateRelationships :relationships="dateRelationships(data.removedRelationships)" :removal-tables="tables" />
-                <LocalDateRelationships :relationships="dateRelationships(data.relationships)" :report-skips="reportSkips" />
-            </template>
             <ul v-if="dialog.messageKey === 'hostDialog.deleteTablesMessage'" class="host-dialog__message">
                 <li v-for="table in tables" :key="table">{{ table }}</li>
             </ul>

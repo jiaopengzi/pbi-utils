@@ -178,13 +178,13 @@
     }
   },
   {
-    "id": "remove-local-date-stale-contract",
+    "id": "delete-tables-stale-contract",
     "method": "model.edit",
     "params": {
-      "operation": "table.removeLocalDateTables",
+      "operation": "table.deleteBatch",
       "objectName": "tables",
       "property": "items",
-      "value": "{\"projectId\":\"contract\",\"baselineId\":\"obsolete\",\"tables\":[\"LocalDateTable_example\"]}",
+      "value": "{\"projectId\":\"contract\",\"baselineId\":\"obsolete\",\"tables\":[\"Sales\"]}",
       "table": ""
     },
     "error": {

@@ -17,8 +17,6 @@ import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { useModelEdit, type ModelEditProps } from "@/composables/app/useModelEdit"
 import { hasPendingModelUpdate, isConnectedDesktopProject } from "@/bridge/modelAccess"
-import { scrollToWorkspaceSection } from "@/ui/scrollToWorkspaceSection"
-const heading = useTemplateRef<HTMLElement>("heading")
 const form = useTemplateRef<FormInstance>("form")
 const valueInput = useTemplateRef<InputInstance>("valueInput")
 /** active 默认为显示状态; 外部工作区隐藏本面板时只保留编辑器 DOM 和原生历史, 禁止业务动作和消息. */
@@ -56,15 +54,8 @@ const {
     t,
     stringSelection,
 } = useModelEdit(props, emit, form, valueInput)
-/** 由所属工作区定位已挂载编辑器, 只滚动和移动键盘焦点, 不重建表单或提交草稿. */
-function focus(): void {
-    if (!props.active || props.locked || busy.value) return
-    scrollToWorkspaceSection(heading.value ?? undefined)
-    heading.value?.focus({ preventScroll: true })
-}
-defineExpose({ focus })
 useMessageNotices(
-    "model-edit-panel",
+    props.fixedTable ? JSON.stringify(["table-description", props.fixedTable]) : "model-edit-panel",
     () => [
         props.template === "calendar" && { key: "calendar", once: true, message: t("model.calendarNotice"), type: "info" },
         props.template === "period" && { key: "period", once: true, message: t("model.periodNotice"), type: "info" },
@@ -77,8 +68,8 @@ useMessageNotices(
 </script>
 <template>
     <UiPanel class="copy-change"
-        ><h2 ref="heading" tabindex="-1">
-            {{ template === "calendar" ? t("model.calendarCreate") : template === "period" ? t("model.periodGenerate") : t("model.editCurrent") }}
+        ><h2>
+            {{ template === "calendar" ? t("model.calendarCreate") : template === "period" ? t("model.periodGenerate") : t("model.editInformation") }}
         </h2>
         <p v-if="template">{{ t(isConnectedDesktopProject(project) ? "model.directSaveNotice" : "model.saveNotice") }}</p>
         <el-form
@@ -205,6 +196,7 @@ useMessageNotices(
                         ><el-option v-for="t in project.model.tables" :key="t.name" :value="t.name" :label="t.name" /></el-select
                 ></el-form-item>
                 <el-form-item
+                    v-if="!fixedTable"
                     :label="operation === 'udf.set' ? t('model.functionName') : t('model.targetObject')"
                     prop="objectName"
                     :rules="{ required: true, whitespace: true, message: t('model.targetRequired'), trigger: 'change' }"
@@ -226,11 +218,11 @@ useMessageNotices(
                             <UiSelectOptionLabel :text="name" />
                         </el-option> </el-select
                 ></el-form-item>
-                <el-form-item :label="t('model.property')"
+                <el-form-item v-if="!fixedTable" :label="t('model.property')"
                     ><el-select v-model="property" :placeholder="t('model.propertyPlaceholder')" :aria-label="t('model.property')"
                         ><el-option v-for="p in properties" :key="p" :value="p" :label="labels[p]" /></el-select
                 ></el-form-item>
-                <el-form-item :label="t('model.newValue')"
+                <el-form-item :label="t(fixedTable ? 'model.description' : 'model.newValue')"
                     ><CodeEditor
                         v-if="property === 'expression'"
                         :key="'code:' + fieldIdentity"
@@ -244,9 +236,10 @@ useMessageNotices(
                         v-else
                         :key="'text:' + fieldIdentity"
                         ref="valueInput"
+                        resize="vertical"
                         v-model="value"
                         :placeholder="t(property === 'description' ? 'model.descriptionPlaceholder' : 'model.valuePlaceholder')"
-                        :aria-label="t('model.newValue')"
+                        :aria-label="t(fixedTable ? 'model.description' : 'model.newValue')"
                         type="textarea"
                         :rows="4"
                         :maxlength="valueLimit"

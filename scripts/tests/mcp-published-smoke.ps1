@@ -118,12 +118,12 @@ try {
     $edit = @($tools.tools | Where-Object name -CEQ 'desktop_model_edit')[0]
     $editFields = $edit.inputSchema.properties.parameters.properties
     $inspect = @($tools.tools | Where-Object name -CEQ 'desktop_project_inspect')[0]
-    if ($edit.annotations.readOnlyHint -or $editFields.operation.enum -cnotcontains 'table.removeLocalDateTables' -or
-        $inspect.inputSchema.properties.read.properties.section.description -cnotmatch 'localDateReport' -or
-        $inspect.inputSchema.properties.read.properties.section.description -cnotmatch 'localDateVariationTable' -or
-        $editFields.operation.description -cnotmatch 'localDateVariationTable' -or
-        $editFields.operation.description -notmatch 'inactive' -or $edit.description -notmatch 'desktop_project_inspect' -or
-        $editFields.confirm.type -cne 'boolean') { throw 'MCP 发布包未声明冗余日期表的关系保护、检查入口及删除确认' }
+    $sections = $inspect.inputSchema.properties.read.properties.section.enum
+    if ($edit.annotations.readOnlyHint -or $editFields.operation.enum -cnotcontains 'table.deleteBatch' -or
+        $editFields.operation.enum -cnotcontains 'table.set' -or $editFields.confirm.type -cne 'boolean' -or
+        $sections -cnotcontains 'relationships' -or $sections -cnotcontains 'roles') {
+        throw 'MCP 发布包缺少表说明、删表确认或关系与角色读取入口'
+    }
     $null = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_refresh'; arguments = @{} } -ExpectedProtocolError -32602
     # 隔离只读发现与设置写授权, 不依赖真实外网或打开浏览器.
     $docPage = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'desktop_documentation_query'; arguments = @{ parameters = @{ language = 'm'; view = 'alpha'; group = '#'; limit = 1 } } }

@@ -248,9 +248,7 @@ public sealed partial class ConnectedModelReader
                     assetTransaction?.Apply(token);
                     token.ThrowIfCancellationRequested();
                     committing?.Invoke();
-                }, token, allowUpgrade, edits.Any(edit => edit.Operation == TableDeleteBatch.RemoveLocalDateTables)
-                    ? ct => DesktopLocalDateReports.VerifyAsync(baseline, processTarget.ProcessId, edits, ct)
-                    : null);
+                }, token, allowUpgrade);
                 try
                 {
                     if ((assetTransaction?.Complete() ?? assetTransaction?.CleanupFailure ?? configurationGuard.CleanupFailure) is { } cleanup)

@@ -19,7 +19,7 @@ import { useFeedback } from "@/composables/ui/useFeedback"
 export function useConnectionLoss(
     bridge: Ref<BridgeClient | undefined>,
     project: Ref<ProjectSnapshot | undefined>,
-    editSession: Ref<ModelEditSession | undefined>,
+    tableDrafts: ReadonlyMap<string, ModelEditSession>,
     clear: () => void,
 ) {
     const { t } = useI18n()
@@ -80,9 +80,12 @@ export function useConnectionLoss(
                     const current = project.value
                     if (!current || event.projectPath !== current.projectPath || event.projectId !== current.projectId) return false
                     const drafts = collect()
-                    const table = editSession.value
-                    if (table && (table.value !== table.sourceValue || table.conflict))
-                        drafts.table = { table: table.table, object: table.objectName, property: table.property, value: table.value }
+                    if (tableDrafts.size)
+                        drafts.tables = Array.from(tableDrafts.values(), (table) => ({
+                            object: table.objectName,
+                            property: table.property,
+                            value: table.value,
+                        }))
                     const configuration = lostConfigurationDraft(client, current.projectPath)
                     if (configuration) drafts.configuration = configuration
                     const draft = Object.keys(drafts).length ? JSON.stringify(drafts, null, 2) : ""

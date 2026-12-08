@@ -7,7 +7,7 @@
 -->
 <!-- 导航只管理显示状态; 业务读取由共享 C# 服务完成. -->
 <script setup lang="ts">
-import { computed, useTemplateRef } from "vue"
+import { computed } from "vue"
 import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { modelRecoveryMessage } from "@/features/configuration/saveStatus"
 import { modelReadIdentity } from "@/features/model/modelTarget"
@@ -23,7 +23,7 @@ import ModelPanel from "./ModelPanel.vue"
 import DocumentationPanel from "./DocumentationPanel.vue"
 import UdfLibrary from "@/features/scaffold/UdfLibrary.vue"
 import FormatPanel from "./FormatPanel.vue"
-import ModelEditPanel from "./ModelEditPanel.vue"
+import TableEditors from "./TableEditors.vue"
 import SettingsWorkspace from "./SettingsWorkspace.vue"
 import NewPanel from "./NewPanel.vue"
 import SamplePanel from "./SamplePanel.vue"
@@ -32,8 +32,6 @@ import ConnectionPanel from "./ConnectionPanel.vue"
 import RecentConnectionsPanel from "./RecentConnectionsPanel.vue"
 import { useApplicationWorkspace } from "@/composables/app/useApplicationWorkspace"
 import { useProductUpdates } from "@/composables/app/useProductUpdates"
-const modelTableEditor = useTemplateRef("modelTableEditor")
-const auxiliaryOutlet = useTemplateRef<HTMLElement>("auxiliaryOutlet")
 const {
     loss,
     saveReminder,
@@ -51,11 +49,7 @@ const {
     udfDisabled,
     modelPanelBusy,
     modelEditorBusy,
-    modelEditorIdentity,
-    modelEditorCreated,
-    modelEditorActive,
-    modelEditorLocked,
-    acceptModelEditorState,
+    tableEditors,
     recentConfirming,
     hostDialogActive,
     projectInspecting,
@@ -63,8 +57,6 @@ const {
     busy,
     initializing,
     project,
-    modelEditSession,
-    acceptModelEditSession,
     desktopRefreshKey,
     recentLocalItems,
     bridge,
@@ -269,12 +261,8 @@ useMessageNotices("application-workspace", () => [
                         :project="project"
                         workspace-recovery-notices
                         :bridge="bridge"
-                        external-editor
-                        :auxiliary-outlet="auxiliaryOutlet"
                         :editor-busy="modelEditorBusy"
                         @busy="modelPanelBusy = $event"
-                        @editor-state="acceptModelEditorState"
-                        @edit="modelTableEditor?.focus()"
                         @updated="acceptEdit"
                     />
                     <SettingsWorkspace
@@ -309,22 +297,16 @@ useMessageNotices("application-workspace", () => [
                     <KeepAlive>
                         <FormatPanel v-if="page === 'format' && bridge" :bridge="bridge" :disabled="busy" />
                     </KeepAlive>
-                    <ModelEditPanel
-                        ref="modelTableEditor"
-                        v-if="modelEditorCreated && project && bridge"
-                        v-show="modelEditorActive"
-                        :key="modelEditorIdentity"
-                        initial-operation="table.set"
+                    <TableEditors
+                        v-if="project && bridge"
+                        :table-editors="tableEditors"
                         :project="project"
                         :bridge="bridge"
-                        :active="modelEditorActive"
-                        :locked="modelEditorLocked"
-                        :edit-session="modelEditSession"
+                        :active="page === 'model'"
+                        :locked="busy"
                         @busy="modelEditorBusy = $event"
                         @updated="acceptEdit"
-                        @draft-change="acceptModelEditSession"
                     />
-                    <div v-if="modelEditorActive" ref="auxiliaryOutlet" />
                 </section>
             </main>
         </div>

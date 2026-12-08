@@ -217,7 +217,6 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
                 LinkedReportPageCount = pageCount,
                 Connection = snapshot.Connection! with { FilePath = file.Path, FileIdentityStatus = file.Status, FileIdentityErrorCode = file.ErrorCode, DesktopHasUnsavedChanges = file.HasUnsavedChanges }
             };
-            snapshot = await DesktopLocalDateReports.ObserveAsync(snapshot, fileEndpoint.ProcessId, cancellationToken);
         }
         return target.Endpoint is null ? snapshot : await RetryCompletedConfigurationCleanupAsync(snapshot, target, cancellationToken);
     });
