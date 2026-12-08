@@ -15,10 +15,10 @@ import { previewProject } from "@/bridge/preview"
 import ModelEditPanel from "@/app/ModelEditPanel.vue"
 
 /** 建立受控保存响应, 只由测试推进终态和宿主提交阶段. */
-async function setup() {
+async function setup(project: ProjectSnapshot = structuredClone(previewProject)) {
     const bridge = markRaw(new BridgeClient(new MockTransport()))
     const request = vi.spyOn(bridge, "request")
-    const wrapper = mount(ModelEditPanel, { props: { project: structuredClone(previewProject), bridge, initialOperation: "table.set" } })
+    const wrapper = mount(ModelEditPanel, { props: { project, bridge, initialOperation: "table.set" } })
     wrapper.findAllComponents(ElSelect)[0]!.vm.$emit("update:modelValue", previewProject.model.tables[0]!.name)
     await flushPromises()
     await wrapper.get("textarea").setValue("保留模型说明草稿")
@@ -37,7 +37,7 @@ async function setup() {
     return {
         wrapper,
         request,
-        finish: (project: ProjectSnapshot = structuredClone(previewProject)) => resolveSave(project),
+        finish: (result: ProjectSnapshot = structuredClone(project)) => resolveSave(result),
         commit: () => phase?.("committing"),
         cleanup: () => {
             wrapper.unmount()
@@ -103,14 +103,17 @@ it("宿主进入提交阶段后浮层禁用取消, 仍等待真实保存结果",
 })
 
 it("连接模型提交成功不要求文件自动落盘, 立即回传模型并提示 Desktop 保存", async () => {
-    const { wrapper, finish, cleanup } = await setup()
+    const original: ProjectSnapshot = {
+        ...structuredClone(previewProject),
+        projectPath: "model://desktop-direct",
+        connection: { kind: "desktop", label: "Power BI Desktop" },
+    }
+    const { wrapper, finish, cleanup } = await setup(original)
     try {
         await wrapper.get("form").trigger("submit")
         await flushPromises()
         const project: ProjectSnapshot = {
-            ...structuredClone(previewProject),
-            projectPath: "model://desktop-direct",
-            connection: { kind: "desktop", label: "Power BI Desktop" },
+            ...original,
             hasPendingChanges: false,
             saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: true, message: "" },
         }
@@ -125,18 +128,22 @@ it("连接模型提交成功不要求文件自动落盘, 立即回传模型并�
 })
 
 it("连接模型提交后完整回读未证实时不显示成功, 即使宿主未返回错误", async () => {
-    const { wrapper, finish, cleanup } = await setup()
+    const original: ProjectSnapshot = {
+        ...structuredClone(previewProject),
+        projectPath: "model://unverified",
+        connection: { kind: "desktop", label: "Power BI Desktop" },
+    }
+    const { wrapper, finish, cleanup } = await setup(original)
     try {
         await wrapper.get("form").trigger("submit")
         await flushPromises()
         finish({
-            ...structuredClone(previewProject),
-            projectPath: "model://unverified",
-            connection: { kind: "desktop", label: "Power BI Desktop" },
+            ...original,
             hasPendingChanges: false,
             saveResult: { modelSaved: true, fileSaved: false, desktopSynchronized: false, message: "" },
         })
         await flushPromises()
+        expect(wrapper.emitted("updated")?.at(-1)?.[0]).toMatchObject({ saveResult: { desktopSynchronized: false } })
         expect(document.querySelector(".el-message--success")).toBeNull()
     } finally {
         cleanup()

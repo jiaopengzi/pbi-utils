@@ -203,11 +203,13 @@ it("写失败保留选择, 回读未知提交状态, 不重放删除", async () 
         await flushPromises()
         send({ id: sent[1]!.id, error: { code: "EXECUTION_NEEDS_VERIFICATION", message: "需要核验" } })
         await flushPromises()
+        expect(document.querySelector(".app-feedback-message")).toBeNull()
         expect(sent[2]!.method).toBe("project.inspect")
         const pending = { ...project, hasPendingChanges: true }
         send({ id: sent[2]!.id, result: pending })
         await flushPromises()
         expect(wrapper.emitted("updated")?.at(-1)).toEqual([pending])
+        expect(document.querySelector(".app-feedback-message")).toBeNull()
         expect(wrapper.get<HTMLInputElement>('[aria-label="选择表 销售"] input').element.checked).toBe(true)
         expect(sent.filter((request) => request.method === "model.edit")).toHaveLength(1)
     } finally {

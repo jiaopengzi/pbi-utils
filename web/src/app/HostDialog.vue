@@ -130,7 +130,6 @@ function operationLabel(value: unknown): string {
     return translated === key ? String(value) : translated
 }
 useMessageNotices("host-dialog", () => [
-    !!dialog.value && !!data.value.isSimulation && { key: "simulation", once: true, message: t("hostDialog.simulation"), type: "info" },
     !!dialog.value && !!(localError.value || data.value.error) && { key: "error", message: localError.value || String(data.value.error), type: "error" },
     !!dialog.value && !!data.value.notice && { key: "notice", message: t(String(data.value.notice)), type: "success" },
 ])
@@ -144,6 +143,7 @@ useMessageNotices("host-dialog", () => [
         @update:model-value="changeVisible"
     >
         <template v-if="dialog">
+            <p v-if="data.isSimulation" class="host-dialog__message">{{ t("hostDialog.simulation") }}</p>
             <p v-if="dialog.messageKey" class="host-dialog__message">{{ t(dialog.messageKey, messageArgs) }}</p>
 
             <template v-if="dialog.messageKey === 'hostDialog.removeLocalDateTablesMessage'">

@@ -1027,7 +1027,7 @@ it.each((["configuration.apply", "configuration.complete"] as const).flatMap((me
             }
             const recoveryAtSend = method === "configuration.complete" ? recoveryMessage : hostText(recoveryMessage)
             expect(notices("warning")).toEqual([recoveryAtSend])
-            expect(notices("error")).toEqual(same ? [] : [hostText(independentMessage)])
+            expect(notices("error")).toEqual(same ? [] : [[hostText(independentMessage), hostText(recoveryMessage)].join("\n")])
             const feedbackCount = sentMessages.mock.calls.length
             for (const locale of ["en-us", "zh-cn"] as const) {
                 setLocale(locale)

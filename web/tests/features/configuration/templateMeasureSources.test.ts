@@ -12,7 +12,7 @@ import { ElMessageBox, type MessageBoxData } from "element-plus"
 import { BridgeError, type BridgeClient, type ConfigurationContext, type ModelConfigurationRequest } from "@/bridge/client"
 import type { TemplateMeasureDefinition } from "@/features/scaffold/contracts"
 import { previewProject } from "@/bridge/preview"
-import { hostText, setLocale } from "@/i18n"
+import { hostText, setLocale, t } from "@/i18n"
 import * as messageUi from "@/ui/message"
 import ConfigurationFields from "@/features/configuration/ConfigurationFields.vue"
 import ConfigurationPanel from "@/features/configuration/ConfigurationPanel.vue"
@@ -394,8 +394,7 @@ it.each(["zh-cn", "en-us"] as const)("%s 模板提交成功后的清理告警仅
         return Promise.resolve(structuredClone(view.current))
     })
     await view.apply()
-    expect(sent.mock.calls.filter((call) => call[1] === "warning")).toEqual([[hostText(cleanupWarning), "warning"]])
-    expect(sent.mock.calls.filter((call) => call[1] === "success")).toHaveLength(1)
+    expect(sent.mock.calls).toEqual([[[t("model.desktopUpdated"), hostText(cleanupWarning)].join("\n"), "warning"]])
     expect(sent.mock.calls.filter((call) => call[1] === "error")).toEqual([])
     expect(view.wrapper.find(".configuration-recovery").exists()).toBe(false)
     expect(view.applied).toHaveLength(1)
@@ -409,7 +408,7 @@ it.each(["zh-cn", "en-us"] as const)("%s 模板提交成功后的清理告警仅
     view.setApply(() => Promise.resolve({ ...structuredClone(view.current), noChanges: true }))
     await view.apply()
     expect(sent.mock.calls.filter((call) => call[1] === "warning")).toHaveLength(1)
-    expect(sent.mock.calls.filter((call) => call[1] === "success")).toHaveLength(2)
+    expect(sent.mock.calls.filter((call) => call[1] === "success")).toHaveLength(1)
     expect(view.applied).toHaveLength(2)
 })
 
@@ -453,8 +452,7 @@ it.each(["zh-cn", "en-us"] as const)("%s Desktop 模板恢复回读确定完成�
         .find((item) => item.text() === "重新读取模型" || item.text() === "Reload model")!
         .trigger("click")
     await flushPromises()
-    expect(sent.mock.calls.filter((call) => call[1] === "warning")).toEqual([[hostText(cleanupWarning), "warning"]])
-    expect(sent.mock.calls.filter((call) => call[1] === "success")).toHaveLength(1)
+    expect(sent.mock.calls).toEqual([[[t("app.modelReloaded"), hostText(cleanupWarning)].join("\n"), "warning"]])
     expect(view.wrapper.find(".configuration-recovery").exists()).toBe(false)
     expect(view.wrapper.emitted("updated")?.at(-1)?.[0]).toMatchObject({ hasPendingChanges: false, saveResult: { desktopSynchronized: true } })
     expect(view.methods.filter((method) => method === "configuration.discard")).toHaveLength(1)
@@ -501,7 +499,7 @@ it("模板动作错误后的权威回读确定完成时补显清理告警, 不�
         return Promise.reject(new BridgeError("RESPONSE_FAILED", "操作回执读取失败"))
     })
     await view.apply()
-    expect(sent.mock.calls.filter((call) => call[1] === "warning")).toEqual([[cleanupWarning, "warning"]])
+    expect(sent.mock.calls).toEqual([["操作回执读取失败\n" + cleanupWarning, "error"]])
     expect(view.wrapper.find(".configuration-recovery").exists()).toBe(false)
     expect(view.applied).toHaveLength(1)
     expect(view.contextReads()).toBe(3)

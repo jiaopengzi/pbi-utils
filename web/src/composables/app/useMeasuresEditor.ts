@@ -335,16 +335,20 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                 return true
             }
             const dependencies = action === "delete" && e instanceof BridgeError ? e.measureDeletionDependencies : undefined
-            if (!dependencies) error.value = e instanceof Error ? e.message : t("model.saveFailed")
             let verified: ProjectSnapshot | undefined
             if (writing) {
                 try {
                     verified = await props.bridge.request("project.inspect", {}).promise
-                    if (!disposed && epoch === generation && sameModelTarget(original, props.project)) emit("updated", verified)
+                    if (!disposed && epoch === generation && sameModelTarget(original, props.project) && sameModelTarget(original, verified)) {
+                        emit("updated", verified)
+                        if (hasPendingModelUpdate(verified)) return false
+                    }
                 } catch {
                     /* 回读失败保留原输入和错误. */
                 }
             }
+            if (!dependencies && !disposed && epoch === generation && sameModelTarget(original, props.project))
+                error.value = e instanceof Error ? e.message : t("model.saveFailed")
             if (
                 dependencies &&
                 !disposed &&

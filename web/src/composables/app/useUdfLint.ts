@@ -173,17 +173,20 @@ export function useUdfLint(props: UdfLintProps, emit: UdfLintEmit) {
                 })
         } catch (cause) {
             if (!disposed && epoch === generation && identity() === target) {
-                error.value = cause instanceof Error ? cause.message : t("model.editFailed")
                 dialog.value = false
                 result.value = undefined
                 if (attemptedEdit) {
                     try {
                         const snapshot = await props.bridge.request("project.inspect", {}).promise
-                        if (!disposed && epoch === generation && identity() === target && sameModelTarget(snapshot, props.project)) emit("updated", snapshot)
+                        if (!disposed && epoch === generation && identity() === target && sameModelTarget(snapshot, props.project)) {
+                            emit("updated", snapshot)
+                            if (hasPendingModelUpdate(snapshot)) return
+                        }
                     } catch {
                         /* 回读失败保留原错误, 不将保存事实推定为失败或成功. */
                     }
                 }
+                if (!disposed && epoch === generation && identity() === target) error.value = cause instanceof Error ? cause.message : t("model.editFailed")
             }
         } finally {
             requestId.value = ""

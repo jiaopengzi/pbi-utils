@@ -243,6 +243,7 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
             return
         // 校验期间可能隐藏、卸载或开始旁观导出, 再次核对本组件生命周期和操作锁, 不让迟到校验提交旧参数.
         if (disposed || !active.value || props.locked || busy.value || !canApply.value || hasPendingModelUpdate(props.project)) return
+        const target = modelTargetKey(props.project)
         busy.value = true
         cancelling.value = false
         committed.value = false
@@ -263,6 +264,7 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
             )
             requestId.value = request.id
             const snapshot = await request.promise
+            if (disposed || target !== modelTargetKey(props.project) || target !== modelTargetKey(snapshot)) return
             emit("updated", snapshot)
             // 部分保存和待核验由权威快照留页展示, 只有完整完成或明确模拟才提供一次性消息.
             const result = snapshot.saveResult
@@ -277,15 +279,17 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
                     type: result ? "success" : "info",
                 })
         } catch (e) {
-            error.value = e instanceof Error ? e.message : t("model.editFailed")
-            if (!active.value) return
+            if (disposed || !active.value || target !== modelTargetKey(props.project)) return
             try {
                 const snapshot = await props.bridge.request("project.inspect", {}).promise
+                if (disposed || target !== modelTargetKey(props.project) || target !== modelTargetKey(snapshot)) return
                 preserveFailedReadback(snapshot)
                 emit("updated", snapshot)
+                if (hasPendingModelUpdate(snapshot)) return
             } catch {
                 /* 回读失败时保留原错误与输入. */
             }
+            if (!disposed && target === modelTargetKey(props.project)) error.value = e instanceof Error ? e.message : t("model.editFailed")
         } finally {
             requestId.value = ""
             cancelling.value = false

@@ -83,13 +83,15 @@ useMessageNotices(
 useMessageNotices("connection-panel-info", () => [
     source.value === "service" && !!status.value?.isSimulation && { key: "simulation", message: t("connection.simulationHint"), type: "info", once: true },
 ])
-useMessageNotices("connection-panel-service-state", () => [!!status.value?.storageWarning && { key: "storage", message: status.value.storageWarning }], {
-    ready: () => source.value === "service" && !!status.value,
-})
-// 历史警告在读取目录前会临时清空; 只在完整成功发布后更新基线, 失败/取消不视为真实清除.
-useMessageNotices("connection-panel-service-recents", () => [!!recentStorageWarning.value && { key: "recent-storage", message: recentStorageWarning.value }], {
-    ready: () => source.value === "service" && recentStorageReady.value,
-})
+// 登录记录和最近模型分别异步读取, 等本轮排空后合并告警. 取消或失败时保留未读字段的去重基线.
+useMessageNotices(
+    "connection-panel-storage",
+    () => [
+        { key: "storage", message: status.value?.storageWarning ?? "", ready: !!status.value },
+        { key: "recent-storage", message: recentStorageWarning.value, ready: recentStorageReady.value },
+    ],
+    { ready: () => source.value === "service" && !loading.value },
+)
 </script>
 <template>
     <section class="connection-center" :aria-busy="loading" :aria-label="t('connection.title')">

@@ -17,9 +17,9 @@ type ModelTable = ProjectSnapshot["model"]["tables"][number]
 
 /**
  * 管理已核验模型的表选择、导出和取消排空.
- * hasRows 根据当前统计判定表是否已知有数据, onExported 在文件发布后更新最近目录.
+ * hasRows 根据当前统计判定表是否已知有数据, onExported 在文件发布后更新最近目录并返回读取警告.
  */
-export function useModelTableExport(props: ModelTableExportProps, hasRows: (table: string) => boolean, onExported?: () => Promise<void>) {
+export function useModelTableExport(props: ModelTableExportProps, hasRows: (table: string) => boolean, onExported?: () => Promise<string | undefined>) {
     const { t, hostText, locale } = useI18n()
     const { showFeedback } = useFeedback()
     const selected = ref<string[]>([]),
@@ -172,15 +172,16 @@ export function useModelTableExport(props: ModelTableExportProps, hasRows: (tabl
             active = { id: request.id, bridge }
             const result = await request.promise
             if (disposed || epoch !== generation || target !== identity()) return
-            if (onExported && !result.isSimulation) await onExported()
+            const readWarning = onExported && !result.isSimulation ? await onExported() : undefined
             if (disposed || epoch !== generation || target !== identity()) return
+            const completion = result.isSimulation
+                ? t("model.exportSimulation")
+                : t("model.exportComplete", { tables: tables.length, count: result.rowCount, file: result.fileName })
+            const warnings = new Set([hostText(result.locationWarning), readWarning].filter(Boolean))
             showFeedback({
-                message: result.isSimulation
-                    ? t("model.exportSimulation")
-                    : t("model.exportComplete", { tables: tables.length, count: result.rowCount, file: result.fileName }),
-                type: result.isSimulation ? "info" : "success",
+                message: [completion, ...warnings].join("\n"),
+                type: warnings.size ? "warning" : result.isSimulation ? "info" : "success",
             })
-            if (result.locationWarning) showFeedback({ message: hostText(result.locationWarning), type: "warning" })
         } catch (error) {
             if (disposed || epoch !== generation || target !== identity()) return
             const cancelled = error instanceof BridgeError && error.code === "CANCELLED"

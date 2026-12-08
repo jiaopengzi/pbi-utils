@@ -19,6 +19,8 @@ export interface MessageNotice {
     once?: boolean
     /** 拼接或带参数的双语文案使用稳定业务标识, 避免仅翻译变化触发重放. */
     identity?: string
+    /** 当前字段尚未完成读取时保留上次基线, 其他已就绪字段仍可提示. */
+    ready?: boolean
 }
 type NoticeSnapshot = { notices: Map<string, MessageNotice>; shownOnce: Set<string> }
 const applications = new WeakMap<object, Map<string, NoticeSnapshot>>()
@@ -51,7 +53,13 @@ export function useMessageNotices(
             const shownOnce = previous?.shownOnce ?? new Set<string>()
             const pending: MessageNotice[] = []
             for (const notice of value.notices) {
-                if (!notice || !notice.message.trim()) continue
+                if (!notice) continue
+                if (notice.ready === false) {
+                    const previousNotice = previous?.notices.get(notice.key)
+                    if (previousNotice) current.set(notice.key, previousNotice)
+                    continue
+                }
+                if (!notice.message.trim()) continue
                 current.set(notice.key, notice)
                 if (notice.once && shownOnce.has(notice.key)) continue
                 const old = previous?.notices.get(notice.key)
@@ -61,7 +69,14 @@ export function useMessageNotices(
             }
             history.set(channel, { notices: current, shownOnce })
             // ElMessage 同步挂载会排空 Vue 已排队的渲染; 先发布基线, 防止监听重入时再次弹出同一消息.
-            for (const notice of pending) showMessage(notice.message, notice.type ?? "warning")
+            if (!pending.length) return
+            // 一次状态变化只弹出一条, 保留不同对象的明细并按最高严重程度着色.
+            const levels: FeedbackType[] = ["error", "warning", "info", "success"]
+            const level = levels.find((type) => pending.some((notice) => (notice.type ?? "warning") === type))!
+            const messages = new Set(pending.map((notice) => (pending.length === 1 ? notice.message : hostText(notice.message))))
+            const message = [...messages].join("\n")
+            if (level === "info" && pending.every((notice) => notice.once)) showMessage(message, level, true)
+            else showMessage(message, level)
         },
         { immediate: true, flush: "post" },
     )

@@ -18,9 +18,9 @@ export function useConfigurationFeedback() {
     const { t, hostText } = useI18n()
     const { showFeedback } = useFeedback()
 
-    /** 仅展示同目标确定完成回执相对 original 新增的模板告警; 重复值合并, 历史快照不重放, 不改变成功或恢复状态. */
-    function showMeasureWarnings(original: ConfigurationContext, value: ConfigurationContext): void {
-        if (!isModelUpdateComplete(value.project) || !sameConfigurationTarget(original, value)) return
+    /** 仅收集同目标确定完成回执相对 original 新增的模板告警; 重复值合并, 历史快照不重放, 不改变成功或恢复状态. */
+    function measureWarnings(original: ConfigurationContext, value: ConfigurationContext): string[] {
+        if (!isModelUpdateComplete(value.project) || !sameConfigurationTarget(original, value)) return []
         const previous = new Map<string, number>()
         for (const warning of original.project.warnings) previous.set(warning, (previous.get(warning) ?? 0) + 1)
         const added = new Set<string>()
@@ -30,7 +30,12 @@ export function useConfigurationFeedback() {
             if (count) previous.set(warning, count - 1)
             else added.add(warning)
         }
-        for (const warning of added) showFeedback({ message: hostText(warning), type: "warning" })
+        return Array.from(added, hostText)
+    }
+
+    /** 将完成说明和本次新增警告合为一个终态, 保留每项业务事实. */
+    function completed(message: string, warnings: string[]): void {
+        showFeedback({ message: [message, ...warnings].join("\n"), type: warnings.length ? "warning" : "success" })
     }
     /** 显示 operation 的已完成结果, 使用原上下文 current 和本次回执 value 筛选新告警, 辅助表提示只看实际提交的 request. */
     function showApplied(
@@ -54,20 +59,16 @@ export function useConfigurationFeedback() {
             showFeedback({ message: t(value.noChanges ? "configuration.noChanges" : "configuration.auxiliarySimulation"), type: "info" })
         } else if (operation === "auxiliary" && desktop && !value.noChanges && request.templateQueries?.some((id) => id !== "TypeDetails")) {
             showFeedback({ message: t("configuration.auxiliaryRefreshDesktop"), type: "success" })
-        } else showFeedback({ message: value.noChanges ? t("configuration.noChanges") : applied, type: "success" })
-        if (operation === "measures") showMeasureWarnings(current, value)
+        } else completed(value.noChanges ? t("configuration.noChanges") : applied, operation === "measures" ? measureWarnings(current, value) : [])
     }
 
     /** 显示恢复动作的成功回执, 区分重新读取和补存, 模板恢复时按同一目标比较新增告警. */
     function showRecovered(current: ConfigurationContext, value: ConfigurationContext, discard: boolean, measureRecovery: boolean): void {
-        showFeedback({
-            message: t(
-                discard && isConnectedDesktopProject(value.project) ? "app.modelReloaded" : discard ? "configuration.discarded" : "configuration.completed",
-            ),
-            type: "success",
-        })
-        if (measureRecovery) showMeasureWarnings(current, value)
+        completed(
+            t(discard && isConnectedDesktopProject(value.project) ? "app.modelReloaded" : discard ? "configuration.discarded" : "configuration.completed"),
+            measureRecovery ? measureWarnings(current, value) : [],
+        )
     }
 
-    return { showMeasureWarnings, showApplied, showRecovered }
+    return { measureWarnings, showApplied, showRecovered }
 }

@@ -42,8 +42,8 @@ export function useModelExportLocation(props: { bridge: BridgeClient; locked?: b
             ? { message: t("model.exportDirectoryOpening"), cancel, cancelLabel: t("model.cancel"), cancelDisabled: committing.value || cancelling.value }
             : undefined,
     )
-    /** 从宿主读取最新记录; 自动挂载及导出后读取只更新位置, 不重放历史警告. */
-    async function refresh(notify = true): Promise<void> {
+    /** 从宿主读取最新记录; 独立读取直接提示, 导出或打开后的刷新将异常交调用方合并, 不重放历史警告. */
+    async function refresh(notify = true): Promise<string | undefined> {
         if (disposed || busy.value) return
         const epoch = ++generation,
             revision = cache.revision.value
@@ -61,8 +61,11 @@ export function useModelExportLocation(props: { bridge: BridgeClient; locked?: b
                 if (notify && response.warning) showFeedback({ message: hostText(response.warning), type: "warning" })
             }
         } catch (error) {
-            if (!disposed && epoch === generation && revision === cache.revision.value)
-                showFeedback({ message: error instanceof Error ? hostText(error.message) : t("model.exportLocationFailed"), type: "warning" })
+            if (!disposed && epoch === generation && revision === cache.revision.value) {
+                const message = error instanceof Error ? hostText(error.message) : t("model.exportLocationFailed")
+                if (!notify) return message
+                showFeedback({ message, type: "warning" })
+            }
         } finally {
             active = undefined
             busy.value = false
@@ -88,12 +91,14 @@ export function useModelExportLocation(props: { bridge: BridgeClient; locked?: b
             if (!disposed && epoch === generation && result.isSimulation) showFeedback({ message: t("model.exportSimulation"), type: "info" })
         } catch (error) {
             if (!disposed && epoch === generation) {
-                showFeedback({ message: error instanceof Error ? hostText(error.message) : t("model.exportLocationFailed"), type: "warning" })
+                const message = error instanceof Error ? hostText(error.message) : t("model.exportLocationFailed")
+                let warning: string | undefined
                 if (error instanceof BridgeError && ["EXPORT_LOCATION_CHANGED", "EXPORT_LOCATION_UNAVAILABLE"].includes(error.code)) {
                     // 原打开已终结后只刷新记录, 不将另一个目录当成已获准目标自动打开.
                     busy.value = false
-                    await refresh(false)
+                    warning = await refresh(false)
                 }
+                if (!disposed) showFeedback({ message: warning && warning !== message ? [message, warning].join("\n") : message, type: "warning" })
             }
         } finally {
             active = undefined

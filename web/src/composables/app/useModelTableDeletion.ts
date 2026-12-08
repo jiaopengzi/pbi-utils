@@ -10,6 +10,7 @@ import { BridgeError, type BridgeClient, type ProjectSnapshot } from "@/bridge/c
 import { hasPendingModelUpdate, isLocalDateTable, isModelUpdateComplete, isReadOnlyProject, localDateTables } from "@/bridge/modelAccess"
 import { readModelForOperation } from "@/features/model/operationFreshness"
 import { modelTargetKey, sameModelTarget } from "@/features/model/modelTarget"
+import { dismissTransientMessage } from "@/ui/message"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
 
@@ -110,6 +111,7 @@ export function useModelTableDeletion(
         try {
             const selectedValue = local ? undefined : checkedValue()
             if (baselineId !== original.baselineId) throw stale()
+            dismissTransientMessage()
             busy.value = true
             cancelling.value = false
             committing.value = false
@@ -154,16 +156,21 @@ export function useModelTableDeletion(
                 dependencies.value = error.message || t(local ? "model.localDateBlocked" : "model.tableDeleteBlocked")
                 return
             }
-            const cancelled = error instanceof BridgeError && error.code === "CANCELLED"
-            showFeedback({ message: error instanceof Error ? hostText(error.message) : t("model.saveFailed"), type: cancelled ? "warning" : "error" })
             if (writing) {
                 try {
                     const snapshot = await bridge.request("project.inspect", {}).promise
-                    if (current() && sameModelTarget(original, snapshot)) onUpdated(snapshot)
+                    if (current() && sameModelTarget(original, snapshot)) {
+                        onUpdated(snapshot)
+                        // 权威挂起状态由顶栏统一提示, 避免先报异常再重复要求核验.
+                        if (hasPendingModelUpdate(snapshot)) return
+                    }
                 } catch {
                     /* 权威回读失败时保留原选择和首个错误, 不推断提交结果. */
                 }
             }
+            if (!current()) return
+            const cancelled = error instanceof BridgeError && error.code === "CANCELLED"
+            showFeedback({ message: error instanceof Error ? hostText(error.message) : t("model.saveFailed"), type: cancelled ? "warning" : "error" })
         } finally {
             if (!reviewingLinks.value && !dependencies.value) review.value = undefined
             active.value = undefined

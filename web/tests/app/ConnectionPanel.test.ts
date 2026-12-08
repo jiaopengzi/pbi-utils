@@ -75,6 +75,7 @@ it("同一应用异步重挂 Service 不重放相同存储警告, 新警告仍�
         await complete(read, "原值")
         expect(document.body.textContent).toContain("登录记录警告-原值")
         expect(document.body.textContent).toContain("最近模型警告-原值")
+        expect(document.querySelectorAll(".app-feedback-message")).toHaveLength(1)
         ElMessage.closeAll()
         visible.value = false
         await flushPromises()

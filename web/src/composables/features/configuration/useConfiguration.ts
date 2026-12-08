@@ -42,7 +42,7 @@ export type ConfigurationEmit = {
 /** 管理当前模型目标隔离的配置草稿、应用和保存恢复; props 为当前响应式输入, emit 转发权威结果, root 为视图提供的只读根节点引用, 用于定位并聚焦校验失败控件, 返回视图绑定与操作; 请求失败保留原错误和输入. */
 export function useConfiguration(props: ConfigurationProps, emit: ConfigurationEmit, root: TemplateRef<HTMLElement>) {
     const { t, locale, hostText } = useI18n()
-    const { showApplied, showRecovered, showMeasureWarnings } = useConfigurationFeedback()
+    const { showApplied, showRecovered, measureWarnings } = useConfigurationFeedback()
     const {
         context,
         draft,
@@ -88,12 +88,12 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     }
     const formLocked = computed(() => busy.value || childBusy.value || props.externalLocked === true)
     const locked = computed(() => formLocked.value || dialog.value)
-    /** 只隐藏恢复入口正在呈现的同一格式化消息, 独立异常保留并随语言重读. */
+    /** 恢复入口负责相同错误, 独立错误附上恢复动作, 避免替换提示时丢失任一事实. */
     const visibleError = computed(() => {
         const message = hostText(error.value)
         const project = context.value?.project
         const recovery = hasPendingModelUpdate(project) ? modelRecoveryMessage(project) : ""
-        return message === recovery ? "" : message
+        return !message || message === recovery ? "" : [message, recovery].filter(Boolean).join("\n")
     })
     /** 核验该段的开启状态与写入条件. UDF 直接使用步骤提供的目录有效性, 模型回读不重置目录校验.
      * @param operation 本次应用的配置段.
@@ -117,8 +117,14 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     useMessageNotices(
         "configuration-errors",
         () => [
-            !!visibleError.value && { key: `${context.value?.targetId ?? props.project.projectId}:error`, message: visibleError.value, type: "error" },
-            props.section === "measures" &&
+            !!visibleError.value && {
+                key: `${context.value?.targetId ?? props.project.projectId}:error`,
+                message: visibleError.value,
+                identity: error.value,
+                type: "error",
+            },
+            !busy.value &&
+                props.section === "measures" &&
                 !!context.value &&
                 isTemplateMeasureDraftStale(draft.value, context.value) && {
                     key: `${context.value.targetId}:measure-source-changed`,
@@ -241,8 +247,8 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             if (!disposed && own === generation && requestId.value === id) error.value = hostText(cause instanceof Error ? cause.message : t("scaffold.failed"))
         }
     }
-    /** 操作失败后按 original 的完整目标核验保存状态; measureWarnings 仅供本次模板动作的确定终态, own 过期不发布, 换目标或回读失败撤销旧写能力且保留原错. */
-    async function readback(own: number, original: ConfigurationContext, measureWarnings = false): Promise<void> {
+    /** 操作失败后按 original 的完整目标核验保存状态; 返回本次模板动作的新增警告, own 过期不发布, 换目标或回读失败撤销旧写能力且保留原错. */
+    async function readback(own: number, original: ConfigurationContext, includeWarnings = false): Promise<string[] | undefined> {
         if (disposed || own !== generation) return
         try {
             const pending = props.bridge.request("configuration.context", { target: "current" })
@@ -252,7 +258,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
                 if (!sameConfigurationTarget(original, value)) throw new BridgeError("STALE_CONFIGURATION_TARGET", t("configuration.measureTargetChanged"))
                 bind(value)
                 emit("updated", value.project)
-                if (measureWarnings) showMeasureWarnings(original, value)
+                return includeWarnings ? measureWarnings(original, value) : []
             }
         } catch {
             // 在途 busy 持续阻止写入; 仅回读失败才撤销旧上下文, 不让同一恢复提示因临时空值再次弹出.
@@ -397,9 +403,9 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             }
         } catch (cause) {
             if (!disposed && own === generation) {
-                await readback(own, previous, operation === "measures")
+                const warnings = await readback(own, previous, operation === "measures")
                 if (!disposed && own === generation && !(cause instanceof BridgeError && cause.code === "CANCELLED"))
-                    error.value = hostText(cause instanceof Error ? cause.message : t("scaffold.failed"))
+                    error.value = [hostText(cause instanceof Error ? cause.message : t("scaffold.failed")), ...(warnings ?? [])].join("\n")
             }
         } finally {
             if (own === generation) {
@@ -443,9 +449,9 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             }
         } catch (cause) {
             if (!disposed && own === generation) {
-                await readback(own, current, measureRecovery)
+                const warnings = await readback(own, current, measureRecovery)
                 if (!disposed && own === generation && !(cause instanceof BridgeError && cause.code === "CANCELLED"))
-                    error.value = hostText(cause instanceof Error ? cause.message : t("scaffold.failed"))
+                    error.value = [hostText(cause instanceof Error ? cause.message : t("scaffold.failed")), ...(warnings ?? [])].join("\n")
             }
         } finally {
             if (own === generation) {

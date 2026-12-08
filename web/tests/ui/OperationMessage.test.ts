@@ -9,6 +9,8 @@ import { afterEach, expect, it, vi } from "vitest"
 import { DOMWrapper, flushPromises } from "@vue/test-utils"
 import { effectScope, ref, type EffectScope } from "vue"
 import { ElMessage } from "element-plus"
+import { dismissTransientMessage, showMessage } from "@/ui/message"
+import { savedStageWarningPrefix } from "@/i18n/hostMessages"
 import { setLocale } from "@/i18n"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useOperationMessage } from "@/composables/ui/useFeedback"
@@ -115,4 +117,33 @@ it("卸载后取消失败不重放迟到错误或重建已关闭消息", async (
     await flushPromises()
     expect(document.body.textContent).not.toContain("迟到失败")
     expect(document.querySelector(".operation-messages")).toBeNull()
+})
+
+it("同帧连续终态只保留最后一条且无重复计数, 不移除独立在途取消入口", async () => {
+    scope(() => useOperationMessage(() => ({ message: "独立操作", cancel: vi.fn() })))
+    showMessage("旧结果", "warning")
+    showMessage("失败", "error")
+    showMessage("失败", "error")
+    showMessage("迟到的静态说明", "info", true)
+    expect(document.querySelectorAll(".app-feedback-message")).toHaveLength(1)
+    await flushPromises()
+    expect(document.querySelector(".app-feedback-message")?.textContent).toBe("失败")
+    expect(document.querySelector(".app-feedback-message .el-badge")).toBeNull()
+    dismissTransientMessage()
+    expect(document.querySelector(".app-feedback-message")).toBeNull()
+    expect(document.querySelector(".operation-message button")).not.toBeNull()
+})
+
+it("未手动关闭的文件清理警告随新终态展示, 手动关闭后不重放", async () => {
+    const warning = savedStageWarningPrefix + "stage"
+    showMessage(warning, "warning")
+    dismissTransientMessage()
+    showMessage("后续错误", "error")
+    await flushPromises()
+    expect(document.querySelectorAll(".app-feedback-message")).toHaveLength(1)
+    expect(document.querySelector(".app-feedback-message")?.textContent).toBe("后续错误\n" + warning)
+    document.querySelector<HTMLElement>(".app-feedback-message .el-message__closeBtn")!.click()
+    await flushPromises()
+    showMessage("下一次")
+    expect(document.body.textContent).not.toContain(warning)
 })

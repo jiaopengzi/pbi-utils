@@ -102,6 +102,8 @@ a:focus-visible,
     align-items: flex-start;
 
     .el-message__content {
+        max-height: 50vh;
+        overflow: auto;
         min-width: 0;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
