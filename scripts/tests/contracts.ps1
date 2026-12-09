@@ -936,6 +936,9 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
         <# .SYNOPSIS 记录工具边界并提供空 lint 报告及本轮通过 TRX, 不运行真实构建或分析器. #>
         function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
             $script:NativeCalls.Add($File)
+            if ($File -eq 'pnpm' -and $Arguments[2] -eq 'install' -and (Test-Path Variable:script:ExpectedVueLockfileOption)) {
+                Assert (($Arguments -join ' ') -ceq "--dir web install $script:ExpectedVueLockfileOption") 'Vue 安装必须使用当前环境对应的锁文件策略'
+            }
             if ($Arguments[0] -eq 'format') { Assert ($Arguments -contains '--no-restore') 'C# 日常检查不得隐式安装依赖' }
             if ($Arguments[0] -eq 'format') {
                 $severity = [Array]::IndexOf($Arguments, '--severity')
@@ -996,6 +999,18 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
             $script:NativeCalls.Clear()
             Invoke-PbiAction 'buildVue' @{}
             if (($script:NativeCalls -join ',') -ne 'pnpm') { throw 'buildVue 调用了 C#' }
+            $script:NativeCalls.Clear()
+            $savedGitHubActions = $env:GITHUB_ACTIONS
+            try {
+                foreach ($gitHubActions in @($null, 'true')) {
+                    $env:GITHUB_ACTIONS = $gitHubActions
+                    $script:ExpectedVueLockfileOption = if ($gitHubActions) { '--frozen-lockfile' } else { '--no-frozen-lockfile' }
+                    $script:NativeCalls.Clear()
+                    Invoke-PbiAction 'setupVue' @{}
+                    Assert (($script:NativeCalls -join ',') -ceq 'pnpm') 'setupVue 只应运行一次 pnpm'
+                }
+            }
+            finally { $env:GITHUB_ACTIONS = $savedGitHubActions }
             $script:NativeCalls.Clear()
             Invoke-PbiAction 'setupLicense' @{}
             Assert ($script:NativeCalls.Count -eq 0) 'setupLicense 不得调用依赖安装工具'

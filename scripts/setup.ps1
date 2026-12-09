@@ -24,7 +24,9 @@ if ($action -eq 'setupLicense') {
 }
 if (Invoke-PbiGroup 'setup' $action $options) { return }
 if ($action -eq 'setupVue') {
-    Invoke-PbiNative pnpm @('--dir', 'web', 'install', '--frozen-lockfile')
+    # 本地按 package.json 安装并同步锁文件, GitHub Actions 严格使用已提交的锁文件.
+    $lockfileOption = if ($env:GITHUB_ACTIONS -eq 'true') { '--frozen-lockfile' } else { '--no-frozen-lockfile' }
+    Invoke-PbiNative pnpm @('--dir', 'web', 'install', $lockfileOption)
     return
 }
 # 完整范围一次安装解决方案所需的依赖, 避免逐项目重复遍历同一依赖图; Core 保持项目隔离.
