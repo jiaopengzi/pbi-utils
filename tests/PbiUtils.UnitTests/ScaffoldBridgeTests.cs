@@ -547,6 +547,45 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         finally { resume.TrySetResult(root); await selecting; }
     }
 
+    /// <summary>模型配置读取模板期间, UDF 页面排队读取来源和本地库, 工程草稿继续拒绝重入.</summary>
+    [Fact]
+    public async Task UdfWorkspaceReadsWhileModelConfigurationLoadsTemplates()
+    {
+        await bridge!.ShutdownAsync();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sources = new UdfSourceProvider(root);
+        bridge = new(new Catalog(token =>
+        {
+            entered.SetResult();
+            return resume.Task.WaitAsync(token);
+        }), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root),
+            local: new LocalUdfStore(root), sources: sources, release: sources.Dispose);
+        var templates = Call("scaffold.templates", new { });
+        var timeout = TimeSpan.FromSeconds(10);
+        try
+        {
+            await entered.Task.WaitAsync(timeout);
+            var listingSources = Call("udf.sources", new { });
+            var listingLocal = Call("udf.localList", new { });
+            Assert.False(listingSources.IsCompleted);
+            Assert.False(listingLocal.IsCompleted);
+            Assert.Equal("SCAFFOLD_BUSY", (await Assert.ThrowsAsync<AppException>(() => Call("scaffold.updateDraft", new { section = "base", value = Base() }))).Code);
+
+            using var cancellation = new CancellationTokenSource();
+            var cancelled = bridge.HandleAsync("udf.sources", JsonSerializer.SerializeToElement(new { }), null, cancellation.Token);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(timeout));
+
+            resume.SetResult();
+            var listed = await listingSources.WaitAsync(timeout);
+            Assert.Contains(listed.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetString() == "daxlib");
+            var local = await listingLocal.WaitAsync(timeout);
+            Assert.Empty(local.GetProperty("items").EnumerateArray());
+        }
+        finally { resume.TrySetResult(); await templates; }
+    }
+
     /// <summary>后台预览不阻塞草稿, 日期请求可取消或因文档失效拒绝, 关闭排空已接受的请求.</summary>
     [Fact]
     public async Task BackgroundCalendarRequestsPreserveWorkspaceAndLifecycleBoundaries()
@@ -616,10 +655,15 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
         public void Dispose() { }
     }
     /// <summary>最小模板目录, 不执行文件读取.</summary>
-    private sealed class Catalog : IPbipTemplateCatalog
+    /// <param name="beforeList">可选的可控等待, 用于保持真实模板读取请求在途.</param>
+    private sealed class Catalog(Func<CancellationToken, Task>? beforeList = null) : IPbipTemplateCatalog
     {
         /// <summary>返回空清单即可验证授权边界.</summary>
-        public Task<IReadOnlyList<PbipTemplateInfo>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<PbipTemplateInfo>>([]);
+        public async Task<IReadOnlyList<PbipTemplateInfo>> ListAsync(CancellationToken cancellationToken)
+        {
+            if (beforeList is not null) await beforeList(cancellationToken);
+            return [];
+        }
         /// <summary>此测试不进行实际模板读取.</summary>
         public Task<ResolvedPbipTemplate> GetAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

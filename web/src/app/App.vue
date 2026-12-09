@@ -290,12 +290,9 @@ useMessageNotices("application-workspace", () => [
                         @connected="acceptConnection"
                     />
                     <SamplePanel v-else-if="page === 'sample' && bridge" :bridge="bridge" @busy="operationBusy = $event" />
-                    <UiPanel v-else-if="page === 'udf' && bridge" :aria-label="t('app.udf')">
-                        <UdfLibrary :bridge="bridge" :disabled="udfDisabled" browse-only @busy="udfBusy = $event" />
-                    </UiPanel>
                     <DocumentationPanel v-else-if="page === 'documentation' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
                     <LearningPanel v-else-if="page === 'learning' && bridge" :bridge="bridge" :disabled="busy" @busy="operationBusy = $event" />
-                    <UiPanel v-else-if="page !== 'format' || !bridge" class="connect-first-panel"
+                    <UiPanel v-else-if="(page !== 'format' && page !== 'udf') || !bridge" class="connect-first-panel"
                         ><el-empty :description="t('app.connectFirst')" :image-size="88"
                             ><p>{{ t("app.accessBoundary") }}</p>
                             <el-button type="primary" :disabled="busy || !bridge" @click="navigate('connections')">
@@ -303,6 +300,11 @@ useMessageNotices("application-workspace", () => [
                             ></el-empty
                         ></UiPanel
                     >
+                    <KeepAlive>
+                        <UiPanel v-if="page === 'udf' && bridge" :aria-label="t('app.udf')">
+                            <UdfLibrary :bridge="bridge" :disabled="udfDisabled" browse-only @busy="udfBusy = $event" />
+                        </UiPanel>
+                    </KeepAlive>
                     <KeepAlive>
                         <FormatPanel v-if="page === 'format' && bridge" :bridge="bridge" :disabled="busy" />
                     </KeepAlive>

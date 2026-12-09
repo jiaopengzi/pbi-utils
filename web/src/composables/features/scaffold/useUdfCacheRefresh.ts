@@ -8,6 +8,7 @@
 import { computed, ref } from "vue"
 import { useFeedback } from "@/composables/ui/useFeedback"
 import { useI18n } from "@/composables/i18n/useI18n"
+import { readUdfPackagePage } from "@/features/scaffold/udfPackagePages"
 import type { UdfCatalogStatus } from "@/features/scaffold/contracts"
 import type { UdfState } from "./useUdfState"
 import type { UdfRequests } from "./useUdfRequests"
@@ -34,6 +35,45 @@ export function useUdfCacheRefresh(state: UdfState, requests: UdfRequests, readP
         state.tagOptions.value = {}
         state.icons.value = {}
         state.page.value = 1
+        state.searched.value = false
+    }
+    /** 返回侧栏时复核目录并继续未应用的搜索; 当前目录和查询一致时复用已读页, 失败沿请求通道反馈. */
+    async function reloadIfChanged(): Promise<void> {
+        if (state.busy.value || state.uncertain.value) return
+        if (!state.currentSource.value || state.source.value === "local") {
+            state.searchQuery.value = state.query.value
+            return
+        }
+        const origin = state.catalogOrigin.value
+        const missingCodes = ["UDF_CATALOG_UNINITIALIZED", "UDF_CATALOG_UPDATE_REQUIRED"]
+        const page = await requests.run(
+            (request) =>
+                readUdfPackagePage(
+                    request,
+                    origin,
+                    { query: "", includePrerelease: false, offset: 0, limit: 1 },
+                    () => new Error(t("scaffold.functionPageInvalid")),
+                ),
+            true,
+            missingCodes,
+        )
+        if (state.lifecycle.disposed || origin.source !== state.source.value || origin.sourceBaseline !== state.catalogOrigin.value.sourceBaseline) return
+        const status =
+            page?.status ??
+            (missingCodes.includes(state.lastErrorCode.value)
+                ? { initialized: false, baseline: null, retrievedAt: null, packageCount: 0, versionCount: 0, functionCount: 0 }
+                : undefined)
+        if (!status) return
+        const previous = state.catalogStatus.value
+        if (previous?.initialized !== status.initialized || previous?.baseline !== status.baseline) accept(status)
+        else state.catalogStatus.value = status
+        if (!status.initialized) {
+            state.searchQuery.value = state.query.value
+            return
+        }
+        const queryChanged = state.searchQuery.value !== state.query.value
+        if (queryChanged) state.page.value = 1
+        if (!state.searched.value || queryChanged) await readPage()
     }
     /** 仅完整读取当前状态确认真实指针; 不重放未知提交. */
     async function verify(): Promise<boolean> {
@@ -102,5 +142,5 @@ export function useUdfCacheRefresh(state: UdfState, requests: UdfRequests, readP
             state.operation.value = "read"
         }
     }
-    return { verifying, failureMessage, refresh, verify }
+    return { verifying, failureMessage, refresh, verify, reloadIfChanged }
 }

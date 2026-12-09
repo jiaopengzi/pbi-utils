@@ -29,9 +29,10 @@ export type UdfRequest = <M extends keyof Methods>(method: M, params: Methods[M]
 /** 同一选择器仅允许一条请求; 取消和卸载保持原请求终态边界.
  * @param state 当前挂载的请求、取消和模态状态.
  * @param emitBusy 向外层发布请求和模态占用.
+ * @param showProgress 当前请求是否显示操作进度; 静默读取仍占用原请求和取消边界.
  * @returns 类型化串行请求入口; 请求失败显示错误并返回 undefined.
  */
-export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => void) {
+export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => void, showProgress: () => boolean = () => true) {
     const {
         bridge,
         disabled,
@@ -74,7 +75,7 @@ export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => vo
         { flush: "sync" },
     )
     useOperationMessage(() =>
-        busy.value
+        busy.value && showProgress()
             ? {
                   progress: progress.value,
                   message: committed.value ? t("scaffold.committing") : state.operation.value === "refresh" ? refreshMessage.value : t("scaffold.working"),

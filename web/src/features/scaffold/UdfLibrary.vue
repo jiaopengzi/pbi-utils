@@ -6,7 +6,7 @@
  * Description : 复用 UDF 来源浏览、精确详情和本地函数管理, 由导入入口启用选择.
 -->
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue"
+import { computed, onActivated, onDeactivated, onMounted, ref, watch } from "vue"
 import type { BridgeClient } from "@/bridge/client"
 import { scrollToWorkspaceSection } from "@/ui/scrollToWorkspaceSection"
 import { useI18n } from "@/composables/i18n/useI18n"
@@ -48,8 +48,14 @@ defineSlots<{ actions(props: { canSubmit: boolean }): unknown }>()
 const emit = defineEmits<{ busy: [value: boolean]; validity: [value: boolean] }>()
 const { t } = useI18n()
 const { browseOnly } = props
-const state = useUdfState(props.bridge, model, () => props.disabled === true, browseOnly)
-const requests = useUdfRequests(state, (value) => emit("busy", value))
+const visible = ref(true)
+const automaticReading = ref(true)
+const state = useUdfState(props.bridge, model, () => props.disabled === true || !visible.value, browseOnly)
+const requests = useUdfRequests(
+    state,
+    (value) => emit("busy", value),
+    () => visible.value && props.active && !automaticReading.value,
+)
 const catalog = useUdfCatalog(state, requests)
 const cache = useUdfCache(state, requests, catalog.load)
 const bulk = browseOnly ? undefined : useUdfBulkImport(state, requests)
@@ -72,7 +78,7 @@ function jumpTo(section: HTMLElement | undefined): void {
 const { changeSource, openSources, sourceLabel, listSources } = sourceActions
 const { listLocal } = local
 // 来源、编辑器和批量导入共享同一错误通道, 只在此处提示一次.
-useMessageNotices("scaffold.udf", () => [{ key: "error", message: error.value, type: "error" }])
+useMessageNotices("scaffold.udf", () => [{ key: "error", message: error.value, type: "error" }], { ready: () => visible.value })
 // 仅在当前来源确认为未初始化且页面可操作时提示; 同一来源配置不因搜索、切页或翻译重复提醒, 不自动发起更新.
 useMessageNotices(
     "scaffold.udf.firstUpdate",
@@ -85,14 +91,42 @@ useMessageNotices(
                 once: true,
             },
     ],
-    { ready: () => props.active !== false && !locked.value && !props.operationLocked && !state.uncertain.value },
+    { ready: () => visible.value && props.active !== false && !locked.value && !props.operationLocked && !state.uncertain.value },
 )
 if (!browseOnly) watch(cache.valid, (value) => emit("validity", value), { immediate: true })
-onMounted(async () => {
-    await listSources()
-    await cache.initialize()
-    await listLocal()
-})
+/** 首次读取本地资料, 侧栏返回时保留已读界面并检查外部变更; 失败沿共享请求通道反馈.
+ * @param reopening 是否返回已挂载的侧栏.
+ */
+async function readOnEntry(reopening: boolean): Promise<void> {
+    if (reopening && state.uncertain.value) return
+    automaticReading.value = true
+    try {
+        const previousSource = state.currentSource.value
+        await listSources()
+        if (!visible.value || state.lifecycle.disposed) return
+        if (!reopening) await cache.initialize()
+        else if (previousSource && previousSource.baseline !== state.currentSource.value?.baseline) {
+            if (!state.currentSource.value) source.value = ""
+            await changeSource()
+        } else await cache.reloadIfChanged()
+        if (visible.value && !state.lifecycle.disposed) await listLocal()
+    } finally {
+        automaticReading.value = false
+    }
+}
+onMounted(() => readOnEntry(false))
+if (browseOnly) {
+    let activatedBefore = false
+    onActivated(() => {
+        visible.value = true
+        if (activatedBefore) return readOnEntry(true)
+        activatedBefore = true
+    })
+    onDeactivated(() => {
+        visible.value = false
+        catalog.cancelPendingSearch()
+    })
+}
 </script>
 <template>
     <div class="udf-step" :aria-busy="busy">

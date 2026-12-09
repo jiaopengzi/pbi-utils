@@ -66,7 +66,14 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
     private TaskCompletionSource udfDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? shutdown;
 
-    /// <summary>草稿事务维持独占门闩, 日期预览和覆盖文本解析使用独立串行边界.</summary>
+    /// <summary>模板清单与 UDF 元数据可取消地等待同一门闩, 草稿和管理写入继续拒绝重入.</summary>
+    /// <param name="method">固定的桥接方法.</param>
+    /// <param name="parameters">需要核验的请求参数对象.</param>
+    /// <param name="progress">可选进度接收器.</param>
+    /// <param name="token">提交前取消令牌.</param>
+    /// <param name="committing">可选的宿主提交回调.</param>
+    /// <param name="selectedOutput">由可信客户端提供的输出父目录.</param>
+    /// <returns>对应业务结果; 非法参数、取消、冲突和失效代次向上报告.</returns>
     public async Task<object> HandleAsync(string method, JsonElement parameters, IProgress<ScaffoldProgress>? progress,
         CancellationToken token, Action? committing = null, string? selectedOutput = null)
     {
@@ -77,18 +84,31 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
             return await HandleCalendarAsync(method, parameters, token);
         if (method is "udf.catalog" or "udf.catalogRefresh")
             return await HandleUdfCatalogAsync(method, parameters, progress, committing, token);
-        if (!await gate.WaitAsync(0, token)) throw new AppException("SCAFFOLD_BUSY", "脚手架操作尚未结束", 3);
+        // 模型配置和 UDF 子页会同时读取元数据. 这些读取可排队, 并保留本地函数存储的读写互斥.
+        var queueRead = method is "scaffold.templates" or "udf.sources" or "udf.localList" or "udf.localGet";
+        int epoch;
+        Task<bool> admission;
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(closed || stopping, this);
+            epoch = generation;
+            // 登记等待与关闭接收共用同一锁, 等待本身在锁外完成.
+            admission = gate.WaitAsync(queueRead ? Timeout.Infinite : 0, token);
+        }
+        if (!await admission) throw new AppException("SCAFFOLD_BUSY", "脚手架操作尚未结束", 3);
         try
         {
-            int epoch;
-            lock (sync) { ObjectDisposedException.ThrowIf(closed || stopping, this); epoch = generation; }
+            lock (sync) ObjectDisposedException.ThrowIf(closed || stopping, this);
+            EnsureCurrent(epoch);
             await DrainInvalidatedAsync();
+            token.ThrowIfCancellationRequested();
+            EnsureCurrent(epoch);
             switch (method)
             {
                 case "scaffold.templates":
                     Empty(parameters);
                     measurePreferences ??= await Task.Run(() => new LocalTemplateMeasurePreferencesStore(userRoot).Read(), token);
-                    return new
+                    var available = new
                     {
                         templates = await catalog.ListAsync(token),
                         defaultMeasures = measurePreferences.Measures,
@@ -99,6 +119,9 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                         templateDirectory = Path.Combine(userRoot, "templates", "pbip"),
                         git = await new ScaffoldGit().ProbeAsync(token)
                     };
+                    token.ThrowIfCancellationRequested();
+                    EnsureCurrent(epoch);
+                    return available;
                 case "scaffold.templateDetails":
                     var template = Read<TemplateInput>(parameters);
                     if (inspect is null) throw Unsupported();
@@ -179,7 +202,13 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                 case "udf.localImageSave":
                 case "udf.localImageDiscard":
                 case "udf.localDelete":
-                    return await udfManagement.HandleAsync(method, parameters, () => { EnsureCurrent(epoch); committing?.Invoke(); }, token);
+                    var result = await udfManagement.HandleAsync(method, parameters, () => { EnsureCurrent(epoch); committing?.Invoke(); }, token);
+                    if (queueRead)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        EnsureCurrent(epoch);
+                    }
+                    return result;
                 default: throw Unsupported();
             }
         }

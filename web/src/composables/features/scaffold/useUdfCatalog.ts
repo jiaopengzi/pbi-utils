@@ -38,6 +38,8 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
             requestedQuery = state.query.value,
             requestedPrerelease = state.prerelease.value
         state.searchQuery.value = requestedQuery
+        // 当前页须由这次读取确认. 失败时侧栏重开可重读, 不复用上一查询或分页的结果.
+        state.searched.value = false
         const packageVersions = Object.fromEntries(
             Object.entries(state.packageTags.value).filter(([, version]) => requestedPrerelease || !version.split("+")[0]!.includes("-")),
         )
@@ -229,15 +231,19 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
     watch(state.busy, (busy) => {
         if (!busy && searchPending && !queryTimer && !state.lifecycle.disposed) scheduleSearch()
     })
-    watch(state.source, () => {
+    /** 暂停未启动的查询, 保留输入供同一来源的页面重新激活时读取. */
+    function cancelPendingSearch(): void {
         if (queryTimer) clearTimeout(queryTimer)
         queryTimer = undefined
         searchPending = false
         composing = false
+    }
+    watch(state.source, () => {
+        cancelPendingSearch()
         state.searchQuery.value = ""
     })
     onBeforeUnmount(() => {
-        if (queryTimer) clearTimeout(queryTimer)
+        cancelPendingSearch()
         releaseIcons(state.icons.value)
     })
     /** 按需读取精确版本. 已打开的详情可使用自己的版本入口, 并预选正在查看的版本. */
@@ -276,6 +282,7 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
     return {
         load,
         search,
+        cancelPendingSearch,
         compositionStart,
         compositionEnd,
         changePage,

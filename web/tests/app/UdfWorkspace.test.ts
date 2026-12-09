@@ -3,13 +3,14 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 验证未连接模型时从侧栏浏览 UDF 目录和管理本地函数.
+ * Description : 验证侧栏 UDF 目录浏览、本地函数管理以及模型页共享已更新的来源.
  */
 import { afterEach, expect, it, vi } from "vitest"
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from "@vue/test-utils"
 import { ElPagination, ElSelect } from "element-plus"
 import App from "@/app/App.vue"
-import { BridgeClient } from "@/bridge/client"
+import ModelPanel from "@/app/ModelPanel.vue"
+import { BridgeClient, type Methods } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
@@ -42,6 +43,207 @@ function expectBrowsingOnly(wrapper: VueWrapper): void {
     expect(wrapper.text()).not.toMatch(/选择本页函数|选择当前来源全部函数|导入所选 UDF/)
     expect(wrapper.find(".udf-selected").exists()).toBe(false)
 }
+
+/** 按方法暂存模拟宿主请求, 释放后沿用原有响应, 无需依赖网络或计时. */
+function holdBridgeRequests(transport: MockTransport, methods: readonly (keyof Methods)[]) {
+    const held = new Map<keyof Methods, unknown[]>(methods.map((method) => [method, []]))
+    const post = transport.postMessage.bind(transport)
+    vi.spyOn(transport, "postMessage").mockImplementation((request) => {
+        const waiting = held.get((request as { method: keyof Methods }).method)
+        if (waiting) waiting.push(request)
+        else post(request)
+    })
+    return (method: keyof Methods): void => {
+        const pending = held.get(method) ?? []
+        held.delete(method)
+        for (const request of pending) post(request)
+    }
+}
+
+/** 读取屏幕上的共享浮动进度, 排除页内缓存状态和终态通知. */
+function operationMessages() {
+    return Array.from(document.querySelectorAll<HTMLElement>(".operation-messages .operation-message"))
+}
+
+it("侧栏首次打开时静默读取宿主已缓存的 DAXLib 目录", async () => {
+    const transport = new MockTransport()
+    const setup = new BridgeClient(transport)
+    await setup.request("udf.catalogRefresh", { source: "daxlib" }).promise
+    setup.dispose()
+    const release = holdBridgeRequests(transport, ["udf.sources"])
+    vi.stubGlobal("chrome", { webview: transport })
+    const wrapper = mount(App, { attachTo: document.body })
+    try {
+        await flushPromises()
+        await wrapper.get('nav button[aria-label="UDF"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.find('[data-package="mock.sample"]').exists()).toBe(false)
+        expect(operationMessages().map((message) => message.textContent)).toEqual([])
+        release("udf.sources")
+        await flushPromises()
+        expect(wrapper.get('[data-package="mock.sample"]').isVisible()).toBe(true)
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("离开后重开侧栏 UDF 立即显示已浏览的函数库", async () => {
+    const transport = new MockTransport()
+    const setup = new BridgeClient(transport)
+    await setup.request("udf.catalogRefresh", { source: "daxlib" }).promise
+    setup.dispose()
+    vi.stubGlobal("chrome", { webview: transport })
+    const wrapper = mount(App, { attachTo: document.body })
+    try {
+        await flushPromises()
+        const sidebarUdf = wrapper.get('nav button[aria-label="UDF"]')
+        await sidebarUdf.trigger("click")
+        await flushPromises()
+        expect(wrapper.get('[data-package="mock.sample"]').isVisible()).toBe(true)
+        await wrapper.get('nav button[aria-label="格式"]').trigger("click")
+        await flushPromises()
+        const metadata = ["udf.sources", "udf.catalog", "udf.localList"] as const
+        const release = holdBridgeRequests(transport, metadata)
+        await sidebarUdf.trigger("click")
+        await flushPromises()
+        expect(wrapper.findAll('[data-package="mock.sample"]').some((item) => item.isVisible())).toBe(true)
+        expect(operationMessages().map((message) => message.textContent)).toEqual([])
+        for (const method of metadata) release(method)
+        await flushPromises()
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("离开侧栏时尚未应用的本地函数筛选会在重开后生效", async () => {
+    const transport = new MockTransport()
+    const setup = new BridgeClient(transport)
+    await Promise.all(
+        ["Local.Analysis", "Local.Zoology"].map(
+            (name) =>
+                setup.request("udf.localSave", {
+                    definition: { schemaVersion: 1, name, version: "1.0.0", tmdl: `function '${name}' = () => 1`, description: "", dependencies: [] },
+                }).promise,
+        ),
+    )
+    setup.dispose()
+    vi.stubGlobal("chrome", { webview: transport })
+    const wrapper = mount(App, { attachTo: document.body })
+    try {
+        await flushPromises()
+        const udf = wrapper.get('nav button[aria-label="UDF"]')
+        const format = wrapper.get('nav button[aria-label="格式"]')
+        await udf.trigger("click")
+        await flushPromises()
+        const source = wrapper.getComponent(ElSelect)
+        await source.setValue("local")
+        source.vm.$emit("change", "local")
+        await flushPromises()
+        expect(wrapper.get('[data-package="Local.Analysis"]').isVisible()).toBe(true)
+        expect(wrapper.get('[data-package="Local.Zoology"]').isVisible()).toBe(true)
+
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+        const input = 'input[aria-label="搜索函数名称、说明或 TMDL"]'
+        await wrapper.get<HTMLInputElement>(input).setValue("Zoology")
+        expect(wrapper.get('[data-package="Local.Analysis"]').isVisible()).toBe(true)
+        await format.trigger("click")
+        await flushPromises()
+        expect(format.attributes("aria-current")).toBe("page")
+        await vi.advanceTimersByTimeAsync(180)
+
+        await udf.trigger("click")
+        await flushPromises()
+        expect(wrapper.get<HTMLInputElement>(input).element.value).toBe("Zoology")
+        expect(wrapper.get('[data-package="Local.Zoology"]').isVisible()).toBe(true)
+        expect(wrapper.find('[data-package="Local.Analysis"]').exists()).toBe(false)
+        expect(operationMessages()).toHaveLength(0)
+    } finally {
+        wrapper.unmount()
+        vi.useRealTimers()
+    }
+})
+
+it("重开侧栏 UDF 只在宿主目录基线变化时重读包列表", async () => {
+    const transport = new MockTransport()
+    const external = new BridgeClient(transport)
+    const original = await external.request("udf.catalogRefresh", { source: "daxlib" }).promise
+    const requests = vi.spyOn(transport, "postMessage")
+    vi.stubGlobal("chrome", { webview: transport })
+    const wrapper = mount(App, { attachTo: document.body })
+    const packageList = expect.objectContaining({ method: "udf.catalog", params: expect.objectContaining({ action: "packages", limit: 50 }) })
+    try {
+        await flushPromises()
+        const sidebarUdf = wrapper.get('nav button[aria-label="UDF"]')
+        const format = wrapper.get('nav button[aria-label="格式"]')
+        await sidebarUdf.trigger("click")
+        await flushPromises()
+        expect(requests).toHaveBeenCalledWith(packageList)
+        expect(wrapper.get('.udf-source-section [role="status"]').text()).toContain("缓存来自 Gitee 镜像")
+
+        await format.trigger("click")
+        await flushPromises()
+        requests.mockClear()
+        await sidebarUdf.trigger("click")
+        await flushPromises()
+        expect(requests).not.toHaveBeenCalledWith(packageList)
+        expect(wrapper.get('[data-package="mock.sample"]').isVisible()).toBe(true)
+
+        await format.trigger("click")
+        await flushPromises()
+        await external.request("udf.daxlibPolicySave", { preferGitHub: true }).promise
+        const updated = await external.request("udf.catalogRefresh", { source: "daxlib" }).promise
+        expect(updated.baseline).not.toBe(original.baseline)
+        requests.mockClear()
+        await sidebarUdf.trigger("click")
+        await flushPromises()
+        expect(requests).toHaveBeenCalledWith(
+            expect.objectContaining({
+                method: "udf.catalog",
+                params: expect.objectContaining({ action: "packages", limit: 50, catalogBaseline: updated.baseline }),
+            }),
+        )
+        expect(wrapper.get('[data-package="mock.sample"]').isVisible()).toBe(true)
+        expect(wrapper.get('.udf-source-section [role="status"]').text()).not.toContain("缓存来自 Gitee 镜像")
+        expect(operationMessages()).toHaveLength(0)
+    } finally {
+        wrapper.unmount()
+        external.dispose()
+    }
+})
+
+it("模型 UDF 初次打开只准备模型配置, 主动更新仍有一条可取消进度", async () => {
+    const transport = new MockTransport()
+    const release = holdBridgeRequests(transport, ["scaffold.templates", "udf.sources", "udf.catalogRefresh"])
+    vi.stubGlobal("chrome", { webview: transport })
+    const wrapper = mount(App, { attachTo: document.body })
+    try {
+        await flushPromises()
+        await wrapper.get(".instance-connect-button").trigger("click")
+        await flushPromises()
+        await wrapper.get("#tab-udf").trigger("click")
+        await flushPromises()
+        expect(operationMessages()).toHaveLength(1)
+        expect(operationMessages()[0]?.textContent).toContain("正在准备模型配置")
+        release("scaffold.templates")
+        await flushPromises()
+        expect(operationMessages().map((message) => message.textContent)).toEqual([])
+        release("udf.sources")
+        await flushPromises()
+
+        await wrapper.get('[data-test="udf-refresh"]').trigger("click")
+        await flushPromises()
+        const notices = operationMessages()
+        expect(notices).toHaveLength(1)
+        expect(notices[0]?.textContent).toContain("正在拉取最新函数库")
+        expect(notices[0]?.querySelector<HTMLButtonElement>("button")?.disabled).toBe(false)
+        release("udf.catalogRefresh")
+        await flushPromises()
+        expect(operationMessages()).toHaveLength(0)
+        expect(wrapper.get('[data-package="mock.sample"]').isVisible()).toBe(true)
+    } finally {
+        wrapper.unmount()
+    }
+})
 
 it("未连接模型也能打开、搜索和查看侧栏 UDF 目录", async () => {
     const transport = new MockTransport()
@@ -101,6 +303,41 @@ it("未连接模型也能打开、搜索和查看侧栏 UDF 目录", async () =>
         expect(requests.mock.calls.every(([message]) => ["udf.sources", "udf.catalog", "udf.localList"].includes((message as { method: string }).method))).toBe(
             true,
         )
+    } finally {
+        wrapper.unmount()
+    }
+})
+
+it("连接 Desktop 后从侧栏首次更新 DAXLib, 返回模型 UDF 即可选择缓存中的包", async () => {
+    const transport = new MockTransport()
+    const requests = vi.spyOn(transport, "postMessage")
+    vi.stubGlobal("chrome", { webview: transport })
+    const wrapper = mount(App, { attachTo: document.body })
+    try {
+        await flushPromises()
+        await wrapper.get(".instance-connect-button").trigger("click")
+        await flushPromises()
+        const connected = wrapper.getComponent(ModelPanel).props("project")
+        expect(connected.connection?.kind).toBe("desktop")
+        await wrapper.get("#tab-udf").trigger("click")
+        await flushPromises()
+        expect(wrapper.find('[data-package="mock.sample"]').exists()).toBe(false)
+
+        await wrapper.get('nav button[aria-label="UDF"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.find('[data-package="mock.sample"]').exists()).toBe(false)
+        await wrapper.get('[data-test="udf-refresh"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.find('[data-package="mock.sample"]').exists()).toBe(true)
+
+        await wrapper.get('nav button[aria-label="模型"]').trigger("click")
+        await flushPromises()
+        await wrapper.get("#tab-udf").trigger("click")
+        await flushPromises()
+        expect(wrapper.getComponent(ModelPanel).props("project").projectId).toBe(connected.projectId)
+        expect(wrapper.get('[data-package="mock.sample"] input[type="checkbox"]').attributes("disabled")).toBeUndefined()
+        expect(document.body.textContent).not.toContain("脚手架操作尚未结束")
+        expect(requests.mock.calls.filter(([message]) => (message as { method: string }).method === "udf.catalogRefresh")).toHaveLength(1)
     } finally {
         wrapper.unmount()
     }
