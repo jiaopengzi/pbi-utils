@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 按配置和显式 .NET 模式编译 C#, 装入本轮前端后校验并事务交付单一目录, 不隐式还原.
+# Description : 按配置和显式 .NET 模式编译 C#, 装入本轮前端后校验并事务交付单一目录, 不隐式安装依赖.
 
 <# .SYNOPSIS 构建 Vue、C# 或全部产物, 每轮仅生成 DotNetMode 选中的部署模式. #>
 if ($MyInvocation.InvocationName -ne '.' -or !(Test-Path Variable:PbiInvocation)) {

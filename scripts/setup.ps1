@@ -2,9 +2,9 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 检查固定工具链、还原依赖和显式同步许可, 只读检测桌面运行环境.
+# Description : 检查固定工具链、安装依赖和显式同步许可, 只读检测桌面运行环境.
 
-<# .SYNOPSIS 还原所选依赖或独立同步许可, 独立脚本默认 setupAll, 不安装工具. #>
+<# .SYNOPSIS 安装所选依赖或独立同步许可, 独立脚本默认 setupAll, 不安装工具. #>
 if ($MyInvocation.InvocationName -ne '.' -or !(Test-Path Variable:PbiInvocation)) {
     Import-Module (Join-Path $PSScriptRoot 'CommandRegistry.psm1') -Force
     # 真实 Ctrl+C 会中止赋值并跳过 catch: 预设的取消码 130 由本脚本 finally 退出, 模块只返回退出码而不调用 exit.
@@ -27,9 +27,9 @@ if ($action -eq 'setupVue') {
     Invoke-PbiNative pnpm @('--dir', 'web', 'install', '--frozen-lockfile')
     return
 }
-# 完整范围一次还原解决方案, 避免逐项目重复遍历同一依赖图; Core 保持项目隔离.
-$restoreTargets = if ($options.Scope -eq 'All') { @('pbi-utils.slnx') } else { @(Get-PbiProjects 'Core') }
-foreach ($project in $restoreTargets) {
+# 完整范围一次安装解决方案所需的依赖, 避免逐项目重复遍历同一依赖图; Core 保持项目隔离.
+$dependencyTargets = if ($options.Scope -eq 'All') { @('pbi-utils.slnx') } else { @(Get-PbiProjects 'Core') }
+foreach ($project in $dependencyTargets) {
     Invoke-PbiNative dotnet @('restore', $project, '--locked-mode', '--nologo')
 }
 if ($options.Scope -eq 'All') {

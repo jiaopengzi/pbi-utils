@@ -76,9 +76,9 @@ function New-GatePublishedBaseline([string]$Root, [string]$DeploymentMode) {
 $registryBoundary = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'TestProjectGraphFixture.ps1') -Raw) + [Environment]::NewLine + @'
 # 保留生产原生命令边界, 快速失败案例通过它启动真实长时子进程; 下方替身随后覆盖同名函数.
 $script:GateOriginalNative = ${function:Invoke-PbiNative}
-<# .SYNOPSIS 隔离工具和还原探测, 真实参数解析与动作错误边界保持. #>
+<# .SYNOPSIS 隔离工具和依赖资产检查, 真实参数解析与动作错误边界保持. #>
 function Assert-PbiTools([string[]]$Tools) { }
-function Assert-PbiRestoreAssets([string]$Scope, [bool]$IncludeTests = $true) { }
+function Assert-PbiDependencyAssets([string]$Scope, [bool]$IncludeTests = $true) { }
 <# .SYNOPSIS 固定为并行门禁, 失败断言不随测试机逻辑处理器数量变化. #>
 function Test-PbiParallelGate { return $true }
 <# .SYNOPSIS 固定测试输入指纹, 避免在私有仓库调用 Node. #>

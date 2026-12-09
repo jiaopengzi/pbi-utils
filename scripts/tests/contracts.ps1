@@ -271,7 +271,7 @@ try {
             $menu = @{ Choice = 'mergeDocumentation' }
             $null = Resolve-PbiAction $menu -PromptForDocumentationPath
             Assert ($menu.ReviewPath -ceq 'menu review.json' -and $script:ReviewPrompts -eq 2) '菜单合并动作补充已审阅文件路径'
-            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'checkDocumentation', '-NonInteractive')) -eq 3) '缺失审阅工具还原资产应返回 3'
+            Assert ((Invoke-PbiEntry -Arguments @('-Choice', 'checkDocumentation', '-NonInteractive')) -eq 3) '缺失审阅工具的依赖资产应返回 3'
             Assert ($script:ReviewCalls.Count -eq 0) '缺失资产时不得启动审阅工具'
             [IO.File]::WriteAllText((Join-Path $assetDirectory 'project.assets.json'), '{}')
 
@@ -364,7 +364,7 @@ try {
             switch ($Argument) {
                 '--list-sdks' { $global:LASTEXITCODE = $script:SdkListCode; $script:SdkList }
                 '--version' { $global:LASTEXITCODE = $script:SdkVersionCode; $script:SelectedSdk }
-                default { throw 'SDK 失败后不得调用构建或还原' }
+                default { throw 'SDK 失败后不得调用构建或安装依赖' }
             }
         }
         <# .SYNOPSIS 验证 SDK 失败的退出码、关键提示和只读配置边界. #>
@@ -863,7 +863,7 @@ exit 130
     & $module {
         # 只修正 .NET restore 的精确本地化提示, 失败与其他工具文本不可被弱化.
         $original = '  所有项目均是最新的，无法还原。'
-        Assert ((ConvertTo-PbiNativeText 'dotnet' @('restore', 'pbi-utils.slnx') $original) -eq '  所有项目依赖均为最新, 无需还原.') '无需还原语义应准确'
+        Assert ((ConvertTo-PbiNativeText 'dotnet' @('restore', 'pbi-utils.slnx') $original) -eq '  所有项目依赖均为最新, 无需重新安装.') '无需重新安装语义应准确'
         foreach ($line in @('无法还原依赖: 真实错误', 'error NU1101: 找不到包, 无法还原。', '所有项目均是最新的，无法还原。失败', '  保留其他输出与空白  ')) {
             Assert ((ConvertTo-PbiNativeText 'dotnet' @('restore') $line) -ceq $line) '未知或失败诊断必须原样保留'
         }
@@ -883,7 +883,7 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
 '@ | Set-Content -LiteralPath (Join-Path $sandbox 'scripts/LicenseCatalogUpdate.psm1')
     & $module {
         $script:NativeCalls = [Collections.Generic.List[string]]::new()
-        # 独立仓库模拟 clean 后的缺失资产, 验证提前停止及显式还原提示, 不调用真实工具.
+        # 独立仓库模拟 clean 后的缺失资产, 验证提前停止及显式安装依赖提示, 不调用真实工具.
         <# .SYNOPSIS 跳过工具版本检查, 隔离依赖资产前置条件. #>
         function Assert-PbiTools([string[]]$Tools) { }
         <# .SYNOPSIS 记录原生调用, 缺失依赖资产时应没有调用. #>
@@ -911,23 +911,23 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
             Set-Content -LiteralPath (Join-Path $assetDirectory 'project.assets.json') -Value '{}'
         }
         # 应用构建不要求测试资产, Core 范围只排除桌面 UI, 包含业务后台的 Windows 依赖.
-        Assert-PbiRestoreAssets 'Core' $false
-        try { Assert-PbiRestoreAssets 'Core'; throw '测试资产缺失应失败' }
+        Assert-PbiDependencyAssets 'Core' $false
+        try { Assert-PbiDependencyAssets 'Core'; throw '测试资产缺失应失败' }
         catch { if ($_.Exception.Data['ExitCode'] -ne 3) { throw } }
         foreach ($project in (Get-PbiProjects 'Core' | Where-Object { $_ -like 'tests/*' })) {
             $assetDirectory = Join-Path $script:Root "$project/obj"
             $null = New-Item -ItemType Directory -Path $assetDirectory -Force
             Set-Content -LiteralPath (Join-Path $assetDirectory 'project.assets.json') -Value '{}'
         }
-        Assert-PbiRestoreAssets 'Core'
-        try { Assert-PbiRestoreAssets 'All'; throw 'Windows 资产缺失应失败' }
+        Assert-PbiDependencyAssets 'Core'
+        try { Assert-PbiDependencyAssets 'All'; throw 'Windows 资产缺失应失败' }
         catch { if ($_.Exception.Data['ExitCode'] -ne 3 -or $_.Exception.Message -notlike '*Scope All*') { throw } }
         foreach ($project in (Get-PbiProjects 'All' | Where-Object { !(Test-Path -LiteralPath (Join-Path $script:Root "$_/obj/project.assets.json")) })) {
             $assetDirectory = Join-Path $script:Root "$project/obj"
             $null = New-Item -ItemType Directory -Path $assetDirectory -Force
             Set-Content -LiteralPath (Join-Path $assetDirectory 'project.assets.json') -Value '{}'
         }
-        Assert-PbiRestoreAssets 'All'
+        Assert-PbiDependencyAssets 'All'
     }
     & $module {
         $script:NativeCalls = [Collections.Generic.List[string]]::new()
@@ -936,7 +936,7 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
         <# .SYNOPSIS 记录工具边界并提供空 lint 报告及本轮通过 TRX, 不运行真实构建或分析器. #>
         function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
             $script:NativeCalls.Add($File)
-            if ($Arguments[0] -eq 'format') { Assert ($Arguments -contains '--no-restore') 'C# 日常检查不得隐式还原' }
+            if ($Arguments[0] -eq 'format') { Assert ($Arguments -contains '--no-restore') 'C# 日常检查不得隐式安装依赖' }
             if ($Arguments[0] -eq 'format') {
                 $severity = [Array]::IndexOf($Arguments, '--severity')
                 Assert ($severity -ge 0 -and $Arguments[$severity + 1] -eq 'info') 'C# 必须检查建议级别'
@@ -998,7 +998,7 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
             if (($script:NativeCalls -join ',') -ne 'pnpm') { throw 'buildVue 调用了 C#' }
             $script:NativeCalls.Clear()
             Invoke-PbiAction 'setupLicense' @{}
-            Assert ($script:NativeCalls.Count -eq 0) 'setupLicense 不得调用依赖还原工具'
+            Assert ($script:NativeCalls.Count -eq 0) 'setupLicense 不得调用依赖安装工具'
             Assert ([IO.File]::ReadAllText((Join-Path $script:Root 'license-update.called')) -ceq 'setupLicense') 'setupLicense 必须调用许可同步'
             Assert (((Get-PbiRegistry | Where-Object Name -CEQ 'setupLicense').Requires -join ',') -ceq 'dotnet,node') 'setupLicense 只需要用于读取依赖的 dotnet 和 node'
         } finally { Pop-Location }
@@ -1074,7 +1074,7 @@ $script:Calls.Add('deliver')
         <# .SYNOPSIS 只接受 package 实际所需的 NSIS, SDK 和前端工具不应被探测. #>
         function Assert-PbiTools([string[]]$Tools) { Assert (($Tools -join ',') -ceq 'makensis') 'package 只能检查 NSIS' }
         <# .SYNOPSIS package 不编译源码, 不得要求 obj 资产存在. #>
-        function Assert-PbiRestoreAssets { throw 'package 不得检查编译依赖资产' }
+        function Assert-PbiDependencyAssets { throw 'package 不得检查编译依赖资产' }
         $packagePath = Join-Path $script:Root 'scripts/package.ps1'
         Set-Content -LiteralPath $packagePath -Value '$script:PackageCalls.Add($PbiInvocation.Options.DotNetMode)'
         Invoke-PbiAction 'package' @{}

@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 从已还原的发布依赖同步精确许可身份, 审核字节变化后再更新固定清单.
+# Description : 从已安装的发布依赖同步精确许可身份, 审核字节变化后再更新固定清单.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -51,21 +51,21 @@ function Confirm-PbiLicenseUpdateContent([string]$RepositoryRoot, $Document, [by
 }
 
 <#
-.SYNOPSIS 从各发布入口的已还原 win-x64 目标取得 NuGet 闭包.
+.SYNOPSIS 从各发布入口的依赖资产中记录的 win-x64 目标取得 NuGet 闭包.
 .PARAMETER RepositoryRoot 仓库根.
 .PARAMETER Projects CLI、Host 及 Desktop 项目目录.
-.OUTPUTS 精确包身份到还原元数据的映射; 目标缺失或同一身份的内容冲突时抛错.
+.OUTPUTS 精确包身份到依赖元数据的映射; 目标缺失或同一身份的内容冲突时抛错.
 #>
 function Get-PbiSetupLicensePackages([string]$RepositoryRoot, [string[]]$Projects) {
     $packages = @{}
     foreach ($project in $Projects) {
         $path = Get-PbiLicenseSafePath $RepositoryRoot (Join-Path $RepositoryRoot "$project/obj/project.assets.json")
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "缺少 $project 的 NuGet 还原资产。请先运行 .\run.ps1 -Choice 'setupC#' -Scope All，再重新运行 setupLicense。"
+            throw "缺少 $project 的 NuGet 依赖资产。请先运行 .\run.ps1 -Choice 'setupC#' -Scope All，再重新运行 setupLicense。"
         }
         $assets = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
         $targets = @($assets.targets.Keys | Where-Object { $_.EndsWith('/win-x64', [StringComparison]::Ordinal) })
-        if ($targets.Count -ne 1) { throw "无法确定 $project 的 win-x64 还原目标。" }
+        if ($targets.Count -ne 1) { throw "无法确定 $project 的 win-x64 依赖目标。" }
         foreach ($item in $assets.targets[$targets[0]].GetEnumerator()) {
             if ($item.Value.type -ne 'package') { continue }
             $runtimeAssets = foreach ($kind in @('runtime', 'native', 'resource', 'runtimeTargets')) {
@@ -75,13 +75,13 @@ function Get-PbiSetupLicensePackages([string]$RepositoryRoot, [string[]]$Project
             $key = $item.Key
             $library = $assets.libraries[$key]
             if ($key -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.+-]+$' -or !$library -or !$library.sha512) {
-                throw "无效的 NuGet 还原记录: $project, $key"
+                throw "无效的 NuGet 依赖记录: $project, $key"
             }
-            $restoredHash = 'sha512-' + $library.sha512
-            if ($packages.ContainsKey($key) -and $packages[$key].sha512 -cne $restoredHash) {
-                throw "NuGet 还原内容冲突: $key"
+            $packageHash = 'sha512-' + $library.sha512
+            if ($packages.ContainsKey($key) -and $packages[$key].sha512 -cne $packageHash) {
+                throw "NuGet 依赖内容冲突: $key"
             }
-            $packages[$key] = @{ sha512 = $restoredHash }
+            $packages[$key] = @{ sha512 = $packageHash }
         }
     }
     return $packages
@@ -91,7 +91,7 @@ function Get-PbiSetupLicensePackages([string]$RepositoryRoot, [string[]]$Project
 .SYNOPSIS 对精确版本发生变化的已知 NuGet 补充记录核对新版本的许可来源.
 .PARAMETER RepositoryRoot 仓库根.
 .PARAMETER Catalog 内存候选清单.
-.PARAMETER Packages 已还原的 win-x64 依赖.
+.PARAMETER Packages 已安装的 win-x64 依赖.
 .OUTPUTS 无; 声明、来源或上游原文变化时要求审阅.
 #>
 function Update-PbiNugetLicenseCatalog([string]$RepositoryRoot, [System.Collections.IDictionary]$Catalog, [hashtable]$Packages) {
@@ -145,8 +145,8 @@ function Update-PbiNugetLicenseCatalog([string]$RepositoryRoot, [System.Collecti
 }
 
 <#
-.SYNOPSIS 同步已还原依赖和选定 SDK 的第三方许可清单.
-.PARAMETER RepositoryRoot 含已还原依赖及许可来源的仓库根.
+.SYNOPSIS 同步已安装依赖和选定 SDK 的第三方许可清单.
+.PARAMETER RepositoryRoot 含已安装依赖及许可来源的仓库根.
 .OUTPUTS 清单写入时返回 true, 已是最新返回 false; 未知或变化条款、并发修改或 I/O 失败时抛错.
 #>
 function Update-PbiLicenseCatalog([string]$RepositoryRoot) {

@@ -6,7 +6,7 @@
 
 <#
 .SYNOPSIS 验证全部写工具的隔离正向业务, 保留每工具结果和本轮唯一证据.
-.PARAMETER Configuration 测试构建配置; 默认 Release, 不还原或升级依赖.
+.PARAMETER Configuration 测试构建配置; 默认 Release, 不安装或升级依赖.
 .PARAMETER NoBuild 仅在同一源码已经完成相同配置构建时显式跳过编译.
 .PARAMETER EvidenceRoot 证据父目录; 每轮创建唯一子目录, 不读取历史报告替代新执行.
 .OUTPUTS 输出本轮证据路径并返回首个失败退出码; 缺失/跳过/失败展开均不能算正向成功.
@@ -122,7 +122,7 @@ try {
     Import-Module (Join-Path $root 'scripts/CommandRegistry.psm1') -Force
     Import-Module (Join-Path $root 'scripts/TestResults.psm1') -Force
     Assert-PbiTools @('dotnet')
-    Assert-PbiRestoreAssets 'Core'
+    Assert-PbiDependencyAssets 'Core'
     foreach ($project in $projects) {
         $run = [ordered]@{ project = $project.project; status = 'UNRUN'; exitCode = $null; rows = @(); failure = $null; report = $null; executed = $false }
         if ($exitCode -eq 0) {

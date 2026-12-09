@@ -323,7 +323,7 @@ try {
         [IO.Directory]::Delete($junction)
     }
 
-    # 用真实 NuGet 缓存和还原资产验证更新, 仅替换网络及本夹具未安装的 SDK/前端构建工具.
+    # 用真实 NuGet 缓存和依赖资产验证更新, 仅替换网络及本夹具未安装的 SDK/前端构建工具.
     $catalogModule = Import-Module (Join-Path $root 'scripts/LicenseCatalogUpdate.psm1') -Force -PassThru
     $catalogPath = Join-Path $repository 'licenses/catalog.json'
     $sourcePath = Join-Path $repository 'licenses/source/Example.txt'
@@ -352,21 +352,21 @@ try {
     $generated.files = @($generated.files | Where-Object path -CNE $missing.path)
     Write-Json (Join-Path $incomplete 'licenses/manifest.json') $generated
     Assert-Fails { Assert-PbiLicenseBundle $incomplete } 'supplemental documents do not match'
-    Assert-Fails { Update-PbiLicenseCatalog -RepositoryRoot $repository } "缺少 .*NuGet 还原资产.*setupC#"
+    Assert-Fails { Update-PbiLicenseCatalog -RepositoryRoot $repository } "缺少 .*NuGet 依赖资产.*setupC#"
     $package = Join-Path $env:NUGET_PACKAGES 'example/2.0.0'
     $null = New-Item -ItemType Directory -Path $package -Force
     Set-Content -LiteralPath (Join-Path $package 'example.nuspec') -Value @"
 <package><metadata><id>Example</id><version>2.0.0</version><license type="expression">MIT</license><repository type="git" url="https://github.com/Example/Example.git" commit="$newCommit" /></metadata></package>
 "@
-    $restoredHash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([byte[]]@(1, 2, 3)))
-    Write-Json (Join-Path $package '.nupkg.metadata') @{ contentHash = $restoredHash }
+    $packageHash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([byte[]]@(1, 2, 3)))
+    Write-Json (Join-Path $package '.nupkg.metadata') @{ contentHash = $packageHash }
     foreach ($project in @('PbiUtils.Cli', 'PbiUtils.Host', 'PbiUtils.Desktop')) {
         Write-Json (Join-Path $repository "src/$project/obj/project.assets.json") @{
             targets = @{ 'net10.0-windows/win-x64' = @{
                 'Example/2.0.0' = @{ type = 'package'; runtime = @{ 'lib/Example.dll' = @{} } }
                 'BuildOnly/1.0.0' = @{ type = 'package'; build = @{ 'build/BuildOnly.targets' = @{} } }
             } }
-            libraries = @{ 'Example/2.0.0' = @{ sha512 = $restoredHash } }
+            libraries = @{ 'Example/2.0.0' = @{ sha512 = $packageHash } }
         }
     }
     $fixture = @{ Source = $newSource; Bytes = [Text.Encoding]::UTF8.GetBytes('Changed upstream text.'); Reads = 0 }
@@ -380,7 +380,7 @@ try {
                 $script:LicenseSyncFixture.Reads++
                 return ,$script:LicenseSyncFixture.Bytes
             }
-            <# .SYNOPSIS 本夹具仅验证已还原 NuGet 的同步, 跳过 SDK 发现. #>
+            <# .SYNOPSIS 本夹具仅验证现有 NuGet 依赖的许可同步, 跳过 SDK 发现. #>
             function script:Update-PbiDotNetLicenseCatalog($RepositoryRoot, $Catalog, $Context) { }
             <# .SYNOPSIS 本夹具使用真实 npm 依赖闭包, 跳过构建工具发现. #>
             function script:Update-PbiNpmLicenseCatalog($RepositoryRoot, $Catalog) { }

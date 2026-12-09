@@ -27,7 +27,7 @@
       <BusinessHostTestFile Include="../../src/PbiUtils.Host/bin/$(Configuration)/$(TargetFramework)/**/*" Exclude="../../src/PbiUtils.Host/bin/$(Configuration)/$(TargetFramework)/**/*.pdb;../../src/PbiUtils.Host/bin/$(Configuration)/$(TargetFramework)/win-x64/**" />
     </ItemGroup>
     <Copy SourceFiles="@(BusinessHostTestFile)" DestinationFiles="@(BusinessHostTestFile->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <!-- 复用已还原资产和正常项目引用输出, 独立编译目录避免与产品编译、发布和其他测试竞争. -->
+    <!-- 复用现有依赖资产和正常项目引用输出, 独立编译目录避免与产品编译、发布和其他测试竞争. -->
     <PropertyGroup>
       <_ProfileBuild>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)process-profile/</_ProfileBuild>
       <_ProfileTargets>$(MSBuildProjectDirectory)/ProcessProfile/IsolatedInfrastructure.targets</_ProfileTargets>

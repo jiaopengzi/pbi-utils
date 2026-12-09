@@ -103,7 +103,7 @@ public sealed partial class ScriptTests
         Assert.Contains("无法还原依赖: 中文原始诊断", Error);
         Assert.DoesNotContain("诊断：中文错误流", Out);
         Assert.DoesNotContain("Build succeeded. 中文原始错误流", Out);
-        Assert.DoesNotContain("无需还原", Out + Error);
+        Assert.DoesNotContain("无需重新安装", Out + Error);
         var plainOutput = Out.Replace("\u001b[32m➜\u001b[39m", "➜", StringComparison.Ordinal);
         Assert.DoesNotContain("\u001b", plainOutput, StringComparison.Ordinal);
     }

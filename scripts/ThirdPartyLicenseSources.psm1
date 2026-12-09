@@ -97,10 +97,10 @@ function Get-PbiCatalogDocuments([string]$RepositoryRoot, $Entry) {
 }
 
 <#
-.SYNOPSIS 从还原缓存定位 NuGet 包, 校验 nuspec 精确身份和可用的依赖哈希.
+.SYNOPSIS 从本地包缓存定位 NuGet 包, 校验 nuspec 精确身份和可用的依赖哈希.
 .PARAMETER RepositoryRoot 仓库根目录.
 .PARAMETER Key name/version 或 runtimepack.name/version.
-.PARAMETER Library 发布或还原依赖元数据.
+.PARAMETER Library 发布清单或依赖资产中的包元数据.
 .OUTPUTS 包目录、身份和 nuspec 元数据; 缺包、身份冲突或哈希不符时抛错.
 #>
 function Get-PbiNugetLicensePackage([string]$RepositoryRoot, [string]$Key, $Library) {
@@ -139,7 +139,7 @@ function Get-PbiNugetLicensePackage([string]$RepositoryRoot, [string]$Key, $Libr
 .SYNOPSIS 从已核验的 NuGet 包及固定补充来源收集完整可分发许可.
 .PARAMETER RepositoryRoot 仓库根目录.
 .PARAMETER Key name/version 或 runtimepack.name/version.
-.PARAMETER Library 发布或还原依赖元数据.
+.PARAMETER Library 发布清单或依赖资产中的包元数据.
 .PARAMETER Catalog 精确版本的离线许可补充清单.
 .OUTPUTS 可分发包记录; 缺少文件或未知许可抛错.
 #>

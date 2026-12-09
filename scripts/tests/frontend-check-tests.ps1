@@ -67,9 +67,9 @@ try {
             if ($Step -eq $script:CancellationStep) { throw [OperationCanceledException]::new('合成取消') }
         }
 
-        <# .SYNOPSIS 合成检查、测试和对应部署模式的最小产物; 不执行还原、安装或真实构建. #>
+        <# .SYNOPSIS 合成检查、测试和对应部署模式的最小产物; 不执行依赖安装或真实构建. #>
         function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
-            Assert ($Arguments -notcontains 'restore' -and $Arguments -notcontains 'install') 'verifyAndBuild 和独立测试/构建不得执行 setup 或依赖还原'
+            Assert ($Arguments -notcontains 'restore' -and $Arguments -notcontains 'install') 'verifyAndBuild 和独立测试/构建不得执行 setup 或依赖安装'
             if ($File -eq 'pnpm') {
                 $script:NativeFrontendCalls.Add($Arguments -join ' ')
                 switch ($Arguments[2]) {
@@ -85,7 +85,7 @@ try {
                 }
                 return
             }
-            Assert ($File -eq 'dotnet' -and ($Arguments[0] -eq 'msbuild' -or $Arguments -contains '--no-restore')) 'C# 非 setup 动作必须禁止隐式还原'
+            Assert ($File -eq 'dotnet' -and ($Arguments[0] -eq 'msbuild' -or $Arguments -contains '--no-restore')) 'C# 非 setup 动作必须禁止隐式安装依赖'
             if ($Arguments[0] -eq 'format') {
                 $report = $Arguments[[Array]::IndexOf($Arguments, '--report') + 1]
                 Set-Content -LiteralPath $report -Value '[]'

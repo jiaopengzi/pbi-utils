@@ -21,9 +21,9 @@ $script:WindowsProjects = @('src/PbiUtils.Desktop', 'tests/PbiUtils.Desktop.Test
 $script:Registry = @(
     @{ Name = 'help'; Parameters = @(); Script = ''; Description = '查看帮助'; Defaults = @{}; Requires = @() }
 
-    @{ Name = 'setupAll'; Parameters = @('Scope'); Script = 'setup.ps1'; Description = '还原 C# 和 Vue 依赖'; Defaults = @{}; Requires = @('dotnet', 'node', 'pnpm') }
-    @{ Name = 'setupC#'; Parameters = @('Scope'); Script = 'setup.ps1'; Description = '还原 C# 依赖'; Defaults = @{}; Requires = @('dotnet') }
-    @{ Name = 'setupVue'; Parameters = @(); Script = 'setup.ps1'; Description = '还原 Vue 依赖'; Defaults = @{}; Requires = @('node', 'pnpm') }
+    @{ Name = 'setupAll'; Parameters = @('Scope'); Script = 'setup.ps1'; Description = '安装 C# 和 Vue 依赖'; Defaults = @{}; Requires = @('dotnet', 'node', 'pnpm') }
+    @{ Name = 'setupC#'; Parameters = @('Scope'); Script = 'setup.ps1'; Description = '安装 C# 依赖'; Defaults = @{}; Requires = @('dotnet') }
+    @{ Name = 'setupVue'; Parameters = @(); Script = 'setup.ps1'; Description = '安装 Vue 依赖'; Defaults = @{}; Requires = @('node', 'pnpm') }
     @{ Name = 'setupLicense'; Parameters = @(); Script = 'setup.ps1'; Description = '从已准备的依赖更新第三方许可清单'; Defaults = @{}; Requires = @('dotnet', 'node') }
     @{ Name = 'devDesktop'; Parameters = @(); Script = 'dev.ps1'; Description = '启动桌面开发'; Defaults = @{}; Requires = @('dotnet', 'node', 'pnpm') }
     @{ Name = 'devWeb'; Parameters = @(); Script = 'dev.ps1'; Description = '浏览器模拟预览'; Defaults = @{}; Requires = @('node', 'pnpm') }
@@ -92,19 +92,19 @@ function Show-PbiHelp {
     Write-Host '  .\run.ps1 -Help                      查看帮助（也可用 -List）'
     Write-Host ''
     Write-Host '常用命令'
-    Write-Host '  .\run.ps1 -Choice setupAll                                                              # 首次还原依赖'
+    Write-Host '  .\run.ps1 -Choice setupAll                                                              # 首次安装依赖'
     Write-Host '  .\run.ps1 -Choice setupLicense                                                          # 从已准备的依赖更新许可'
     Write-Host '  .\run.ps1 -Choice updateSampleManifest                                                  # 同步示例资源清单'
-    Write-Host '  .\run.ps1 -Choice checkDocumentation -ShowProgress                                      # 联网检查dax和m文档并写入差异'
-    Write-Host '  .\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress  # 离线生成dax和m文档差异审阅文件'
-    Write-Host '  .\run.ps1 -Choice mergeDocumentation -ReviewPath ./catalog.review.json -ShowProgress    # 校验并合并已审阅dax和m文档差异'
+    Write-Host '  .\run.ps1 -Choice checkDocumentation -ShowProgress                                      # 联网检查 DAX 和 M 文档并写入差异'
+    Write-Host '  .\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress  # 离线生成 DAX 和 M 文档差异审阅文件'
+    Write-Host '  .\run.ps1 -Choice mergeDocumentation -ReviewPath ./catalog.review.json -ShowProgress    # 校验并合并已审阅 DAX 和 M 文档差异'
     Write-Host '  .\run.ps1 -Choice devDesktop                                                            # 启动桌面开发'
     Write-Host '  .\run.ps1 -Choice devWeb                                                                # 浏览器模拟预览'
     Write-Host '  .\run.ps1 -Choice checkAll                                                              # 只读检查'
     Write-Host '  .\run.ps1 -Choice testAll                                                               # 测试 C#、Vue 和开发脚本'
     Write-Host '  .\run.ps1 -Choice testScripts                                                           # 只运行脚本回归'
     Write-Host '  .\run.ps1 -Choice verifyAndBuild                                                        # 完整验证并构建'
-    Write-Host '  .\run.ps1 -Choice buildAll -Configuration Debug                                         # 构建调试版本 F12打开开发者工具'
+    Write-Host '  .\run.ps1 -Choice buildAll -Configuration Debug                                         # 构建调试版本 F12 打开开发者工具'
     Write-Host '  .\run.ps1 -Choice registerExternalTool                                                  # 用已有桌面产物注册 pbi-utils-dev'
     Write-Host '  .\run.ps1 -Choice cleanExternalTool                                                     # 清理当前仓库的 pbi-utils-dev 登记'
     Write-Host '  日常修改可先开发预览并执行相关检查和测试；需要交付安装包时再执行 release。'
@@ -119,9 +119,11 @@ function Show-PbiHelp {
     Write-Host '  轻量安装包位于 artifacts/release/win-x64/without-dotnet。'
     Write-Host ''
     Write-Host '动作与可选参数（按开发流程排列）'
+    # 根据最长动作名确定列宽, 使所有说明从同一列开始.
+    $actionWidth = ($script:Registry.Name | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
     foreach ($item in $script:Registry) {
         $details = if ($item.Parameters.Count) { "  (-$($item.Parameters -join ', -'))" } else { '' }
-        Write-Host ("{0,2}  {1,-14}  {2}{3}" -f $item.Id, $item.Name, $item.Description, $details)
+        Write-Host ("{0,2}  {1}  {2}{3}" -f $item.Id, $item.Name.PadRight($actionWidth), $item.Description, $details)
     }
     Write-Host ''
     Write-Host '  -Scope          All（默认）或 Core'
@@ -256,7 +258,7 @@ function Assert-PbiDotnetSdk {
         Stop-Pbi 3 "SDK 配置无效: $configPath. 请将 global.json 的 sdk.version 绑定到完整的稳定版本号."
     }
     $expected = $config.sdk.version
-    $guidance = "请开发者检查版本: 如需保持现有绑定, 安装 SDK $expected 或检查 PATH 是否指向正确的 dotnet; 如计划升级, 请确认是否更新 global.json 的 sdk.version 绑定, 更新后重新还原依赖并运行 verifyAndBuild. 本脚本不会自动安装 SDK 或修改 global.json."
+    $guidance = "请开发者检查版本: 如需保持现有绑定, 安装 SDK $expected 或检查 PATH 是否指向正确的 dotnet; 如计划升级, 请确认是否更新 global.json 的 sdk.version 绑定, 更新后重新安装依赖并运行 verifyAndBuild. 本脚本不会自动安装 SDK 或修改 global.json."
     $command = Get-Command dotnet -ErrorAction SilentlyContinue
     if (!$command) { Stop-Pbi 3 "未找到 dotnet. global.json 绑定 SDK: $expected.`n$guidance" }
     $PSNativeCommandUseErrorActionPreference = $false
@@ -314,17 +316,17 @@ function Assert-PbiTools([string[]]$Tools) {
 }
 
 <#
-.SYNOPSIS 检查所选 C# 项目的依赖资产, 缺失时给出显式还原命令, 不调用工具或联网.
+.SYNOPSIS 检查所选 C# 项目的依赖资产, 缺失时给出显式安装依赖命令, 不调用工具或联网.
 .PARAMETER Scope 当前动作需要的 Core 或 All 项目范围.
 .PARAMETER IncludeTests 是否检查测试项目, 构建应用时不要求测试项目资产.
 .PARAMETER TestProject 指定时只检查该测试项目和范围内的产品项目, 用于定向测试.
-.NOTES clean 会删除 obj 中的资产; 缺少文件返回 3, 不隐式还原或改变锁文件.
+.NOTES clean 会删除 obj 中的资产; 缺少文件返回 3, 不隐式安装依赖或改变锁文件.
 #>
-function Assert-PbiRestoreAssets([string]$Scope, [bool]$IncludeTests = $true, [string]$TestProject = '') {
+function Assert-PbiDependencyAssets([string]$Scope, [bool]$IncludeTests = $true, [string]$TestProject = '') {
     foreach ($project in (Get-PbiProjects $Scope)) {
         if ($project.StartsWith('tests/') -and (!$IncludeTests -or ($TestProject -and $project -ne $TestProject))) { continue }
         if (!(Test-Path -LiteralPath (Join-Path $script:Root "$project/obj/project.assets.json") -PathType Leaf)) {
-            Stop-Pbi 3 "C# 依赖资产缺失 (首次使用或 clean 后需重新还原). 请先运行 .\run.ps1 -Choice 'setupC#' -Scope $Scope, 再重试当前动作."
+            Stop-Pbi 3 "C# 依赖资产缺失 (首次使用或 clean 后需重新安装依赖). 请先运行 .\run.ps1 -Choice 'setupC#' -Scope $Scope, 再重试当前动作."
         }
     }
 }
@@ -537,7 +539,7 @@ function Get-PbiFormatTargets([string]$Scope) {
 <#
 .SYNOPSIS 在仓库根调用文档审阅工具的检查、生成审阅或合并动作.
 .PARAMETER Options 已校验的动作、差异与审阅文件的绝对路径及可选进度开关.
-.NOTES 缺少工具还原资产返回 3, 审阅工具的诊断及退出码按原生命令传递.
+.NOTES 缺少审阅工具的依赖资产返回 3, 审阅工具的诊断及退出码按原生命令传递.
 #>
 function Invoke-PbiDocumentationReview([hashtable]$Options) {
     $project = $script:DocumentationReviewProject
@@ -561,8 +563,8 @@ function Invoke-PbiDocumentationReview([hashtable]$Options) {
 .PARAMETER AfterCompile 内部构建回调, C# 编译后执行, 不接受为 CLI 参数.
 .PARAMETER BeforeDelivery 内部构建回调, staging 完成清单后、交付前执行, 参数为 staging 路径, 不接受为 CLI 参数.
 .PARAMETER EntryAction 由命令入口直接执行, 完成时输出带时间戳的结果, 包括组合动作.
-.NOTES 工具或依赖资产缺失返回 3; 动作失败保留原退出码, 不隐式还原.
-       verifyAndBuild 与 release 在启动任何并行通道、预取或编译前核验工具及含测试项目的还原资产, 前置不足时不启动子进程.
+.NOTES 工具或依赖资产缺失返回 3; 动作失败保留原退出码, 不隐式安装依赖.
+       verifyAndBuild 与 release 在启动任何并行通道、预取或编译前核验工具及含测试项目的依赖资产, 前置不足时不启动子进程.
 #>
 function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$AfterCompile, [scriptblock]$BeforeDelivery, [switch]$EntryAction) {
     $Options.Choice = $Name
@@ -570,10 +572,10 @@ function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$Afte
     Assert-PbiTools $item.Requires
     if ($item.Name -in @('verifyAndBuild', 'release', 'buildC#', 'testC#', 'checkC#', 'formatC#')) {
         # release 固定 Release/All, 门禁通道各自也会复核, 但须在主流程启动通道前统一失败.
-        $restoreScope = if ($item.Name -eq 'release') { 'All' } else { $Options.Scope }
-        Assert-PbiRestoreAssets $restoreScope ($item.Name -ne 'buildC#')
+        $dependencyScope = if ($item.Name -eq 'release') { 'All' } else { $Options.Scope }
+        Assert-PbiDependencyAssets $dependencyScope ($item.Name -ne 'buildC#')
     }
-    if ($item.Name -eq 'testScripts') { Assert-PbiRestoreAssets 'Core' -TestProject $script:CliTestProject }
+    if ($item.Name -eq 'testScripts') { Assert-PbiDependencyAssets 'Core' -TestProject $script:CliTestProject }
     if ($item.Name -eq 'help') { Show-PbiHelp; return }
     if ($item.Name -eq 'verifyAndBuild') { Invoke-PbiVerifyAndBuild $Options; return }
     if ($item.Name -eq 'release') { Invoke-PbiRelease $Options; return }

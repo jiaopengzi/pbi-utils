@@ -44,13 +44,13 @@ NSIS 许可页和安装后的 `app/THIRD-PARTY-NOTICES.txt` 使用同一份全�
 
 ## 变更验证
 
-更新依赖声明、锁文件或 SDK 绑定后，若本地依赖尚未还原或已过期，先按需运行 `.\run.ps1 -Choice setupAll`、`.\run.ps1 -Choice 'setupC#'` 或 `.\run.ps1 -Choice setupVue`。依赖准备好后，在仓库根运行许可同步命令。
+更新依赖声明、锁文件或 SDK 绑定后，若本地依赖尚未安装或已过期，先按需运行 `.\run.ps1 -Choice setupAll`、`.\run.ps1 -Choice 'setupC#'` 或 `.\run.ps1 -Choice setupVue`。依赖准备好后，在仓库根运行许可同步命令。
 
 ```powershell
 .\run.ps1 -Choice setupLicense
 ```
 
-该动作读取已还原的 win-x64 目标、两种部署方式选用的 apphost 和运行时包，以及已安装的锁定前端构建工具，核对上游原文和已有 SHA-256。前端实际所用 npm 包的许可在构建时校验。已知 NuGet 补充来源的固定提交变化时会读取新版原文。SDK 或 apphost 来源变化时会下载官方 Windows x64 SDK ZIP，核验 SHA-512、根目录许可及 apphost 模板。原文相同则更新清单中的版本和来源。
+该动作读取依赖资产中记录的 win-x64 目标、两种部署方式选用的 apphost 和运行时包，以及已安装的锁定前端构建工具，核对上游原文和已有 SHA-256。前端实际所用 npm 包的许可在构建时校验。已知 NuGet 补充来源的固定提交变化时会读取新版原文。SDK 或 apphost 来源变化时会下载官方 Windows x64 SDK ZIP，核验 SHA-512、根目录许可及 apphost 模板。原文相同则更新清单中的版本和来源。
 
 审阅清单差异并与依赖变更一起提交。遇到原文、许可证声明或来源变化时，按诊断核对完整条款和版权，更新对应补充文件及清单后再运行命令。AMO/ADOMD 自定义条款、NSIS 和复制到仓库的资源，按实际分发版本维护。移除组件时核对直接依赖、传递依赖、内嵌资源及安装器的实际使用，共用许可仍有引用时继续保留。
 

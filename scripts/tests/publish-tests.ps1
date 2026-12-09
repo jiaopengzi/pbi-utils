@@ -78,7 +78,7 @@ function New-TestPublishFiles([string]$Output, [string]$Kind, [bool]$SelfContain
 function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
     $script:NativeCommands.Add(@{ File = $File; Arguments = $Arguments.Clone() })
     Assert ($File -eq 'dotnet' -and $Arguments[0] -eq 'publish') 'C# 发布不得额外执行 build 或其他工具'
-    Assert ($Arguments -contains '--no-restore') 'C# 发布不得隐式还原依赖'
+    Assert ($Arguments -contains '--no-restore') 'C# 发布不得隐式安装依赖'
     $desktop = $Arguments[1] -like '*Desktop'
     $kind = if ($desktop) { 'desktop' } elseif ($Arguments[1] -like '*Host') { 'host' } else { 'cli' }
     $modeIndex = [Array]::IndexOf($Arguments, '--self-contained')
@@ -171,7 +171,7 @@ try {
     Set-Content -LiteralPath (Join-Path $sandbox 'global.json') -Value '{"sdk":{"version":"10.0.403"}}'
     Set-Location -LiteralPath $sandbox
 
-    # 使用真实 MSBuild 求值, 隔离工程不需要 SDK 工程引用、包还原或 CHANGELOG.
+    # 使用真实 MSBuild 求值, 隔离工程不需要 SDK 工程引用、包安装或 CHANGELOG.
     foreach ($name in @('Directory.Build.props', 'Directory.Build.targets')) {
         Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination $sandbox
     }

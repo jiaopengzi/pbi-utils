@@ -18,7 +18,7 @@
 
 ## 更新随包 DAX 与 M 简介
 
-首次使用或 `clean` 后，先从仓库根执行 `.\run.ps1 -Choice 'setupC#' -Scope All` 还原文档审阅工具。Microsoft Learn 核对和简介维护在开发机本地完成。GitHub 发布构建使用目标提交中的随包目录，重试分发已有归档时继续复用原产物。
+首次使用或 `clean` 后，先从仓库根执行 `.\run.ps1 -Choice 'setupC#' -Scope All` 安装文档审阅工具所需的依赖。Microsoft Learn 核对和简介维护在开发机本地完成。GitHub 发布构建使用目标提交中的随包目录，重试分发已有归档时继续复用原产物。
 
 1. 执行 `.\run.ps1 -Choice checkDocumentation -ShowProgress`，复用产品的 C# 采集器核对 Microsoft Learn 的中英文目录、分类与详情用途指纹。检查完成后返回退出码 0，并在调用目录写入 `catalog.diff.json`。零差异时文件内为 `"changes": []`。来源读取失败时返回非零并保留已有差异文件。
 2. 执行 `.\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress`，离线读取差异文件并在已有目录中生成审阅 JSON。差异更新后可以复用同一个 `-OutputPath`。重新生成成功时会替换已有审阅文件及其中已填写的简介，失败时保留原文件。文件只列本轮变动及待填的 `summaries`。每个新增或官方用途来源发生变化的函数只填写一次，根据 Microsoft Learn 核实的函数行为独立撰写 `summaryEn` 和 `summaryZh`，使读者能按用途阅读和搜索。保留工具生成的元数据与 `changes`。

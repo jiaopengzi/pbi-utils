@@ -5,7 +5,7 @@
 # Description : 运行普通及门禁内的原生命令, 统一处理输出、编码和进程生命周期.
 
 <#
-.SYNOPSIS 精确修正 .NET 中文无需还原提示, 其他原生文本原样保留.
+.SYNOPSIS 精确修正 .NET 中文无需重新安装提示, 其他原生文本原样保留.
 .PARAMETER File 工具名称, 仅 dotnet 的 restore 动作处理此提示.
 .PARAMETER Arguments 原生命令参数数组.
 .PARAMETER Line 原始输出行.
@@ -13,7 +13,7 @@
 #>
 function ConvertTo-PbiNativeText([string]$File, [string[]]$Arguments, [string]$Line) {
     if ($File -eq 'dotnet' -and $Arguments.Count -gt 0 -and $Arguments[0] -eq 'restore' -and $Line.Trim() -eq '所有项目均是最新的，无法还原。') {
-        return '  所有项目依赖均为最新, 无需还原.'
+        return '  所有项目依赖均为最新, 无需重新安装.'
     }
     return $Line
 }
@@ -50,7 +50,7 @@ function Get-PbiPnpmCommandEchoes([string]$File, [string[]]$Arguments) {
 .SYNOPSIS 按参数数组执行原生命令, 保留输出通道和原始非零退出码.
 .PARAMETER File 固定工具名称或测试工具路径.
 .PARAMETER Arguments 独立参数数组, 不拼接或执行任意命令字符串.
-.NOTES 仅精确改写 .NET 无需还原提示及已核验的 pnpm 包脚本回显; 诊断不凭 stderr 或错误字样裁决成功.
+.NOTES 仅精确改写 .NET 无需重新安装提示及已核验的 pnpm 包脚本回显; 诊断不凭 stderr 或错误字样裁决成功.
        主流程处于门禁中时先检查已有失败, 已失败则不启动; 可执行文件、批处理与 PowerShell 脚本改为持有根进程句柄运行,
        其他阶段失败或取消时只结束本命令自有的进程树. 被结束时抛出带 PbiGateTerminated 标记的异常或取消异常,
        汇总时作为被终止阶段而不是新的失败. 别名先解析到最终目标; 函数、cmdlet 等进程内命令保持原调用方式.

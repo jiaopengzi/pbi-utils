@@ -8,7 +8,7 @@
 function Get-TestProjectGraphFixture([string]$File, [string[]]$Arguments) {
     if ($File -cne 'dotnet' -or $Arguments[0] -cne 'msbuild' -or [IO.Path]::GetFileName($Arguments[1]) -cne 'CSharpTestProjects.proj' -or
         @($Arguments -cmatch '^-maxcpucount:[12]$').Count -ne 1 -or $Arguments -cnotcontains '-nodeReuse:false' -or $Arguments -match '(?i)restore') {
-        throw 'C# 测试必须使用受限的 SDK 测试项目图, 不执行依赖还原'
+        throw 'C# 测试必须使用受限的 SDK 测试项目图, 不执行依赖安装'
     }
     $report = @($Arguments -clike '-p:PbiTestLogFile=*')
     if ($report.Count -ne 1 -or $report[0] -cnotmatch '^-p:PbiTestLogFile=(test-[0-9a-f]{32}\.trx)$') { throw '测试必须请求本轮唯一 TRX 文件名' }
