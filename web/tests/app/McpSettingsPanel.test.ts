@@ -45,7 +45,7 @@ it("默认折叠全文仍可复制完整提示词, 展开往返不重读配置�
     bridge.dispose()
 })
 
-it("双语提示词复制完整配置和七项结果表, 切换语言不启动服务", async () => {
+it("双语提示词先展示配置和接入待办再列出六项诊断, 切换语言不启动服务", async () => {
     const bridge = markRaw(new BridgeClient(new MockTransport()))
     const value = configuration()
     const request = vi.spyOn(bridge, "request").mockReturnValue({ id: "configuration", promise: Promise.resolve(value) })
@@ -61,32 +61,61 @@ it("双语提示词复制完整配置和七项结果表, 切换语言不启动�
             const prompt = copy.mock.lastCall?.[0] ?? ""
             expect(prompt).toBe(wrapper.get(".mcp-prompt pre").text())
             expect(prompt).not.toMatch(/initialize|tools\/list|list_mcp_resources|15 行|15 lines/)
+            const lines = prompt.split("\n")
+            expect(prompt).not.toMatch(/\bCodex\b|\/mcp\b|实际写入测试|actual write test/i)
+            const activation = lines.find((line) => line.startsWith("2. ")) ?? ""
+            expect(activation).toContain(locale === "zh-cn" ? "首次新增或修正" : "first added or corrected")
+            expect(activation).toContain(locale === "zh-cn" ? "重载 MCP 配置" : "reload MCP configuration")
+            expect(activation).toContain(locale === "zh-cn" ? "只有客户端明确要求重启" : "only if the client requires it")
+            const handoff = lines.find((line) => line.startsWith("3. ")) ?? ""
+            expect(handoff).toContain(locale === "zh-cn" ? "由用户本人确认" : "let the user confirm it in the client")
+            expect(handoff).toContain(locale === "zh-cn" ? "待完成" : "PENDING")
+            expect(handoff).toContain(unrun)
+            const configurationHeading = lines.indexOf(locale === "zh-cn" ? "### pbi-utils 配置回读" : "### pbi-utils configuration readback")
+            const actionHeading = lines.indexOf(locale === "zh-cn" ? "**接入还需操作**" : "**Action required**")
+            const configurationFence = lines.indexOf("```json", configurationHeading + 1)
+            const configurationEnd = lines.indexOf("```", configurationFence + 1)
+            expect(configurationHeading).toBeGreaterThan(0)
+            expect(configurationFence).toBeGreaterThan(configurationHeading)
+            expect(configurationEnd).toBeGreaterThan(configurationFence)
+            expect(actionHeading).toBeGreaterThan(configurationEnd)
+            expect(actionHeading).toBeLessThan(lines.findIndex((line) => line.startsWith("|")))
+            const startup = lines.find((line) => line.includes("MCP_CONNECTIONS_PAUSED"))
+            expect(startup).toContain("stderr")
+            expect(startup).toContain(locale === "zh-cn" ? "恢复接入" : "Resume admission")
             expect(prompt).toMatch(/server_info \{\}[\s\S]*desktop_sessions \{\}[\s\S]*desktop_app_info/)
 
             // 核验真实剪贴板中的完整配置与有序参数, 不用逐句文案断言代替复制结果.
-            const lines = prompt.split("\n")
             expect(JSON.parse(lines.slice(lines.lastIndexOf("{")).join("\n"))).toEqual({ mcpServers: { "pbi-utils": value.readWrite } })
             const table = lines.filter((line) => line.startsWith("|"))
-            expect(table).toHaveLength(9)
+            expect(table).toHaveLength(8)
             expect(table.slice(2).map((line) => line.split("|")[1]?.trim())).toEqual(rows)
-            expect(table.at(-1)?.split("|")[2]?.trim()).toBe(unrun)
-            expect(table[2]).toContain("readback=`<JSON>`")
             expect(table[2]).toContain("match=<true/false/unknown>")
+            expect(table[3]).toContain(locale === "zh-cn" ? "三个工具是否可见" : "Whether the three tools are visible")
+            expect(table.at(-1)).toContain("server_info.allowWrite")
 
-            // Markdown 渲染后仍为七行三列, 行内 JSON 的 Windows 路径反斜杠可无损复制解析.
+            // 渲染配置、醒目提示和结果表, 检查 Windows 路径可无损复制且表格为六行三列.
             const rendered = document.createElement("div")
-            rendered.innerHTML = marked.parse(table.join("\n").replace("<JSON>", JSON.stringify(value.readWrite)), { async: false })
+            const resultMarkdown = [
+                ...lines.slice(configurationHeading, configurationFence + 1),
+                JSON.stringify(value.readWrite),
+                ...lines.slice(configurationEnd, actionHeading + 1),
+                "",
+                ...table,
+            ].join("\n")
+            rendered.innerHTML = marked.parse(resultMarkdown, { async: false })
             expect(rendered.querySelectorAll("thead th")).toHaveLength(3)
-            expect(rendered.querySelectorAll("tbody tr")).toHaveLength(7)
+            expect(rendered.querySelector("strong")?.textContent).toBe(locale === "zh-cn" ? "接入还需操作" : "Action required")
+            expect(rendered.querySelectorAll("tbody tr")).toHaveLength(6)
             for (const row of rendered.querySelectorAll("tbody tr")) expect(row.querySelectorAll("td")).toHaveLength(3)
-            const evidence = rendered.querySelector("tbody tr td:nth-child(3) code")
+            const evidence = rendered.querySelector("pre code.language-json")
             expect(evidence).not.toBeNull()
             expect(JSON.parse(evidence?.textContent ?? "")).toEqual(value.readWrite)
         }
-        await verifyCopy("zh-cn", ["配置", "工具发现", "server_info", "desktop_sessions", "desktop_app_info", "写权限", "实际写入测试"], "未验证")
+        await verifyCopy("zh-cn", ["配置", "工具发现", "server_info", "desktop_sessions", "desktop_app_info", "启动写权限"], "未验证")
         await verifyCopy(
             "en-us",
-            ["Configuration", "Tool discovery", "server_info", "desktop_sessions", "desktop_app_info", "Write permission", "Actual write test"],
+            ["Configuration", "Tool discovery", "server_info", "desktop_sessions", "desktop_app_info", "Startup write permission"],
             "UNRUN",
         )
         expect(wrapper.findAll("pre")).toHaveLength(1)

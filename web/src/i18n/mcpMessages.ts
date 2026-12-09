@@ -50,25 +50,33 @@ export const mcpMessages = {
         "mcp.hidePrompt": "收起提示词",
         "mcp.permission": "MCP 默认只读。此提示词使用 --allow-write 启动参数，允许连接和修改本地模型、生成文件及修改设置；复制本身不会授权。",
         "mcp.setupPrompt": `请帮我在当前 AI 客户端配置 pbi-utils 本地 MCP。
-1. 确认客户端支持本地 stdio MCP、下方 command 程序存在。按客户端格式解析配置，比对 command 和完整有序 args：匹配即复用，缺失才新增，差异仅作必要修正，保留其他服务。实际回读完整 command/args 的行内 JSON，match 填 true/false/unknown。
-2. 当前客户端依次调用 server_info {} → desktop_sessions {} → desktop_app_info {"parameters":{},"sessionId":"本次 sessions[0].id"}。上下文须恰好一个且 id 非空，不猜 id；三项成功即可确认工具可用。
-3. 仅做接入诊断，不连接模型或执行业务写入。连接不可用就停止，保留本次错误码并给当前客户端必要操作；未执行标未验证，不从历史日志或旧状态文件猜原因。
-4. 最终仅用下表回复，保留 3 列、7 个数据行，填实际值或原因，未知写“-”。状态为通过/失败/未验证；前六项全部通过则结论通过，有失败则失败，其余待完成；实际写入固定未验证。
+1. 确认当前客户端及其运行环境支持本机 stdio MCP，且下方 command 程序在该环境中存在。按该客户端实际读取的配置比对 command 和完整有序 args。匹配即复用，缺失才新增，差异仅修正必要项，保留其他服务。在回复开头单独展示实际回读的 command 和完整有序 args，未能回读则写「未读回」。表格中的 match 填 true/false/unknown。
+2. 首次新增或修正配置后，确认客户端已加载本次保存的配置。需要重新加载时，优先使用该客户端提供的重载 MCP 配置或连接器重连功能。若当前会话仍未加载工具，在支持本地 MCP 的新会话复验。只有客户端明确要求重启，或可用的重载、重连和新会话均无法使配置生效时，才提示重启 AI 客户端。
+3. 若还需要用户确认信任、重载配置、切换会话或重启，在结果表上方用加粗的「接入还需操作」列出本次实际需要的步骤。客户端若提示信任或授权，由用户本人确认 pbi-utils MCP。缺少运行证据且无明确错误时，结论填「待完成」，未执行项填「未验证」。配置已生效且三个工具可用时，直接验证。
+4. 若客户端报告启动失败、握手关闭或超时，查看本次 pbi-utils 子进程的 stderr 和退出码。也可按下方 command/args 单独启动并关闭 stdin 获取启动诊断，结果只用于定位启动原因。若得到 MCP_CONNECTIONS_PAUSED，请用户在 pbi-utils「设置 → 本地 MCP」选择「恢复接入」，再重试客户端。
+5. 工具可用后，在当前客户端依次调用 server_info {} → desktop_sessions {} → desktop_app_info {"parameters":{},"sessionId":"本次 sessions[0].id"}。上下文须恰好一个且 id 非空。用本次真实结果核验版本、传输和启动写权限。仅做接入诊断，禁止连接模型、执行业务写入或自动恢复已暂停的接入。
+6. 按下方顺序回复，保留 3 列、6 个数据行，填实际值或原因，未知写“-”。六项都通过时结论填「通过」。有本次明确错误时填「失败」，记录错误码及原因。其余填「待完成」。仅在有后续操作时展示加粗提示及对应步骤。
+
+### pbi-utils 配置回读
+
+\`\`\`json
+<实际回读的 command 和完整有序 args>
+\`\`\`
+
+**接入还需操作**
+
+<按当前客户端的流程列出仍需用户完成的步骤。信任确认适用时单列。优先给出重载或重连入口，必要时提示在新会话复验。仅在确有需要时列出重启 AI 客户端的操作。>
 
 结论：<通过/待完成/失败>
 
 | 检查项 | 状态 | 证据或原因 |
 | --- | --- | --- |
-| 配置 | <状态> | <客户端；配置位置；处理结果；程序存在性>；readback=\`<JSON>\`；match=<true/false/unknown> |
-| 工具发现 | <状态> | <本次三项诊断是否成功> |
+| 配置 | <状态> | <客户端、配置位置、处理结果、程序存在性>，match=<true/false/unknown> |
+| 工具发现 | <状态> | <当前客户端的三个工具是否可见；加载状态或本次启动错误> |
 | server_info | <状态> | <version 的完整发布标签；transport=stdio> |
 | desktop_sessions | <状态> | <上下文数量；本次 sessionId> |
 | desktop_app_info | <状态> | <version 的完整发布标签> |
-| 写权限 | <状态> | <本次 server_info.allowWrite，须为 true> |
-| 实际写入测试 | 未验证 | 仅验证接入，未执行写入。 |
-
-下一步：<无需操作或当前客户端必要操作>
-隐私：本地 MCP 无需 AI 密钥；第三方 AI 可能外传工具输入和结果，请核对客户端隐私设置。
+| 启动写权限 | <状态> | <本次 server_info.allowWrite，须为 true> |
 
 启动配置：
 {configuration}`,
@@ -119,25 +127,33 @@ export const mcpMessages = {
         "mcp.permission":
             "MCP is read-only by default. This prompt uses --allow-write to allow local model connections and edits, file generation and settings changes. Copying alone grants no permission.",
         "mcp.setupPrompt": `Configure pbi-utils as a local MCP server in this AI client.
-1. Confirm local stdio MCP support and that the command executable below exists. Parse the client's configuration and compare command and the complete ordered args: reuse a match, add only if missing, otherwise make only necessary corrections. Preserve other services. Show the complete command/args actually read back as inline JSON with match=true/false/unknown.
-2. Through this client, call server_info {} → desktop_sessions {} → desktop_app_info {"parameters":{},"sessionId":"sessions[0].id from this run"}. Require exactly one context with a nonempty id; never guess it. Three successful diagnostics confirm the tools are available.
-3. Perform setup diagnostics only; do not connect to or modify models or perform business writes. If the connection is unavailable, stop, preserve this attempt's error code and give the necessary action for this client. Mark unexecuted checks UNRUN; do not infer causes from historical logs or old state files.
-4. Reply briefly using only the template below, keeping 3 columns and 7 data rows. Fill in actual values or reasons; unknown values use "-". Status is PASS/FAIL/UNRUN. Result is PASS if the first six checks pass, FAIL if any fails, otherwise PENDING. The write test stays UNRUN.
+1. Confirm that the current client and its execution environment support local stdio MCP and that the command executable below exists there. Compare command and the complete ordered args against the configuration this client actually reads. Reuse a match, add a missing entry, or make only necessary corrections. Preserve other services. Open your reply with the actual command and complete ordered args that you read back. Use "Readback unavailable" if you could not read them. Set match=true/false/unknown in the table.
+2. When the entry is first added or corrected, confirm that the client has loaded the saved configuration. If it needs to reload, prefer the client's option to reload MCP configuration or reconnect the connector. If the current session still lacks the tools, retry in a new session that supports local MCP. Ask the user to restart the AI client only if the client requires it or the available reload, reconnect, and new-session options still leave the configuration inactive.
+3. If the user still needs to confirm trust, reload, open a new session, or restart, place a bold "Action required" section above the table and list the steps they actually need. If the client prompts to trust or authorize pbi-utils MCP, let the user confirm it in the client. If runtime evidence is missing and there is no confirmed error, report PENDING and mark unexecuted checks UNRUN. When the configuration is active and the three tools are available, proceed directly with verification.
+4. If the client reports startup failure, a closed handshake, or a timeout, check the pbi-utils child process stderr and exit code from this attempt. You can also start the command/args below separately and close stdin to get a startup diagnostic. Use that result only to diagnose startup. For MCP_CONNECTIONS_PAUSED, ask the user to select Resume admission in pbi-utils Settings → Local MCP and then retry the client.
+5. When the tools are available, call server_info {} → desktop_sessions {} → desktop_app_info {"parameters":{},"sessionId":"sessions[0].id from this run"} through this client. Require exactly one context with a nonempty id. Verify versions, transport, and startup write permission with live tool responses. Limit this check to setup diagnostics. Do not connect to models, perform business writes, or resume paused admission automatically.
+6. Reply in the order below, keeping 3 columns and 6 data rows. Use actual values or reasons and write "-" for unknown values. Report PASS when all six checks pass. Report FAIL for a confirmed error from this attempt and record its code and cause. Otherwise report PENDING. Show the bold heading and its steps only when the user needs to act.
+
+### pbi-utils configuration readback
+
+\`\`\`json
+<Actual command and complete ordered args read back>
+\`\`\`
+
+**Action required**
+
+<List the remaining actions for this client. List trust confirmation separately when required. Prefer reload or reconnect, and give instructions to retry in a new session if needed. Include an AI client restart only when necessary.>
 
 Result: <PASS/PENDING/FAIL>
 
 | Check | Status | Evidence or reason |
 | --- | --- | --- |
-| Configuration | <status> | <Client; config location; action; executable exists>; readback=\`<JSON>\`; match=<true/false/unknown> |
-| Tool discovery | <status> | <Whether all three diagnostics succeeded this run> |
+| Configuration | <status> | <Client, config location, action, executable exists>, match=<true/false/unknown> |
+| Tool discovery | <status> | <Whether the three tools are visible in this client; load state or startup error from this attempt> |
 | server_info | <status> | <Full release tag from version; transport=stdio> |
 | desktop_sessions | <status> | <Context count; this run's sessionId> |
 | desktop_app_info | <status> | <Full release tag from version> |
-| Write permission | <status> | <This run's server_info.allowWrite, must be true> |
-| Actual write test | UNRUN | Setup verification only; no writes performed. |
-
-Next step: <No action needed or necessary action for this client>
-Privacy: Local MCP needs no AI keys; third-party AI may send tool inputs and results to its provider. Check the client's privacy settings.
+| Startup write permission | <status> | <This run's server_info.allowWrite, must be true> |
 
 Launch configuration:
 {configuration}`,
