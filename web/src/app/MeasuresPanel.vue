@@ -6,16 +6,14 @@
  * Description : 度量值单选回填、多选批量增删改和本地 DAX 格式化预览.
 -->
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
-import type { CollapseModelValue } from "element-plus"
 import type { ProjectSnapshot } from "@/bridge/client"
 import CodeBlock from "@/features/code/CodeBlock.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiDialog from "@/ui/UiDialog.vue"
-import { measureExpressionForEditor } from "@/features/code/measureExpression"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import MeasureDeletionDependenciesDialog from "./MeasureDeletionDependenciesDialog.vue"
+import MeasureFormatPreviewDialog from "./MeasureFormatPreviewDialog.vue"
 import MeasureFields from "./MeasureFields.vue"
 import MeasureHierarchy from "./MeasureHierarchy.vue"
 import { useMeasuresEditor, type MeasuresEditorProps } from "@/composables/app/useMeasuresEditor"
@@ -27,6 +25,8 @@ const {
     query,
     selected,
     busy,
+    cancel,
+    cancelDisabled,
     activeOperation,
     error,
     enabled,
@@ -61,12 +61,12 @@ const {
     t,
     hostText,
 } = useMeasuresEditor(props, emit)
-// 只在展开时渲染表达式, 避免大批预览同时执行高亮和布局.
-const expandedPreview = ref<CollapseModelValue>([])
-const expandedPreviewKeys = computed(() => new Set(Array.isArray(expandedPreview.value) ? expandedPreview.value : [expandedPreview.value]))
-watch(formatted, (preview) => {
-    if (!preview) expandedPreview.value = []
-})
+/** 放弃时只清除格式化结果. close 由弹窗关闭操作提供; 保存或外部工作区操作期间保留预览. */
+function discardFormatted(close?: () => void): void {
+    if (busy.value || props.locked) return
+    formatted.value = undefined
+    close?.()
+}
 const listResize = useMeasureListResize(() => busy.value)
 const { width, resizing, minWidth, maxWidth, startResize, autoFit, onKeydown } = listResize
 useMessageNotices("measures-panel", () => [
@@ -183,7 +183,7 @@ useMessageNotices("measures-panel", () => [
                             type="primary"
                             @click="saveEdits"
                             >{{ t("model.saveEdits") }}</el-button
-                        ><el-button :disabled="blocked" :loading="busy && activeOperation === 'format'" @click="format">{{
+                        ><el-button :disabled="blocked || !!formatted" :loading="busy && activeOperation === 'format'" @click="format">{{
                             current ? t("model.formatLocal") : t("model.formatBatch")
                         }}</el-button
                         ><el-button type="danger" plain :disabled="blocked" :loading="busy && activeOperation === 'delete'" @click="deleteSelected">{{
@@ -198,24 +198,6 @@ useMessageNotices("measures-panel", () => [
                         :display-folders="displayFolders"
                         :disabled="blocked || !!formatted"
                     />
-
-                    <div v-if="formatted" class="format-preview">
-                        <h3>{{ t("model.formattedCount", { count: formatted.items.length }) }}</h3>
-                        <p v-if="formatted.skippedCount">{{ t("model.formatSkipped", { count: formatted.skippedCount }) }}</p>
-                        <el-collapse v-model="expandedPreview"
-                            ><el-collapse-item v-for="item in formatted.items" :key="keyOf(item)" :title="`${item.table} · ${item.name}`" :name="keyOf(item)"
-                                ><CodeBlock
-                                    v-if="expandedPreviewKeys.has(keyOf(item))"
-                                    :code="measureExpressionForEditor(item.expression!)"
-                                    language="dax" /></el-collapse-item
-                        ></el-collapse>
-                        <div class="actions">
-                            <el-button :disabled="blocked" :loading="busy && activeOperation === 'formatted'" type="primary" @click="saveFormatted">{{
-                                t("model.saveFormatted")
-                            }}</el-button
-                            ><el-button :disabled="busy || locked" @click="formatted = undefined">{{ t("model.discardFormatted") }}</el-button>
-                        </div>
-                    </div>
                 </template>
                 <el-empty v-else :description="readOnly ? t('model.chooseSingle') : t('model.chooseOrCreate')" :image-size="96" />
             </div>
@@ -248,6 +230,17 @@ useMessageNotices("measures-panel", () => [
             </template>
         </UiDialog>
         <MeasureDeletionDependenciesDialog :details="deletionDependencies" @close="closeDeletionDependencies" />
+        <MeasureFormatPreviewDialog
+            :preview="formatted"
+            :measures="chosen"
+            :busy="busy || !!locked"
+            :saving="busy && activeOperation === 'formatted'"
+            :save-disabled="blocked"
+            :cancel-disabled="cancelDisabled"
+            @save="saveFormatted"
+            @discard="discardFormatted"
+            @cancel="cancel"
+        />
     </UiPanel>
 </template>
 <style scoped lang="scss">
@@ -315,8 +308,5 @@ useMessageNotices("measures-panel", () => [
 .measure-draft {
     border-bottom: 1px solid var(--el-border-color);
     margin-bottom: 16px;
-}
-.format-preview {
-    margin-top: 20px;
 }
 </style>

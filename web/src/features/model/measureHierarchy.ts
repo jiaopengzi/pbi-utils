@@ -9,6 +9,7 @@ import type { ProjectSnapshot } from "@/bridge/client"
 
 export type HierarchyMeasure = ProjectSnapshot["model"]["measures"][number]
 export type MeasureHierarchyNode = { key: string; label: string; path: string; children: MeasureHierarchyNode[]; measure?: HierarchyMeasure }
+type SearchableMeasure = Pick<HierarchyMeasure, "table" | "name"> & Partial<Pick<HierarchyMeasure, "expression" | "displayFolder">>
 
 /** table/name 是操作身份, 与可重复出现的显示文件夹路径无关; 返回无歧义复合键. */
 export function measureKey(measure: { table: string; name: string }): string {
@@ -16,7 +17,7 @@ export function measureKey(measure: { table: string; name: string }): string {
 }
 
 /** 分号分隔多个显示位置, 反斜线分隔层级; 空路径归所属表, 不改写实际模型属性. */
-function folderPaths(measure: HierarchyMeasure): string[][] {
+function folderPaths(measure: SearchableMeasure): string[][] {
     const unique = new Map<string, string[]>()
     for (const location of (measure.displayFolder || "").split(";")) {
         const parts = location.split("\\").filter((part) => part.trim().length > 0)
@@ -26,27 +27,31 @@ function folderPaths(measure: HierarchyMeasure): string[][] {
 }
 
 /** 每个搜索词均匹配同一显示路径、表名、名称或 DAX; 空查询返回全部, 不抛出用户正则错误. */
-function matches(measure: HierarchyMeasure, path: string[], query: string): boolean {
-    const text = `${measure.table} ${path.join("\\")} ${measure.name} ${measure.expression}`.toLowerCase()
-    return query
-        .toLowerCase()
-        .trim()
-        .split(/\s+/u)
-        .every((word) => text.includes(word))
+function matches(measure: SearchableMeasure, path: string[], words: readonly string[]): boolean {
+    if (!words.length) return true
+    const text = `${measure.table} ${path.join("\\")} ${measure.name} ${measure.expression ?? ""}`.toLowerCase()
+    return words.every((word) => text.includes(word))
 }
 
 /** 返回匹配路径的唯一度量值集合, 保持权威顺序, 全选结果不会重复提交多文件夹内的同一对象. */
-export function filterHierarchyMeasures(measures: HierarchyMeasure[], query: string): HierarchyMeasure[] {
-    return measures.filter((measure) => folderPaths(measure).some((path) => matches(measure, path, query)))
+export function filterHierarchyMeasures<T extends SearchableMeasure>(measures: readonly T[], query: string): T[] {
+    const words = searchWords(query)
+    return words.length ? measures.filter((measure) => folderPaths(measure).some((path) => matches(measure, path, words))) : [...measures]
+}
+
+/** 忽略大小写并按空白切分用户查询, 返回非空的字面关键词. */
+function searchWords(query: string): string[] {
+    return query.toLowerCase().match(/\S+/gu) ?? []
 }
 
 /** 为匹配显示位置保留完整祖先路径, 同表同路径合并目录, 同名跨表仍保持独立身份; 返回新的展示树. */
 export function buildMeasureHierarchy(measures: HierarchyMeasure[], query: string): MeasureHierarchyNode[] {
     const roots: MeasureHierarchyNode[] = []
     const groups = new Map<string, MeasureHierarchyNode>()
+    const words = searchWords(query)
     for (const measure of measures) {
         for (const folders of folderPaths(measure)) {
-            if (!matches(measure, folders, query)) continue
+            if (!matches(measure, folders, words)) continue
             const parts = [measure.table, ...folders]
             let children = roots
             for (let depth = 0; depth < parts.length; depth++) {

@@ -87,6 +87,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     const activeOperation = ref<"save" | "format" | "create" | "delete" | "formatted">("save")
     const cancelling = ref(false)
     const committed = ref(false)
+    const cancelDisabled = computed(() => !requestId.value || cancelling.value || committed.value)
     const error = ref("")
     const enabled = ref<string[]>([])
     const fields = ref<Fields>(emptyFields())
@@ -141,7 +142,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             progress: progress ? Math.min(99, Math.floor((progress.completed * 100) / progress.total)) : undefined,
             cancel: requestId.value ? cancel : undefined,
             cancelLabel: t("model.cancel"),
-            cancelDisabled: cancelling.value || committed.value,
+            cancelDisabled: cancelDisabled.value,
         }
     })
 
@@ -506,9 +507,9 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             setBusy(false)
         }
     }
-    /** 离开时取消未提交请求, 已提交操作由宿主完成并保留最终状态. */
+    /** 用户取消或离开时取消未提交请求, 已提交操作由宿主完成并保留最终状态. */
     async function cancel(): Promise<void> {
-        if (!requestId.value || cancelling.value || committed.value) return
+        if (cancelDisabled.value) return
         const id = requestId.value
         stopRequested = true
         cancelling.value = true
@@ -530,6 +531,8 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         query,
         selected,
         busy,
+        cancel,
+        cancelDisabled,
         activeOperation,
         error,
         enabled,

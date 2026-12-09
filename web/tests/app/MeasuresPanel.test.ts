@@ -235,27 +235,21 @@ it("批量格式预览保留勾选属性, 确认保存一次提交全部修改",
         )
         await button("批量格式化 DAX").trigger("click")
         await flushPromises()
-        expect(wrapper.find(".format-preview").exists()).toBe(true)
+        expect(document.querySelector(".format-preview")).not.toBeNull()
         request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(project) }) as ReturnType<BridgeClient["request"]>)
-        await button("清空").trigger("click")
-        await flushPromises()
-        const dialog = new DOMWrapper(document.body).get('[role="dialog"]')
-        await dialog
-            .findAll("button")
-            .find((node) => node.text() === "保存")!
-            .trigger("click")
+        await dialogButton("保存格式化结果").trigger("click")
         await flushPromises()
         const writes = request.mock.calls.filter(([method]) => method === "model.edit")
         expect(writes).toHaveLength(1)
         const params = JSON.parse((writes[0]![1] as { value: string }).value)
         expect(params).toEqual({ projectId: project.projectId, baselineId: project.baselineId, description: "批量说明", style: "long", targets: null })
-        expect(wrapper.findComponent(MeasureFields).exists()).toBe(false)
+        expect(document.querySelector(".format-preview")).toBeNull()
     } finally {
         cleanup()
     }
 })
 
-it("仅批量格式化的未保存预览在外部更新后保留, 冲突保存拒绝写入并继续确认", async () => {
+it("仅批量格式化的未保存预览在外部更新后保留, 冲突保存拒绝写入并保持弹窗", async () => {
     const { wrapper, project, button, request, selectAll, cleanup } = await setup()
     try {
         await selectAll()
@@ -268,18 +262,11 @@ it("仅批量格式化的未保存预览在外部更新后保留, 冲突保存�
         fresh.baselineId = "external-conflict"
         fresh.model.measures[0]!.expression = "42"
         await wrapper.setProps({ project: fresh })
-        expect(wrapper.find(".format-preview").exists()).toBe(true)
-        await button("清空").trigger("click")
+        expect(document.querySelector(".format-preview")).not.toBeNull()
+        await dialogButton("保存格式化结果").trigger("click")
         await flushPromises()
-        request.mockImplementation((method) => ({ id: method, promise: Promise.resolve(fresh) }) as ReturnType<BridgeClient["request"]>)
-        const dialog = new DOMWrapper(document.body).get('[role="dialog"]')
-        await dialog
-            .findAll("button")
-            .find((node) => node.text() === "保存")!
-            .trigger("click")
-        await flushPromises()
-        expect(wrapper.find(".format-preview").exists()).toBe(true)
-        expect(dialog.text()).toContain("未保存的修改")
+        expect(document.querySelector(".format-preview")).not.toBeNull()
+        expect(document.querySelector(".el-message--error")?.textContent).toContain("模型已更新")
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(0)
     } finally {
         cleanup()
@@ -814,17 +801,73 @@ it.each(["long", "short"] as const)("多选以 %s 格式保留逐项公式并先
         await flushPromises()
         const params = { projectId: project.projectId, baselineId: project.baselineId, style, targets: null }
         expect(request.mock.calls[0]).toEqual(["model.formatMeasures", params, expect.any(Function)])
-        expect(wrapper.text()).toContain("格式化预览 · 2 项")
-        const preview = wrapper.get(".format-preview")
+        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        const dialog = formatPreviewDialog()
+        const header = dialog.get(".el-dialog__header")
+        expect(header.text()).toContain("格式化预览 · 2 项")
+        expect(header.findAll("button").map((node) => node.text())).toEqual(expect.arrayContaining(["保存格式化结果", "放弃格式化结果"]))
+        const preview = dialog.get(".format-preview")
         expect(preview.findAll("code")).toHaveLength(0)
         await preview.findAll('[role="button"].el-collapse-item__header')[1]!.trigger("click")
         expect(preview.findAll("code").map((code) => code.text())).toEqual(["1 + 2"])
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
         request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(project) }) as ReturnType<BridgeClient["request"]>)
-        await button("保存格式化结果").trigger("click")
+        await dialogButton("保存格式化结果").trigger("click")
         await flushPromises()
         const call = request.mock.calls.find(([method]) => method === "model.edit")!
         expect(call[1]).toMatchObject({ operation: "measure.format", property: "items", value: JSON.stringify(params) })
+    } finally {
+        cleanup()
+    }
+})
+
+it("批量格式化预览搜索匹配表、文件夹、名称和预览 DAX, 保存时提交原批次", async () => {
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    try {
+        await selectAll()
+        request.mockImplementationOnce(
+            () =>
+                ({ id: "format", promise: Promise.resolve(formatResult(project, ["\nSUM ( '销售'[金额] )", "\nDIVIDE ( 4, 2 )"])) }) as ReturnType<
+                    BridgeClient["request"]
+                >,
+        )
+        await button("批量格式化 DAX").trigger("click")
+        await flushPromises()
+
+        const dialog = formatPreviewDialog()
+        const search = dialog.get<HTMLInputElement>('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("  TeST 销售 利润 dIvIdE ")
+        const result = dialog.findAll('[role="button"].el-collapse-item__header')
+        expect(result.map((row) => row.text())).toEqual(["销售 · 利润"])
+        expect(dialog.findAll("code")).toHaveLength(0)
+        await result[0]!.trigger("click")
+        expect(dialog.get("code").text()).toBe("DIVIDE ( 4, 2 )")
+
+        await search.setValue("TEST SUM")
+        expect(dialog.findAll('[role="button"].el-collapse-item__header')).toHaveLength(0)
+        expect(dialog.find("code").exists()).toBe(false)
+        expect(dialog.text()).toContain("没有匹配的度量值")
+        await dialog.get(".el-input").trigger("mouseenter")
+        await dialog.get(".el-input__clear").trigger("click")
+        expect(dialog.findAll('[role="button"].el-collapse-item__header')).toHaveLength(2)
+
+        await search.setValue("利润")
+        expect(wrapper.get<HTMLInputElement>('input[aria-label="搜索名称、文件夹或 DAX"]').element.value).toBe("")
+        expect(request.mock.calls.map(([method]) => method)).toEqual(["model.formatMeasures"])
+        request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(project) }) as ReturnType<BridgeClient["request"]>)
+        await dialogButton("保存格式化结果").trigger("click")
+        await flushPromises()
+        expect(request.mock.calls.filter(([method]) => method === "model.edit")).toEqual([
+            [
+                "model.edit",
+                expect.objectContaining({
+                    operation: "measure.format",
+                    value: JSON.stringify({ projectId: project.projectId, baselineId: project.baselineId, style: "long", targets: null }),
+                }),
+                undefined,
+                expect.any(Function),
+            ],
+        ])
     } finally {
         cleanup()
     }
@@ -861,7 +904,7 @@ it("全选超过 128 项且公式合计超限时展示宿主进度, 跳过空公
         await flushPromises()
         expect(document.querySelector(".operation-message")?.textContent).toContain("32 / 132")
         expect(document.querySelector(".operation-message [role=progressbar]")?.getAttribute("aria-valuenow")).toBe("24")
-        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        expect(document.querySelector(".format-preview")).toBeNull()
         finish(
             formatResult(
                 large,
@@ -871,11 +914,21 @@ it("全选超过 128 项且公式合计超限时展示宿主进度, 跳过空公
         )
         await flushPromises()
         expect(document.querySelector(".operation-message")).toBeNull()
-        expect(wrapper.get(".format-preview").text()).toContain("格式化预览 · 131 项")
-        expect(wrapper.get(".format-preview").text()).toContain("已跳过 1 个空白 DAX 度量值")
+        const dialog = formatPreviewDialog()
+        expect(dialog.text()).toContain("格式化预览 · 131 项")
+        expect(dialog.text()).toContain("已跳过 1 个空白 DAX 度量值")
+        const preview = dialog.get(".format-preview")
+        const rows = preview.findAll('[role="button"].el-collapse-item__header')
+        expect(rows).toHaveLength(131)
+        expect(preview.findAll(".code-block")).toHaveLength(0)
+        const row = rows.at(-1)!
+        await row.trigger("click")
+        expect(preview.findAll("code").map((code) => code.text())).toEqual(["1+2"])
+        await row.trigger("click")
+        expect(preview.findAll(".code-block")).toHaveLength(0)
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
         request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(large) }) as ReturnType<BridgeClient["request"]>)
-        await button("保存格式化结果").trigger("click")
+        await dialogButton("保存格式化结果").trigger("click")
         await flushPromises()
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toEqual([
             ["model.edit", expect.objectContaining({ operation: "measure.format", value: JSON.stringify(expected) }), undefined, expect.any(Function)],
@@ -914,7 +967,7 @@ it("搜索仅选中部分度量值时按准确身份编码, 全为空白时无�
             },
             expect.any(Function),
         ])
-        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        expect(document.querySelector(".format-preview")).toBeNull()
         expect(document.body.textContent).toContain("所选度量值没有可格式化的 DAX 表达式")
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
     } finally {
@@ -966,9 +1019,9 @@ it("大量中文名称的部分选择跨表和原快照顺序准确编码, 预�
         const bytes = atob(params.targetMask!)
         expect(bytes).toHaveLength(Math.ceil(ordered.length / 8))
         expect(ordered.filter((_, index) => bytes.charCodeAt(Math.floor(index / 8)) & (1 << (index % 8)))).toEqual(chosen)
-        expect(wrapper.get(".format-preview").text()).toContain(`格式化预览 · ${chosen.length} 项`)
+        expect(formatPreviewDialog().text()).toContain(`格式化预览 · ${chosen.length} 项`)
         request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(large) }) as ReturnType<BridgeClient["request"]>)
-        await button("保存格式化结果").trigger("click")
+        await dialogButton("保存格式化结果").trigger("click")
         await flushPromises()
         expect(request.mock.calls.filter(([method]) => method === "model.edit")).toEqual([
             ["model.edit", expect.objectContaining({ operation: "measure.format", value: JSON.stringify(params) }), undefined, expect.any(Function)],
@@ -1037,7 +1090,7 @@ it.each(["edit", "create"] as const)("%s 格式化输出及数组未超限但完
 
         expect(JSON.stringify(wrapper.findComponent(MeasureFields).props("modelValue")) === JSON.stringify(before)).toBe(true)
         if (mode === "create") expect(wrapper.get('input[aria-label="度量值名称"]').element).toHaveProperty("value", "  保存原名字  ")
-        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        expect(document.querySelector(".format-preview")).toBeNull()
         expect(document.querySelector(".el-message--error")?.textContent).toContain("批次内容过大时请分批处理")
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
     } finally {
@@ -1045,8 +1098,9 @@ it.each(["edit", "create"] as const)("%s 格式化输出及数组未超限但完
     }
 })
 
-it("再次批量格式化失败时保留上一轮预览和批量属性", async () => {
+it("预览保存期间禁止关闭或放弃, 保存失败后保留展开公式和批量属性", async () => {
     const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    let rejectSave!: (error: Error) => void
     try {
         await selectAll()
         const editor = wrapper.findComponent(MeasureFields)
@@ -1058,18 +1112,61 @@ it("再次批量格式化失败时保留上一轮预览和批量属性", async (
         )
         await button("批量格式化 DAX").trigger("click")
         await flushPromises()
-        const previousPreview = wrapper.get(".format-preview").text()
+        const dialog = formatPreviewDialog()
+        const preview = dialog.get(".format-preview")
+        await preview.findAll('[role="button"].el-collapse-item__header')[0]!.trigger("click")
         request.mockImplementationOnce(
-            () => ({ id: "format-invalid", promise: Promise.reject(new Error("表达式无法安全格式化")) }) as ReturnType<BridgeClient["request"]>,
+            () => ({ id: "format-save", promise: new Promise((_resolve, reject) => (rejectSave = reject)) }) as ReturnType<BridgeClient["request"]>,
         )
 
-        await button("批量格式化 DAX").trigger("click")
+        await dialogButton("保存格式化结果").trigger("click")
+        await flushPromises()
+        expect(dialog.find(".el-dialog__headerbtn").exists()).toBe(false)
+        expect(dialogButton("放弃格式化结果").attributes()).toHaveProperty("disabled")
+        expect(dialogButton("取消").attributes()).not.toHaveProperty("disabled")
+        rejectSave(new Error("保存失败"))
         await flushPromises()
 
-        expect(wrapper.get(".format-preview").text() === previousPreview).toBe(true)
+        expect(preview.get("code").text()).toBe("1 + 2")
+        expect(dialogButton("放弃格式化结果").attributes()).not.toHaveProperty("disabled")
         expect(editor.props("modelValue").description).toBe("保留批量输入")
         expect(editor.props("enabled")).toEqual(["description"])
-        expect(document.querySelector(".el-message--error")?.textContent).toContain("表达式无法安全格式化")
+        expect(document.querySelector(".el-message--error")?.textContent).toContain("保存失败")
+        expect(request.mock.calls.filter(([method]) => method === "model.edit")).toHaveLength(1)
+    } finally {
+        cleanup()
+    }
+})
+
+it.each(["放弃格式化结果", "关闭"] as const)("%s 后重新预览时清空搜索、收起公式并保留批量草稿", async (action) => {
+    const { wrapper, project, button, request, selectAll, cleanup } = await setup()
+    try {
+        await selectAll()
+        const editor = wrapper.findComponent(MeasureFields)
+        editor.vm.$emit("update:enabled", ["description"])
+        editor.vm.$emit("update:modelValue", { ...editor.props("modelValue"), description: "保留批量输入" })
+        /** 从实际批量操作按钮发起预览, 宿主替身返回当前选择的格式化结果. */
+        async function openPreview() {
+            request.mockImplementationOnce(
+                () => ({ id: "format", promise: Promise.resolve(formatResult(project, ["\n1 + 2", "\n3 + 4"])) }) as ReturnType<BridgeClient["request"]>,
+            )
+            await button("批量格式化 DAX").trigger("click")
+            await flushPromises()
+            return formatPreviewDialog()
+        }
+        const dialog = await openPreview()
+        await dialog.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("销售额")
+        await dialog.get(".format-preview [role='button'].el-collapse-item__header").trigger("click")
+        expect(dialog.get(".format-preview code").text()).toBe("1 + 2")
+        await (action === "关闭" ? dialog.get(".el-dialog__headerbtn") : dialogButton(action)).trigger("click")
+        await flushPromises()
+        expect(document.querySelector(".format-preview")).toBeNull()
+        expect(editor.props("modelValue").description).toBe("保留批量输入")
+        expect(editor.props("enabled")).toEqual(["description"])
+        const reopened = await openPreview()
+        expect(reopened.get<HTMLInputElement>('input[aria-label="搜索名称、文件夹或 DAX"]').element.value).toBe("")
+        expect(reopened.findAll(".format-preview .el-collapse-item__header")).toHaveLength(2)
+        expect(reopened.findAll(".format-preview .code-block")).toHaveLength(0)
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
     } finally {
         cleanup()
@@ -1103,7 +1200,7 @@ it.each(["cancel", "target"] as const)("批量预览响应迟于 %s 时不回填
         }
         finish(formatResult(project, ["\n1 + 2", "\n3 + 4"]))
         await flushPromises()
-        expect(wrapper.find(".format-preview").exists()).toBe(false)
+        expect(document.querySelector(".format-preview")).toBeNull()
         expect(wrapper.emitted("busy")?.at(-1)).toEqual([false])
         expect(request.mock.calls.some(([method]) => method === "model.edit")).toBe(false)
     } finally {
@@ -1471,7 +1568,12 @@ async function discardPendingDraft(): Promise<void> {
     await flushPromises()
 }
 
-/** 按可见操作文案定位真实未保存模态按钮, 不缓存其他测试作用域的节点. */
+/** 从传送到页面正文的节点定位批量格式化预览弹窗, 缺失时测试失败. */
+function formatPreviewDialog() {
+    return new DOMWrapper(document.body).get('[role="dialog"]:has(.format-preview)')
+}
+
+/** 按操作文案定位弹窗按钮, 不缓存其他测试作用域的节点. */
 function dialogButton(label: string) {
     return new DOMWrapper(document.body).findAll(".el-dialog button").find((node) => node.text() === label)!
 }
