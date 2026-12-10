@@ -9,7 +9,7 @@ import { localAction } from "./udfLocalActions"
 import { expect, it, vi } from "vitest"
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from "@vue/test-utils"
 import { markRaw } from "vue"
-import { ElSelect } from "element-plus"
+import { ElPagination, ElSelect } from "element-plus"
 import UdfLibraryCard from "@/features/scaffold/UdfLibraryCard.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
 import { BridgeClient, type Transport } from "@/bridge/client"
@@ -268,15 +268,14 @@ it("未启用 UDF 时仍读取本地来源登记, 启用后不自动搜索网络
     wrapper.unmount()
     bridge.dispose()
 })
-it("取消接受或迟到取消失败均不提前解锁或污染下一次目录请求", async () => {
+it("目录分页取消后等待原请求终态, 迟到的取消错误不污染下一次请求", async () => {
     const transport = new CatalogTransport(),
         bridge = new BridgeClient(transport)
     const wrapper = mount(UdfStep, { props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })
     await flushPromises()
     transport.holdCatalog = true
-    const search = wrapper.get(".udf-search input")
-    await search.setValue("first query")
-    await search.trigger("keydown", { key: "Enter" })
+    const pagination = wrapper.getComponent(ElPagination)
+    pagination.vm.$emit("update:page-size", 100)
     await flushPromises()
     const first = transport.held!
     await new DOMWrapper(document.querySelector<HTMLButtonElement>(".operation-message button")!).trigger("click")
@@ -284,8 +283,7 @@ it("取消接受或迟到取消失败均不提前解锁或污染下一次目录�
     expect(wrapper.get(".udf-step").attributes("aria-busy")).toBe("true")
     transport.send({ id: first.id, error: { code: "CANCELLED", message: "cancelled" } })
     await flushPromises()
-    await search.setValue("second query")
-    await search.trigger("keydown", { key: "Enter" })
+    pagination.vm.$emit("update:page-size", 200)
     await flushPromises()
     transport.send({ id: transport.cancelHeld!.id, error: { code: "CANCEL_FAILED", message: "stale cancel error" } })
     await flushPromises()

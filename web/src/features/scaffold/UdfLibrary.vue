@@ -55,7 +55,8 @@ const state = useUdfState(props.bridge, model, () => props.disabled === true || 
 const requests = useUdfRequests(
     state,
     (value) => emit("busy", value),
-    () => visible.value && props.active && !automaticReading.value,
+    // 输入搜索静默读取本地目录, 继续复用串行请求和错误反馈.
+    () => visible.value && props.active && !automaticReading.value && !state.searching.value,
 )
 const catalog = useUdfCatalog(state, requests)
 const cache = useUdfCache(state, requests, catalog.load)

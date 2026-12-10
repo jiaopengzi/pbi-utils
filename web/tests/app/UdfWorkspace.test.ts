@@ -47,7 +47,7 @@ function expectBrowsingOnly(wrapper: VueWrapper): void {
 /** 按方法暂存模拟宿主请求, 释放后沿用原有响应, 无需依赖网络或计时. */
 function holdBridgeRequests(transport: MockTransport, methods: readonly (keyof Methods)[]) {
     const held = new Map<keyof Methods, unknown[]>(methods.map((method) => [method, []]))
-    const post = transport.postMessage.bind(transport)
+    const post = MockTransport.prototype.postMessage.bind(transport)
     vi.spyOn(transport, "postMessage").mockImplementation((request) => {
         const waiting = held.get((request as { method: keyof Methods }).method)
         if (waiting) waiting.push(request)
@@ -270,6 +270,7 @@ it("未连接模型也能打开、搜索和查看侧栏 UDF 目录", async () =>
         expect(requests).toHaveBeenCalledWith(
             expect.objectContaining({ method: "udf.catalog", params: expect.objectContaining({ action: "packages", offset: 0, limit: 100 }) }),
         )
+        const release = holdBridgeRequests(transport, ["udf.catalog"])
         const input = wrapper.get('input[aria-label="搜索函数名称、说明、代码或包信息"]')
         await input.setValue("Mock.Sample.First")
         await input.trigger("keydown", { key: "Enter" })
@@ -277,6 +278,11 @@ it("未连接模型也能打开、搜索和查看侧栏 UDF 目录", async () =>
         expect(requests).toHaveBeenCalledWith(
             expect.objectContaining({ method: "udf.catalog", params: expect.objectContaining({ action: "packages", query: "Mock.Sample.First", limit: 100 }) }),
         )
+        expect(wrapper.get(".udf-step").attributes("aria-busy")).toBe("true")
+        expect(operationMessages().map((message) => message.textContent)).toEqual([])
+        release("udf.catalog")
+        await flushPromises()
+        expect(wrapper.get(".udf-step").attributes("aria-busy")).toBe("false")
         expect(wrapper.find('[data-package="mock.sample"]').exists()).toBe(true)
         expectBrowsingOnly(wrapper)
         expect(wrapper.find('[data-package="mock.sample"] input[type="checkbox"]').exists()).toBe(false)
