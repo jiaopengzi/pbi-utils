@@ -312,7 +312,7 @@
             background-size: 14px;
         }
     }
-    &.is-disabled .code-editor__surface {
+    &.is-disabled:not(.operation-lock) .code-editor__surface {
         background: var(--canvas);
         opacity: 0.75;
     }

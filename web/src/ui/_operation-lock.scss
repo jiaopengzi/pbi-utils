@@ -22,7 +22,8 @@
         border-color: var(--el-button-active-border-color);
     }
 }
-.el-input.operation-lock.is-disabled {
+.el-input.operation-lock.is-disabled,
+.el-autocomplete.operation-lock .el-input.is-disabled {
     .el-input__wrapper {
         background-color: var(--el-input-bg-color);
         box-shadow: 0 0 0 1px var(--el-input-border-color) inset;
@@ -39,6 +40,19 @@
         &::placeholder {
             color: var(--el-input-placeholder-color);
         }
+    }
+}
+.el-textarea.operation-lock.is-disabled .el-textarea__inner {
+    color: var(--el-input-text-color, var(--el-text-color-regular));
+    -webkit-text-fill-color: currentColor;
+    background-color: var(--el-input-bg-color, var(--el-fill-color-blank));
+    box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+    &:hover {
+        box-shadow: 0 0 0 1px var(--el-input-hover-border-color, var(--el-border-color-hover)) inset;
+    }
+    &::placeholder {
+        color: var(--el-input-placeholder-color, var(--el-text-color-placeholder));
+        -webkit-text-fill-color: currentColor;
     }
 }
 .el-select.operation-lock .el-select__wrapper.is-disabled {

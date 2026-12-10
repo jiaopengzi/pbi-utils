@@ -40,6 +40,7 @@ const {
     creating,
     drafts,
     blocked,
+    operationLocked,
     chosen,
     current,
     fieldsChanged,
@@ -76,14 +77,26 @@ useMessageNotices("measures-panel", () => [
 ])
 </script>
 <template>
-    <UiPanel class="measures-panel">
+    <UiPanel class="measures-panel" :aria-busy="busy">
         <div class="panel-heading">
             <h2>{{ t("model.measures") }}</h2>
             <small>{{ t("model.measureCount", { count: project.model.measures.length, format: hostText(project.modelFormat) }) }}</small>
         </div>
         <div class="measure-toolbar">
-            <UiSearchInput v-model="query" :disabled="busy" clearable :aria-label="t('model.searchLabel')" :placeholder="t('model.searchPlaceholder')" />
-            <el-button v-if="!readOnly" :disabled="blocked || !project.model.tables.length" @click="startCreate">
+            <UiSearchInput
+                v-model="query"
+                :disabled="busy"
+                :class="{ 'operation-lock': busy }"
+                clearable
+                :aria-label="t('model.searchLabel')"
+                :placeholder="t('model.searchPlaceholder')"
+            />
+            <el-button
+                v-if="!readOnly"
+                :disabled="blocked || !project.model.tables.length"
+                :class="{ 'operation-lock': operationLocked && !!project.model.tables.length }"
+                @click="startCreate"
+            >
                 <UiIcon name="plus" monochrome />{{ t("model.newMeasure") }}
             </el-button>
         </div>
@@ -100,6 +113,7 @@ useMessageNotices("measures-panel", () => [
                     :query="query"
                     :selected-count="chosen.length"
                     :disabled="busy || confirming || !!pendingDeletion || !!deletionDependencies || locked"
+                    :operation-locked="(busy || locked) && !confirming && !pendingDeletion && !deletionDependencies"
                     :current-key="current ? keyOf(current) : undefined"
                     @select="selectOne"
                     @select-all="selectVisible"
@@ -126,36 +140,52 @@ useMessageNotices("measures-panel", () => [
                 <template v-if="creating && !readOnly">
                     <h3>{{ t("model.createCount", { count: drafts.length }) }}</h3>
                     <div class="actions">
-                        <el-button :disabled="blocked || drafts.length >= 128" @click="addDraft">
+                        <el-button
+                            :disabled="blocked || drafts.length >= 128"
+                            :class="{ 'operation-lock': operationLocked && drafts.length < 128 }"
+                            @click="addDraft"
+                        >
                             <UiIcon name="plus" monochrome />{{ t("model.addOne") }}</el-button
-                        ><el-button :disabled="blocked" :loading="busy && activeOperation === 'format'" @click="format">{{ t("model.formatLocal") }}</el-button
-                        ><el-button type="primary" :disabled="blocked" :loading="busy && activeOperation === 'create'" @click="saveCreates">{{
+                        ><el-button :disabled="blocked" :class="{ 'operation-lock': operationLocked }" @click="format">{{ t("model.formatLocal") }}</el-button
+                        ><el-button type="primary" :disabled="blocked" :class="{ 'operation-lock': operationLocked }" @click="saveCreates">{{
                             t("model.createSave")
                         }}</el-button
-                        ><el-button :disabled="busy || locked" @click="backToEdit">{{ t("model.backEdit") }}</el-button>
+                        ><el-button :disabled="busy || locked" :class="{ 'operation-lock': busy || locked }" @click="backToEdit">{{
+                            t("model.backEdit")
+                        }}</el-button>
                     </div>
                     <div v-for="(draft, index) in drafts" :key="draft.id" class="measure-draft">
                         <div class="panel-heading">
                             <strong>{{ t("model.itemNumber", { count: index + 1 }) }}</strong
-                            ><el-button :disabled="blocked || drafts.length === 1" text type="danger" @click="drafts.splice(index, 1)">{{
-                                t("model.removeItem")
-                            }}</el-button>
+                            ><el-button
+                                :disabled="blocked || drafts.length === 1"
+                                :class="{ 'operation-lock': operationLocked && drafts.length > 1 }"
+                                text
+                                type="danger"
+                                @click="drafts.splice(index, 1)"
+                                >{{ t("model.removeItem") }}</el-button
+                            >
                         </div>
                         <el-form label-position="top" :disabled="blocked" @submit.prevent
                             ><div class="form-row">
                                 <el-form-item :label="t('model.table')"
-                                    ><el-select v-model="draft.table" :placeholder="t('model.tableRequired')" :aria-label="t('model.table')"
+                                    ><el-select
+                                        v-model="draft.table"
+                                        :class="{ 'operation-lock': operationLocked }"
+                                        :placeholder="t('model.tableRequired')"
+                                        :aria-label="t('model.table')"
                                         ><el-option v-for="t in project.model.tables" :key="t.name" :value="t.name" :label="t.name" /></el-select
                                 ></el-form-item>
                                 <el-form-item :label="t('model.name')"
                                     ><el-input
                                         v-model="draft.name"
+                                        :class="{ 'operation-lock': operationLocked }"
                                         :placeholder="t('model.measureNamePlaceholder')"
                                         :aria-label="t('model.measureName')"
                                         maxlength="200"
                                 /></el-form-item></div
                         ></el-form>
-                        <MeasureFields v-model="draft.fields" :display-folders="displayFolders" :disabled="blocked" />
+                        <MeasureFields v-model="draft.fields" :display-folders="displayFolders" :disabled="blocked" :operation-locked="operationLocked" />
                     </div>
                 </template>
                 <template v-else-if="readOnly && current">
@@ -180,14 +210,14 @@ useMessageNotices("measures-panel", () => [
                     <div class="actions">
                         <el-button
                             :disabled="blocked || !fieldsChanged || !!formatted"
-                            :loading="busy && activeOperation === 'save'"
+                            :class="{ 'operation-lock': operationLocked && fieldsChanged && !formatted }"
                             type="primary"
                             @click="saveEdits"
                             >{{ t("model.saveEdits") }}</el-button
-                        ><el-button :disabled="blocked || !!formatted" :loading="busy && activeOperation === 'format'" @click="format">{{
+                        ><el-button :disabled="blocked || !!formatted" :class="{ 'operation-lock': operationLocked && !formatted }" @click="format">{{
                             current ? t("model.formatLocal") : t("model.formatBatch")
                         }}</el-button
-                        ><el-button type="danger" plain :disabled="blocked" :loading="busy && activeOperation === 'delete'" @click="deleteSelected">{{
+                        ><el-button type="danger" plain :disabled="blocked" :class="{ 'operation-lock': operationLocked }" @click="deleteSelected">{{
                             current ? t("model.deleteMeasure") : t("model.deleteCount", { count: chosen.length })
                         }}</el-button>
                     </div>
@@ -198,6 +228,7 @@ useMessageNotices("measures-panel", () => [
                         :batch="!current"
                         :display-folders="displayFolders"
                         :disabled="blocked || !!formatted"
+                        :operation-locked="operationLocked && !formatted"
                     />
                 </template>
                 <el-empty v-else :description="readOnly ? t('model.chooseSingle') : t('model.chooseOrCreate')" :image-size="96" />

@@ -13,6 +13,8 @@ export type FeedbackType = "success" | "error" | "warning" | "info"
 export type FeedbackRequest = { message: string; type?: FeedbackType }
 export interface OperationMessageState {
     message: string
+    /** 可能很快结束的操作延迟首次提示; 一旦显示, 始终保留到操作结束. */
+    defer?: boolean
     progress?: number
     cancel?: () => void | Promise<void>
     cancelLabel?: string
@@ -25,6 +27,7 @@ export interface OperationMessageEntry {
 const operationEntries = shallowRef<OperationMessageEntry[]>([])
 let operationContainer: HTMLElement | undefined
 let operationId = 0
+const operationMessageDelay = 250
 
 /** 首个操作挂载全局消息栈, 所有通道排空后释放根节点; 不监听或消费页面键盘. */
 function syncOperationHost(): void {
@@ -43,13 +46,28 @@ function syncOperationHost(): void {
 
 /**
  * 把一个操作通道的在途状态映射到同一条持续浮动消息, getter 返回 undefined 才结束.
- * 阶段、进度、取消状态及语言变化原位更新, 不重复弹出; 作用域释放只关闭自己的消息.
+ * 短操作可延迟首次显示; 阶段、进度、取消状态及语言变化原位更新, 作用域释放只关闭自己的消息.
  */
 export function useOperationMessage(getState: () => OperationMessageState | undefined): void {
     const state = computed(getState)
     let entry: OperationMessageEntry | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    /** 操作结束或转为立即展示时, 撤销尚未显示的提示. */
+    function clearDelay(): void {
+        clearTimeout(timer)
+        timer = undefined
+    }
+    /** 到达展示时机后按本通道最新状态挂载, 过期或空状态不创建消息. */
+    function open(): void {
+        clearDelay()
+        if (entry || !state.value?.message.trim()) return
+        entry = { id: ++operationId, source: state }
+        operationEntries.value = [...operationEntries.value, entry]
+        syncOperationHost()
+    }
     /** 关闭当前通道, 保留其他并行操作及一次性结果消息. */
     function close(): void {
+        clearDelay()
         if (!entry) return
         operationEntries.value = operationEntries.value.filter((item) => item.id !== entry!.id)
         entry = undefined
@@ -60,9 +78,8 @@ export function useOperationMessage(getState: () => OperationMessageState | unde
         (value) => {
             if (!value?.message.trim()) close()
             else if (!entry) {
-                entry = { id: ++operationId, source: state }
-                operationEntries.value = [...operationEntries.value, entry]
-                syncOperationHost()
+                if (value.defer) timer ??= setTimeout(open, operationMessageDelay)
+                else open()
             }
         },
         { immediate: true },

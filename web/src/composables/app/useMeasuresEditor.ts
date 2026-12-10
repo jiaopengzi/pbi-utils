@@ -116,8 +116,11 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     )
     // 草稿与用户选择时的完整权威定义绑定, 自动回读不能把旧输入静默改绑到外部新定义.
     const selectionProject = shallowRef(props.project)
-    const operationBlocked = computed(() => busy.value || !!props.locked || hasPendingModelUpdate(props.project) || orphaned.value.length > 0)
+    const targetUnavailable = computed(() => hasPendingModelUpdate(props.project) || orphaned.value.length > 0)
+    const operationBlocked = computed(() => busy.value || !!props.locked || targetUnavailable.value)
     const blocked = computed(() => operationBlocked.value || !!pendingDeletion.value || !!deletionDependencies.value)
+    // 仅在临时请求锁期间保留可用控件外观, 目标不可用或确认对话框仍使用禁用样式.
+    const operationLocked = computed(() => (busy.value || !!props.locked) && !targetUnavailable.value && !pendingDeletion.value && !deletionDependencies.value)
     const measures = computed(() => filterHierarchyMeasures(props.project.model.measures, query.value))
     const chosen = computed(() => {
         const keys = new Set(selected.value)
@@ -139,6 +142,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
             message: progress
                 ? t("model.formatMeasureProgress", { completed: progress.completed, total: progress.total })
                 : `${t(activeOperation.value === "format" ? "model.formatLocal" : "model.saveEdits")} · ${t("model.processing")}`,
+            defer: activeOperation.value === "format",
             progress: progress ? Math.min(99, Math.floor((progress.completed * 100) / progress.total)) : undefined,
             cancel: requestId.value ? cancel : undefined,
             cancelLabel: t("model.cancel"),
@@ -246,7 +250,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     function backToEdit(): void {
         draftGuard.request({ kind: "edit" })
     }
-    /** 同步请求状态并记录 operation 对应的按钮, 防止等待结果时改变目标或重置正文. */
+    /** 同步请求阶段及工作区锁, 防止等待结果时改变目标或重置正文. */
     function setBusy(value: boolean, operation: typeof activeOperation.value = "save"): void {
         if (value) activeOperation.value = operation
         cancelling.value = false
@@ -258,7 +262,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
     function onPhase(phase: BridgePhase): void {
         if (phase === "committing") committed.value = true
     }
-    /** 发送一个原子批次; changes 为明确属性或格式化预览请求, action 选择加载按钮, 失败保留草稿并回读待保存状态. */
+    /** 发送一个原子批次; changes 为明确属性或格式化预览请求, action 标识事务阶段, 失败保留草稿并回读待保存状态. */
     async function save(changes: MeasureChange[] | MeasureFormatRequest, action: typeof activeOperation.value = "save"): Promise<boolean> {
         if (readOnly.value || blocked.value) return false
         const original = props.project,
@@ -545,6 +549,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
         creating,
         drafts,
         blocked,
+        operationLocked,
         measures,
         chosen,
         current,

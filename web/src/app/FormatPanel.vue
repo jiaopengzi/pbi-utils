@@ -84,12 +84,16 @@ async function copyDraft(): Promise<void> {
 <template>
     <section class="format-workspace" :aria-label="t('app.format')">
         <UiTabs v-model="selected" :items="tabs" :disabled="disabled" />
-        <UiPanel class="format-card">
+        <UiPanel class="format-card" :aria-busy="current.pending">
             <div class="format-heading">
                 <h2>{{ t("format.source", { language: current.name }) }}</h2>
                 <div class="format-actions">
                     <el-button :disabled="disabled || !hasContent" @click="copyDraft"> <UiIcon name="copy" monochrome />{{ t("model.copy") }} </el-button>
-                    <el-button :disabled="disabled || current.pending || !!validation" :loading="current.pending" @click="format">
+                    <el-button
+                        :disabled="disabled || current.pending || !!validation"
+                        :class="{ 'operation-lock': current.pending && !disabled && !validation }"
+                        @click="format"
+                    >
                         <UiIcon name="braces" monochrome />{{ t("model.formatLocal") }}
                     </el-button>
                 </div>

@@ -17,6 +17,7 @@ const props = defineProps<{
     collapsed: ReadonlySet<string>
     selected: string[]
     disabled: boolean
+    operationLocked?: boolean
     currentKey?: string
     query?: string
 }>()
@@ -42,6 +43,7 @@ function selectGroup(keys: string[], selected: string | number | boolean): void 
             <el-checkbox
                 :model-value="selection.checked"
                 :disabled="disabled"
+                :class="{ 'operation-lock': operationLocked }"
                 :aria-label="t('model.selectMeasure', { table: node.measure.table, name: node.measure.name })"
                 @change="selectGroup(nodeKeys, $event)"
                 ><span class="sr-only">{{ node.measure.name }}</span></el-checkbox
@@ -49,6 +51,7 @@ function selectGroup(keys: string[], selected: string | number | boolean): void 
             <el-button
                 text
                 :disabled="disabled"
+                :class="{ 'operation-lock': operationLocked }"
                 :aria-pressed="currentKey === measureKey(node.measure)"
                 :title="`${node.path}\\${node.label}`"
                 @click="!disabled && emit('select', node.measure)"
@@ -62,6 +65,7 @@ function selectGroup(keys: string[], selected: string | number | boolean): void 
                     :model-value="selection.checked"
                     :indeterminate="selection.indeterminate"
                     :disabled="disabled"
+                    :class="{ 'operation-lock': operationLocked }"
                     :aria-label="t('model.selectMeasureFolder', { path: node.path })"
                     @change="selectGroup(nodeKeys, $event)"
                     ><span class="sr-only">{{ node.label }}</span></el-checkbox
@@ -70,6 +74,7 @@ function selectGroup(keys: string[], selected: string | number | boolean): void 
                     class="measure-folder"
                     text
                     :disabled="disabled"
+                    :class="{ 'operation-lock': operationLocked }"
                     :aria-expanded="!collapsed.has(node.key)"
                     :title="node.path"
                     @click="!disabled && emit('toggle', node.key)"
@@ -87,6 +92,7 @@ function selectGroup(keys: string[], selected: string | number | boolean): void 
                     :collapsed="collapsed"
                     :selected="selected"
                     :disabled="disabled"
+                    :operation-locked="operationLocked"
                     :current-key="currentKey"
                     @select="!disabled && emit('select', $event)"
                     @toggle="!disabled && emit('toggle', $event)"

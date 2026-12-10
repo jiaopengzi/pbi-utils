@@ -52,6 +52,48 @@ it("阶段、进度和语言更新同一消息, 完成后释放栈根, 不写业
     expect(document.querySelector(".operation-messages")).toBeNull()
 })
 
+it("延迟提示忽略短请求和卸载, 长请求按最新进度显示且一直保留到终态", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const active = ref(false)
+    const progress = ref(0)
+    const cancel = vi.fn()
+    const value = scope(() => useOperationMessage(() => (active.value ? { message: "格式化", progress: progress.value, cancel, defer: true } : undefined)))
+    try {
+        active.value = true
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(100)
+        expect(document.querySelector(".operation-messages")).toBeNull()
+        active.value = false
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(300)
+        expect(document.querySelector(".operation-messages")).toBeNull()
+
+        active.value = true
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(150)
+        progress.value = 60
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(100)
+        const node = document.querySelector(".operation-message")!
+        expect(node.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("60")
+        await new DOMWrapper(node).get(".operation-feedback__cancel").trigger("click")
+        expect(cancel).toHaveBeenCalledOnce()
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(document.querySelector(".operation-message")).toBe(node)
+        active.value = false
+        await flushPromises()
+        expect(document.querySelector(".operation-messages")).toBeNull()
+
+        active.value = true
+        await flushPromises()
+        value.stop()
+        await vi.advanceTimersByTimeAsync(300)
+        expect(document.querySelector(".operation-messages")).toBeNull()
+    } finally {
+        vi.useRealTimers()
+    }
+})
+
 it("并行操作独立关闭, 不关闭其他操作和完成消息", async () => {
     const first = scope(() => useOperationMessage(() => ({ message: "第一条" })))
     scope(() => useOperationMessage(() => ({ message: "第二条" })))

@@ -16,7 +16,9 @@ import UiIcon from "@/ui/UiIcon.vue"
 import { searchDelay } from "@/ui/searchDelay"
 const { t } = useI18n()
 /** 表单字段由父级拥有; 下拉复用模型文件夹原文, 自定义输入即时回传, 多选只启用明确勾选的属性. */
-const props = withDefaults(defineProps<{ batch?: boolean; disabled?: boolean; displayFolders?: readonly string[] }>(), { displayFolders: () => [] })
+const props = withDefaults(defineProps<{ batch?: boolean; disabled?: boolean; operationLocked?: boolean; displayFolders?: readonly string[] }>(), {
+    displayFolders: () => [],
+})
 const fields = defineModel<Required<Omit<MeasureChange, "action" | "table" | "name">>>({ required: true })
 const enabled = defineModel<string[]>("enabled", { default: () => [] })
 type SuggestedField = "formatString" | "displayFolder"
@@ -48,6 +50,10 @@ function updateSuggestedField(key: SuggestedField, value: string | number): void
     if (props.disabled || (props.batch && !enabled.value.includes(key)) || typeof value !== "string" || value.length > 2000) return
     fields.value[key] = value
 }
+/** 单项可编辑全部字段, 批量只允许已勾选的字段; 临时锁不覆盖其他字段的禁用外观. */
+function fieldEnabled(key: keyof typeof fields.value): boolean {
+    return !props.batch || enabled.value.includes(key)
+}
 /** 标签随界面语言更新, 字段键与父级草稿保持稳定. */
 const labels = computed(() => ({
     expression: t("model.daxExpression"),
@@ -62,7 +68,9 @@ const labels = computed(() => ({
         <el-form-item v-for="(label, key) in labels" :key="key" :class="{ 'measure-field-wide': key === 'expression' || key === 'description' }">
             <template #label>
                 <el-checkbox-group v-if="batch" :model-value="enabled" @update:model-value="enabled = stringSelection($event)"
-                    ><el-checkbox :value="key">{{ t("model.modifyField", { label }) }}</el-checkbox></el-checkbox-group
+                    ><el-checkbox :value="key" :class="{ 'operation-lock': operationLocked }">{{
+                        t("model.modifyField", { label })
+                    }}</el-checkbox></el-checkbox-group
                 >
                 <span v-else>{{ label }}</span>
             </template>
@@ -71,7 +79,8 @@ const labels = computed(() => ({
                 :model-value="fields.isHidden"
                 @update:model-value="fields.isHidden = $event === true"
                 :aria-label="t('model.hidden')"
-                :disabled="disabled || (batch && !enabled.includes(key))"
+                :disabled="disabled || !fieldEnabled(key)"
+                :class="{ 'operation-lock': operationLocked && fieldEnabled(key) }"
             />
             <CodeEditor
                 v-else-if="key === 'expression'"
@@ -80,7 +89,8 @@ const labels = computed(() => ({
                 class="measure-expression-editor"
                 language="dax"
                 :label="label"
-                :disabled="disabled || (batch && !enabled.includes(key))"
+                :disabled="disabled || !fieldEnabled(key)"
+                :class="{ 'operation-lock': operationLocked && fieldEnabled(key) }"
             />
             <el-autocomplete
                 v-else-if="key === 'formatString' || key === 'displayFolder'"
@@ -90,7 +100,8 @@ const labels = computed(() => ({
                 :placeholder="t(key === 'formatString' ? 'measureField.formatPlaceholder' : 'measureField.folderPlaceholder')"
                 :maxlength="2000"
                 :debounce="searchDelay"
-                :disabled="disabled || (batch && !enabled.includes(key))"
+                :disabled="disabled || !fieldEnabled(key)"
+                :class="{ 'operation-lock': operationLocked && fieldEnabled(key) }"
                 clearable
                 fit-input-width
                 class="measure-field-complete"
@@ -114,7 +125,8 @@ const labels = computed(() => ({
                 :type="key === 'description' ? 'textarea' : 'text'"
                 :rows="2"
                 :maxlength="2000"
-                :disabled="disabled || (batch && !enabled.includes(key))"
+                :disabled="disabled || !fieldEnabled(key)"
+                :class="{ 'operation-lock': operationLocked && fieldEnabled(key) }"
             />
         </el-form-item>
     </el-form>

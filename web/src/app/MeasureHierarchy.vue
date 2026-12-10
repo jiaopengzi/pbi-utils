@@ -12,7 +12,15 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import MeasureHierarchyNode from "./MeasureHierarchyNode.vue"
 
 /** measures 为当前权威定义, query 仅过滤展示, selected 始终使用 table/name 身份; 所有事件不执行模型写入. */
-const props = defineProps<{ measures: HierarchyMeasure[]; query: string; selected: string[]; selectedCount: number; disabled: boolean; currentKey?: string }>()
+const props = defineProps<{
+    measures: HierarchyMeasure[]
+    query: string
+    selected: string[]
+    selectedCount: number
+    disabled: boolean
+    operationLocked?: boolean
+    currentKey?: string
+}>()
 const emit = defineEmits<{ "update:selected": [selected: string[]]; select: [measure: HierarchyMeasure]; selectAll: [] }>()
 const { t } = useI18n()
 const collapsed = shallowRef<ReadonlySet<string>>(new Set())
@@ -64,12 +72,23 @@ function selectGroup(keys: string[], checked: boolean): void {
 <template>
     <div class="measure-hierarchy">
         <div class="measure-selection-actions">
-            <el-button :disabled="disabled || !hierarchy.length" @click="!disabled && emit('selectAll')">{{ t("model.selectAll") }}</el-button>
-            <el-button :disabled="disabled || !selected.length" @click="!disabled && emit('update:selected', [])">{{ t("model.clearSelection") }}</el-button>
+            <el-button
+                :disabled="disabled || !hierarchy.length"
+                :class="{ 'operation-lock': operationLocked && !!hierarchy.length }"
+                @click="!disabled && emit('selectAll')"
+                >{{ t("model.selectAll") }}</el-button
+            >
+            <el-button
+                :disabled="disabled || !selected.length"
+                :class="{ 'operation-lock': operationLocked && !!selected.length }"
+                @click="!disabled && emit('update:selected', [])"
+                >{{ t("model.clearSelection") }}</el-button
+            >
             <el-switch
                 class="measure-expand-switch"
                 :model-value="allExpanded"
                 :disabled="disabled || !visibleGroups.length"
+                :class="{ 'operation-lock': operationLocked && !!visibleGroups.length }"
                 inline-prompt
                 :active-text="t('model.expandFolders')"
                 :inactive-text="t('model.collapseFolders')"
@@ -88,6 +107,7 @@ function selectGroup(keys: string[], checked: boolean): void {
                     :collapsed="visibleCollapsed"
                     :selected="selected"
                     :disabled="disabled"
+                    :operation-locked="operationLocked"
                     :current-key="currentKey"
                     @select="!disabled && emit('select', $event)"
                     @toggle="toggle"
