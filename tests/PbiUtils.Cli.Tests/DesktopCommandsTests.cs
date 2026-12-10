@@ -52,7 +52,7 @@ public sealed class DesktopCommandsTests
         Assert.DoesNotContain("change_apply", actual);
     }
 
-    /// <summary>输入保持打开时即取得 Unit 和期间预览, 写入未授权时保留错误与退出码并停止后续请求.</summary>
+    /// <summary>输入保持打开时即取得 Unit、期间和主题颜色预览, 写入未授权时保留错误与退出码并停止后续请求.</summary>
     [Fact]
     public async Task SessionReturnsBeforeEofAndStopsAtDeniedWrite()
     {
@@ -81,6 +81,20 @@ public sealed class DesktopCommandsTests
             using var periods = JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
             var generated = Assert.Single(periods.RootElement.GetProperty("data").GetProperty("measures").EnumerateArray());
             Assert.Equal("Sales.amount.00.AC", generated.GetProperty("name").GetString());
+            // 使用超过普通 64 KiB 信封的导出主题, 经过真实 CLI、Host 和共享分段限额.
+            var json = $$"""{"name":"{{new string('x', 100000)}}","dataColors":["#abcdef"]}""";
+            var parameters = new { kind = "json", json, baseTheme = "classic2018", namingLanguage = "en" };
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { name = "desktop_configuration_themeColors", arguments = new { parameters } }));
+            using var theme = JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+            var colors = theme.RootElement.GetProperty("data").GetProperty("measures");
+            Assert.Equal(15, colors.GetArrayLength());
+            Assert.Equal("Color.Good", colors[8].GetProperty("name").GetString());
+            var alternate = theme.RootElement.GetProperty("data").GetProperty("alternateMeasures");
+            Assert.Equal("颜色.较好", alternate[8].GetProperty("name").GetString());
+            Assert.Equal(colors[0].GetProperty("value").GetString(), alternate[0].GetProperty("value").GetString());
+            Assert.Equal("Theme", colors[8].GetProperty("displayFolder").GetString());
+            Assert.Equal("#ABCDEF", colors[0].GetProperty("value").GetString());
+            Assert.Equal("#374649", colors[1].GetProperty("value").GetString());
             await process.StandardInput.WriteAsync("""
                 {"name":"desktop_project_connectLocal","arguments":{"parameters":{}}}
                 {"name":"doctor","arguments":{}}

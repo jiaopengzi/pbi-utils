@@ -46,6 +46,7 @@ class SampleTransport implements Transport {
             this.reply(request.id, {
                 templates: [],
                 defaultMeasures: [],
+                projectOnlyMeasureNames: [],
                 periods: [],
                 templateQueries: [],
                 templateDirectory: "C:/fixture/templates",

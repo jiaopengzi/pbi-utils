@@ -20,7 +20,7 @@ const props = defineProps<{
     beforeClose?: (done: () => void) => void
     scrollResetKey?: string
 }>()
-const emit = defineEmits<{ "update:modelValue": [value: boolean]; opened: [] }>()
+const emit = defineEmits<{ "update:modelValue": [value: boolean]; opened: []; closed: [] }>()
 const scrollBodyClass = `ui-dialog-scroll-${useId()}`
 let scrollRevision = 0,
     resetPending = false
@@ -70,6 +70,7 @@ onBeforeUnmount(() => {
         :close-on-press-escape="!busy"
         @update:model-value="emit('update:modelValue', $event)"
         @opened="opened"
+        @closed="emit('closed')"
     >
         <template v-if="$slots['header-actions']" #header="{ titleId, titleClass }">
             <span :id="titleId" :class="titleClass" role="heading" aria-level="2">{{ title }}</span>

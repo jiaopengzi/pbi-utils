@@ -219,6 +219,18 @@
       "nonEmpty": []
     },
     {
+      "name": "desktop_configuration_themeColors",
+      "readOnly": true,
+      "category": "success",
+      "arguments": { "parameters": { "kind": "defaults", "namingLanguage": "en" } },
+      "errorCode": "",
+      "fields": ["source", "measures", "defaulted", "alternateMeasures"],
+      "note": "未连接模型时只读生成主题颜色模板",
+      "resultKind": "object",
+      "equals": { "source": "defaults" },
+      "nonEmpty": ["measures"]
+    },
+    {
       "name": "desktop_configuration_discard",
       "readOnly": false,
       "category": "write-denied",

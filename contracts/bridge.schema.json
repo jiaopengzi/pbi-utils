@@ -96,6 +96,7 @@
         "udf.sourceSave",
         "udf.sourceDelete",
         "configuration.context",
+        "configuration.themeColors",
         "configuration.apply",
         "configuration.complete",
         "configuration.discard",
@@ -2696,6 +2697,17 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 2147483647
+              },
+              "projectOnlyMeasureIndexes": {
+                "description": "Zero-based indexes in this draft's complete measures list. Include these rows in this project but omit them from future preferences.",
+                "type": "array",
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                }
               }
             },
             "required": [
@@ -3623,6 +3635,108 @@
             },
             "required": [
               "target"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
+            "const": "configuration.themeColors"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "oneOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "const": "defaults"
+                  },
+                  "baseTheme": false,
+                  "targetId": false,
+                  "json": false,
+                  "baselineId": false
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "model"
+                  },
+                  "baseTheme": false,
+                  "json": false
+                },
+                "required": [
+                  "kind",
+                  "targetId",
+                  "baselineId"
+                ]
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "json"
+                  },
+                  "targetId": false,
+                  "baselineId": false
+                },
+                "required": [
+                  "kind",
+                  "json"
+                ]
+              }
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "defaults",
+                  "model",
+                  "json"
+                ]
+              },
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "baselineId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "json": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 524288
+              },
+              "namingLanguage": {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "default": "zh",
+                "description": "Language for generated measure names, descriptions and display folder."
+              },
+              "baseTheme": {
+                "enum": [
+                  "fluent2",
+                  "classic2026",
+                  "classic2018"
+                ]
+              }
+            },
+            "required": [
+              "kind"
             ]
           }
         }

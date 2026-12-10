@@ -9,6 +9,9 @@
 import { ref, shallowRef, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
+import type { BridgeClient } from "@/bridge/client"
+import type { Methods } from "@/bridge/methods"
+import ThemeColorsDialog from "./ThemeColorsDialog.vue"
 import MeasureTextCell from "./MeasureTextCell.vue"
 import MeasureRowDialog from "./MeasureRowDialog.vue"
 import { measureCategoryIssue, type MeasureTextField } from "./validationSections"
@@ -18,7 +21,13 @@ import MeasureValueTypeSwitch from "./MeasureValueTypeSwitch.vue"
 import type { TemplateMeasureDefinition } from "./contracts"
 import { templateMeasureCategories } from "./dataCategories"
 const model = defineModel<TemplateMeasureDefinition[]>({ required: true })
-const props = defineProps<{ disabled: boolean; operationLocked?: boolean }>()
+const props = defineProps<{
+    bridge: BridgeClient
+    context?: Extract<Methods["configuration.themeColors"]["params"], { kind: "model" }>
+    active?: boolean
+    disabled: boolean
+    operationLocked?: boolean
+}>()
 const emit = defineEmits<{ dialog: [value: boolean] }>()
 const { t } = useI18n()
 const target = shallowRef<TemplateMeasureDefinition>()
@@ -30,7 +39,12 @@ useConnectionDraft("templateMeasure", () =>
 )
 const field = ref<MeasureTextField>("value")
 const rowKeys = new WeakMap<TemplateMeasureDefinition, symbol>()
-watch(editing, (value) => emit("dialog", value !== undefined), { flush: "sync" })
+const themeOpen = ref(false)
+watch([editing, themeOpen], ([row, theme]) => emit("dialog", !!row || theme), { flush: "sync" })
+// 切换目标、来源或离开本页时, 关闭旧预览并丢弃在途结果.
+watch([model, () => props.active, () => JSON.stringify(props.context)], () => {
+    themeOpen.value = false
+})
 watch(
     () => target.value && model.value.includes(target.value),
     (present) => {
@@ -189,7 +203,11 @@ function save(): void {
             <el-button :class="{ 'operation-lock': operationLocked }" :disabled="disabled" @click="add"
                 ><UiIcon name="plus" monochrome />{{ t("scaffold.add") }}</el-button
             >
+            <el-button :class="{ 'operation-lock': operationLocked }" :disabled="disabled" @click="!disabled && (themeOpen = true)"
+                ><UiIcon name="plus" monochrome />{{ t("scaffold.addThemeColors") }}</el-button
+            >
         </MeasureFormField>
     </el-form>
     <MeasureRowDialog :draft="editing" :field="field" :disabled="disabled" :operation-locked="operationLocked" @close="close" @save="save" />
+    <ThemeColorsDialog v-model="themeOpen" :bridge="bridge" :context="context" :measures="model" :disabled="disabled" />
 </template>

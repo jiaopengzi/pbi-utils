@@ -93,6 +93,7 @@ public static class BridgeMethods
         { "scaffold.create", BridgeDomain.Scaffolding },
         { "scaffold.discard", BridgeDomain.Scaffolding },
         { "configuration.context", BridgeDomain.Scaffolding },
+        { "configuration.themeColors", BridgeDomain.Scaffolding },
         { "configuration.apply", BridgeDomain.Scaffolding },
         { "configuration.complete", BridgeDomain.Scaffolding },
         { "configuration.discard", BridgeDomain.Scaffolding },

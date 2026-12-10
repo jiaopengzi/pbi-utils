@@ -24,6 +24,7 @@ public sealed partial class BridgeSession
         || method is "project.inspect" or "project.openPath" or "project.open" or "project.openRecent" or "project.connectLocal" or "project.connectRemote"
             or "project.connectExternalTool" or "project.connectService" or "project.disconnect" or "powerbi.serviceSignOut" or "scaffold.openDesktop"
             or "configuration.apply" or "configuration.complete" or "configuration.discard"
+        || method == "configuration.themeColors" && parameters.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "model"
         || method == "configuration.context" && parameters.TryGetProperty("target", out var target) && target.ValueKind == JsonValueKind.String && target.GetString() == "current";
 
     /// <summary>MCP 按宿主真实目标判断连接依赖; 独立 created 配置及不影响 Service 模型的账户登出不观察模型代际.</summary>
@@ -45,11 +46,11 @@ public sealed partial class BridgeSession
             && target.ValueKind == JsonValueKind.String && target.GetString() == "current";
 
     /// <summary>仅宿主已签发且仍有效的 created 配置句柄可脱离当前连接观察, 原配置服务继续复核目标与基线.</summary>
-    /// <param name="method">配置写入或恢复方法, 不扩大其他 MCP 能力的豁免范围.</param>
+    /// <param name="method">配置预览、写入或恢复方法, 不扩大其他 MCP 能力的豁免范围.</param>
     /// <param name="parameters">含宿主精确 targetId 的业务参数, 不按客户端命名或前缀推定身份.</param>
     /// <returns>是否由独立 created 目标身份约束本次请求.</returns>
     private bool UsesCreatedMcpConfiguration(string method, JsonElement parameters)
-        => method is "configuration.apply" or "configuration.complete" or "configuration.discard"
+        => method is "configuration.themeColors" or "configuration.apply" or "configuration.complete" or "configuration.discard"
             && parameters.TryGetProperty("targetId", out var targetId) && targetId.ValueKind == JsonValueKind.String
             && configuration?.IsCreatedTargetId(targetId.GetString()!) == true;
 

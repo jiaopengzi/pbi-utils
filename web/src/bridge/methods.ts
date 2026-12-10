@@ -7,7 +7,7 @@
  */
 
 import type { DocumentationPage, DocumentationQuery } from "./documentationContracts"
-import type { ScaffoldMethods } from "@/features/scaffold/contracts"
+import type { ScaffoldMethods, TemplateMeasureDefinition } from "@/features/scaffold/contracts"
 import type { ProductUpdateState, ProductUpdateSettings, ProductUpdateCheckResponse, ProductUpdateSource } from "./updateContracts"
 import type {
     ModelConfigurationRequest,
@@ -66,6 +66,19 @@ export interface Methods extends ScaffoldMethods {
     "configuration.context": {
         params: { target: "created" | "current" }
         result: ConfigurationContext
+    }
+    "configuration.themeColors": {
+        params:
+            | { kind: "defaults"; namingLanguage?: "zh" | "en" }
+            | { kind: "model"; targetId: string; baselineId: string; namingLanguage?: "zh" | "en" }
+            | { kind: "json"; json: string; baseTheme?: "fluent2" | "classic2026" | "classic2018"; namingLanguage?: "zh" | "en" }
+        result: {
+            source: "defaults" | "report" | "json"
+            baseTheme: string | null
+            measures: TemplateMeasureDefinition[]
+            alternateMeasures: TemplateMeasureDefinition[]
+            defaulted: string[]
+        }
     }
     "configuration.apply": {
         params: { targetId: string; baselineId: string; section: "auxiliary" | "sample" | "measures" | "calendar" | "udfs"; request: ModelConfigurationRequest }

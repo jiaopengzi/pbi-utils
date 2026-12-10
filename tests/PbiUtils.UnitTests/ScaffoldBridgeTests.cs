@@ -41,6 +41,7 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
     private readonly List<string> desktopCreationIdentities = [];
     private ScaffoldBridge? bridge;
     private static readonly string[] stringArray = ["Test.Function"];
+    private static readonly int[] RenamedThemeIndexes = [1];
 
     /// <summary>只初始化测试独占父目录及可控系统选择回调.</summary>
     public Task InitializeAsync()
@@ -75,6 +76,59 @@ public sealed class ScaffoldBridgeTests : IAsyncLifetime
             Assert.Empty(catalog.GetProperty("defaultMeasures").EnumerateArray());
         }
         finally { await next.ShutdownAsync(); }
+    }
+
+    /// <summary>显式主题项完整进入本次计划, 后续新建不自动带入. 普通同目录和近似名称照常记忆.</summary>
+    [Fact]
+    public async Task ThemeColorsStayInExplicitDraftButNotNewProjectDefaults()
+    {
+        await Call("scaffold.chooseOutput", new { });
+        var identity = await Call("scaffold.updateDraft", new { section = "base", value = new { templateId = "builtin:blank", templateBaseline = new string('a', 64), projectName = "Theme", locale = "zh-cn", gitInitialize = false } });
+        var ordinary = new TemplateMeasureDefinition("颜色.10", "#112233", "Uncategorized", true, "", "主题");
+        TemplateMeasureDefinition[] rows = [ordinary, ordinary with { Name = "颜色.1" }, ordinary with { Name = "color.good" },
+            ordinary with { Name = "主题颜色1" }, ordinary with { Name = "主题颜色空值" }];
+        identity = await Update(identity, "measures", rows);
+        var plan = await Call("scaffold.preview", identity);
+        Assert.Equal(rows.Length, plan.GetProperty("request").GetProperty("measures").GetArrayLength());
+        var catalog = await Call("scaffold.templates", new { });
+        Assert.Equal(ordinary.Name, Assert.Single(catalog.GetProperty("defaultMeasures").EnumerateArray()).GetProperty("name").GetString());
+        identity = await Update(identity, "measures", rows[1..]);
+        _ = await Call("scaffold.preview", identity);
+        var next = new ScaffoldBridge(new Catalog(), new ScaffoldService(adapter), root, _ => Task.FromResult<string?>(root));
+        try
+        {
+            var fresh = JsonSerializer.SerializeToElement(await next.HandleAsync("scaffold.templates", JsonSerializer.SerializeToElement(new { }), null, default), BridgeBusinessInput.Json);
+            Assert.Empty(fresh.GetProperty("defaultMeasures").EnumerateArray());
+        }
+        finally { await next.ShutdownAsync(); }
+    }
+
+    /// <summary>完整分块草稿的项目专用行只影响偏好. 无效行号不得更改原偏好或丢弃已经冻结的计划.</summary>
+    [Fact]
+    public async Task ProjectOnlyIndexesExcludeRenamedRowsAfterChunkAssembly()
+    {
+        await Call("scaffold.chooseOutput", new { });
+        var identity = await Call("scaffold.updateDraft", new { section = "base", value = new { templateId = "builtin:blank", templateBaseline = new string('a', 64), projectName = "Theme", locale = "zh-cn", gitInitialize = false } });
+        var ordinary = new TemplateMeasureDefinition("custom", "#112233", "Uncategorized", true, "", "主题");
+        identity = await Update(identity, "measures", Array.Empty<TemplateMeasureDefinition>());
+        identity = await Update(identity, "measure", new { index = 0, item = ordinary });
+        identity = await Update(identity, "measure", new { index = 1, item = ordinary with { Name = "renamed" } });
+        identity = await Update(identity, "measure", new { index = 2, item = ordinary with { Name = "颜色.1" } });
+        var draftId = identity.GetProperty("draftId").GetString();
+        var revision = identity.GetProperty("revision").GetInt32();
+        var plan = await Call("scaffold.preview", new { draftId, revision, projectOnlyMeasureIndexes = RenamedThemeIndexes });
+        Assert.Equal(3, plan.GetProperty("request").GetProperty("measures").GetArrayLength());
+        var store = new LocalTemplateMeasurePreferencesStore(root);
+        var saved = store.Read();
+        Assert.Equal(ordinary, Assert.Single(saved.Measures));
+        foreach (var invalid in new object?[] { null, "1", new[] { -1 }, new[] { 3 }, new[] { 1, 1 }, new[] { 1.5 } })
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => Call("scaffold.preview", new { draftId, revision, projectOnlyMeasureIndexes = invalid }));
+            Assert.Equal("VALIDATION_ERROR", error.Code);
+            Assert.Equal(saved.Baseline, store.Read().Baseline);
+        }
+        var discarded = await Call("scaffold.discard", new { digest = plan.GetProperty("digest").GetString() });
+        Assert.True(discarded.GetProperty("discarded").GetBoolean());
     }
 
     /// <summary>网页不能通过选择目录参数注入任意路径.</summary>

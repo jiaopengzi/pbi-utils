@@ -111,7 +111,7 @@ try {
     foreach ($method in @('resources/list', 'resources/templates/list', 'prompts/list', 'tasks/list', 'roots/list', 'ping')) {
         $null = Invoke-McpSmoke $method @{ _meta = $meta } -ExpectedProtocolError -32601
     }
-    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'sample_verify_time_intelligence', 'desktop_sample_verifyTimeIntelligence', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_documentation_query', 'desktop_documentation_export', 'desktop_configuration_apply')) {
+    foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'sample_verify_time_intelligence', 'desktop_sample_verifyTimeIntelligence', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_documentation_query', 'desktop_documentation_export', 'desktop_configuration_apply', 'desktop_configuration_themeColors')) {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
     if ($names -contains 'desktop_documentation_refresh') { throw 'MCP 发布包仍公开已移除的文档在线更新工具' }

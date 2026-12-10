@@ -11,8 +11,9 @@ import { markRaw, reactive } from "vue"
 import { BridgeClient } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import ConfigurationFields from "@/features/configuration/ConfigurationFields.vue"
+import MeasureRowDialog from "@/features/scaffold/MeasureRowDialog.vue"
 import MeasuresEditor from "@/features/scaffold/MeasuresEditor.vue"
-import { ElCheckbox, ElCheckboxGroup } from "element-plus"
+import { ElCheckbox, ElCheckboxGroup, ElDialog } from "element-plus"
 import TemplateQueries from "@/features/scaffold/TemplateQueries.vue"
 import CalendarFieldPicker from "@/features/scaffold/CalendarFieldPicker.vue"
 import CalendarTableFields from "@/features/scaffold/CalendarTableFields.vue"
@@ -31,7 +32,7 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
         description: "项目版本",
         displayFolder: "模板",
     })
-    const wrapper = mount(MeasuresEditor, { attachTo: document.body, props: { modelValue: [row], disabled: false } })
+    const wrapper = mount(MeasuresEditor, { attachTo: document.body, props: { modelValue: [row], bridge: markRaw({} as BridgeClient), disabled: false } })
     try {
         expect(
             wrapper
@@ -119,6 +120,31 @@ it.each([false, true])("模板度量弹窗读入行属性, 保存或取消同时
     }
 })
 
+it("关闭编辑立即禁止保存, 离场完成才释放表单, 迟到关闭不清除新草稿", async () => {
+    const row = { name: "颜色.1", value: "#123456", dataCategory: "Uncategorized", enabled: true, description: "", displayFolder: "主题", isExpression: false }
+    const wrapper = mount(MeasureRowDialog, { attachTo: document.body, props: { draft: row, field: "value", disabled: false } })
+    try {
+        await flushPromises()
+        const dialog = wrapper.getComponent(ElDialog)
+        const form = document.body.querySelector(".measure-edit-fields")!
+        expect(form).toBeTruthy()
+        await wrapper.setProps({ draft: undefined })
+        expect(form.isConnected).toBe(true)
+        expect(!!form.closest("[inert]")).toBe(true)
+        expect(document.body.querySelector<HTMLButtonElement>(".el-dialog__footer .el-button--primary")?.disabled).toBe(true)
+        await wrapper.setProps({ draft: { ...row, name: "颜色.2" } })
+        dialog.vm.$emit("closed")
+        await flushPromises()
+        expect(document.body.textContent).toContain("颜色.2")
+        await wrapper.setProps({ draft: undefined })
+        dialog.vm.$emit("closed")
+        await flushPromises()
+        expect(document.body.querySelector(".measure-edit-fields")).toBeNull()
+    } finally {
+        wrapper.unmount()
+    }
+})
+
 it("行内与详细编辑保留原文并共享字段错误, 替换目标不会回填旧草稿", async () => {
     const row = reactive<TemplateMeasureDefinition>({
         name: "demo",
@@ -128,7 +154,7 @@ it("行内与详细编辑保留原文并共享字段错误, 替换目标不会�
         description: "一\n二",
         displayFolder: "",
     })
-    const wrapper = mount(MeasuresEditor, { attachTo: document.body, props: { modelValue: [row], disabled: false } })
+    const wrapper = mount(MeasuresEditor, { attachTo: document.body, props: { modelValue: [row], bridge: markRaw({} as BridgeClient), disabled: false } })
     try {
         const cell = wrapper.get<HTMLTextAreaElement>('textarea[aria-label="描述 1"]')
         expect(cell.element.value).toBe("一\n二")

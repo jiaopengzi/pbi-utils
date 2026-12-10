@@ -44,7 +44,7 @@ public sealed record ModelConfigurationContext(string TargetId, ProjectSnapshot 
         var engine = snapshot.Model.TemplateMeasureConfiguration;
         var file = available ? assets?.ExistingConfiguration : null;
         var projection = new TemplateMeasureProjection(snapshot.Model);
-        var tmdl = projection.Read(engine?.Measures ?? defaults ?? TemplateMeasureValidation.DefaultMeasures());
+        var tmdl = projection.ReadModel(engine?.Measures ?? defaults ?? TemplateMeasureValidation.DefaultMeasures());
         var config = file is null ? null : projection.Read(file.Measures);
         var mode = engine?.Mode == "config" && (config is not null || !writable || !measureSourceRead) ? "config" : "tmdl";
         var effective = new TemplateMeasureConfiguration(mode, mode == "config" && config is not null ? config : tmdl);

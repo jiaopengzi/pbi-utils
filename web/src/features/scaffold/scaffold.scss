@@ -226,8 +226,8 @@
             padding-top: 0;
         }
     }
-    .measure-add .el-button {
-        justify-self: start;
+    .measure-add .el-form-item__content {
+        display: flex;
     }
     .is-error .code-editor__surface {
         border-color: var(--el-color-danger);
@@ -285,6 +285,13 @@
     }
     @media (max-width: 560px) {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+.measure-text-controls {
+    display: flex;
+    gap: 6px;
+    .measure-text-cell {
+        flex: 1;
     }
 }
 .measure-text-cell {

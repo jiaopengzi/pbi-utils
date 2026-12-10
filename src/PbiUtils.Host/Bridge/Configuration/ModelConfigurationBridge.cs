@@ -196,6 +196,43 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
         }
     }
 
+    /// <summary>在读取主题前后核验宿主句柄、模型基线及报表入口. 只使用已确认的本地路径, 不按模型名称推测报表.</summary>
+    /// <param name="targetId">配置上下文签发的当前或已创建目标.</param>
+    /// <param name="baselineId">请求方观察到的完整模型基线.</param>
+    /// <param name="current">当前模型的新快照, 已创建工程由本方法独立读取.</param>
+    /// <param name="token">只读复核的取消令牌.</param>
+    /// <returns>仅供宿主内部使用的报表入口或目录.</returns>
+    /// <exception cref="AppException">句柄或基线过期, 待保存, 或没有可信的本地报表.</exception>
+    internal async Task<string> ResolveThemeEntryAsync(string targetId, string baselineId, ProjectSnapshot? current, CancellationToken token)
+    {
+        ProjectSnapshot snapshot;
+        if (IsCreatedTargetId(targetId))
+        {
+            string path;
+            lock (sync) path = created?.ProjectPath ?? throw Stale();
+            snapshot = await files.ReadAsync(path, token);
+            lock (sync)
+            {
+                if (createdId != targetId || created?.BaselineId != baselineId || created.HasPendingChanges
+                    || createdFileIdentity != ProjectFileIdentity.Read(path)) throw Stale();
+            }
+        }
+        else
+        {
+            snapshot = current ?? throw Stale();
+            lock (sync)
+            {
+                if (currentId != targetId || currentIdentity != Identity(snapshot)) throw Stale();
+            }
+        }
+        token.ThrowIfCancellationRequested();
+        if (snapshot.BaselineId != baselineId || snapshot.HasPendingChanges || snapshot.SaveResult?.ErrorCode is not null) throw Stale();
+        if (snapshot.Connection?.Kind is null or "pbip") return snapshot.ProjectPath;
+        if (snapshot.Connection is { Kind: "desktop", FileIdentityStatus: "verified", FilePath: { Length: > 0 } pathName })
+            return pathName;
+        throw new AppException("THEME_UNAVAILABLE", "当前模型没有可核验的本地报表, 请导入主题 JSON 或使用默认颜色", 3);
+    }
+
     /// <summary>目标没有自己的模板清单时读取当前用户的偏好, 供同客户端的上下文与提交回执投影使用.</summary>
     private async Task ReadDefaultsAsync(ProjectSnapshot snapshot, CancellationToken token)
     {

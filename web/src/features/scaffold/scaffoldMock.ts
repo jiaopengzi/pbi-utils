@@ -8,6 +8,7 @@
 import type { ScaffoldPlan, ScaffoldRequest, TemplateMeasureDefinition, UdfSelection } from "./contracts"
 import { calendarColumnName, calendarFields, recommendedFields } from "./calendarFields"
 import { copy } from "./mockValue"
+import { mockThemeColors } from "./mockThemeColors"
 import { CalendarMock } from "./calendarMock"
 import { UdfMock } from "./udfMock"
 import { mockTemplateQueries as templateQueries } from "./mockTemplateQueries"
@@ -18,6 +19,12 @@ import brandSvg from "../../../public/branding/logo.svg?raw"
 function defaultMeasure(name: string, value: string, description: string, dataCategory = "Uncategorized"): TemplateMeasureDefinition {
     return { name, value, description, dataCategory, enabled: true, displayFolder: "模板" }
 }
+/** 用模拟预览生成与宿主目录相同的项目专用名称, 包含旧中文名称. */
+function projectOnlyMeasureNames(): string[] {
+    const theme = mockThemeColors({ kind: "defaults" })
+    return [...theme.measures.flatMap((row) => [row.name, row.name.replace("颜色.", "主题颜色")]), ...theme.alternateMeasures.map((row) => row.name)]
+}
+
 /** 提供显式模拟专用状态机, 不作为缺失宿主时的回退. */
 export class ScaffoldMock {
     private calendar = new CalendarMock()
@@ -51,6 +58,7 @@ export class ScaffoldMock {
                     description: `PBIP · ${id}`,
                     warnings: [],
                 })),
+                projectOnlyMeasureNames: projectOnlyMeasureNames(),
                 defaultMeasures: [
                     defaultMeasure("refresh.time", "", "数据刷新时间"),
                     defaultMeasure("version", "v1.0.0", "项目版本"),

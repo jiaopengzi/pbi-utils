@@ -114,7 +114,7 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
 
     /// <summary>接收真实宿主来源和 JSON 消息, 发送唯一结果或错误.</summary>
     /// <param name="source">宿主真实来源, 不取自 JSON.</param>
-    /// <param name="message">请求文档, 限 64 KiB.</param>
+    /// <param name="message">请求文档, 普通信封限 64 KiB, 指定业务字段另有分段预算.</param>
     /// <returns>请求处理结束的任务.</returns>
     public async Task ReceiveAsync(string source, string message, CancellationToken cancellationToken = default)
     {

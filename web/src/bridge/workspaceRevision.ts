@@ -23,6 +23,7 @@ export function usesWorkspace(method: keyof Methods, params: unknown): boolean {
             "powerbi.serviceSignOut",
             "scaffold.openDesktop",
         ].includes(method) ||
+        (method === "configuration.themeColors" && (params as { kind?: string })?.kind === "model") ||
         (method === "configuration.context" && (params as { target?: string })?.target === "current") ||
         ["configuration.apply", "configuration.complete", "configuration.discard"].includes(method)
     )

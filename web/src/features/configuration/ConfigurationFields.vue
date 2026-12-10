@@ -168,6 +168,9 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
                 v-if="visited.has('measures')"
                 :operation-locked="disabled && draft.measuresEnabled"
                 v-model="draft.measures"
+                :bridge="bridge"
+                :context="modelConfiguration && previewContext?.kind === 'model' ? previewContext : undefined"
+                :active="active && step === 'measures' && draft.measuresEnabled"
                 :disabled="disabled || !draft.measuresEnabled"
                 @dialog="emit('dialog', $event)"
             />

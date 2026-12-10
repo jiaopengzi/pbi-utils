@@ -30,9 +30,14 @@ internal static class DesktopCommands
         {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.set","objectName":"Sales","property":"description","value":"销售明细","table":""}}}
         删除所选表需要本次观察的项目、基线和完整表名，并显式确认. 关联关系随表删除，保留对象仍有依赖时整批停止. 请另行核查报表引用.
         {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.deleteBatch","objectName":"tables","property":"items","value":"{\"projectId\":\"PROJECT\",\"baselineId\":\"BASELINE\",\"tables\":[\"Sales\"]}","table":"","confirm":true}}}
+        desktop_scaffold_preview 的 projectOnlyMeasureIndexes 按当前完整草稿从 0 编号, 仅排除跨项目偏好, 不改变本次创建.
+        固定主题名称自动排除. 改名后请传对应行号. 独立 scaffold_plan 仅使用显式请求, 不保存桌面偏好.
         随包文档目录可离线读取; 使用 desktop list desktop_documentation_query 查看筛选与分页选项.
         desktop_documentation_export 需要 --allow-write. 导出参数示例:
         {"name":"desktop_documentation_export","arguments":{"parameters":{"outputPath":"C:\\Docs","allowOverwrite":false}}}
+        只读预览主题颜色度量值. kind=json 接收导出的主题文本. kind=model 使用同一会话 desktop_configuration_context 返回的 targetId 和 project.baselineId.
+        三种来源都可传 namingLanguage. 默认 zh 生成 主题/颜色.1 等, en 生成 Theme/Color.1 等, 说明同步切换. alternateMeasures 按相同顺序返回另一种命名.
+        {"name":"desktop_configuration_themeColors","arguments":{"parameters":{"kind":"defaults","namingLanguage":"en"}}}
         时间智能验证工程在 desktop session --allow-write 中依次发送如下请求（将路径改为实际目录）:
         {"name":"desktop_sample_chooseDirectory","arguments":{"parameters":{"path":"C:\\Samples","purpose":"timeIntelligence"}}}
         {"name":"desktop_sample_verifyTimeIntelligence","arguments":{"parameters":{}}}

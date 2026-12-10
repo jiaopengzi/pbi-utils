@@ -11,6 +11,7 @@ using PbiUtils.Infrastructure.Input;
 using PbiUtils.Host.Bridge.Udf;
 using PbiUtils.Host.Bridge.Calendar;
 using PbiUtils.Application.Models;
+using PbiUtils.Application.TemplateMeasures;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PbiUtils.Application;
@@ -112,6 +113,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                     {
                         templates = await catalog.ListAsync(token),
                         defaultMeasures = measurePreferences.Measures,
+                        projectOnlyMeasureNames = ThemeMeasureNames.ProjectOnlyNames(),
                         measurePreferencesWarning = measurePreferences.Warning,
                         periods = ScaffoldTimeIntelligence.Templates,
                         calendarFields = ScaffoldCalendarFields.All,
@@ -166,12 +168,13 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                 case "scaffold.updateDraft":
                     return await UpdateDraftAsync(Read<DraftInput>(parameters), epoch, token);
                 case "scaffold.preview":
-                    var identity = Read<DraftIdentity>(parameters);
+                    var identity = Read<PreviewInput>(parameters);
                     var request = Current(identity.DraftId, identity.Revision);
+                    var reusable = identity.Preferences(request.Measures);
                     var output = Output(request);
                     await DiscardCurrentAsync();
-                    // 完整草稿完成分块保存后记忆显式开启的配置; null 不清空用户上次方案.
-                    if (request.Measures is { } definitions)
+                    // 分块合并后只记忆普通模板. null 保留上次方案, 空集明确清空. 本次计划仍使用完整草稿.
+                    if (reusable is { } definitions)
                     {
                         var store = new LocalTemplateMeasurePreferencesStore(userRoot);
                         measurePreferences ??= await Task.Run(store.Read, token);

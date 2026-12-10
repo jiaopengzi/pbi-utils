@@ -331,6 +331,7 @@ export interface ScaffoldMethods {
         result: {
             templates: PbipTemplateInfo[]
             defaultMeasures: TemplateMeasureDefinition[]
+            projectOnlyMeasureNames: string[]
             templateQueries: TemplateQueryDefinition[]
             measurePreferencesWarning?: string | null
             periods: ScaffoldPeriodTemplate[]
@@ -346,7 +347,7 @@ export interface ScaffoldMethods {
     "scaffold.openDirectory": { params: Record<string, never>; result: { opened: boolean; isSimulation?: boolean } }
     "scaffold.openDesktop": { params: Record<string, never>; result: { opened: boolean; project: ProjectSnapshot; isSimulation?: boolean } }
     "scaffold.updateDraft": { params: { draftId?: string; revision?: number; section: string; value: unknown }; result: DraftIdentity }
-    "scaffold.preview": { params: DraftIdentity; result: ScaffoldPlan }
+    "scaffold.preview": { params: DraftIdentity & { projectOnlyMeasureIndexes?: number[] }; result: ScaffoldPlan }
     "scaffold.create": { params: DraftIdentity & { digest: string }; result: ScaffoldResult }
     "scaffold.discard": { params: { digest: string }; result: { discarded: boolean } }
     "udf.catalog": {

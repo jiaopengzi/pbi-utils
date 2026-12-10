@@ -57,6 +57,16 @@ C# 目标框架见 [Directory.Build.props](Directory.Build.props)，NuGet 依赖
 
 按领域查看 [架构与调用链](.agents/skills/pbi-utils-development/references/architecture.md)、[模型安全](.agents/skills/pbi-utils-development/references/model-safety.md)、[本地 MCP](.agents/skills/pbi-utils-development/references/local-mcp.md)或[脚手架、日历与 UDF](.agents/skills/pbi-utils-development/references/scaffolding-calendar-udf.md)。
 
+### 预览主题颜色度量值
+
+桌面端的 `configuration.themeColors` 与 CLI、MCP 的 `desktop_configuration_themeColors` 共用[报表主题读取器](src/PbiUtils.Infrastructure/TemplateMeasures/ReportThemeReader.cs)。预览只返回模板和来源。调用方核对 `defaulted` 中用产品默认色补齐的名称，将 `measures` 合入当前草稿，再走原有新建或配置写入流程。
+
+- 默认配色可用 `pbi-utils desktop run desktop_configuration_themeColors --request theme.json --json` 读取。请求文件内容为 `{"parameters":{"kind":"defaults"}}`。
+- 三种来源均可在 `parameters` 中指定 `namingLanguage`。默认 `zh` 生成“主题”文件夹和 `颜色.1` 等名称，`en` 生成“Theme”文件夹和 `Color.1` 等名称。返回的 `measures` 和 `defaulted` 使用指定命名，`alternateMeasures` 按相同顺序提供另一种命名。界面按位置切换，无需重读文件或模型。
+- 跨工程偏好过滤[固定主题度量值名称](src/PbiUtils.Application/TemplateMeasures/ThemeMeasureNames.cs)。`scaffold.preview` 可用 `projectOnlyMeasureIndexes` 标记本次不记忆的行，索引从完整度量值草稿的第 0 行开始。重命名后的主题颜色也通过这组索引排除，当前项目的冻结计划仍包含这些行。读取模型时按实际度量值和显式 Config 条目回填。
+- 导入主题时将 `kind` 设为 `json`，在 `parameters.json` 传主题 JSON 字符串，最多 524288 个 UTF-16 代码单元。可指定 `baseTheme` 为 `fluent2`、`classic2026` 或 `classic2018`。
+- 当前报表使用 `kind=model`，同时传 `targetId` 和 `baselineId`，取自同一会话 `desktop_configuration_context` 返回的 `targetId` 和 `project.baselineId`。建立连接需要启动写权限。已核验的 PBIX 返回默认配色，PBIP 按已保存的报表资源清单解析。见[示例报表与覆盖测试](tests/PbiUtils.UnitTests/ReportThemeReaderTests.cs)。
+
 ## 检查、测试与构建
 
 | 开发任务 | 在仓库根目录执行 |

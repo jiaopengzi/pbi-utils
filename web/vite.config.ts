@@ -65,6 +65,7 @@ export default defineConfig(({ command, mode }) => {
                     "card",
                     "checkbox-group",
                     "checkbox",
+                    "color-picker",
                     "collapse-item",
                     "collapse",
                     "config-provider",

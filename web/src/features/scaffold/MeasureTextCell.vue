@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
+import MeasureColorPicker from "./MeasureColorPicker.vue"
 import MeasureFormField from "./MeasureFormField.vue"
 import { measureTextIssue, type MeasureTextField } from "./validationSections"
 
@@ -33,19 +34,28 @@ function expand(event: KeyboardEvent): void {
 </script>
 <template>
     <MeasureFormField :field="field" :row="row" :problem="problem" :data-label="label">
-        <div class="measure-text-cell" :title="problem ? undefined : model" @keydown.f2="expand">
-            <el-input
+        <div class="measure-text-controls">
+            <div class="measure-text-cell" :title="problem ? undefined : model" @keydown.f2="expand">
+                <el-input
+                    v-model="model"
+                    :placeholder="placeholder"
+                    type="textarea"
+                    :rows="1"
+                    resize="none"
+                    :class="{ 'operation-lock': operationLocked }"
+                    :disabled="disabled"
+                    :aria-label="`${label} ${row}`"
+                    aria-keyshortcuts="F2"
+                />
+                <span aria-hidden="true" class="measure-text-cell__preview">{{ preview }}</span>
+            </div>
+            <MeasureColorPicker
+                v-if="field === 'value' && !isExpression"
                 v-model="model"
-                :placeholder="placeholder"
-                type="textarea"
-                :rows="1"
-                resize="none"
-                :class="{ 'operation-lock': operationLocked }"
+                :name="String(row)"
                 :disabled="disabled"
-                :aria-label="`${label} ${row}`"
-                aria-keyshortcuts="F2"
+                :operation-locked="operationLocked"
             />
-            <span aria-hidden="true" class="measure-text-cell__preview">{{ preview }}</span>
         </div>
     </MeasureFormField>
 </template>

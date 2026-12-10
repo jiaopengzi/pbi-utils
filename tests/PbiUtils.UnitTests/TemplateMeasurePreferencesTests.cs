@@ -40,6 +40,27 @@ public sealed class TemplateMeasurePreferencesTests : IDisposable
         Assert.Empty(new LocalTemplateMeasurePreferencesStore(root).Read().Measures);
     }
 
+    /// <summary>旧偏好读取时过滤固定主题名且不改原文件. 显式保存仅主题项时持久化空列表, 不回退内置模板.</summary>
+    [Fact]
+    public void ThemeRowsAreNeverRememberedAsOrdinaryPreferences()
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "template-measure-preferences.json");
+        var ordinary = new TemplateMeasureDefinition("品牌色", "#123456", "Uncategorized", true, "", "主题");
+        TemplateMeasureDefinition[] theme = [ordinary with { Name = "主题颜色1" }, ordinary with { Name = "颜色.较好" }, ordinary with { Name = "COLOR.NULL" }];
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, measures = theme.Append(ordinary) }, JsonSerializerOptions.Web);
+        File.WriteAllBytes(path, bytes);
+        var store = new LocalTemplateMeasurePreferencesStore(root);
+        var initial = store.Read();
+        Assert.Equal(ordinary, Assert.Single(initial.Measures));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), initial.Baseline);
+        Assert.Empty(store.Save(theme, initial.Baseline, default).Measures);
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(path));
+        Assert.Empty(saved.RootElement.GetProperty("measures").EnumerateArray());
+        Assert.Empty(store.Read().Measures);
+    }
+
     /// <summary>其他窗口保存后旧基线不能覆盖其配置.</summary>
     [Fact]
     public void RejectsConcurrentChangesWithoutOverwriting()

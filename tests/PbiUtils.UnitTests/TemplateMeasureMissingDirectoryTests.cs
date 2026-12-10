@@ -8,6 +8,7 @@ using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Code.PowerQuery;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Host.Bridge.Configuration;
+using PbiUtils.Application.Models;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Infrastructure.TemplateMeasures;
 using PbiUtils.Infrastructure.Models.Configuration;
@@ -47,7 +48,8 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
         using var compiler = new ModelConfigurationCompiler();
         var preferences = new LocalTemplateMeasurePreferencesStore(Path.Combine(root, "user"));
         var preset = new TemplateMeasureDefinition("销售额", "偏好文本", "Uncategorized", true, "", "");
-        preferences.Save([preset], preferences.Read().Baseline, default);
+        var theme = new TemplateMeasureDefinition("颜色.1", "#112233", "Uncategorized", true, "主题颜色1", "主题");
+        preferences.Save([preset, theme, theme with { Name = "主题颜色1" }], preferences.Read().Baseline, default);
         using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, measurePreferences: preferences);
         using var edits = new ModelEditService(reader, workspace); edits.Select(snapshot);
 
@@ -59,11 +61,13 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
         Assert.True(existing.IsExpression);
         Assert.Equal("1", existing.Value);
         var formula = existing with { Value = "COUNTROWS ( '销售' )" };
-        TemplateMeasureDefinition[] mixed = [.. Definitions, formula];
+        // 显式添加一个颜色后, 模式切换继续使用实际回读的完整清单, 不能误删已有项或复活另一项偏好.
+        TemplateMeasureDefinition[] mixed = [.. Definitions, formula, theme];
+        var selected = mixed;
 
         foreach (var mode in new[] { "config", "tmdl", "config" })
         {
-            var request = new ModelConfigurationRequest(Measures: mixed, MeasuresMode: mode, MeasureConfigurationRevision: context.MeasureConfigurationRevision);
+            var request = new ModelConfigurationRequest(Measures: selected, MeasuresMode: mode, MeasureConfigurationRevision: context.MeasureConfigurationRevision);
             var input = JsonSerializer.SerializeToElement(new { context.TargetId, context.Project.BaselineId, Section = "measures", Request = request }, JsonSerializerOptions.Web);
             context = await bridge.ApplyAsync(input, context.Project, edits, default);
             var reopened = await reader.ReadAsync(entry, default);
@@ -71,7 +75,10 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
             Assert.Equal("销售", actual.Table);
             Assert.Equal("\n" + formula.Value, actual.Expression);
             var reread = await bridge.ContextAsync("current", reopened, default);
-            Assert.Equal(mixed, reread.MeasureConfiguration!.Measures);
+            selected = reread.MeasureConfiguration!.Measures;
+            Assert.Equal(mixed, selected);
+            Assert.Contains(reopened.Model.Measures, item => item.Name == theme.Name);
+            Assert.DoesNotContain(reopened.Model.Measures, item => item.Name == "主题颜色1");
             Assert.Equal(mode, context.Project.Model.TemplateMeasureConfiguration!.Mode);
             Assert.True(context.CanUseMeasureConfig);
             Assert.Equal(mode == "config", File.Exists(path));
@@ -88,6 +95,50 @@ public sealed class TemplateMeasureMissingDirectoryTests : IDisposable
             }
             else Assert.Equal("\n\"new value\"", measure.Expression);
         }
+    }
+
+    /// <summary>无偏好也显示模型已有颜色. 仅有主题偏好时不产生额外项, 实际值、大小写和隐藏状态来自模型.</summary>
+    [Fact]
+    public async Task ModelThemeRowsFollowActualMeasuresWithoutRequiringPreferences()
+    {
+        var snapshot = await new ProjectReader().ReadAsync(PbipFixture.Create(root), default);
+        var stale = new TemplateMeasureDefinition("Color.Good", "#FFFFFF", "Uncategorized", true, "", "Theme");
+        TemplateMeasureDefinition[] saved = [stale, stale with { Name = "主题颜色2" }, stale with { Name = "颜色.1" }];
+        Assert.Empty(ModelConfigurationContext.Create("id", snapshot, false, defaults: saved).MeasureConfiguration!.Measures);
+        MeasureInfo[] actual =
+        [
+            new("销售", "color.good", "\"#112233\"", "实际说明", null, "自定义", false),
+            new("销售", "主题颜色1", "SELECTEDVALUE ( Sales[Color] )", null, null, null, true)
+        ];
+        snapshot = snapshot with { Model = snapshot.Model with { Measures = actual } };
+        foreach (var defaults in new TemplateMeasureDefinition[]?[] { null, [], saved })
+        {
+            var rows = ModelConfigurationContext.Create("id", snapshot, false, defaults: defaults).MeasureConfiguration!.Measures;
+            var existing = Assert.Single(rows, item => item.Name == "color.good");
+            Assert.Equal("#112233", existing.Value);
+            Assert.Equal("实际说明", existing.Description);
+            Assert.Equal("自定义", existing.DisplayFolder);
+            var old = Assert.Single(rows, item => item.Name == "主题颜色1");
+            Assert.True(old.IsExpression);
+            Assert.False(old.Enabled);
+            Assert.DoesNotContain(rows, item => item.Name is "颜色.1" or "主题颜色2");
+        }
+    }
+
+    /// <summary>模型中已删除的颜色不从旧安装清单复活. 文件中明确配置的待应用项和普通模板仍保留.</summary>
+    [Fact]
+    public async Task MissingThemeRowsAreRetainedOnlyInExplicitConfig()
+    {
+        var snapshot = await new ProjectReader().ReadAsync(PbipFixture.Create(root), default);
+        var color = new TemplateMeasureDefinition("颜色.1", "#112233", "Uncategorized", true, "", "主题");
+        TemplateMeasureDefinition[] saved = [Definitions[0], color];
+        snapshot = snapshot with { Model = snapshot.Model with { TemplateMeasureConfiguration = new("config", saved) } };
+        var assets = new ModelConfigurationAssetContext(root, new Dictionary<string, string>(), _ => Task.CompletedTask,
+            ExistingConfiguration: new("config", saved), CanUseMeasureConfig: true);
+        var context = ModelConfigurationContext.Create("id", snapshot, false, assets);
+        Assert.Equal(saved, context.ConfigMeasures);
+        Assert.Equal(saved, context.MeasureConfiguration!.Measures);
+        Assert.Equal(Definitions, context.TmdlMeasures);
     }
 
     /// <summary>PBIX 仅作为已核实的文件身份, 任意二进制内容不参与配置读取或根解析.</summary>

@@ -9,6 +9,7 @@ import { afterEach, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import type { BridgeClient } from "@/bridge/client"
 import { mount } from "@vue/test-utils"
 import { ElOption } from "element-plus"
 import { setLocale } from "@/i18n"
@@ -59,6 +60,7 @@ it.each(["zh-cn", "en-us"] as const)("分类下拉按Desktop顺序显示14项%s�
     setLocale(locale)
     const wrapper = mount(MeasuresEditor, {
         props: {
+            bridge: {} as BridgeClient,
             modelValue: [{ name: "custom", value: "value", dataCategory: "Uncategorized", enabled: true, description: "", displayFolder: "" }],
             disabled: false,
         },

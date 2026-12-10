@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证本机 MCP 复用实际桥接校验、静默写入、取消及独立回执, 不访问用户模型.
 
+using PbiUtils.Application.TemplateMeasures;
 using PbiUtils.Infrastructure.Settings;
 using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Models.Pbip;
@@ -170,6 +171,89 @@ public sealed class McpBridgeTests : IDisposable
         Assert.Equal([1L, 2L, 3L], observations);
         Assert.Equal(1, target.Writes);
         Assert.Equal("completed", Assert.Single(journal.List(), item => item.Record.Method == "model.edit").Record.State);
+    }
+
+    /// <summary>仅核验过的 Desktop PBIX 使用默认值. 同一连接无法核验文件时明确失败, 不伪装为已读报表.</summary>
+    [Fact]
+    public async Task ThemePreviewUsesDefaultsOnlyForVerifiedDesktopPbix()
+    {
+        var target = new ModelTarget(root, false);
+        var connection = new ModelConnectionInfo("desktop", "Desktop", FilePath: Path.Combine(root, "report.PBIX"), FileIdentityStatus: "verified");
+        target.Snapshot = target.Snapshot with { ProjectPath = "model://theme", Connection = connection };
+        using var compiler = new ModelConfigurationCompiler();
+        using var configuration = new ModelConfigurationBridge(target, target, compiler);
+        using var edits = new ModelEditService(target, target);
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
+            projects: new(edits), edits: edits, selectProject: _ => Task.FromResult<string?>(target.Snapshot.ProjectPath),
+            connections: new TestLocalFileConnection(target).Service(), configuration: configuration);
+        await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = "connect", method = "project.open", @params = new { } }));
+        long revision = -1;
+        var context = Assert.IsType<ModelConfigurationContext>(await session.InvokeMcpAsync("configuration.context", Json(new { target = "current" }), default,
+            observeConnectionRevision: value => revision = value));
+        var request = Json(new { kind = "model", targetId = context.TargetId, baselineId = context.Project.BaselineId });
+        var preview = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync("configuration.themeColors", request, default, revision));
+        Assert.Equal("defaults", preview.Source);
+        Assert.Equal(15, preview.Measures.Length);
+        target.Snapshot = target.Snapshot with { Connection = connection with { FileIdentityStatus = "unavailable" } };
+        var error = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("configuration.themeColors", request, default, revision));
+        Assert.Equal("THEME_UNAVAILABLE", error.Code);
+        Assert.Equal(0, target.Writes);
+    }
+
+    /// <summary>只读主题预览绑定已观察连接和配置基线, 不能用额外路径读取文件或在过期后继续返回旧结果.</summary>
+    [Fact]
+    public async Task ThemePreviewReadsOnlyBoundReportAndRejectsStaleRequests()
+    {
+        const string method = "configuration.themeColors";
+        var file = PbipFixture.Create(root);
+        var report = Path.Combine(root, "report");
+        var resources = Directory.CreateDirectory(Path.Combine(report, "StaticResources", "SharedResources", "BaseThemes"));
+        File.WriteAllText(Path.Combine(resources.FullName, "CY26SU11.json"), """{"dataColors":["#543210"]}""");
+        File.WriteAllText(Path.Combine(report, "definition", "report.json"), """
+            {
+              "themeCollection":{"baseTheme":{"name":"CY26SU11","type":"SharedResources"}},
+              "resourcePackages":[{"name":"SharedResources","type":"SharedResources","items":[
+                {"name":"CY26SU11","path":"BaseThemes/CY26SU11.json","type":"BaseTheme"}
+              ]}]
+            }
+            """);
+        var reader = new ProjectReader();
+        using var workspace = new ChangeWorkspace();
+        using var compiler = new ModelConfigurationCompiler();
+        using var configuration = new ModelConfigurationBridge(reader, workspace, compiler);
+        using var edits = new ModelEditService(reader, workspace);
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
+            projects: new(edits), edits: edits, selectProject: _ => Task.FromResult<string?>(file),
+            connections: new TestLocalFileConnection(reader).Service(), configuration: configuration);
+        var defaults = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync(method, Json(new { kind = "defaults" }), default));
+        Assert.Equal("#1E2F56", defaults.Measures[0].Value);
+        Assert.Equal("颜色.1", defaults.Measures[0].Name);
+        var english = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync(method, Json(new { kind = "defaults", namingLanguage = "en" }), default));
+        Assert.Equal("Color.1", english.Measures[0].Name);
+        Assert.Equal(defaults.Measures, english.AlternateMeasures);
+        var languageError = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync(method, Json(new { kind = "defaults", namingLanguage = "other" }), default));
+        Assert.Equal("VALIDATION_ERROR", languageError.Code);
+        var invalid = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync(method, Json(new { kind = "defaults", path = file }), default));
+        Assert.Equal("VALIDATION_ERROR", invalid.Code);
+        await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = "connect", method = "project.open", @params = new { } }));
+        long revision = -1;
+        var context = Assert.IsType<ModelConfigurationContext>(await session.InvokeMcpAsync("configuration.context", Json(new { target = "current" }), default,
+            observeConnectionRevision: value => revision = value));
+        var targetId = context.TargetId;
+        var request = Json(new { kind = "model", targetId, baselineId = context.Project.BaselineId, namingLanguage = "en" });
+        var preview = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync(method, request, default, revision));
+        Assert.Equal("report", preview.Source);
+        Assert.Equal("#543210", preview.Measures[0].Value);
+        Assert.Equal("Color.1", preview.Measures[0].Name);
+        Assert.Equal("Theme", preview.Measures[0].DisplayFolder);
+        Assert.False(edits.HasPendingChanges);
+        var stale = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync(method, request, default, revision - 1));
+        Assert.Equal("STALE_CONNECTION", stale.Code);
+        stale = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync(method, Json(new { kind = "model", targetId, baselineId = "old" }), default, revision));
+        Assert.Equal("STALE_CONFIGURATION_TARGET", stale.Code);
+        configuration.Invalidate();
+        stale = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync(method, request, default, revision));
+        Assert.Equal("STALE_CONFIGURATION_TARGET", stale.Code);
     }
 
     /// <summary>独立 created 配置成功读取不得更新当前模型观察, current 配置才返回当前代际.</summary>

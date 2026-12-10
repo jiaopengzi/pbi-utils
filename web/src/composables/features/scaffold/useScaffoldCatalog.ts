@@ -5,6 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 模板目录、精确元数据及宿主固定打开入口.
  */
+import { isThemeMeasure } from "@/features/scaffold/themeMeasureOrigin"
 import { initializeConfigurationCatalog } from "@/features/configuration/draft"
 import type { ProjectSnapshot } from "@/bridge/client"
 import type { ScaffoldOperations } from "@/composables/features/scaffold/useScaffoldOperations"
@@ -134,6 +135,8 @@ export function useScaffoldCatalog(
     function startAnother(): void {
         if (!canStartAnother.value) return
         invalidate()
+        // 仅显式开始下一项目时移除本次主题行. 页面往返、取消和创建失败均继续使用原草稿.
+        measures.value = measures.value.filter((row) => !isThemeMeasure(row))
         result.value = undefined
         identity.value = undefined
         step.value = "template"

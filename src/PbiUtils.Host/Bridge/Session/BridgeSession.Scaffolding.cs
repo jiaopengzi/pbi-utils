@@ -40,6 +40,8 @@ public sealed partial class BridgeSession
         object? result = null;
         switch (method)
         {
+            case "configuration.themeColors":
+                return await PreviewThemeColorsAsync(parameters, flight);
             case "calendar.preview":
                 var previewInput = CalendarPreviewInput.Parse(parameters);
                 if (previewInput.Text("kind") == "template")

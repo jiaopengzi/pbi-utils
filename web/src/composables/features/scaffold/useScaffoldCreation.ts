@@ -10,6 +10,7 @@ import type { BridgeClient } from "@/bridge/client"
 import { useFeedback } from "@/composables/ui/useFeedback"
 import { configurationSections } from "@/features/configuration/draft"
 import { auxiliaryTableRequest } from "@/features/scaffold/auxiliaryTables"
+import { isThemeMeasure, markNamedThemeMeasures } from "@/features/scaffold/themeMeasureOrigin"
 import { saveDraft } from "@/features/scaffold/draft"
 import { validateScaffold } from "@/features/scaffold/validation"
 import type { ScaffoldOperations } from "@/composables/features/scaffold/useScaffoldOperations"
@@ -62,6 +63,9 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
             if (!capability.git?.available) git.value = false
             const current = template.value!
             const { unitMarker, ...auxiliary } = auxiliaryTableRequest(templateQueries.value, draft)
+            // 在分块前按完整数组取行号并固定本次传输顺序. 创建期间表单锁定. 关闭模板段不传索引, 不影响上一次普通偏好.
+            const sections = configurationSections(draft, locale.value)
+            const projectOnlyMeasureIndexes = sections.measures?.flatMap((row, index) => (isThemeMeasure(row) ? [index] : [])) ?? []
             identity.value = await saveDraft(
                 { request: tracked } as BridgeClient,
                 identity.value,
@@ -74,20 +78,25 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
                     ...(unitMarker !== undefined ? { unitMarker } : {}),
                 },
                 {
-                    ...configurationSections(draft, locale.value),
+                    ...sections,
+                    measures: sections.measures ? [...sections.measures] : null,
                     ...auxiliary,
                 },
                 (saved) => {
                     identity.value = saved
                 },
             )
-            const frozen = await tracked("scaffold.preview", identity.value).promise
+            const frozen = await tracked("scaffold.preview", {
+                ...identity.value,
+                ...(projectOnlyMeasureIndexes.length ? { projectOnlyMeasureIndexes } : {}),
+            }).promise
             if (lifecycle.disposed) return
             plan.value = frozen
             const value = await tracked("scaffold.create", { ...identity.value, digest: frozen.digest }).promise
             if (lifecycle.disposed) return
             result.value = value
             if (value.projectCreated) {
+                markNamedThemeMeasures(draft.measures, capability.projectOnlyMeasureNames)
                 lifecycle.publishedDigest = frozen.digest
                 publishedTargets.value = new Set([...publishedTargets.value, currentTarget.value])
             }

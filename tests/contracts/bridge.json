@@ -1,5 +1,11 @@
 [
   {
+    "id": "theme-colors-defaults",
+    "method": "configuration.themeColors",
+    "params": { "kind": "defaults", "namingLanguage": "zh" },
+    "expectedField": "measures"
+  },
+  {
     "id": "documentation-query-contract",
     "method": "documentation.query",
     "params": {

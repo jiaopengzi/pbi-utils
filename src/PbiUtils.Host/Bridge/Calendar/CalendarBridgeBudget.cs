@@ -19,11 +19,15 @@ internal static class CalendarBridgeBudget
     internal const int Normal = 65536;
     internal const int Absolute = 4 * 1024 * 1024;
 
-    /// <summary>按完整信封计量, 大包只允许日历段或无路径能力的纯文本解析.</summary>
+    /// <summary>按完整信封计量, 仅对指定业务字段单独计量, 其余部分仍受普通限额约束.</summary>
     internal static void Validate(string? method, JsonElement parameters, int bytes)
     {
         if (bytes > Absolute) throw TooLarge();
         if (bytes <= Normal) return;
+        if (method == "configuration.themeColors" && parameters.TryGetProperty("kind", out var kind)
+            && kind.ValueKind == JsonValueKind.String && kind.GetString() == "json"
+            && parameters.TryGetProperty("json", out var theme) && theme.ValueKind == JsonValueKind.String
+            && theme.GetString()!.Length <= 524288 && bytes - Size(theme) <= Normal) return;
         if (method == "udf.localImageSave" && parameters.TryGetProperty("dataUrl", out var image) &&
             image.ValueKind == JsonValueKind.String && image.GetString()!.Length <= 2796226 && bytes - Size(image) <= Normal) return;
         JsonElement calendar = default;

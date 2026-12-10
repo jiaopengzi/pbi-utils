@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 严格保存新建模板度量的完整配置, 保留空集、损坏文件与并发修改.
+// Description : 严格保存跨项目复用的普通模板度量, 保留空集、损坏文件与并发修改.
 
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Input;
@@ -16,7 +16,7 @@ using PbiUtils.Application.TemplateMeasures;
 
 namespace PbiUtils.Infrastructure.TemplateMeasures;
 
-/// <summary>用户的完整六字段配置及其文件基线, 不绑定任何模型写授权.</summary>
+/// <summary>普通模板偏好及其完整文件基线, 不绑定任何模型写授权.</summary>
 public sealed record TemplateMeasurePreferences(TemplateMeasureDefinition[] Measures, string Baseline, string? Warning = null);
 
 /// <summary>宿主固定用户目录中的偏好存储, 锁内按完整内容基线更新且原子发布.</summary>
@@ -43,7 +43,7 @@ public sealed class LocalTemplateMeasurePreferencesStore(string root)
             var value = document.RootElement.Deserialize<Payload>(Json);
             if (value is null || value.SchemaVersion != 1 || value.Measures is null) throw new JsonException();
             Validate(value.Measures);
-            return new(value.Measures, Convert.ToHexString(SHA256.HashData(bytes.AsSpan(0, count))));
+            return new(Reusable(value.Measures), Convert.ToHexString(SHA256.HashData(bytes.AsSpan(0, count))));
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or AppException)
         {
@@ -51,8 +51,8 @@ public sealed class LocalTemplateMeasurePreferencesStore(string root)
         }
     }
 
-    /// <summary>保存完整列表, 空集表示用户删除全部项; 旧基线、损坏原文件及提交前取消拒绝写入.</summary>
-    /// <param name="measures">严格验证的六字段列表, 不含目标或网页路径.</param>
+    /// <summary>仅保存普通模板, 过滤后为空也保留显式空集; 旧基线、损坏原文件及提交前取消拒绝写入.</summary>
+    /// <param name="measures">严格验证的模板列表, 不含目标或网页路径.</param>
     /// <param name="baseline">读取时的完整文件指纹.</param>
     /// <param name="token">原子发布前有效的取消令牌.</param>
     /// <param name="committing">原子写入前由宿主复核请求身份, 不代表模型提交.</param>
@@ -60,7 +60,8 @@ public sealed class LocalTemplateMeasurePreferencesStore(string root)
     public TemplateMeasurePreferences Save(TemplateMeasureDefinition[] measures, string baseline, CancellationToken token, Action? committing = null)
     {
         Validate(measures);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Payload(1, measures), Json);
+        var reusable = Reusable(measures);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Payload(1, reusable), Json);
         if (bytes.Length > MaximumBytes) throw new AppException("INVALID_TEMPLATE_MEASURE_PREFERENCES", "模板度量配置超出存储预算", 2);
         token.ThrowIfCancellationRequested();
         UserDataStore.Check(root);
@@ -72,8 +73,12 @@ public sealed class LocalTemplateMeasurePreferencesStore(string root)
         token.ThrowIfCancellationRequested();
         committing?.Invoke();
         UserDataStore.Write(path, bytes);
-        return new([.. measures], Convert.ToHexString(SHA256.HashData(bytes)));
+        return new(reusable, Convert.ToHexString(SHA256.HashData(bytes)));
     }
+
+    /// <summary>读写时均排除固定主题名称. 读取旧文件不改写原字节或并发基线, 改名的本项目专用行由预览请求另行排除.</summary>
+    private static TemplateMeasureDefinition[] Reusable(TemplateMeasureDefinition[] measures) =>
+        [.. measures.Where(item => !ThemeMeasureNames.IsThemeName(item.Name))];
 
     /// <summary>复用共享业务输入校验, 不为偏好另建较宽松的度量规则.</summary>
     private static void Validate(TemplateMeasureDefinition[] measures)

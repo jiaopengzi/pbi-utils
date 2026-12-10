@@ -45,6 +45,25 @@ function harness() {
     return { bridge: new BridgeClient(transport), sent }
 }
 
+it("主题正文可单独超过 64 KiB, 其余字段、其他来源和超过 512 Ki 字符的正文仍拒绝", async () => {
+    const { bridge, sent } = harness()
+    try {
+        const json = JSON.stringify({ name: "主题".repeat(50000), dataColors: ["#123456"] })
+        const params = { kind: "json" as const, json }
+        await expect(bridge.request("configuration.themeColors", params).promise).resolves.toEqual({})
+        const size = new TextEncoder().encode(JSON.stringify(sent[0])).length
+        expect(size).toBeGreaterThan(65536)
+        expect(calendarEnvelopeAllowed("configuration.themeColors", params, size + 65536)).toBe(false)
+        expect(calendarEnvelopeAllowed("configuration.themeColors", { ...params, kind: "model" }, size)).toBe(false)
+        await expect(bridge.request("configuration.themeColors", { kind: "json", json: "a".repeat(524289) }).promise).rejects.toMatchObject({
+            code: "MESSAGE_TOO_LARGE",
+        })
+        expect(sent).toHaveLength(1)
+    } finally {
+        bridge.dispose()
+    }
+})
+
 it("模型日期的大覆盖集合使用受限通道而不是64KiB通用额度", async () => {
     const { bridge, sent } = harness()
     try {

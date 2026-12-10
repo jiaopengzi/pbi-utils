@@ -15,6 +15,7 @@ import { BridgeClient } from "@/bridge/client"
 import { MockTransport } from "@/bridge/mock"
 import { hostText, setLocale } from "@/i18n"
 import * as messageUi from "@/ui/message"
+import { scaffoldSession } from "@/features/scaffold/session"
 import ScaffoldPanel from "@/features/scaffold/ScaffoldPanel.vue"
 import NewPanel from "@/app/NewPanel.vue"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
@@ -837,6 +838,54 @@ it("缺少 Git 时取消选择并禁用, 目录和创建仍可使用", async () 
         await flushPromises()
         expect(button(wrapper, "创建项目").attributes("disabled")).toBeUndefined()
         expect(wrapper.get(".scaffold-actions").find("button").text()).toBe("选择目录")
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
+it("主题行改名后仍仅用于本项目, 失败与往返保留, 创建下一项目时只沿用普通行", async () => {
+    setLocale("zh-cn")
+    const transport = new ControlledTransport()
+    const bridge = markRaw(new BridgeClient(transport))
+    const { draft } = scaffoldSession(bridge, "zh-cn")
+    let wrapper = mount(ScaffoldPanel, { attachTo: document.body, props: { bridge } })
+    try {
+        await flushPromises()
+        await wrapper.get('[data-step="scaffold-measures"]').trigger("click")
+        await wrapper.get("#section-scaffold-measures [data-optional] input").setValue(true)
+        const ordinary = { ...draft.measures[0]!, name: "品牌色", value: "#123456", displayFolder: "主题" }
+        draft.measures = [{ ...ordinary, name: "颜色.1", enabled: false, description: "保留说明" }, ordinary]
+        await flushPromises()
+        await wrapper.findAll(".measure-add button")[1]!.trigger("click")
+        await flushPromises()
+        await new DOMWrapper(document.body.querySelector(".el-dialog__footer .el-button--primary")!).trigger("click")
+        await flushPromises()
+        expect(draft.measures[0]).toMatchObject({ enabled: false, description: "保留说明", displayFolder: "主题" })
+        draft.measures[0]!.name = "合并后改名"
+        draft.measures[2]!.name = "新增后改名"
+        draft.measures.splice(1, 1)
+        draft.measures.unshift(ordinary)
+        wrapper.unmount()
+        wrapper = mount(ScaffoldPanel, { props: { bridge } })
+        await flushPromises()
+        expect(draft.measures).toHaveLength(16)
+        await button(wrapper, "选择目录").trigger("click")
+        await flushPromises()
+        transport.hold = "scaffold.preview"
+        await button(wrapper, "创建项目").trigger("click")
+        await flushPromises()
+        expect(transport.held?.params.projectOnlyMeasureIndexes).toEqual(Array.from({ length: 15 }, (_, index) => index + 1))
+        transport.send({ id: transport.held!.id, error: { code: "TEST_FAILURE", message: "预览失败" } })
+        await flushPromises()
+        expect(draft.measures).toHaveLength(16)
+        transport.hold = ""
+        await button(wrapper, "创建项目").trigger("click")
+        await flushPromises()
+        await button(wrapper, "创建新项目").trigger("click")
+        await flushPromises()
+        expect(draft.measures).toEqual([ordinary])
+        expect(draft.measuresEnabled).toBe(true)
     } finally {
         wrapper.unmount()
         bridge.dispose()

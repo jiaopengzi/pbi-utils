@@ -10,7 +10,7 @@ using PbiUtils.Core;
 
 namespace PbiUtils.Application.TemplateMeasures;
 
-/// <summary>只投影模板清单中的名称, 不认领其他度量或改变模型对象.</summary>
+/// <summary>按模板来源投影当前模型, 不修改模型对象或原始清单.</summary>
 public sealed class TemplateMeasureProjection(ModelInfo model)
 {
     private readonly ILookup<string, MeasureInfo> measures = model.Measures.ToLookup(item => item.Name, StringComparer.OrdinalIgnoreCase);
@@ -21,6 +21,32 @@ public sealed class TemplateMeasureProjection(ModelInfo model)
     /// <param name="rows">已记录的模板、偏好或有效文件条目; 保留条目范围、顺序和显式空集.</param>
     /// <returns>独立展示清单, 只更新能够唯一定位的同名度量.</returns>
     public TemplateMeasureDefinition[] Read(TemplateMeasureDefinition[] rows) => [.. rows.Select(Project)];
+
+    /// <summary>读取模型来源. 普通模板保留原清单, 主题颜色仅显示实际存在的对象, 不从其他工程的偏好或已失效的安装记录补建.</summary>
+    /// <param name="rows">模型安装清单或缺少清单时的用户偏好. 独立 Config 文件仍由 Read 保留显式待应用项.</param>
+    /// <returns>保留原顺序的模型模板, 末尾补入可唯一识别且尚未列出的实际主题度量.</returns>
+    public TemplateMeasureDefinition[] ReadModel(TemplateMeasureDefinition[] rows)
+    {
+        var remaining = measures.Where(group => ThemeMeasureNames.IsThemeName(group.Key) && group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.OrdinalIgnoreCase);
+        List<TemplateMeasureDefinition> result = [];
+        foreach (var row in rows)
+        {
+            if (!ThemeMeasureNames.IsThemeName(row.Name)) result.Add(Project(row));
+            else if (remaining.Remove(row.Name, out var actual)) result.Add(ProjectTheme(actual));
+            // 元数据有同名歧义时不选择任一对象, 但保留原安装项, 避免后续保存将其当作用户主动移除.
+            else if (installed.ContainsKey(row.Name) && measures.Contains(row.Name)) result.Add(row);
+        }
+        foreach (var actual in remaining.Values) result.Add(ProjectTheme(actual));
+        return [.. result];
+    }
+
+    /// <summary>优先保留已安装的配置查值与隐藏项语义. 无安装记录时从实际对象投影, 不借用其他工程的值或大小写.</summary>
+    private TemplateMeasureDefinition ProjectTheme(MeasureInfo actual)
+    {
+        var row = installed.GetValueOrDefault(actual.Name) ?? new(actual.Name, "", "Uncategorized", !actual.IsHidden, "", "");
+        return Project(row with { Name = actual.Name });
+    }
 
     /// <summary>比较模型与上次安装的定义; 配置查值保持业务值, 手改的公式和元数据按实际对象回填.</summary>
     private TemplateMeasureDefinition Project(TemplateMeasureDefinition row)

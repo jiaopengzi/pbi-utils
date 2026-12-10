@@ -20,6 +20,8 @@ export function calendarEnvelopeAllowed(method: string, params: unknown, envelop
     if (envelopeBytes <= 65536) return true
     const input = object(params)
     if (!input) return false
+    if (method === "configuration.themeColors" && input.kind === "json" && typeof input.json === "string")
+        return input.json.length <= 524288 && envelopeBytes - bytes(input.json) <= 65536
     if (method === "udf.localImageSave" && typeof input.dataUrl === "string")
         return input.dataUrl.length <= 2796226 && envelopeBytes - bytes(input.dataUrl) <= 65536
     let calendar: unknown

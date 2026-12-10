@@ -8,6 +8,7 @@
 
 import type { Transport, HostDialogRequest, Methods } from "./client"
 import type { MockRequest } from "./mockRequest"
+import { mockThemeColors } from "@/features/scaffold/mockThemeColors"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
 import { ConfigurationMock, MockAuxiliaryCollision } from "./configurationMock"
 import { MockWorkspace } from "./mockWorkspace"
@@ -147,6 +148,11 @@ export class MockTransport implements Transport {
             return
         }
         try {
+            if (scaffoldRequest.method === "configuration.themeColors") {
+                const result = mockThemeColors(scaffoldRequest.params as Methods["configuration.themeColors"]["params"])
+                this.send({ protocolVersion: 1, id: scaffoldRequest.id, result })
+                return
+            }
             if (scaffoldRequest.method.startsWith("configuration.")) {
                 const result =
                     scaffoldRequest.method === "configuration.context"
