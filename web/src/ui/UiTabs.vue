@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 使用 Element Plus 默认尺寸的二级页签, 保留键盘导航、窄容器换行及在途切换保护.
+ * Description : 复用二级页签样式, 提供键盘导航、窄容器换行及在途切换保护.
 -->
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue"
