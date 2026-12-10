@@ -265,7 +265,7 @@ internal sealed partial class UdfCatalogSnapshotStore
         foreach (var package in packages)
             foreach (var dependency in package.Dependencies)
                 if (!identities.Contains(dependency.Id + "|" + dependency.Version)) throw new AppException("UDF_CATALOG_INCOMPLETE", "完整函数目录缺少声明的精确依赖, 已保留旧目录", 3);
-        if (Latest(packages, true).Sum(item => item.Functions.Count) > 8192) throw new AppException("UDF_CATALOG_LIMIT", "完整函数目录函数数量超出限制");
+        if (Latest(packages).Sum(item => item.Functions.Count) > 8192) throw new AppException("UDF_CATALOG_LIMIT", "完整函数目录函数数量超出限制");
     }
 
     /// <summary>索引也有独立身份和数量限制, 缺失函数摘要不能充当可用目录.</summary>
@@ -282,17 +282,17 @@ internal sealed partial class UdfCatalogSnapshotStore
                 || entry.Functions.Any(item => item is null || string.IsNullOrWhiteSpace(item.Name) || item.Name.Length > 512 || item.Description is null)
                 || entry.Functions.Select(item => item.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entry.Functions.Length) throw Invalid();
         }
-        if (LatestEntries(entries, true).Sum(item => item.Functions!.Length) > 8192) throw Invalid();
+        if (LatestEntries(entries).Sum(item => item.Functions!.Length) > 8192) throw Invalid();
     }
 
-    /// <summary>提供者完整查询采用最高可见版本; 浏览页优先稳定版并允许显式版本覆盖.</summary>
-    internal static UdfPackage[] Latest(IReadOnlyList<UdfPackage> packages, bool includePrerelease) => [.. packages
-        .Where(item => includePrerelease || !UdfValidation.IsPrerelease(item.Version)).GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+    /// <summary>校验快照函数容量时按每个包的最高版本计数, 包含预发行版本.</summary>
+    private static UdfPackage[] Latest(IReadOnlyList<UdfPackage> packages) => [.. packages
+        .GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
         .Select(group => group.OrderByDescending(item => Version.Parse(item.Version.Split('-', '+')[0])).ThenBy(item => UdfValidation.IsPrerelease(item.Version)).ThenByDescending(item => item.Version, StringComparer.Ordinal).First())];
 
-    /// <summary>轻量索引采用与既有包目录相同的版本排序.</summary>
-    internal static PackageFile[] LatestEntries(IReadOnlyList<PackageFile> entries, bool includePrerelease) => [.. entries
-        .Where(item => includePrerelease || !UdfValidation.IsPrerelease(item.Version)).GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+    /// <summary>轻量索引采用与完整快照相同的版本排序及容量计数规则.</summary>
+    private static PackageFile[] LatestEntries(IReadOnlyList<PackageFile> entries) => [.. entries
+        .GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
         .Select(group => group.OrderByDescending(item => Version.Parse(item.Version.Split('-', '+')[0])).ThenBy(item => UdfValidation.IsPrerelease(item.Version)).ThenByDescending(item => item.Version, StringComparer.Ordinal).First())];
 
     /// <summary>拒绝缺失/超限/链接文件, 不把损坏伪装成未初始化.</summary>
@@ -340,7 +340,7 @@ internal sealed partial class UdfCatalogSnapshotStore
         internal string? Revision { get; init; }
 
         /// <summary>返回当前目录统计及已核验的镜像来源状态.</summary>
-        internal UdfCatalogStatus Status => new(true, Baseline, RetrievedAt, Entries.Select(item => item.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count(), Entries.Count, LatestEntries(Entries, true).Sum(item => item.Functions!.Length), UsedMirror);
+        internal UdfCatalogStatus Status => new(true, Baseline, RetrievedAt, Entries.Select(item => item.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count(), Entries.Count, LatestEntries(Entries).Sum(item => item.Functions!.Length), UsedMirror);
         /// <summary>提交验证逐包检查取消, 不向外部返回部分集合.</summary>
         internal UdfPackage[] ReadAll(CancellationToken token)
         {

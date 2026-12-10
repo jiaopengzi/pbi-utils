@@ -17,6 +17,11 @@ export function isExactUdfVersion(value: string): boolean {
     return value.length <= 100 && value === value.trim() && exactVersion.test(value)
 }
 
+/** 判断宿主已核验的精确标签是否包含预发行标识, 忽略构建元数据中的连字符. */
+export function isPrereleaseUdfVersion(version: string): boolean {
+    return version.split("+", 1)[0]!.includes("-")
+}
+
 /** 比较宿主已核验的数字标识, 避免超过 JavaScript 安全整数时精度丢失.
  * @param first 第一个十进制数字标识.
  * @param second 第二个十进制数字标识.
@@ -76,5 +81,5 @@ export function sortUdfVersions(versions: readonly string[]): string[] {
  * @returns 最新稳定标签, 没有稳定版时返回空字符串.
  */
 export function latestStableUdfVersion(versions: string[]): string {
-    return sortUdfVersions(versions.filter((item) => !item.split("+")[0]!.includes("-")))[0] ?? ""
+    return sortUdfVersions(versions.filter((version) => !isPrereleaseUdfVersion(version)))[0] ?? ""
 }

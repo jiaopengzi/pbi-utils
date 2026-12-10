@@ -131,7 +131,7 @@ public sealed class UdfCleanupBridgeTests
         public async Task<UdfCatalogStatus> RefreshAsync(IProgress<UdfCatalogProgress>? progress, CancellationToken cancellationToken, Action? committing = null)
         { Entered.TrySetResult(); await Release.Task; throw failure; }
         public Task<UdfCatalogStatus> GetStatusAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

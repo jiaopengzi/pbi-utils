@@ -2805,9 +2805,6 @@
                 "maxLength": 256,
                 "type": "string"
               },
-              "includePrerelease": {
-                "type": "boolean"
-              },
               "packageId": {
                 "type": "string",
                 "minLength": 1,
@@ -2884,7 +2881,6 @@
                 "then": {
                   "properties": {
                     "query": false,
-                    "includePrerelease": false,
                     "packageId": false,
                     "version": false,
                     "offset": false,
@@ -2929,7 +2925,6 @@
                 "then": {
                   "properties": {
                     "query": false,
-                    "includePrerelease": false,
                     "version": false,
                     "offset": false,
                     "limit": false,
@@ -2955,7 +2950,6 @@
                 "then": {
                   "properties": {
                     "query": false,
-                    "includePrerelease": false,
                     "offset": false,
                     "limit": false,
                     "packageVersions": false,
@@ -2994,7 +2988,6 @@
                 "then": {
                   "properties": {
                     "query": false,
-                    "includePrerelease": false,
                     "offset": false,
                     "limit": false,
                     "packageVersions": false

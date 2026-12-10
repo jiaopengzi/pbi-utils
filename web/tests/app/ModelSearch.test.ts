@@ -45,9 +45,12 @@ it("表格搜索只筛选名称, 清空恢复列表且不重复查询模型", as
         const count = statisticsRequests.length
         const search = wrapper.get('input[aria-label="搜索表格"]')
         await search.setValue("  另一 张表 ")
+        expect(wrapper.findAll(".model-table-entry")).toHaveLength(2)
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.findAll(".table-name").map((item) => item.text())).toEqual(["另一张表"])
         expect(wrapper.findAll(".table-name mark").map((item) => item.text())).toEqual(["另一", "张表"])
         await search.setValue("no match")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.findAll(".model-table-entry")).toHaveLength(0)
         expect(wrapper.text()).toContain("没有匹配的表格")
         expect(wrapper.get('.table-list-head input[type="checkbox"]').attributes("disabled")).toBeDefined()
@@ -64,7 +67,9 @@ it("筛选全选只影响可见表, 输入框清除查询保留隐藏选择且�
     const { wrapper, cleanup } = await setupTables()
     try {
         await selectTable(wrapper, "销售")
-        await wrapper.get('input[aria-label="搜索表格"]').setValue("另一")
+        const search = wrapper.get('input[aria-label="搜索表格"]')
+        await search.setValue("另一")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.get(".table-search-summary").text()).toContain("已选 1 张, 其中 1 张未显示")
         await wrapper.get('.table-list-head input[type="checkbox"]').setValue(true)
         expect(wrapper.get(".table-search-summary").text()).toContain("已选 2 张, 其中 1 张未显示")
@@ -91,6 +96,7 @@ it("表格搜索保留同模型刷新状态, 新项目清空且操作锁限制�
     try {
         const search = wrapper.get('input[aria-label="搜索表格"]')
         await search.setValue("销售")
+        await search.trigger("keydown", { key: "Enter" })
         await wrapper.setProps({ project: { ...project, baselineId: "new-baseline" } })
         expect(wrapper.findAll(".model-table-entry")).toHaveLength(1)
         await wrapper.setProps({ locked: true })

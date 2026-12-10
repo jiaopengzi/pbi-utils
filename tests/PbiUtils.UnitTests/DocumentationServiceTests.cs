@@ -141,7 +141,7 @@ public sealed class DocumentationServiceTests
         Assert.Equal("VALIDATION_ERROR", error.Code);
     }
 
-    /// <summary>四个 HTML 正确编码并包含可访问的回顶图标, 只替换指定文件, 取消发生在提交前.</summary>
+    /// <summary>四个 HTML 正确编码并内嵌搜索和回顶图标, 只替换指定文件, 取消发生在提交前.</summary>
     [Fact]
     public async Task ExportProtectsExistingFilesAndEncodesContent()
     {
@@ -166,6 +166,7 @@ public sealed class DocumentationServiceTests
                 Assert.DoesNotContain("Permission is hereby granted", page);
                 Assert.Contains("""<link rel="icon" href="https://image.jiaopengzi.com/blog/uploads/2026/04/14/i-2-cf283074.ico" type="image/x-icon">""", page);
                 Assert.Matches("""<a\b[^>]*href="#top"[^>]*aria-label="返回顶部"[^>]*>\s*<svg\b[^>]*aria-hidden="true"[^>]*>""", page);
+                Assert.Matches("""<label for="search">查找函数</label>\s*<span class="search-field">\s*<svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?</svg>\s*<input\b[^>]*type="search"[^>]*id="search"[^>]*placeholder="函数名或简介"[^>]*>""", page);
             }
             Assert.Equal("keep", await File.ReadAllTextAsync(sibling));
             var html = await File.ReadAllTextAsync(existing);

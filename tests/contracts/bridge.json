@@ -539,7 +539,10 @@
     "params": {
       "action": "packages",
       "limit": 500,
-      "source": "daxlib"
+      "source": "daxlib",
+      "packageVersions": {
+        "Example.One": "1.0.0-beta"
+      }
     },
     "error": {
       "code": "UNSUPPORTED",

@@ -38,6 +38,7 @@ import {
 import { codeLanguage, normalizeLanguage } from "./codeLanguages"
 import { codeHighlighter } from "./codeTheme"
 import { editorPhrases } from "./editorPhrases"
+import { editorSearchInput, getEditorSearchInput } from "./editorSearch"
 import { detectSeparator, sourceText, editorText, replacement, patchedReplacement, boundedComposition } from "./editorText"
 import type { EditorTextPatch } from "./editorText"
 
@@ -215,6 +216,7 @@ function configureEditor() {
     pendingConfiguration = false
     const refreshSearch = configuredLocale !== locale.value && searchPanelOpen(view.state)
     const query = refreshSearch ? getSearchQuery(view.state) : undefined
+    const searchDraft = refreshSearch ? getEditorSearchInput(view)?.value : undefined
     const activeElement = view.root.activeElement as HTMLElement | null
     const activeName = view.dom.querySelector(".cm-search")?.contains(activeElement) ? activeElement?.getAttribute("name") : undefined
     const selection = activeElement instanceof HTMLInputElement ? [activeElement.selectionStart, activeElement.selectionEnd] : undefined
@@ -237,6 +239,11 @@ function configureEditor() {
     if (refreshSearch && query) {
         openSearchPanel(view)
         view.dispatch({ effects: setSearchQuery.of(query) })
+        const nextSearch = getEditorSearchInput(view)
+        if (nextSearch && searchDraft !== undefined && searchDraft !== query.search) {
+            nextSearch.value = searchDraft
+            nextSearch.dispatchEvent(new Event("input", { bubbles: true }))
+        }
         const nextActive = activeName ? view.dom.querySelector<HTMLElement>(`.cm-search [name="${activeName}"]`) : activeElement
         if (nextActive?.isConnected) {
             nextActive.focus()
@@ -330,6 +337,7 @@ onMounted(() => {
                 syntaxHighlighting(codeHighlighter),
                 highlightSelectionMatches(),
                 search({ top: true }),
+                editorSearchInput,
                 Prec.highest(EditorView.domEventHandlers({ keydown: submitKey })),
                 keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
                 EditorState.transactionFilter.of(filterEdit),

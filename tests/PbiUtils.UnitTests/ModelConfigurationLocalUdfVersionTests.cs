@@ -200,7 +200,7 @@ public sealed class ModelConfigurationLocalUdfVersionTests
     private sealed class NoPackages : IUdfPackageProvider
     {
         /// <inheritdoc />
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new InvalidOperationException();
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new InvalidOperationException();
         /// <inheritdoc />
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => throw new InvalidOperationException();
         /// <inheritdoc />

@@ -19,7 +19,7 @@ public static class ScaffoldCommands
         pbi-utils new plan --request <配置.json> --output <新目录> [--git] [--json]
         pbi-utils new create --request <配置.json> --output <新目录> --approve <digest> [--git] [--json]
         pbi-utils udf catalog status|refresh [--source <ID>] [--source-baseline <摘要>] [--json]
-        pbi-utils udf catalog search [--query <文本>] [--prerelease] [--json]
+        pbi-utils udf catalog search [--query <文本>] [--json]
         pbi-utils udf catalog show --package <ID> --version <版本> [--readme-images] [--json]
             DAXLib 包详情包含官方文档链接 officialDocumentationUrl.
             --readme-images 读取该包的 README 静态 PNG, 按需下载支持的缺失图片.

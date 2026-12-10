@@ -12,6 +12,7 @@ import { scrollToWorkspaceSection } from "@/ui/scrollToWorkspaceSection"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import UiIcon from "@/ui/UiIcon.vue"
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 import UdfSelectedPackages from "./UdfSelectedPackages.vue"
 import UdfLocalBrowser from "./UdfLocalBrowser.vue"
 import UdfRevalidationDialog from "./UdfRevalidationDialog.vue"
@@ -61,7 +62,8 @@ const cache = useUdfCache(state, requests, catalog.load)
 const bulk = browseOnly ? undefined : useUdfBulkImport(state, requests)
 const local = useLocalUdfLibrary(state, requests, catalog.commitSelection)
 const sourceActions = useUdfSources(state, requests, local.listLocal, cache.load)
-const { source, sources, busy, locked, error, query, catalogStatus } = state
+const { source, sources, busy, locked, error, query, searching, uncertain, catalogStatus } = state
+const searchPlaceholder = computed(() => t(source.value === "local" ? "scaffold.functionNameSearch" : "scaffold.packageSearch"))
 const browseSection = ref<HTMLElement>()
 const selectedSection = ref<HTMLElement>()
 // 已初始化的目录不受当前搜索结果影响; 本地条目可独立于远端目录浏览.
@@ -174,8 +176,21 @@ if (browseOnly) {
                 <el-button :disabled="busy" @click="cache.verify">{{ t("scaffold.verifyCatalog") }}</el-button>
             </section>
         </section>
-        <section v-if="canBrowse" ref="browseSection" tabindex="-1" class="udf-browse-section" :aria-label="t('scaffold.browseFunctions')">
-            <h3>{{ t("scaffold.browseFunctions") }}</h3>
+        <section v-if="canBrowse" ref="browseSection" tabindex="-1" class="udf-browse-section" :aria-label="t('scaffold.searchFunctions')">
+            <h3>{{ t("scaffold.searchFunctions") }}</h3>
+            <div class="scaffold-toolbar udf-search">
+                <UiSearchInput
+                    :model-value="query"
+                    :reset-key="state.searchReset.value"
+                    :class="{ 'operation-lock': operationLocked || busy }"
+                    :disabled="(locked && !searching) || uncertain"
+                    :aria-label="searchPlaceholder"
+                    :placeholder="searchPlaceholder"
+                    clearable
+                    @draft="catalog.updateSearchDraft"
+                    @update:model-value="catalog.applySearch"
+                />
+            </div>
             <template v-if="source !== 'local'">
                 <UdfCatalogBrowser
                     :state="state"
@@ -187,18 +202,6 @@ if (browseOnly) {
                 />
             </template>
             <template v-else>
-                <div class="scaffold-toolbar udf-search">
-                    <el-input
-                        v-model="query"
-                        :disabled="locked"
-                        :aria-label="t('scaffold.functionNameSearch')"
-                        :placeholder="t('scaffold.functionNameSearch')"
-                        clearable
-                        @keydown.enter.prevent="catalog.search"
-                        @compositionstart="catalog.compositionStart"
-                        @compositionend="catalog.compositionEnd"
-                    />
-                </div>
                 <section class="udf-browser" :aria-label="t('scaffold.local')">
                     <header class="udf-list-heading">
                         <h4>{{ t("scaffold.local") }}</h4>

@@ -27,17 +27,16 @@ public sealed class UdfFunctionBridgeTests
         {
             action = "packages",
             query = "oef",
-            includePrerelease = true,
             limit = 500,
             offset = 50,
-            packageVersions = new Dictionary<string, string> { ["Example.One"] = "1.0.0" },
+            packageVersions = new Dictionary<string, string> { ["Example.One"] = "1.0.0-beta" },
             catalogBaseline = Catalog.Baseline
         }), default), JsonSerializerOptions.Web);
 
         Assert.Equal("Example.One", result.GetProperty("packagePage").GetProperty("items")[0].GetProperty("id").GetString());
         Assert.Equal(500, provider.Query!.Limit);
         Assert.Equal(50, provider.Query.Offset);
-        Assert.Equal("1.0.0", provider.Query.PackageVersions!["Example.One"]);
+        Assert.Equal("1.0.0-beta", provider.Query.PackageVersions!["Example.One"]);
         Assert.Equal(Catalog.Baseline, provider.ExpectedBaseline);
         await bridge.ReadAsync(Input(new { action = "packages", limit = 1 }), default);
         Assert.Equal(1, provider.Query.Limit);
@@ -52,7 +51,8 @@ public sealed class UdfFunctionBridgeTests
     [InlineData("{\"action\":\"packages\",\"offset\":1025}")]
     [InlineData("{\"action\":\"function\",\"packageId\":\"Example.One\",\"version\":\"1.0.0\",\"functionName\":\"Name\\nControl\"}")]
     [InlineData("{\"action\":\"packages\",\"limit\":1.5}")]
-    [InlineData("{\"action\":\"packages\",\"includePrerelease\":\"true\"}")]
+    [InlineData("{\"action\":\"packages\",\"includePrerelease\":true}")]
+    [InlineData("{\"action\":\"search\",\"includePrerelease\":true}")]
     [InlineData("{\"action\":\"packages\",\"packageVersions\":null}")]
     [InlineData("{\"action\":\"packages\",\"packageVersions\":{\"Example.One\":\"1.0.0\",\"example.one\":\"2.0.0\"}}")]
     [InlineData("{\"action\":\"packages\",\"version\":\"1.0.0\"}")]
@@ -98,7 +98,7 @@ public sealed class UdfFunctionBridgeTests
         public Task<UdfCatalogStatus> GetStatusAsync(CancellationToken cancellationToken) { StatusReads++; return Task.FromResult(Status); }
         public Task<UdfCatalogStatus> RefreshAsync(IProgress<UdfCatalogProgress>? progress, CancellationToken cancellationToken, Action? committing = null) { Refreshes++; return Task.FromResult(Status); }
         public Task<UdfCatalogIcon> GetIconAsync(string packageId, string version, string iconKey, string? expectedBaseline, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

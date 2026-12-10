@@ -10,14 +10,14 @@ import { useI18n } from "@/composables/i18n/useI18n"
 const { t } = useI18n()
 import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
-import type { InputInstance } from "element-plus"
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 const props = defineProps<{ disabled: boolean }>()
 const emit = defineEmits<{ select: [page: string, tab: string] }>()
 const visible = ref(false)
 const activeIndex = ref(0)
 const query = ref("")
-const input = ref<InputInstance>()
+const input = ref<InstanceType<typeof UiSearchInput>>()
 const resultList = ref<HTMLElement>()
 const catalog = computed(() => [
     ["connections", "", t("app.connections"), t("app.connectionsDesc"), "plug"],
@@ -39,9 +39,7 @@ const catalog = computed(() => [
     ["system", "data", t("dataReset.title"), t("dataReset.searchDescription"), "settings"],
 ])
 const results = computed(() => catalog.value.filter((c) => `${c[2]} ${c[3]}`.toLowerCase().includes(query.value.trim().toLowerCase())))
-watch([query, () => catalog.value], () => {
-    activeIndex.value = 0
-})
+watch([query, () => catalog.value], () => (activeIndex.value = 0), { flush: "sync" })
 /** 打开组件模态框, 聚焦搜索框, Escape 关闭后返回触发按钮. */
 async function open() {
     if (props.disabled) return
@@ -86,13 +84,14 @@ onUnmounted(() => window.removeEventListener("keydown", keydown))
         ><UiIcon name="search" /><span class="nav-label">{{ t("app.search") }}</span><kbd>/</kbd></el-button
     >
     <UiDialog v-model="visible" :title="t('app.search')" @opened="input?.focus()">
-        <el-input
+        <UiSearchInput
+            v-if="visible"
             ref="input"
             v-model="query"
             clearable
             :aria-label="t('app.searchQuery')"
             :placeholder="t('app.searchPlaceholder')"
-            @keydown.enter.prevent="results[activeIndex] && choose(results[activeIndex]!)"
+            @enter="results[activeIndex] && choose(results[activeIndex]!)"
             @keydown.down.prevent="moveResult(1)"
             @keydown.up.prevent="moveResult(-1)"
         />

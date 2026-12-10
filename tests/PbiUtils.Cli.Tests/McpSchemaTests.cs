@@ -103,8 +103,9 @@ public sealed class McpSchemaTests : IDisposable
     {
         var original = McpDesktopCatalog.All.Single(operation => operation.Method == "scaffold.updateDraft").InputSchema.GetRawText();
         await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance);
-        var udf = runtime.Tools.Single(tool => tool.Name == "desktop_udf_catalog").InputSchema;
-        var forbidden = udf.GetProperty("properties").GetProperty("parameters").GetProperty("allOf")[0].GetProperty("then").GetProperty("properties").GetProperty("query");
+        var udf = runtime.Tools.Single(tool => tool.Name == "desktop_udf_catalog").InputSchema.GetProperty("properties").GetProperty("parameters");
+        Assert.False(udf.GetProperty("properties").TryGetProperty("includePrerelease", out _));
+        var forbidden = udf.GetProperty("allOf")[0].GetProperty("then").GetProperty("properties").GetProperty("query");
         Assert.Equal(JsonValueKind.Object, forbidden.ValueKind);
         Assert.Empty(forbidden.GetProperty("not").EnumerateObject());
         var draft = runtime.Tools.Single(tool => tool.Name == "desktop_scaffold_updateDraft").InputSchema;

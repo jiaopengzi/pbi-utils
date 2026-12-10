@@ -5,7 +5,7 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 验证度量值格式和文件夹下拉的真实键盘选择、自定义输入、双语及批量锁定守卫.
  */
-import { afterEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { reactive } from "vue"
 import { ElAutocomplete, ElCheckboxGroup } from "element-plus"
@@ -13,7 +13,11 @@ import type { MeasureChange } from "@/bridge/client"
 import MeasureFields from "@/app/MeasureFields.vue"
 import { setLocale } from "@/i18n"
 
-afterEach(() => setLocale("zh-cn"))
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }))
+afterEach(() => {
+    vi.useRealTimers()
+    setLocale("zh-cn")
+})
 
 it.each([
     ["zh-cn", "格式字符串", "货币 (区域设置)", "中日期 (同长日期)", "真/假"],
@@ -26,14 +30,15 @@ it.each([
         await input.setValue(currencyLabel)
         await input.trigger("focus")
         await input.trigger("input")
-        await flushPromises()
+        expect(suggestions(label)).toHaveLength(0)
+        await vi.advanceTimersByTimeAsync(250)
         const currency = suggestions(label).find((option) => option.text().includes(currencyLabel))!
         expect(currency).toBeDefined()
         await currency.trigger("click")
         expect(fields.formatString).toBe("Currency")
         await input.trigger("blur")
         await input.trigger("focus")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         expect(suggestions(label).some((option) => option.text().includes(booleanLabel))).toBe(true)
         await suggestions(label)
             .find((option) => option.text().includes(mediumDateLabel))!
@@ -78,7 +83,7 @@ it("格式聚焦列出常用预设, 键盘选择整数且常规写入空串, 不
     try {
         const input = wrapper.get('input[aria-label="格式字符串"]')
         await input.trigger("focus")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         const options = suggestions("格式字符串")
         for (const expected of ["常规", "#,##0", "0.00", "yyyy-mm-dd", "0.00E+00", "hh:nn:ss", "True/False"]) {
             expect(options.some((option) => option.text().includes(expected))).toBe(true)
@@ -91,7 +96,7 @@ it("格式聚焦列出常用预设, 键盘选择整数且常规写入空串, 不
         await input.trigger("blur")
         await flushPromises()
         await input.trigger("focus")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         await suggestions("格式字符串")
             .find((option) => option.text() === "常规")!
             .trigger("click")
@@ -115,7 +120,7 @@ it("任意自定义格式与多文件夹路径无需确认即进入草稿, 输�
         expect(format.attributes("maxlength")).toBe("2000")
         expect(folder.attributes("maxlength")).toBe("2000")
         await folder.setValue("收入")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         expect(suggestions("显示文件夹").map((option) => option.text())).toEqual(["财务\\收入", "经营\\收入"])
         await folder.trigger("keydown", { key: "Escape", code: "Escape" })
         expect(fields.displayFolder).toBe("收入")
@@ -129,7 +134,7 @@ it("现有文件夹下拉含去重祖先与多位置, 可选择后清空, 模型
     try {
         const folder = wrapper.get('input[aria-label="显示文件夹"]')
         await folder.trigger("focus")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         expect(new Set(suggestions("显示文件夹").map((option) => option.text()))).toEqual(new Set(["财务", "财务\\收入", "财务\\成本", "经营", "经营\\收入"]))
         await suggestions("显示文件夹")
             .find((option) => option.text() === "财务\\成本")!
@@ -144,7 +149,7 @@ it("现有文件夹下拉含去重祖先与多位置, 可选择后清空, 模型
         await folder.trigger("blur")
         await flushPromises()
         await folder.trigger("focus")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         expect(suggestions("显示文件夹").map((option) => option.text())).toEqual(["更新", "更新\\目录"])
     } finally {
         wrapper.unmount()
@@ -156,7 +161,7 @@ it("切语言更新打开的预设标签和占位, 保留输入节点及自定�
     try {
         const input = wrapper.get('input[aria-label="格式字符串"]')
         await input.trigger("focus")
-        await flushPromises()
+        await vi.advanceTimersByTimeAsync(250)
         setLocale("en-us")
         await flushPromises()
         expect(wrapper.get('input[aria-label="Format string"]').element).toBe(input.element)

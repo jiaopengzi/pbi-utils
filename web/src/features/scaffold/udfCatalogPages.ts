@@ -10,14 +10,12 @@ import type { ScaffoldMethods, UdfPackageSummary } from "./contracts"
 /** 读取完整本地摘要, 不受界面搜索文本影响; 任一页失败不返回部分结果.
  * @param request 当前逻辑操作的串行桥接请求.
  * @param origin 来源身份、配置和已核验的目录基线见证.
- * @param includePrerelease 是否包含仅预发行库.
  * @param invalid 本地化的无效目录错误工厂.
  * @returns 在同一基线下核验分页元数据后合并的完整摘要; 缺失或不一致时抛出 invalid 错误.
  */
 export async function readUdfCatalogPages(
     request: UdfRequest,
     origin: { source: string; sourceBaseline?: string | null; catalogBaseline?: string | null },
-    includePrerelease: boolean,
     invalid: () => Error,
 ): Promise<ScaffoldMethods["udf.catalog"]["result"]> {
     const packages: UdfPackageSummary[] = [],
@@ -26,7 +24,7 @@ export async function readUdfCatalogPages(
         baseline = origin.catalogBaseline
     /** 每页均绑定同一目录见证, 下一 offset 必须精确对应已取得的摘要数. */
     async function readPage(offset: number): Promise<ScaffoldMethods["udf.catalog"]["result"]> {
-        const page = await request("udf.catalog", { action: "search", ...origin, catalogBaseline: baseline, query: "", includePrerelease, offset, limit: 100 })
+        const page = await request("udf.catalog", { action: "search", ...origin, catalogBaseline: baseline, query: "", offset, limit: 100 })
         if (!page.packages || packages.length + page.packages.length > 1024) throw invalid()
         if (page.status) {
             if (baseline && baseline !== page.status.baseline) throw invalid()

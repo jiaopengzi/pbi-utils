@@ -697,7 +697,7 @@ public sealed class ModelConfigurationTests : IDisposable
     private sealed class VersionPackages : IUdfPackageProvider
     {
         internal string Latest { get; set; } = "1.0.0";
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([Latest]);
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => Task.FromResult(new UdfPackage(packageId, version, new string('a', 64), "fixture", "fixture",
             new Dictionary<string, string> { ["LICENSE.txt"] = "License-" + packageId }, packageId == "PkgB" ? [new("PkgA", "1.0.0")] : [], packageId == "PkgA"
@@ -707,7 +707,7 @@ public sealed class ModelConfigurationTests : IDisposable
 
     private sealed class CollisionPackages : IUdfPackageProvider
     {
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["1.0.0"]);
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => Task.FromResult(new UdfPackage(packageId, version, new string('a', 64), "fixture", "fixture",
             new Dictionary<string, string> { ["LICENSE.txt"] = "License-" + packageId }, [], packageId == "PkgA"
@@ -719,7 +719,7 @@ public sealed class ModelConfigurationTests : IDisposable
     {
         internal int VersionRequests { get; private set; }
         internal bool Changed { get; set; }
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) { VersionRequests++; return Task.FromResult<IReadOnlyList<string>>(["1.0.0"]); }
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => Task.FromResult(new UdfPackage(packageId, version,
             new string(Changed ? 'b' : 'a', 64), "fixture", "fixture", new Dictionary<string, string> { ["LICENSE.txt"] = "License-" + packageId }, [],

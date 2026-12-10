@@ -55,7 +55,7 @@ internal sealed record SampleClearInput(string Output, bool Confirm = false);
 /// <summary>已登记 UDF 来源身份及其当前基线.</summary>
 internal sealed record UdfSourceInput(string Source = "daxlib", string? SourceBaseline = null);
 /// <summary>本地完整目录搜索参数, 不触发网络.</summary>
-internal sealed record UdfSearchInput(string Query = "", bool IncludePrerelease = false, string Source = "daxlib", string? SourceBaseline = null);
+internal sealed record UdfSearchInput(string Query = "", string Source = "daxlib", string? SourceBaseline = null);
 /// <summary>固定 UDF 包身份与来源.</summary>
 internal sealed record UdfPackageInput(string PackageId, string Source = "daxlib", string? SourceBaseline = null);
 /// <summary>固定 UDF 包版本与来源, 不解析隐含 latest.</summary>

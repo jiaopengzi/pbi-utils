@@ -30,7 +30,7 @@ const valid = computed(() => (tagPickerValue.value === "latest" ? !!stable.value
 <template>
     <UiDialog v-model="tagPickerOpen" :title="t('scaffold.packageTag', { name: tagPickerId })" :busy="busy" class="udf-tag-dialog">
         <p v-if="!browseOnly">{{ t("scaffold.tagHint") }}</p>
-        <el-select v-model="tagPickerValue" :disabled="busy" :aria-label="t('scaffold.selectedVersion')" :placeholder="t('scaffold.choosePrereleaseTag')">
+        <el-select v-model="tagPickerValue" :disabled="busy" :aria-label="t('scaffold.selectedVersion')" :placeholder="t('scaffold.chooseVersion')">
             <el-option v-if="stable" value="latest" :label="`${t('scaffold.latestTag')} · ${stable}`" />
             <el-option v-for="tag in options" :key="tag" :value="tag" :label="tag" />
         </el-select>

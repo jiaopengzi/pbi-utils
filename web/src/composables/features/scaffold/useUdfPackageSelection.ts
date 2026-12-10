@@ -7,7 +7,7 @@
  */
 import { nextTick, onBeforeUnmount, watch } from "vue"
 import type { UdfCatalogPackage, UdfPackage, UdfSelection } from "@/features/scaffold/contracts"
-import { latestStableUdfVersion } from "@/features/scaffold/udfVersions"
+import { isPrereleaseUdfVersion, latestStableUdfVersion } from "@/features/scaffold/udfVersions"
 import { validateUdfSelections } from "@/features/scaffold/udfSelectionValidation"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfState } from "./useUdfState"
@@ -89,13 +89,15 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         }
         state.packageTags.value =
             tag === "latest" ? Object.fromEntries(Object.entries(previousTags).filter(([key]) => key !== id)) : { ...previousTags, [id]: result.pkg.version }
-        // 精确选择预发行 tag 同时要求可见, 声明依赖按固定版本自动解析.
-        if (result.pkg.version.split("+")[0]!.includes("-")) state.prerelease.value = true
         if (detail && state.detailOpen.value && state.detail.value === detail && (detail.version !== result.pkg.version || detail.hash !== result.pkg.hash))
             showPackage(result.pkg)
         state.tagPickerOpen.value = false
         state.page.value = 1
         await load()
+    }
+    /** 预发行可浏览; 加入草稿前须明确固定对应的精确标签. */
+    function needsExactTag(item: UdfCatalogPackage): boolean {
+        return isPrereleaseUdfVersion(item.version) && state.packageTags.value[item.id] !== item.version
     }
     /** 卡片选中与本页全选均读取整包, 统一版本、依赖及预算核验后一次合并. */
     async function selectPackages(items: UdfCatalogPackage[]): Promise<void> {
@@ -103,8 +105,7 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         const result = await requests.run(async (request) => {
             const next = state.model.value.map((item) => ({ ...item, functions: [...item.functions] }))
             for (const item of items) {
-                if (item.version.split("+")[0]!.includes("-") && state.packageTags.value[item.id] !== item.version)
-                    throw new Error(t("scaffold.choosePrereleaseTag"))
+                if (needsExactTag(item)) throw new Error(t("scaffold.choosePrereleaseTag"))
                 const index = next.findIndex((entry) => entry.source === ctx.origin.source && entry.packageId === item.id),
                     existing = next[index]
                 if (
@@ -144,8 +145,9 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
     }
     /** 当前显示页以完整包加入, 搜索/分页隐藏的其他来源和包选择保持不变. */
     async function selectPage(): Promise<void> {
-        if (state.browseOnly || state.locked.value || state.uncertain.value || !state.packageItems.value.length) return
-        await selectPackages(state.packageItems.value)
+        if (state.browseOnly || state.locked.value || state.uncertain.value) return
+        const selectable = state.packageItems.value.filter((item) => !needsExactTag(item))
+        if (selectable.length) await selectPackages(selectable)
     }
     let pictureRequestId: string | undefined
     /** 关闭详情时取消当前包的图片读取. 迟到回执也无法写入别的详情. */
@@ -220,5 +222,5 @@ export function useUdfPackageSelection(state: UdfState, requests: UdfRequests, l
         })
         return ctx.current() && state.detailOpen.value && state.detail.value === pkg ? script : undefined
     }
-    return { commitSelection, changeTag, selectPackage, selectPage, openPackage, readInstallTmdl }
+    return { commitSelection, changeTag, selectPackage, selectPage, needsExactTag, openPackage, readInstallTmdl }
 }

@@ -92,7 +92,7 @@ public sealed class UdfPrereleaseResolutionTests
     private sealed class Packages(params UdfPackage[] values) : IUdfPackageProvider
     {
         /// <summary>本组测试不触发目录搜索.</summary>
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new NotSupportedException();
         /// <summary>返回测试包版本, 取消不会被受控数据吞掉.</summary>
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken)
         {

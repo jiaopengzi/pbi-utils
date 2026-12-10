@@ -31,9 +31,9 @@ public sealed partial class McpBusinessRuntime
                 deadline.CancelAfter(TimeSpan.FromMinutes(10));
                 return await (await CatalogAsync(input.Source, input.SourceBaseline, deadline.Token)).RefreshAsync(null, deadline.Token, CommitLocalWrite);
             }, openWorld: true);
-        Register<UdfSearchInput>("udf_catalog_search", "Search the local catalog by function name, description, DAX expression and package metadata, in priority order. Use udf_catalog_refresh for initial setup.", false,
-            async (input, token) => new { packages = await (await scaffold.Sources.GetProviderAsync(input.Source, input.SourceBaseline, token)).SearchAsync(input.Query, input.IncludePrerelease, token) });
-        Register<UdfPackageInput>("udf_catalog_versions", "List exact versions available for one package in the local catalog.", false,
+        Register<UdfSearchInput>("udf_catalog_search", "Search the local catalog by function name, description, DAX expression and package metadata, in priority order. Each package uses its newest stable version or its newest available version if there is no stable version. Use udf_catalog_refresh for initial setup.", false,
+            async (input, token) => new { packages = await (await scaffold.Sources.GetProviderAsync(input.Source, input.SourceBaseline, token)).SearchAsync(input.Query, token) });
+        Register<UdfPackageInput>("udf_catalog_versions", "List all exact versions available for one package in the local catalog, including prereleases.", false,
             async (input, token) => new { versions = await (await scaffold.Sources.GetProviderAsync(input.Source, input.SourceBaseline, token)).GetVersionsAsync(input.PackageId, token) });
         Register<UdfVersionInput>("udf_catalog_show", "Read an exact cached package with its Power BI installation TMDL, functions, dependencies and licenses. DAXLib packages include officialDocumentationUrl. Set includeReadmeImages to load PNG images for this package. Missing supported images may be downloaded.", false,
             async (input, token) =>

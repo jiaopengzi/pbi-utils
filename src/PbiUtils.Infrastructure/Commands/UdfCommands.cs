@@ -32,7 +32,7 @@ internal static class UdfCommands
                 "show" => ["--package", "--version", "--source", "--source-baseline"],
                 _ => ["--source", "--source-baseline"]
             };
-            var options = CommandInput.Options(args, 3, catalogOptions, action switch { "search" => ["--prerelease"], "show" => ["--readme-images"], _ => [] });
+            var options = CommandInput.Options(args, 3, catalogOptions, action == "show" ? ["--readme-images"] : []);
             using var sources = new UdfSourceProvider(userRoot, logger: logs.CreateLogger<UdfSourceProvider>());
             var source = options.GetValueOrDefault("--source") ?? "daxlib";
             var provider = await sources.GetProviderAsync(source, options.GetValueOrDefault("--source-baseline"), token);
@@ -44,7 +44,7 @@ internal static class UdfCommands
                 deadline.CancelAfter(TimeSpan.FromMinutes(10));
                 return await catalog.RefreshAsync(null, deadline.Token, committing);
             }
-            if (action == "search") return new { packages = await provider.SearchAsync(options.GetValueOrDefault("--query") ?? "", options.ContainsKey("--prerelease"), token) };
+            if (action == "search") return new { packages = await provider.SearchAsync(options.GetValueOrDefault("--query") ?? "", token) };
             var package = await provider.GetAsync(CommandInput.Required(options, "--package"), CommandInput.Required(options, "--version"), token);
             return new { package = await provider.WithDocumentationAsync(package, source, options.ContainsKey("--readme-images"), token) };
         }

@@ -453,7 +453,7 @@ public sealed class DesktopUdfConfigurationTests
     private sealed class Packages : IUdfPackageProvider
     {
         /// <summary>本用例没有目录搜索; 返回空目录.</summary>
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
         /// <summary>返回本夹具唯一可冻结版本.</summary>
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken)

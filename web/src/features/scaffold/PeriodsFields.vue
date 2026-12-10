@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
+import UiSearchSelect from "@/ui/UiSearchSelect.vue"
 import { generatedPeriodNameKeys, ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
 import ScaffoldField from "./ScaffoldField.vue"
 import { calendarColumnOutputName, calendarDateColumn, selectedCalendarFields } from "./calendarFields"
@@ -134,34 +135,32 @@ function groupLabel(group: string): string {
         <div class="scaffold-grid scaffold-period-grid">
             <ScaffoldField field="periodDateTable"
                 >{{ t("scaffold.dateTable")
-                }}<el-select
+                }}<UiSearchSelect
                     v-model="periods.dateTable"
                     :placeholder="t('scaffold.dateRolePlaceholder')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
-                    filterable
                     @change="periods.dateColumn = ''"
-                    ><el-option v-for="name in dateTables" :key="name" :value="name"><UiSelectOptionLabel :text="name" /></el-option></el-select
+                    ><el-option v-for="name in dateTables" :key="name" :value="name"><UiSelectOptionLabel :text="name" /></el-option></UiSearchSelect
             ></ScaffoldField>
             <ScaffoldField field="periodDateColumn"
                 >{{ t("scaffold.dateColumn")
-                }}<el-select
+                }}<UiSearchSelect
                     v-model="periods.dateColumn"
                     :placeholder="t('model.dateColumnRequired')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
-                    filterable
-                    ><el-option v-for="name in dateColumns" :key="name" :value="name"><UiSelectOptionLabel :text="name" /></el-option></el-select
+                    ><el-option v-for="name in dateColumns" :key="name" :value="name"><UiSelectOptionLabel :text="name" /></el-option></UiSearchSelect
             ></ScaffoldField>
             <ScaffoldField field="periodMeasureTable"
                 >{{ t("scaffold.measureTable")
-                }}<el-select
+                }}<UiSearchSelect
                     v-model="periods.measureTable"
                     :placeholder="t('model.outputRequired')"
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
-                    filterable
-                    ><el-option v-for="table in tables" :key="table.name" :value="table.name"><UiSelectOptionLabel :text="table.name" /></el-option></el-select
+                    ><el-option v-for="table in tables" :key="table.name" :value="table.name"
+                        ><UiSelectOptionLabel :text="table.name" /></el-option></UiSearchSelect
             ></ScaffoldField>
             <ScaffoldField field="periodFolder"
                 >{{ t("scaffold.folder")
@@ -198,7 +197,7 @@ function groupLabel(group: string): string {
             <!-- 普通容器不把标题和留白的点击转发给第一个已选标签的移除按钮. -->
             <ScaffoldField field="periodBaseMeasures" tag="div" class="scaffold-period-bases">
                 <span>{{ t("scaffold.baseMeasures") }}</span>
-                <el-select
+                <UiSearchSelect
                     :model-value="periods.baseMeasures"
                     @update:model-value="changeBaseMeasures"
                     :aria-label="t('scaffold.baseMeasures')"
@@ -206,7 +205,6 @@ function groupLabel(group: string): string {
                     :class="{ 'operation-lock': disabled && periodsEnabled }"
                     :disabled="disabled || !periodsEnabled"
                     multiple
-                    filterable
                     fit-input-width
                     collapse-tags
                     collapse-tags-tooltip
@@ -229,7 +227,7 @@ function groupLabel(group: string): string {
                             </el-tag>
                         </span>
                     </el-option>
-                </el-select></ScaffoldField
+                </UiSearchSelect></ScaffoldField
             >
         </div>
         <ScaffoldField field="periodTemplates" tag="div" error-first>

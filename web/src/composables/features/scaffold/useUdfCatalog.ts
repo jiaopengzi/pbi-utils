@@ -5,11 +5,12 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 按页读取轻量包摘要, 按需详情和逐库精确tag选择, 保留跨页草稿.
  */
-import { computed, onBeforeUnmount, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, watch } from "vue"
 import type { UdfRequests } from "./useUdfRequests"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfState } from "./useUdfState"
 import { readUdfPackagePage } from "@/features/scaffold/udfPackagePages"
+import { isPrereleaseUdfVersion } from "@/features/scaffold/udfVersions"
 import { useUdfPackageSelection } from "./useUdfPackageSelection"
 /** 缓存图标只生成一个本地对象URL, 切代/来源或卸载立即回收, 行内不重复base64正文. */
 function releaseIcons(values: Record<string, string | null>, keep: Record<string, string | null> = {}): void {
@@ -23,32 +24,25 @@ function selectionFields(_row: number): string[] {
 export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
     const { t } = useI18n()
     const totalSelected = computed(() => state.model.value.reduce((total, item) => total + item.functions.length, 0))
-    let queryTimer: ReturnType<typeof setTimeout> | undefined
-    let composing = false,
-        searchPending = false,
-        loadingQuery = ""
+    let searchPending = false
+    let draftQuery = ""
     watch(state.icons, (next, previous) => releaseIcons(previous, next), { flush: "sync" })
-    /** 获取当前显示页, 只补足受传输字节预算限制的短页, 不枚举其余包或正文. */
-    async function load(): Promise<boolean> {
+    /** 获取当前显示页; 输入触发的读取还须匹配最新的输入草稿. */
+    async function load(searching = false): Promise<boolean> {
         // 未确认提交允许只读核验当前缓存; 搜索和选择动作仍由各自 guard 拒绝.
         if (!state.currentSource.value || state.source.value === "local") return false
         const source = state.source.value,
             origin = { ...state.catalogReadOrigin.value },
             requestedPage = state.page.value,
-            requestedQuery = state.query.value,
-            requestedPrerelease = state.prerelease.value
-        state.searchQuery.value = requestedQuery
+            requestedQuery = state.query.value
         // 当前页须由这次读取确认. 失败时侧栏重开可重读, 不复用上一查询或分页的结果.
         state.searched.value = false
-        const packageVersions = Object.fromEntries(
-            Object.entries(state.packageTags.value).filter(([, version]) => requestedPrerelease || !version.split("+")[0]!.includes("-")),
-        )
+        const packageVersions = { ...state.packageTags.value }
         for (const selection of state.model.value)
             if (selection.source === source) {
                 if (
                     selection.catalogBaseline === state.catalogStatus.value?.baseline &&
                     selection.version &&
-                    (requestedPrerelease || !selection.version.split("+")[0]!.includes("-")) &&
                     state.tagOptions.value[selection.packageId]?.includes(selection.version) &&
                     !packageVersions[selection.packageId]
                 )
@@ -61,7 +55,6 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
                     origin,
                     {
                         query: requestedQuery,
-                        includePrerelease: requestedPrerelease,
                         offset: (requestedPage - 1) * state.pageSize.value,
                         limit: state.pageSize.value,
                         packageVersions,
@@ -76,7 +69,6 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
                         selection.source !== source ||
                         selection.catalogBaseline !== page.status.baseline ||
                         !selection.version ||
-                        (!requestedPrerelease && selection.version.split("+")[0]!.includes("-")) ||
                         packageVersions[selection.packageId]
                     )
                         continue
@@ -103,7 +95,6 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
                         { ...origin, catalogBaseline: page.status.baseline },
                         {
                             query: requestedQuery,
-                            includePrerelease: requestedPrerelease,
                             offset: (requestedPage - 1) * state.pageSize.value,
                             limit: state.pageSize.value,
                             packageVersions,
@@ -132,7 +123,12 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
             true,
             ["UDF_CATALOG_UNINITIALIZED", "UDF_CATALOG_UPDATE_REQUIRED"],
         )
-        if (state.lifecycle.disposed || source !== state.source.value || requestedQuery !== state.query.value || requestedPrerelease !== state.prerelease.value)
+        if (
+            state.lifecycle.disposed ||
+            source !== state.source.value ||
+            requestedQuery !== state.query.value ||
+            (searching && (requestedQuery !== draftQuery || state.disabled()))
+        )
             return false
         if (!result && ["UDF_CATALOG_UNINITIALIZED", "UDF_CATALOG_UPDATE_REQUIRED"].includes(state.lastErrorCode.value)) {
             const empty = { initialized: false, baseline: null, retrievedAt: null, packageCount: 0, versionCount: 0, functionCount: 0 }
@@ -140,6 +136,7 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
             state.statuses.value = { ...state.statuses.value, [source]: empty }
             state.packageItems.value = []
             state.total.value = 0
+            state.searchQuery.value = requestedQuery
             return true
         }
         if (
@@ -168,31 +165,42 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         state.icons.value = { ...state.icons.value, ...iconUrls }
         state.catalogCache.value = true
         state.catalogRetrievedAt.value = result.page.status.retrievedAt
+        state.searchQuery.value = requestedQuery
         state.searched.value = true
         return true
     }
-    /** 搜索排空前继续接收输入; 无远端目录时只过滤已读取的本地函数. */
+    /** 搜索读取等待现有操作排空; 无远端目录时只过滤已读取的本地函数. */
     async function search(): Promise<void> {
-        if (composing || state.lifecycle.disposed || state.uncertain.value) return
-        if (state.busy.value) {
-            searchPending = !state.searching.value || state.query.value !== loadingQuery
+        if (state.lifecycle.disposed || state.uncertain.value || state.disabled() || state.query.value !== draftQuery) return
+        if (state.busy.value || state.searching.value) {
+            searchPending = true
             return
         }
-        if (state.disabled()) return
-        if (queryTimer) clearTimeout(queryTimer)
-        queryTimer = undefined
         searchPending = false
+        if (state.searched.value && state.searchQuery.value === state.query.value) return
         state.page.value = 1
-        state.searchQuery.value = state.query.value
-        if (state.source.value === "local" || !state.catalogStatus.value?.initialized) return
-        loadingQuery = state.query.value
+        if (state.source.value === "local" || !state.catalogStatus.value?.initialized) {
+            state.searchQuery.value = state.query.value
+            return
+        }
         state.searching.value = true
         try {
-            await load()
+            await load(true)
         } finally {
             state.searching.value = false
-            if (searchPending && !queryTimer && !state.lifecycle.disposed) scheduleSearch()
+            if (searchPending) void search()
         }
+    }
+    /** 记录未应用草稿以拒绝迟到的搜索结果; 回到曾被丢弃的同一查询时重新读取. */
+    function updateSearchDraft(value: string): void {
+        const reverted = draftQuery !== state.query.value && value === state.query.value
+        draftQuery = value
+        if (reverted && !state.searched.value && !state.searching.value && state.catalogStatus.value?.initialized) void search()
+    }
+    /** 接收搜索框完成防抖的文本; 来源或页面变更由各自的生命周期处理. */
+    function applySearch(value: string): void {
+        state.query.value = value
+        void search()
     }
     /** 页码和大小仅接受产品选项; 翻页不会清除选择. */
     async function changePage(page: number): Promise<void> {
@@ -206,42 +214,25 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         state.page.value = 1
         await load()
     }
-    /** 输入结束后的防抖任务绑定当前来源, 切源/卸载不会重放旧查询. */
-    function scheduleSearch(): void {
-        if (queryTimer) clearTimeout(queryTimer)
-        if (composing) return
-        const source = state.source.value
-        queryTimer = setTimeout(() => {
-            queryTimer = undefined
-            if (!state.lifecycle.disposed && source === state.source.value) void search()
-        }, 180)
-    }
-    /** 组合输入期间保留草稿和焦点, 结束后才启动一次名称查询. */
-    function compositionStart(): void {
-        composing = true
-        if (queryTimer) clearTimeout(queryTimer)
-        queryTimer = undefined
-    }
-    function compositionEnd(): void {
-        composing = false
-        scheduleSearch()
-    }
-    watch(state.query, scheduleSearch)
-    // 防抖到时可能遇到选择/详情等已有串行操作, 排空后继续最新查询, 不取消用户正在确认的选择.
-    watch(state.busy, (busy) => {
-        if (!busy && searchPending && !queryTimer && !state.lifecycle.disposed) scheduleSearch()
+    // 等本轮串行操作处理回执和后续请求; 不取消在途的选择核验.
+    watch(state.busy, async (busy) => {
+        if (busy || !searchPending || state.searching.value) return
+        await nextTick()
+        if (searchPending) void search()
     })
     /** 暂停未启动的查询, 保留输入供同一来源的页面重新激活时读取. */
     function cancelPendingSearch(): void {
-        if (queryTimer) clearTimeout(queryTimer)
-        queryTimer = undefined
         searchPending = false
-        composing = false
     }
-    watch(state.source, () => {
-        cancelPendingSearch()
-        state.searchQuery.value = ""
-    })
+    watch(
+        state.searchReset,
+        () => {
+            cancelPendingSearch()
+            draftQuery = ""
+            state.searchQuery.value = ""
+        },
+        { flush: "sync" },
+    )
     onBeforeUnmount(() => {
         cancelPendingSearch()
         releaseIcons(state.icons.value)
@@ -253,15 +244,9 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
         const origin = { ...state.catalogReadOrigin.value }
         state.localTagEntry.value = undefined
         state.tagPickerId.value = id
+        const displayedVersion = state.packageItems.value.find((item) => item.id === id)?.version
         state.tagPickerValue.value =
-            detailVersion ??
-            state.packageTags.value[id] ??
-            (state.packageItems.value
-                .find((item) => item.id === id)
-                ?.version.split("+")[0]!
-                .includes("-")
-                ? ""
-                : "latest")
+            detailVersion ?? state.packageTags.value[id] ?? (displayedVersion && isPrereleaseUdfVersion(displayedVersion) ? "" : "latest")
         state.tagPickerOpen.value = true
         if (state.tagOptions.value[id]) return
         const result = await requests.call("udf.catalog", { action: "versions", ...origin, packageId: id })
@@ -281,10 +266,9 @@ export function useUdfCatalog(state: UdfState, requests: UdfRequests) {
     const selection = useUdfPackageSelection(state, requests, load)
     return {
         load,
-        search,
         cancelPendingSearch,
-        compositionStart,
-        compositionEnd,
+        applySearch,
+        updateSearchDraft,
         changePage,
         changePageSize,
         loadTags,

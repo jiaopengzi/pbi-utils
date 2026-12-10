@@ -14,6 +14,7 @@ import { openSearchPanel, getSearchQuery, SearchQuery, setSearchQuery } from "@c
 import { setLocale } from "@/i18n"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import type { EditorTextPatch } from "@/features/code/editorText"
+import { searchDelay } from "@/ui/searchDelay"
 
 const mounted: VueWrapper[] = []
 
@@ -239,6 +240,73 @@ it("语言切换热更新搜索面板与默认名称, 保留原文、选区、�
     expect(wrapper.get('.cm-search button[name="replaceAll"]').text()).toBe("全部替换")
     expect(view.state.phrase("replaced $ matches", 2)).toBe("已替换 2 个匹配项")
     expect(view.contentDOM.getAttribute("aria-label")).toBe("DAX 表达式")
+})
+
+/** 输入查找词并模拟同一击键的 keyup, 确认原生面板不会绕过 input 防抖. */
+function enterFindValue(input: HTMLInputElement, value: string, isComposing = false) {
+    input.value = value
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing }))
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "m", bubbles: true, isComposing }))
+}
+
+it("编辑器查找连续输入只应用最后一词, 清空立即更新并在关闭时取消", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const { wrapper, view } = createEditor({ modelValue: "SUM + MAX" })
+    openSearchPanel(view)
+    const input = wrapper.get<HTMLInputElement>('.cm-search input[name="search"]').element
+    enterFindValue(input, "SUM")
+    vi.advanceTimersByTime(searchDelay - 1)
+    enterFindValue(input, "MAX")
+    vi.advanceTimersByTime(searchDelay - 1)
+    expect(getSearchQuery(view.state).search).toBe("")
+    vi.advanceTimersByTime(1)
+    expect(getSearchQuery(view.state).search).toBe("MAX")
+    enterFindValue(input, "")
+    expect(getSearchQuery(view.state).search).toBe("")
+
+    enterFindValue(input, "SUM")
+    await wrapper.get('.cm-search button[name="close"]').trigger("click")
+    vi.advanceTimersByTime(searchDelay)
+    expect(getSearchQuery(view.state).search).toBe("")
+})
+
+it("编辑器查找不执行未确认的输入法候选, F3 和替换使用当前查找词", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const { wrapper, view } = createEditor({ modelValue: "SUM + 列 + 列" })
+    openSearchPanel(view)
+    await wrapper.get<HTMLInputElement>('.cm-search input[name="replace"]').setValue("值")
+    const input = wrapper.get<HTMLInputElement>('.cm-search input[name="search"]').element
+    input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
+    enterFindValue(input, "lie", true)
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, isComposing: true }))
+    vi.advanceTimersByTime(searchDelay)
+    expect(getSearchQuery(view.state).search).toBe("")
+    expect(view.state.selection.main.empty).toBe(true)
+    enterFindValue(input, "列", true)
+    input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "F3", bubbles: true, cancelable: true }))
+    expect(view.state.selection.main.from).toBe(6)
+
+    enterFindValue(input, "SUM")
+    await wrapper.get('.cm-search button[name="replaceAll"]').trigger("click")
+    expect(text(view)).toBe("值 + 列 + 列")
+})
+
+it("编辑器语言切换保留尚在防抖的查找词和选区", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const { wrapper, view } = createEditor({ modelValue: "SUM + MAX" })
+    openSearchPanel(view)
+    const input = wrapper.get<HTMLInputElement>('.cm-search input[name="search"]').element
+    input.focus()
+    enterFindValue(input, "MAX")
+    input.setSelectionRange(1, 2)
+    setLocale("en-us")
+    const localizedInput = wrapper.get<HTMLInputElement>('.cm-search input[name="search"]').element
+    expect(localizedInput.value).toBe("MAX")
+    expect(localizedInput.selectionStart).toBe(1)
+    expect(getSearchQuery(view.state).search).toBe("")
+    vi.advanceTimersByTime(searchDelay)
+    expect(getSearchQuery(view.state).search).toBe("MAX")
 })
 
 it("用户缩进可撤销, 相同受控回显不添加历史, 后端回填独立撤销", async () => {

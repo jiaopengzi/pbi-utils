@@ -29,7 +29,7 @@ function pkg(id: string, dependencies: { id: string; version: string }[] = []): 
 const invalid = () => new Error("invalid local catalog")
 it("目录响应缺少分页字段时拒绝整轮读取, 不把不完整响应当成空目录", async () => {
     const request = vi.fn(() => Promise.resolve({ packages: [] }))
-    await expect(readUdfCatalogPages(request as unknown as UdfRequest, { source: "daxlib" }, false, invalid)).rejects.toThrow("invalid local catalog")
+    await expect(readUdfCatalogPages(request as unknown as UdfRequest, { source: "daxlib" }, invalid)).rejects.toThrow("invalid local catalog")
 })
 it("全部分页均在同一目录见证下读取且顺序合并, 只发送空查询", async () => {
     const request = vi.fn((_method: string, params: { offset: number; catalogBaseline?: string }) =>
@@ -40,7 +40,7 @@ it("全部分页均在同一目录见证下读取且顺序合并, 只发送空�
             status: { baseline: "c".repeat(64) },
         }),
     )
-    const result = await readUdfCatalogPages(request as unknown as UdfRequest, { source: "daxlib", catalogBaseline: "c".repeat(64) }, false, invalid)
+    const result = await readUdfCatalogPages(request as unknown as UdfRequest, { source: "daxlib", catalogBaseline: "c".repeat(64) }, invalid)
     expect(result.packages?.map((item) => item.id)).toEqual(["Example.0", "Example.1"])
     expect(request.mock.calls.map(([, params]) => params.offset)).toEqual([0, 1])
     expect(request.mock.calls.every(([, params]) => params.catalogBaseline === "c".repeat(64))).toBe(true)
@@ -54,7 +54,7 @@ it.each(["duplicate", "stalled", "changed", "truncated"])("分页 %s 破坏完�
             status: { baseline: failure === "changed" && params.offset > 0 ? "d".repeat(64) : "c".repeat(64) },
         }),
     )
-    await expect(readUdfCatalogPages(request as unknown as UdfRequest, { source: "daxlib", catalogBaseline: "c".repeat(64) }, false, invalid)).rejects.toThrow(
+    await expect(readUdfCatalogPages(request as unknown as UdfRequest, { source: "daxlib", catalogBaseline: "c".repeat(64) }, invalid)).rejects.toThrow(
         "invalid local catalog",
     )
 })

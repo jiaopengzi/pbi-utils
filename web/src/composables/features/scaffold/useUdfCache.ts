@@ -97,7 +97,6 @@ export function useUdfCache(state: UdfState, requests: UdfRequests, search: () =
                     {
                         action: "packages",
                         query: "",
-                        includePrerelease: false,
                         offset: 0,
                         limit: 1,
                         source: id,

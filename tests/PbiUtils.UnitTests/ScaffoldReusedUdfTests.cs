@@ -168,7 +168,7 @@ public sealed class ScaffoldReusedUdfTests : IDisposable
     private sealed class FixedPackages : IUdfPackageProvider
     {
         /// <summary>本回归不浏览目录, 空结果不能导致隐式网络请求.</summary>
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<UdfPackageSummary>>([]);
 
         /// <summary>固定包仅有一个精确版本, 本回归选择明确 tag.</summary>

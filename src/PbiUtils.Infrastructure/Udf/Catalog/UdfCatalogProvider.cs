@@ -61,10 +61,10 @@ internal sealed class UdfCatalogProvider(string userDataRoot, UdfSourceEntry sou
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken)
     {
         using var reader = await OpenSnapshotAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.SearchAsync(query, includePrerelease, cancellationToken).ConfigureAwait(false);
+        return await reader.SearchAsync(query, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

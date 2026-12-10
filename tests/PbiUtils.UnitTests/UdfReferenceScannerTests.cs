@@ -105,7 +105,7 @@ public sealed class UdfReferenceScannerTests
     /// <summary>只返回绑定的精确包, 未声明的读取和目录查询显式失败.</summary>
     private sealed class PackageProvider(UdfPackage package) : IUdfPackageProvider
     {
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken)
         {

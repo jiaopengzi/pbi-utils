@@ -74,12 +74,10 @@ export function useDocumentationReader(bridge: BridgeClient) {
     }
     watch(
         [params, reloadId],
-        ([request], previous, cleanup) => {
+        ([request], _previous, cleanup) => {
             let current = true
-            let delay: ReturnType<typeof setTimeout> | undefined
             cleanup(() => {
                 current = false
-                clearTimeout(delay)
             })
             failed.value = false
             reading.value = true
@@ -99,10 +97,7 @@ export function useDocumentationReader(bridge: BridgeClient) {
                     if (current) reading.value = false
                 }
             }
-            const previousQuery = previous[0]
-            if (previousQuery && previousQuery.language === request.language && previousQuery.search !== request.search)
-                delay = setTimeout(() => void read(), 150)
-            else void read()
+            void read()
         },
         { immediate: true },
     )

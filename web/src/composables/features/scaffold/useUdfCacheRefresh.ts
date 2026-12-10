@@ -47,13 +47,7 @@ export function useUdfCacheRefresh(state: UdfState, requests: UdfRequests, readP
         const origin = state.catalogOrigin.value
         const missingCodes = ["UDF_CATALOG_UNINITIALIZED", "UDF_CATALOG_UPDATE_REQUIRED"]
         const page = await requests.run(
-            (request) =>
-                readUdfPackagePage(
-                    request,
-                    origin,
-                    { query: "", includePrerelease: false, offset: 0, limit: 1 },
-                    () => new Error(t("scaffold.functionPageInvalid")),
-                ),
+            (request) => readUdfPackagePage(request, origin, { query: "", offset: 0, limit: 1 }, () => new Error(t("scaffold.functionPageInvalid"))),
             true,
             missingCodes,
         )

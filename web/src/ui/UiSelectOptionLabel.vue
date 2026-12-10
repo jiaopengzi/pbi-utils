@@ -6,15 +6,15 @@
  * Description : 按 Element Plus 当前筛选词高亮下拉选项的可见标签.
 -->
 <script setup lang="ts">
-import { selectKey } from "element-plus"
 import { inject } from "vue"
 import UiSearchHighlight from "./UiSearchHighlight.vue"
+import { selectSearchQuery } from "./searchDelay"
 
 /** text 为选项原始标签; 读取所属下拉框的筛选输入, 缺少上下文或筛选词时显示原文. */
 defineProps<{ text: string }>()
-const select = inject(selectKey, null)
+const query = inject(selectSearchQuery, null)
 </script>
 
 <template>
-    <span><UiSearchHighlight :text="text" :query="select?.states.inputValue ?? ''" exact /></span>
+    <span><UiSearchHighlight :text="text" :query="query ?? ''" exact /></span>
 </template>

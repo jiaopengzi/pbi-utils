@@ -46,7 +46,7 @@ function remove(item: UdfSelection): void {
     <div class="udf-list-heading">
         <h3>{{ t("scaffold.selected") }} <span class="muted">{{ selectionCount }}</span></h3>
         <el-button v-if="canBrowse" :disabled="locked" :class="{ 'operation-lock': operationLocked }" @click="emit('browse')">{{
-            t("scaffold.browseFunctions")
+            t("scaffold.searchFunctions")
         }}</el-button>
     </div>
     <p v-if="!model.length" class="muted">{{ t(modelConfiguration ? "scaffold.noSelectedModelFunctions" : "scaffold.noSelectedFunctions") }}</p>

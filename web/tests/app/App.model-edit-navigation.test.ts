@@ -141,6 +141,7 @@ it("从最近记录连接 Desktop 后四个分区各自折叠, 重新展开保�
         tables.get("summary").element.click()
         const search = tables.get<HTMLInputElement>('input[placeholder="搜索表格"]')
         await search.setValue("销")
+        await search.trigger("keydown", { key: "Enter" })
         await selectTable(wrapper, "销售")
         expect(openSections()).toEqual([true, false, false, false])
 
@@ -478,6 +479,7 @@ it("多表说明独立绑定, 筛选往返保留输入, 只提交当前表的说
         await wrapper.get(".model-table-entry textarea").setValue("销售草稿")
         const search = wrapper.get('input[placeholder="搜索表格"]')
         await search.setValue("客户")
+        await search.trigger("keydown", { key: "Enter" })
         await wrapper.get(".model-table-entry .el-collapse-item__header").trigger("click")
         await flushPromises()
         expect(wrapper.get(".model-table-entry textarea").element).toHaveProperty("value", "客户原文")

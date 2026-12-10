@@ -15,6 +15,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import { formatLocalDateTime } from "@/ui/localDateTime"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 import UiTabs from "@/ui/UiTabs.vue"
 
 /** 当前页面读取随包目录, 并向父级导航报告在途导出操作. */
@@ -38,6 +39,13 @@ const tabs = computed(() => [
 const selectedLabel = computed(() => groups.value.find((item) => item.key === group.value)?.label ?? t("documentation.all"))
 const numbers = computed(() => new Intl.NumberFormat(locale.value))
 const viewport = ref<HTMLElement>()
+const searchInput = ref<InstanceType<typeof UiSearchInput>>()
+/** 将待处理的词保存到原语言, 再切到目标文档视图. */
+function changeTab(next: string) {
+    if (next === tab.value) return
+    searchInput.value?.flush()
+    selectTab(next)
+}
 // 切组或翻页后从新页首行阅读, 保留键盘触发按钮的焦点.
 watch(
     rows,
@@ -49,19 +57,19 @@ watch(
 </script>
 <template>
     <section class="documentation-reader" :aria-label="t('documentation.title')">
-        <UiTabs :model-value="tab" :items="tabs" :disabled="locked" @update:model-value="selectTab" />
+        <UiTabs :model-value="tab" :items="tabs" :disabled="locked" @update:model-value="changeTab" />
         <UiPanel class="documentation-card">
             <div class="documentation-toolbar">
-                <el-input
+                <UiSearchInput
+                    ref="searchInput"
                     v-model="search"
+                    :reset-key="tab"
                     :maxlength="160"
                     clearable
                     :disabled="locked"
                     :aria-label="t('documentation.search')"
                     :placeholder="t('documentation.search')"
-                >
-                    <template #prefix><UiIcon name="search" monochrome /></template>
-                </el-input>
+                />
                 <el-button :disabled="locked" :loading="exporting" @click="exportHtml"
                     ><UiIcon name="download" monochrome />{{ t("documentation.export") }}</el-button
                 >

@@ -31,7 +31,9 @@ aside a:hover, tbody tr:hover { background: #f2f4f9 }
 aside span, output, footer { color: var(--muted) }
 #searchbar { padding: .25rem 0 1rem }
 #searchbar[hidden], [hidden] { display: none !important }
-#search { font: inherit; width: min(100%, 30rem); padding: .4rem .65rem; border: 1px solid #868fa5; border-radius: .25rem }
+.search-field { position: relative; width: min(100%, 30rem) }
+.search-icon { position: absolute; inset-inline-start: .65rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none }
+#search { font: inherit; width: 100%; padding: .4rem .65rem; padding-inline-start: 2.05rem; border: 1px solid #868fa5; border-radius: .25rem }
 section h2 { margin: 0; padding: .8rem 0; border-bottom: 2px solid var(--ink) }
 tbody mark { background: #ffe6a1; color: inherit; border-radius: 2px }
 .back-top {

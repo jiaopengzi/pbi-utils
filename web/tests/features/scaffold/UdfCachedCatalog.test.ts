@@ -44,11 +44,9 @@ it("首次只读取本地状态, 显式更新后平铺函数卡片并保持筛�
     await wrapper.find('.udf-library-card input[type="checkbox"]').setValue(true)
     await flushPromises()
     expect(wrapper.props("modelValue")[0]?.catalogBaseline).toBeTruthy()
-    await wrapper.find(".udf-search input").setValue("<img src=x onerror=alert(1)>")
-    await wrapper
-        .findAll("button")
-        .find((item) => item.text() === "搜索")!
-        .trigger("click")
+    const search = wrapper.get(".udf-search input")
+    await search.setValue("<img src=x onerror=alert(1)>")
+    await search.trigger("keydown", { key: "Enter" })
     await flushPromises()
     expect(wrapper.findAll(".udf-library-card")).toHaveLength(0)
     expect(wrapper.props("modelValue")).toHaveLength(1)

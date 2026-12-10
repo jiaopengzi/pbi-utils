@@ -12,6 +12,7 @@ import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 import TableEditors from "./TableEditors.vue"
 import { provideTableEditors, useTableOutlets } from "@/composables/app/useTableEditors"
 import { modelTargetKey } from "@/features/model/modelTarget"
@@ -89,6 +90,7 @@ const statisticsStatus = computed(() => ({
 defineExpose({ actionsBusy, statisticsStatus })
 const locked = computed(() => operationBusy.value || !!props.locked)
 const query = ref("")
+const searchRevision = ref(0)
 const visibleTables = computed(() => {
     const words = query.value.trim().toLowerCase().split(/\s+/u)
     return props.project.model.tables.filter((table) => words.every((word) => table.name.toLowerCase().includes(word)))
@@ -102,7 +104,10 @@ const hiddenSelected = computed(() => selectedTables.value.length - visibleSelec
 watch(
     () => [props.project.projectId, props.project.connection?.instanceId, props.project.connection?.modelId],
     (next, previous) => {
-        if (next.some((value, index) => value !== previous[index])) query.value = ""
+        if (next.some((value, index) => value !== previous[index])) {
+            query.value = ""
+            searchRevision.value++
+        }
     },
 )
 let disposed = false
@@ -158,7 +163,14 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
                 @open-directory="perform(locations.open)"
             />
             <div class="table-search-toolbar">
-                <el-input v-model="query" clearable :disabled="locked" :aria-label="t('model.tableSearch')" :placeholder="t('model.tableSearch')" />
+                <UiSearchInput
+                    v-model="query"
+                    :reset-key="searchRevision"
+                    clearable
+                    :disabled="locked"
+                    :aria-label="t('model.tableSearch')"
+                    :placeholder="t('model.tableSearch')"
+                />
                 <span class="table-selection-count">{{ t("model.exportSelectedCount", { count: selectedTables.length }) }}</span>
                 <el-button
                     v-if="deletion.writable.value"

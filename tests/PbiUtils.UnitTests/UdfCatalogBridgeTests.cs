@@ -74,7 +74,7 @@ public sealed class UdfCatalogBridgeTests
             Refreshes++;
             return await GetStatusAsync(CancellationToken.None);
         }
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => Task.FromResult(Items);
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => Task.FromResult(Items);
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([]);
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => throw new AppException("UDF_PACKAGE_MISSING", "测试目录为空", 3);
     }

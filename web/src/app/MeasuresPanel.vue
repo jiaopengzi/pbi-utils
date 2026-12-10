@@ -9,6 +9,7 @@
 import type { ProjectSnapshot } from "@/bridge/client"
 import CodeBlock from "@/features/code/CodeBlock.vue"
 import UiIcon from "@/ui/UiIcon.vue"
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiDialog from "@/ui/UiDialog.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
@@ -81,7 +82,7 @@ useMessageNotices("measures-panel", () => [
             <small>{{ t("model.measureCount", { count: project.model.measures.length, format: hostText(project.modelFormat) }) }}</small>
         </div>
         <div class="measure-toolbar">
-            <el-input v-model="query" :disabled="busy" clearable :aria-label="t('model.searchLabel')" :placeholder="t('model.searchPlaceholder')" />
+            <UiSearchInput v-model="query" :disabled="busy" clearable :aria-label="t('model.searchLabel')" :placeholder="t('model.searchPlaceholder')" />
             <el-button v-if="!readOnly" :disabled="blocked || !project.model.tables.length" @click="startCreate">
                 <UiIcon name="plus" monochrome />{{ t("model.newMeasure") }}
             </el-button>

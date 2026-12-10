@@ -18,11 +18,11 @@ internal sealed partial class UdfCatalogBridge
     private static string[] Fields(string action) => action switch
     {
         "status" => ["action", "source", "sourceBaseline"],
-        "search" => ["action", "query", "includePrerelease", "source", "sourceBaseline", "offset", "limit", "catalogBaseline"],
+        "search" => ["action", "query", "source", "sourceBaseline", "offset", "limit", "catalogBaseline"],
         "versions" => ["action", "packageId", "source", "sourceBaseline", "catalogBaseline"],
         "package" => ["action", "packageId", "version", "source", "sourceBaseline", "catalogBaseline", "includeReadmeImages"],
         "tmdl" => ["action", "packageId", "version", "source", "sourceBaseline", "catalogBaseline"],
-        "packages" => ["action", "query", "includePrerelease", "source", "sourceBaseline", "offset", "limit", "packageVersions", "catalogBaseline"],
+        "packages" => ["action", "query", "source", "sourceBaseline", "offset", "limit", "packageVersions", "catalogBaseline"],
         "icon" => ["action", "packageId", "version", "iconKey", "source", "sourceBaseline", "catalogBaseline"],
         _ => throw Invalid()
     };
@@ -35,8 +35,8 @@ internal sealed partial class UdfCatalogBridge
         if (action == "packages")
         {
             var query = input.TryGetProperty("query", out _) ? String(input, "query") : "";
-            if (query.Length > 256 || input.TryGetProperty("includePrerelease", out var include) && include.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw Invalid();
-            var request = new UdfPackageQuery(query, input.TryGetProperty("includePrerelease", out var prerelease) && prerelease.GetBoolean(),
+            if (query.Length > 256) throw Invalid();
+            var request = new UdfPackageQuery(query,
                 Integer(input, "offset", 0, 0, 1024), Integer(input, "limit", 50, 1, 500), PackageVersions(input));
             return new { packagePage = await browser.QueryPackagesAsync(request, baseline, token) };
         }

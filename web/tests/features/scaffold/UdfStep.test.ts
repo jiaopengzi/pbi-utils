@@ -9,7 +9,7 @@ import { localAction } from "./udfLocalActions"
 import { expect, it, vi } from "vitest"
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from "@vue/test-utils"
 import { markRaw } from "vue"
-import { ElSelect, ElCheckbox } from "element-plus"
+import { ElSelect } from "element-plus"
 import UdfLibraryCard from "@/features/scaffold/UdfLibraryCard.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
 import { BridgeClient, type Transport } from "@/bridge/client"
@@ -230,8 +230,6 @@ it("第三方来源经宿主管理, 请求只携带来源 ID, 删除确认成功
     await sourceSelect.setValue(custom.id)
     sourceSelect.vm.$emit("change", custom.id)
     await flushPromises()
-    await button(wrapper, "搜索").trigger("click")
-    await flushPromises()
     await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
     await flushPromises()
     expect(wrapper.props("modelValue").find((item) => item.source === custom.id)).toMatchObject({ sourceBaseline: custom.baseline })
@@ -276,27 +274,30 @@ it("取消接受或迟到取消失败均不提前解锁或污染下一次目录�
     const wrapper = mount(UdfStep, { props: { bridge: markRaw(bridge), disabled: false, modelValue: [] } })
     await flushPromises()
     transport.holdCatalog = true
-    await button(wrapper, "搜索").trigger("click")
+    const search = wrapper.get(".udf-search input")
+    await search.setValue("first query")
+    await search.trigger("keydown", { key: "Enter" })
     await flushPromises()
     const first = transport.held!
     await new DOMWrapper(document.querySelector<HTMLButtonElement>(".operation-message button")!).trigger("click")
     await flushPromises()
-    expect(button(wrapper, "搜索").attributes("disabled")).toBeDefined()
+    expect(wrapper.get(".udf-step").attributes("aria-busy")).toBe("true")
     transport.send({ id: first.id, error: { code: "CANCELLED", message: "cancelled" } })
     await flushPromises()
-    await button(wrapper, "搜索").trigger("click")
+    await search.setValue("second query")
+    await search.trigger("keydown", { key: "Enter" })
     await flushPromises()
     transport.send({ id: transport.cancelHeld!.id, error: { code: "CANCEL_FAILED", message: "stale cancel error" } })
     await flushPromises()
     expect(wrapper.text()).not.toContain("stale cancel error")
-    expect(button(wrapper, "搜索").attributes("disabled")).toBeDefined()
+    expect(wrapper.get(".udf-step").attributes("aria-busy")).toBe("true")
     transport.send({ id: transport.held!.id, error: { code: "CANCELLED", message: "cancelled" } })
     await flushPromises()
-    expect(button(wrapper, "搜索").attributes("disabled")).toBeUndefined()
+    expect(wrapper.get(".udf-step").attributes("aria-busy")).toBe("false")
     wrapper.unmount()
     bridge.dispose()
 })
-it("仅有预发行标签的函数库在明确显示预发行后可浏览, 选择精确版本后可自动导入", async () => {
+it("仅有预发行标签的函数库默认可浏览, 选择精确版本后可自动导入", async () => {
     const transport = new CatalogTransport()
     transport.holdCatalog = false
     transport.versions = ["1.0.0-beta.2", "1.0.0-beta.1"]
@@ -313,9 +314,8 @@ it("仅有预发行标签的函数库在明确显示预发行后可浏览, 选�
         },
     })
     await flushPromises()
-    await wrapper.findAllComponents(ElCheckbox)[0]!.setValue(true)
-    await button(wrapper, "搜索").trigger("click")
-    await flushPromises()
+    expect(wrapper.findComponent(UdfLibraryCard).props("pkg").version).toBe("1.0.0-beta.2")
+    expect(button(wrapper, "选择本页函数包").attributes("disabled")).toBeDefined()
     expect(wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').attributes("disabled")).toBeDefined()
     wrapper.findComponent(UdfLibraryCard).vm.$emit("select", true)
     await flushPromises()
@@ -333,7 +333,7 @@ it("仅有预发行标签的函数库在明确显示预发行后可浏览, 选�
     wrapper.unmount()
     bridge.dispose()
 })
-it("稳定标签的构建元数据含连字符时无需显示预发行即可浏览和选择函数", async () => {
+it("稳定标签的构建元数据含连字符时可直接浏览和选择函数", async () => {
     const transport = new CatalogTransport()
     transport.holdCatalog = false
     transport.versions = ["1.0.0+build-beta"]
@@ -348,9 +348,6 @@ it("稳定标签的构建元数据含连字符时无需显示预发行即可浏�
             },
         },
     })
-    await flushPromises()
-    expect(wrapper.findAllComponents(ElCheckbox)[0]!.props("modelValue")).toBe(false)
-    await button(wrapper, "搜索").trigger("click")
     await flushPromises()
     await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
     await flushPromises()
@@ -367,8 +364,9 @@ function bulkCatalog(request: Request) {
                 packages: [
                     { id: "Example.One", version: "1.0.0", description: "" },
                     { id: "Example.Two", version: "1.0.0", description: "" },
+                    { id: "Example.Preview", version: "1.0.0-beta", description: "" },
                 ],
-                total: 2,
+                total: 3,
                 nextOffset: null,
             },
         }
@@ -423,8 +421,10 @@ it("全量导入重新读取当前来源全部稳定库, 独立于搜索并在�
         },
     })
     await flushPromises()
-    await wrapper.find(".udf-search input").setValue("only one search result")
-    await wrapper.findAllComponents(ElCheckbox)[0]!.setValue(true)
+    const input = wrapper.get(".udf-search input")
+    await input.setValue("only one search result")
+    await input.trigger("keydown", { key: "Enter" })
+    await flushPromises()
     await button(wrapper, "选择当前来源全部函数").trigger("click")
     await flushPromises()
     expect(wrapper.props("modelValue")).toEqual([kept])
@@ -432,7 +432,6 @@ it("全量导入重新读取当前来源全部稳定库, 独立于搜索并在�
     expect(document.body.textContent).toContain("Dependency@1.0.0")
     expect(request.mock.calls.find(([, params]) => "action" in params && params.action === "search")?.[1]).toMatchObject({
         query: "",
-        includePrerelease: false,
         source: "daxlib",
     })
     expect(

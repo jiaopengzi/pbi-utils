@@ -77,11 +77,11 @@ public sealed class GitUdfHistoryTransportTests : IDisposable
         foreach (var version in new[] { "1.0.0", "2.0.0" })
         {
             var package = await provider.GetAsync("Example.One", version, default);
-            var page = await provider.QueryPackagesAsync(new("", false, PackageVersions: new Dictionary<string, string> { ["Example.One"] = version }), status.Baseline, default);
+            var page = await provider.QueryPackagesAsync(new("", PackageVersions: new Dictionary<string, string> { ["Example.One"] = version }), status.Baseline, default);
             Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1700000000), package.CommittedAt);
             Assert.Equal(package.CommittedAt, Assert.Single(page.Items).CommittedAt);
         }
-        Assert.Single(await provider.SearchAsync("helper", false, default));
+        Assert.Single(await provider.SearchAsync("helper", default));
         Assert.Equal(count, requests.Count);
     }
 

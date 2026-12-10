@@ -32,7 +32,7 @@ public sealed record UdfPackage(string Id, string Version, string Hash, string D
 /// <summary>包内已验证的展示元数据; 图标仅为有界 PNG, 不接受远端资源.</summary>
 public sealed record UdfPackageMetadata(string Authors, string[] Tags, string ReleaseNotes, string? ProjectUrl, string? RepositoryUrl, string? IconDataUrl = null);
 /// <summary>包级模糊查询及逐包精确版本, Offset/Limit 按实际传输页计算.</summary>
-public sealed record UdfPackageQuery(string Query, bool IncludePrerelease, int Offset = 0, int Limit = 50, IReadOnlyDictionary<string, string>? PackageVersions = null);
+public sealed record UdfPackageQuery(string Query, int Offset = 0, int Limit = 50, IReadOnlyDictionary<string, string>? PackageVersions = null);
 /// <summary>包是浏览和搜索的最小单位; CommittedAt 仅来自对应版本目录的 Git 历史, 不代表正式发布日期, 未知保持 null.</summary>
 public sealed record UdfCatalogPackage(string Id, string Version, string Hash, string Description, string Authors, string[] Tags,
     DateTimeOffset? CommittedAt, string? IconKey, int FunctionCount);
@@ -112,8 +112,11 @@ public sealed record LocalUdfImageDraftDiscard(string DraftId, string? Id = null
 /// <summary>已由宿主绑定的单一只读来源, 查询方法不接受外部 URL.</summary>
 public interface IUdfPackageProvider
 {
-    /// <summary>搜索包, 预发行开关只控制可见目录.</summary>
-    Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken);
+    /// <summary>按查询文本搜索全部包, 有稳定版时默认搜索最新稳定版, 否则搜索最新可用版本.</summary>
+    /// <param name="query">查询文本, 空串列出全部包.</param>
+    /// <param name="cancellationToken">取消本次读取.</param>
+    /// <returns>按命中优先级排列的包摘要. 无有效快照或查询无效时返回业务错误.</returns>
+    Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken);
     /// <summary>读取可用精确版本.</summary>
     Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken);
     /// <summary>读取并验证本地完整快照中的精确包, 不隐式联网.</summary>

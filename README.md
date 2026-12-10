@@ -169,7 +169,7 @@ CLI 的 `udf local image-save --request <图片.json>` 和 MCP 的 `udf_local_im
 
 用 `udf local show --id <ID>` 或 `udf_local_show` 读取本地函数说明图片。响应有 `readmeImageNextOffset` 时，在同一版本基线下使用 `--image-offset` 或 `imageOffset` 继续读取。准备 Fork 的链接时，`--readme-image-paths` 或 `includeReadmeImagePaths` 可返回已核验的 Markdown 路径与编号文件名映射。
 
-点击函数包卡片或详情里的版本标签可切换版本。详情切换后会显示该版本的说明和图片，“添加到 Power BI”提供对应的 TMDL 安装脚本。本地函数的编辑、删除和新建图标位于详情右上角。已有版本的版本号只读。同名函数有多个版本时，可以在编辑弹窗切换已保存的版本。点击右上角「Fork」可沿用当前草稿并填写新版本号。保存后会保留原版本。保存本地函数只更新本地库，选中并导入后才会写入当前模型。
+点击函数包卡片或详情里的版本标签，可选择目录中所有精确版本，包括预发行版。有稳定版的包默认显示最新稳定版，仅有预发行版的包也会直接显示。详情切换后会显示该版本的说明和图片，“添加到 Power BI”提供对应的 TMDL 安装脚本。本地函数的编辑、删除和新建图标位于详情右上角。已有版本的版本号只读。同名函数有多个版本时，可以在编辑弹窗切换已保存的版本。点击右上角「Fork」可沿用当前草稿并填写新版本号。保存后会保留原版本。保存本地函数只更新本地库，选中并导入后才会写入当前模型。
 
 搜索优先显示函数名称命中，其次是函数描述，再次是 DAX 正文。也可按包名、包说明、作者或标签查找。在侧栏、模型配置或新建工程打开函数包详情，点击“添加到 Power BI”即可预览并复制当前版本的完整脚本。若在 Power BI Desktop 手动应用脚本，请先添加弹窗所列依赖，再将脚本粘贴到 TMDL 视图的新选项卡，核对后点击“应用”。应用会替换同名函数。升级后若提示更新来源，请重新点击“更新来源”以建立可搜索 DAX 正文的目录。
 
@@ -193,6 +193,8 @@ CLI 的 `udf local image-save --request <图片.json>` 和 MCP 的 `udf_local_im
 MCP 可用于模型读取与编辑、格式化、工程创建、示例数据、日期和 UDF 等业务。本机通信不代表 AI 的后续处理也在本机：第三方客户端可能将工具返回的信息发送给其模型提供方，请按所用客户端的数据规则管理访问。
 
 格式化可在未连接模型的只读会话中使用。按语言调用 `format_m`（Power Query）、`format_dax` 或 `format_tmdl`，参数只有 `text`。例如，向 `format_m` 发送 `{"text":"let Source={1..3} in Source"}`。三个工具都在本机排版，返回 `language`、`text` 和 `executed: false`。输入和输出分别按 UTF-16 计数，上限均为 16,000 个代码单元，序列化结果另有传输上限。Power Query 使用两空格缩进，目标行宽为 100 个字符，保留注释原文、字段名和 `optional` 修饰符。
+
+CLI 可用 `pbi-utils.exe udf catalog search --query PQL --json` 搜索已缓存的函数包，或用 `desktop_udf_catalog` 的 `action: "versions"` 和 `packageId` 列出包的所有精确版本。MCP 提供对应的 `udf_catalog_search` 和 `udf_catalog_versions`。
 
 对已缓存的精确版本，可从 MCP 工具 `udf_catalog_show` 的结构化结果读取 `installTmdl`。使用 CLI 命令 `pbi-utils.exe udf catalog show --package PQL.Assert --version 0.9.1 --json` 时，脚本位于 `data.package.installTmdl`。只需脚本时，CLI 或 MCP 的 `desktop_udf_catalog` 也可通过 `action: "tmdl"`、`packageId` 和 `version` 读取。
 

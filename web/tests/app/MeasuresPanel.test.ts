@@ -352,6 +352,7 @@ it("目录整组选择保留搜索隐藏选择, 祖先半选状态准确且折�
         expect(table().find(".is-indeterminate").exists()).toBe(true)
         const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
         await search.setValue("test")
+        await search.trigger("keydown", { key: "Enter" })
         await directory("销售\\test").get("input").setValue(true)
         expect(wrapper.text()).toContain("已选 2 个")
         await search.setValue("")
@@ -375,6 +376,7 @@ it("搜索展开后的目录仍可折叠, 清除查询后恢复原目录状态�
     try {
         const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
         await search.setValue("test")
+        await search.trigger("keydown", { key: "Enter" })
         const folder = wrapper.findAll(".measure-folder").find((node) => node.text() === "test")!
         await folder.trigger("click")
         expect(folder.attributes("aria-expanded")).toBe("false")
@@ -398,7 +400,9 @@ it("按表与多级文件夹展示, 搜索文件夹路径保留祖先且不改�
         expect(wrapper.findAll(".measure-folder").map((folder) => folder.text())).toEqual(["销售", "财务", "收入", "经营", "收入"])
         expect(wrapper.findAll(".measure-row")).toHaveLength(3)
         await wrapper.get('textarea[aria-label="说明"]').setValue("保留草稿")
-        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("财务 收入")
+        const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("财务 收入")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.findAll(".measure-folder").map((folder) => folder.text())).toEqual(["销售", "财务", "收入"])
         expect(wrapper.findAll(".measure-row")).toHaveLength(1)
         expect(wrapper.get('textarea[aria-label="说明"]').element).toHaveProperty("value", "保留草稿")
@@ -420,10 +424,12 @@ it("折叠和临时搜索展开不改变选择, 清除搜索恢复折叠, 同名
         await wrapper.findComponent(ElSwitch).get('[role="switch"]').trigger("click")
         expect(wrapper.findAll(".measure-row")).toHaveLength(0)
         expect(wrapper.text()).toContain("已选 1 个")
-        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("其他表")
+        const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("其他表")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.findAll(".measure-row")).toHaveLength(1)
         await wrapper.get(".measure-row button").trigger("click")
-        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("")
+        await search.setValue("")
         expect(wrapper.findAll(".measure-row")).toHaveLength(0)
         await wrapper.findComponent(ElSwitch).get('[role="switch"]').trigger("click")
         request.mockImplementationOnce(() => ({ id: "delete", promise: Promise.resolve(hierarchy) }) as ReturnType<BridgeClient["request"]>)
@@ -729,7 +735,9 @@ it("单选自动填充实际属性, 多选全部清空, 搜索不改变操作目
             isHidden: false,
         })
         expect(wrapper.findComponent(MeasureFields).props("enabled")).toEqual([])
-        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("利润")
+        const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("利润")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.text()).toContain("已选 2 个")
         await wrapper.findAll(".measure-row button")[0]!.trigger("click")
         expect(wrapper.findComponent(MeasureFields).props("modelValue")).toMatchObject({ expression: "1+2", description: "profit", isHidden: true })
@@ -837,6 +845,7 @@ it("批量格式化预览搜索匹配表、文件夹、名称和预览 DAX, 保�
         const dialog = formatPreviewDialog()
         const search = dialog.get<HTMLInputElement>('input[aria-label="搜索名称、文件夹或 DAX"]')
         await search.setValue("  TeST 销售 利润 dIvIdE ")
+        await search.trigger("keydown", { key: "Enter" })
         const result = dialog.findAll('[role="button"].el-collapse-item__header')
         expect(result.map((row) => row.text())).toEqual(["销售 · 利润"])
         expect(dialog.findAll("code")).toHaveLength(0)
@@ -844,6 +853,7 @@ it("批量格式化预览搜索匹配表、文件夹、名称和预览 DAX, 保�
         expect(dialog.get("code").text()).toBe("DIVIDE ( 4, 2 )")
 
         await search.setValue("TEST SUM")
+        await search.trigger("keydown", { key: "Enter" })
         expect(dialog.findAll('[role="button"].el-collapse-item__header')).toHaveLength(0)
         expect(dialog.find("code").exists()).toBe(false)
         expect(dialog.text()).toContain("没有匹配的度量值")
@@ -852,6 +862,7 @@ it("批量格式化预览搜索匹配表、文件夹、名称和预览 DAX, 保�
         expect(dialog.findAll('[role="button"].el-collapse-item__header')).toHaveLength(2)
 
         await search.setValue("利润")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.get<HTMLInputElement>('input[aria-label="搜索名称、文件夹或 DAX"]').element.value).toBe("")
         expect(request.mock.calls.map(([method]) => method)).toEqual(["model.formatMeasures"])
         request.mockImplementationOnce(() => ({ id: "save", promise: Promise.resolve(project) }) as ReturnType<BridgeClient["request"]>)
@@ -949,7 +960,9 @@ it("搜索仅选中部分度量值时按准确身份编码, 全为空白时无�
     ]
     try {
         await wrapper.setProps({ project: partial })
-        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("待查")
+        const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("待查")
+        await search.trigger("keydown", { key: "Enter" })
         await selectAll()
         request.mockImplementationOnce(
             () => ({ id: "blank-preview", promise: Promise.resolve(formatResult(partial, [], 2)) }) as ReturnType<BridgeClient["request"]>,
@@ -993,7 +1006,9 @@ it("大量中文名称的部分选择跨表和原快照顺序准确编码, 预�
     const selectedProject = { ...large, model: { ...large.model, measures: chosen } }
     try {
         await wrapper.setProps({ project: large })
-        await wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("批量标记")
+        const search = wrapper.get('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("批量标记")
+        await search.trigger("keydown", { key: "Enter" })
         await selectAll()
         request.mockImplementationOnce(
             () =>
@@ -1155,7 +1170,9 @@ it.each(["放弃格式化结果", "关闭"] as const)("%s 后重新预览时清�
             return formatPreviewDialog()
         }
         const dialog = await openPreview()
-        await dialog.get('input[aria-label="搜索名称、文件夹或 DAX"]').setValue("销售额")
+        const search = dialog.get('input[aria-label="搜索名称、文件夹或 DAX"]')
+        await search.setValue("销售额")
+        await search.trigger("keydown", { key: "Enter" })
         await dialog.get(".format-preview [role='button'].el-collapse-item__header").trigger("click")
         expect(dialog.get(".format-preview code").text()).toBe("1 + 2")
         await (action === "关闭" ? dialog.get(".el-dialog__headerbtn") : dialogButton(action)).trigger("click")

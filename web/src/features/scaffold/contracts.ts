@@ -358,7 +358,6 @@ export interface ScaffoldMethods {
             source?: string
             sourceBaseline?: string | null
             query?: string
-            includePrerelease?: boolean
             includeReadmeImages?: boolean
             packageId?: string
             version?: string

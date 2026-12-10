@@ -15,6 +15,7 @@ import { measureExpressionForEditor } from "@/features/code/measureExpression"
 import { filterHierarchyMeasures, measureKey, type HierarchyMeasure } from "@/features/model/measureHierarchy"
 import UiDialog from "@/ui/UiDialog.vue"
 import UiSearchHighlight from "@/ui/UiSearchHighlight.vue"
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 
 /** preview 是整批预览, measures 为已选度量值及其显示文件夹. 筛选只改变展示, 保存、放弃及取消交给页面执行. */
 const props = defineProps<{
@@ -28,6 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{ save: []; discard: [close?: () => void]; cancel: [] }>()
 const { t } = useI18n()
 const query = ref("")
+const searchRevision = ref(0)
 const searching = computed(() => !!query.value.trim())
 const searchItems = computed(() => {
     const folders = new Map(props.measures.map((measure) => [measureKey(measure), measure.displayFolder]))
@@ -49,6 +51,7 @@ watch(
     () => props.preview,
     () => {
         query.value = ""
+        searchRevision.value++
         expanded.value = []
     },
 )
@@ -78,7 +81,13 @@ watch(visibleItems, (items) => {
         </template>
         <template v-if="preview">
             <div class="format-preview-search">
-                <el-input v-model="query" clearable :aria-label="t('model.searchLabel')" :placeholder="t('model.searchPlaceholder')" />
+                <UiSearchInput
+                    v-model="query"
+                    :reset-key="searchRevision"
+                    clearable
+                    :aria-label="t('model.searchLabel')"
+                    :placeholder="t('model.searchPlaceholder')"
+                />
             </div>
             <p v-if="preview.skippedCount" class="format-preview-summary">{{ t("model.formatSkipped", { count: preview.skippedCount }) }}</p>
             <el-collapse v-model="expanded" class="format-preview">

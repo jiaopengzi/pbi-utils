@@ -6,6 +6,7 @@
  * Description : 共享日期字段平铺选择, 目录顺序编号及宿主目标锁定说明.
 -->
 <script setup lang="ts">
+import UiSearchInput from "@/ui/UiSearchInput.vue"
 import { computed, ref } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { CalendarCapability, CalendarFieldDefinition, ScaffoldCalendarOptions } from "./contracts"
@@ -99,7 +100,7 @@ function changeNumbering(value: string | number | boolean): void {
             }}</el-button>
             <el-button :disabled="disabled" :class="{ 'operation-lock': operationLocked }" @click="change([])">{{ t("scaffold.clearFields") }}</el-button>
         </div>
-        <el-input
+        <UiSearchInput
             v-model="search"
             class="calendar-fields__search"
             :aria-label="t('scaffold.searchCalendarFields')"

@@ -46,7 +46,7 @@ it("短传输页只累积本次50行显示页, 不预取剩余目录或正文", 
     const result = await readUdfPackagePage(
         request as unknown as UdfRequest,
         { source: "daxlib", catalogBaseline: baseline },
-        { query: "", includePrerelease: false, offset: 0, limit: 50 },
+        { query: "", offset: 0, limit: 50 },
         invalid,
     )
     expect(result.items).toHaveLength(50)
@@ -70,12 +70,7 @@ it.each(["changed", "duplicate", "stalled", "truncated", "count"])("包页%s必�
         return Promise.resolve(response)
     })
     await expect(
-        readUdfPackagePage(
-            request as unknown as UdfRequest,
-            { source: "daxlib", catalogBaseline: baseline },
-            { query: "", includePrerelease: false, offset: 0, limit: 50 },
-            invalid,
-        ),
+        readUdfPackagePage(request as unknown as UdfRequest, { source: "daxlib", catalogBaseline: baseline }, { query: "", offset: 0, limit: 50 }, invalid),
     ).rejects.toThrow("invalid package page")
 })
 it("名称忽略大小写且支持有序子序列, 库/说明不作为输入", () => {
@@ -110,7 +105,7 @@ it("版本更新时间允许未知null和带时区绝对时间, 缺失当前契�
         readUdfPackagePage(
             (() => Promise.resolve(response)) as unknown as UdfRequest,
             { source: "daxlib", catalogBaseline: baseline },
-            { query: "", includePrerelease: false, offset: 0, limit: 1 },
+            { query: "", offset: 0, limit: 1 },
             invalid,
         )
     const known = page(0, 1, 1)

@@ -236,20 +236,24 @@ it("初始按包读取摘要, 选择读取整包, 更改分页大小不清除整
 
 it("函数名、包名和描述搜索返回完整包, 搜索隐藏选择保持且不会刷新来源", async () => {
     const { wrapper, transport, close } = await fixture()
+    const search = wrapper.get(".udf-search")
+    expect(wrapper.get(".udf-browse-section h3").text()).toBe("搜索函数")
+    expect(search.findAll("button, input[type=checkbox]")).toHaveLength(0)
+    expect(search.get(".el-input__prefix .ui-icon").attributes("style")).toContain("search.svg")
     await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
     await flushPromises()
     await wrapper.find(".udf-search input").setValue("sfn079")
-    await button("搜索").trigger("click")
+    await search.get("input").trigger("keydown", { key: "Enter" })
     await flushPromises()
     expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(1)
     expect(wrapper.findComponent(UdfLibraryCard).props("pkg").id).toBe("SVG")
     await wrapper.find(".udf-search input").setValue("Time")
-    await button("搜索").trigger("click")
+    await search.get("input").trigger("keydown", { key: "Enter" })
     await flushPromises()
     expect(wrapper.findComponent(UdfLibraryCard).props("pkg").id).toBe("Time")
     expect(wrapper.props("modelValue")[0]?.functions).toHaveLength(80)
     await wrapper.find(".udf-search input").setValue("Description only")
-    await button("搜索").trigger("click")
+    await search.get("input").trigger("keydown", { key: "Enter" })
     await flushPromises()
     expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(2)
     expect(transport.requests.some((item) => item.method === "udf.catalogRefresh")).toBe(false)
@@ -332,7 +336,7 @@ it("官方目录同时展示和搜索本地函数, 选择携带本地精确ID与
     expect(wrapper.findAllComponents(UdfLocalCard)).toHaveLength(1)
     expect(wrapper.find('[data-package="Local.Custom"]').exists()).toBe(true)
     await wrapper.find(".udf-search input").setValue("lcus")
-    await button("搜索").trigger("click")
+    await wrapper.get(".udf-search input").trigger("keydown", { key: "Enter" })
     await flushPromises()
     expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(1)
     expect(wrapper.findAllComponents(UdfLocalCard)).toHaveLength(1)
@@ -373,7 +377,7 @@ it("防抖查询在读取中保留输入焦点和可编辑状态, 排空后仅�
     input.element.focus()
     const initialReads = transport.requests.filter((request) => request.params.action === "packages").length
     await input.setValue("SVG.Fn07")
-    await vi.advanceTimersByTimeAsync(179)
+    await vi.advanceTimersByTimeAsync(249)
     expect(transport.requests.filter((request) => request.params.action === "packages")).toHaveLength(initialReads)
     transport.hold = true
     await vi.advanceTimersByTimeAsync(1)
@@ -384,7 +388,7 @@ it("防抖查询在读取中保留输入焦点和可编辑状态, 排空后仅�
     transport.release()
     await flushPromises()
     expect(wrapper.findAllComponents(UdfLibraryCard)).toHaveLength(2)
-    await vi.advanceTimersByTimeAsync(180)
+    await vi.advanceTimersByTimeAsync(250)
     await flushPromises()
     expect(wrapper.findAllComponents(UdfLibraryCard).map((row) => row.props("pkg").id)).toEqual(["Time"])
     expect(document.activeElement).toBe(input.element)
@@ -394,15 +398,16 @@ it("防抖查询在读取中保留输入焦点和可编辑状态, 排空后仅�
 it("输入法组合期间不搜索, 结束后防抖一次, 切源与卸载清除待查询", async () => {
     const { wrapper, transport, close } = await fixture()
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
-    const input = wrapper.find(".udf-search input")
+    const input = wrapper.get<HTMLInputElement>(".udf-search input")
     const reads = () => transport.requests.filter((request) => request.params.action === "packages").length
     const initial = reads()
     await input.trigger("compositionstart")
     await input.setValue("Time")
     await vi.advanceTimersByTimeAsync(300)
     expect(reads()).toBe(initial)
+    input.element.value = "Time"
     await input.trigger("compositionend")
-    await vi.advanceTimersByTimeAsync(180)
+    await vi.advanceTimersByTimeAsync(250)
     await flushPromises()
     expect(reads()).toBe(initial + 1)
     await input.setValue("SVG")
@@ -437,11 +442,11 @@ it("防抖到时遇到正在核验的选择会排空后继续查询, 不丢输�
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     await wrapper.find(".udf-search input").setValue("Time.Fn040")
     await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
-    await vi.advanceTimersByTimeAsync(180)
+    await vi.advanceTimersByTimeAsync(250)
     expect(transport.held?.params.packageId).toBe("SVG")
     transport.release()
     await flushPromises()
-    await vi.advanceTimersByTimeAsync(180)
+    await vi.advanceTimersByTimeAsync(250)
     await flushPromises()
     expect(wrapper.findAllComponents(UdfLibraryCard).map((row) => row.props("pkg").id)).toEqual(["Time"])
     expect(wrapper.props("modelValue")[0]?.functions).toEqual(transport.pkg("SVG", "1.0.0").functions.map((fn) => fn.name))
@@ -719,7 +724,7 @@ it("包搜索隐藏本地函数后选择整包, 保留本地精确选择", async
     await flushPromises()
     const local = wrapper.props("modelValue")[0]!
     await wrapper.find(".udf-search input").setValue("SVG")
-    await button("搜索").trigger("click")
+    await wrapper.get(".udf-search input").trigger("keydown", { key: "Enter" })
     await flushPromises()
     await wrapper.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
     await flushPromises()
@@ -729,7 +734,7 @@ it("包搜索隐藏本地函数后选择整包, 保留本地精确选择", async
     close()
 })
 
-it("明确选择预发行版本开启显示, 关闭显示只移除查询覆盖并保留已选版本", async () => {
+it("明确选择的预发行版本在搜索后仍保持精确版本和草稿", async () => {
     class BetaVersions extends FunctionTransport {
         override postMessage(value: unknown): void {
             const request = value as Request
@@ -752,14 +757,14 @@ it("明确选择预发行版本开启显示, 关闭显示只移除查询覆盖�
     await flushPromises()
     const before = JSON.parse(JSON.stringify(wrapper.props("modelValue"))) as UdfSelection[]
     expect(before[0]).toMatchObject({ version: "2.0.0-beta" })
-    const display = wrapper.find<HTMLInputElement>(".udf-search input[type=checkbox]")
-    expect(display.element.checked).toBe(true)
-    await display.setValue(false)
+    const input = wrapper.get(".udf-search input")
+    await input.setValue("SVG")
+    await input.trigger("keydown", { key: "Enter" })
     await flushPromises()
     expect(wrapper.props("modelValue")).toEqual(before)
     const query = transport.requests.findLast((request) => request.params.action === "packages")!
-    expect(query.params.includePrerelease).toBe(false)
-    expect(query.params.packageVersions).not.toHaveProperty("SVG")
-    expect(wrapper.findComponent(UdfLibraryCard).props("pkg").version).toBe("1.0.0")
+    expect(query.params).not.toHaveProperty("includePrerelease")
+    expect(query.params.packageVersions).toHaveProperty("SVG", "2.0.0-beta")
+    expect(wrapper.findComponent(UdfLibraryCard).props("pkg").version).toBe("2.0.0-beta")
     close()
 })

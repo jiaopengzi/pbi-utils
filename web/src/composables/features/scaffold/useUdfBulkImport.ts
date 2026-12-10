@@ -11,7 +11,7 @@ import type { UdfState } from "./useUdfState"
 import type { UdfRequests } from "./useUdfRequests"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { readUdfCatalogPages } from "@/features/scaffold/udfCatalogPages"
-import { latestStableUdfVersion } from "@/features/scaffold/udfVersions"
+import { isPrereleaseUdfVersion, latestStableUdfVersion } from "@/features/scaffold/udfVersions"
 import { validateUdfSelections, withinUdfSelectionBudget } from "@/features/scaffold/udfSelectionValidation"
 import { groupLocalUdfPackages, localUdfPackageKey, preferredLocalUdfEntry } from "@/features/scaffold/udfLocalPackages"
 export interface UdfBulkEntry {
@@ -65,11 +65,14 @@ export function useUdfBulkImport(state: UdfState, requests: UdfRequests) {
                     })
                 }
             } else {
-                const catalog = await readUdfCatalogPages(request, selectedOrigin, false, () => new Error(t("scaffold.bulkInvalid")))
+                const catalog = await readUdfCatalogPages(request, selectedOrigin, () => new Error(t("scaffold.bulkInvalid")))
                 for (const summary of catalog.packages ?? []) {
+                    // 仅有预发行的库须先固定精确标签; 使用稳定版的库仍可正常全量选择.
+                    const selectedTag = state.packageTags.value[summary.id]
+                    if (!selectedTag && isPrereleaseUdfVersion(summary.version)) continue
                     // oxlint-disable-next-line no-await-in-loop -- 整批共享取消身份, 精确tag必须先于对应包读取并首错停止.
                     const versions = (await request("udf.catalog", { action: "versions", ...selectedOrigin, packageId: summary.id })).versions ?? []
-                    const version = state.packageTags.value[summary.id] ?? latestStableUdfVersion(versions)
+                    const version = selectedTag ?? latestStableUdfVersion(versions)
                     if (!version) throw new Error(t("scaffold.bulkNoStable", { name: summary.id }))
                     // oxlint-disable-next-line no-await-in-loop -- 按已核验tag逐包累计预算, 不并发发布或部分选择.
                     const pkg = (await request("udf.catalog", { action: "package", ...selectedOrigin, packageId: summary.id, version })).package

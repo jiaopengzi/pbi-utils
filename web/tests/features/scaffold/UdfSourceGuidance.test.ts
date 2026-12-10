@@ -183,7 +183,7 @@ it("正常内置来源照常更新, 来源管理和本地新建直接可用", as
         await wrapper.get('[data-test="udf-refresh"]').trigger("click")
         await flushPromises()
         expect(wrapper.get(".udf-source-toolbar").text()).toContain("已选择 0")
-        expect(wrapper.get(".udf-browse-section h3").text()).toBe("浏览函数")
+        expect(wrapper.get(".udf-browse-section h3").text()).toBe("搜索函数")
         expect(wrapper.find(".udf-selected").exists()).toBe(true)
         expect(request.mock.calls.filter(([method]) => method === "udf.catalogRefresh")).toHaveLength(1)
         expect(feedback.mock.calls.some(([message]) => message.includes("请先选择或设置更新来源"))).toBe(false)
@@ -194,7 +194,7 @@ it("正常内置来源照常更新, 来源管理和本地新建直接可用", as
     }
 })
 
-it("只有本地函数时可直接浏览, 空远端的预发行和全量选择入口隐藏", async () => {
+it("只有本地函数时可直接搜索, 空远端的全量选择入口隐藏", async () => {
     const bridge = markRaw(new BridgeClient(new MockTransport()))
     const item = await bridge.request("udf.localSave", {
         definition: {
@@ -211,12 +211,11 @@ it("只有本地函数时可直接浏览, 空远端的预发行和全量选择�
         await flushPromises()
         expect(wrapper.get(".udf-browse-section").text()).toContain("Local.Example")
         expect(wrapper.get(".udf-browse-section").text()).not.toContain("选择当前来源全部函数")
-        expect(wrapper.get(".udf-browse-section").text()).not.toContain("显示预发行")
         expect(wrapper.find(".udf-selected").exists()).toBe(true)
         const request = vi.spyOn(bridge, "request")
         const search = wrapper.get(".udf-search input")
         await search.setValue("Absent.Function")
-        await search.trigger("keydown.enter")
+        await search.trigger("keydown", { key: "Enter" })
         expect(wrapper.get(".udf-local-browser [role='status']").text()).toBe("没有匹配的函数。")
         expect(request).not.toHaveBeenCalled()
         const picker = wrapper.findComponent(ElSelect)
@@ -253,7 +252,7 @@ it("切到无缓存来源后保留已选草稿的移除入口", async () => {
         await flushPromises()
         expect(wrapper.find(".udf-browse-section").exists()).toBe(false)
         expect(wrapper.get(".udf-selected").text()).toContain(selected[0]!.packageId)
-        expect(wrapper.get(".udf-selected").text()).not.toContain("浏览函数")
+        expect(wrapper.get(".udf-selected").text()).not.toContain("搜索函数")
         await wrapper.get(".udf-selected-package-heading button").trigger("click")
         expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([[]])
         await wrapper.setProps({ modelValue: [] })

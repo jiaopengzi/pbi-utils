@@ -20,7 +20,6 @@ export function useUdfSources(state: UdfState, requests: UdfRequests, listLocal:
         source,
         query,
         searched,
-        prerelease,
         catalogCache,
         catalogRetrievedAt,
         error,
@@ -37,6 +36,7 @@ export function useUdfSources(state: UdfState, requests: UdfRequests, listLocal:
     /** 来源切换只触发明确本地库读取, 保留已有显式选择. */
     async function changeSource(): Promise<void> {
         query.value = ""
+        state.searchReset.value++
         state.packageItems.value = []
         state.total.value = 0
         state.page.value = 1
@@ -47,7 +47,6 @@ export function useUdfSources(state: UdfState, requests: UdfRequests, listLocal:
         state.uncertain.value = false
         state.catalogStatus.value = undefined
         searched.value = false
-        prerelease.value = false
         catalogCache.value = false
         catalogRetrievedAt.value = null
         error.value = ""

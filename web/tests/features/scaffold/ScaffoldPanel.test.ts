@@ -8,7 +8,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils"
 import { markRaw } from "vue"
-import { ElSelect, ElCheckbox } from "element-plus"
+import { ElSelect } from "element-plus"
 import UdfLibraryCard from "@/features/scaffold/UdfLibraryCard.vue"
 import UdfTagDialog from "@/features/scaffold/UdfTagDialog.vue"
 import { BridgeClient } from "@/bridge/client"
@@ -576,8 +576,10 @@ it("远端精确预发行无需额外授权开关即可选择并创建", async (
             [...document.querySelectorAll<HTMLButtonElement>(".udf-tag-dialog button")].find((item) => item.textContent?.trim() === "确认版本")!,
         ).trigger("click")
         await flushPromises()
-        expect(udf.findAllComponents(ElCheckbox)[0]!.props("modelValue")).toBe(true)
-        await udf.findComponent(UdfLibraryCard).find('input[type="checkbox"]').setValue(true)
+        const card = udf.getComponent(UdfLibraryCard)
+        expect(card.props("pkg").version).toBe("1.1.0-beta")
+        expect(udf.find('.udf-search input[type="checkbox"]').exists()).toBe(false)
+        await card.get('input[type="checkbox"]').setValue(true)
         await flushPromises()
         expect(udf.props("modelValue")[0]).toMatchObject({ version: "1.1.0-beta" })
         expect(document.querySelector(".udf-tag-dialog .el-checkbox__original")).toBeNull()

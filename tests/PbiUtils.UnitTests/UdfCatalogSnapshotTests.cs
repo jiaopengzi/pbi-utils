@@ -47,7 +47,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
         var pointerBytes = File.ReadAllBytes(pointer); var manifestBytes = File.ReadAllBytes(manifest);
 
         Assert.False((await provider.GetStatusAsync(default)).Initialized);
-        Assert.Equal("UDF_CATALOG_UPDATE_REQUIRED", (await Assert.ThrowsAsync<AppException>(() => provider.QueryPackagesAsync(new("", false), null, default))).Code);
+        Assert.Equal("UDF_CATALOG_UPDATE_REQUIRED", (await Assert.ThrowsAsync<AppException>(() => provider.QueryPackagesAsync(new(""), null, default))).Code);
         fail = true;
         await Assert.ThrowsAsync<AppException>(() => provider.RefreshAsync(null, default));
         Assert.Equal(pointerBytes, File.ReadAllBytes(pointer)); Assert.Equal(manifestBytes, File.ReadAllBytes(manifest));
@@ -56,7 +56,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
         fail = false;
         var rebuilt = await provider.RefreshAsync(null, default);
         Assert.True(rebuilt.Initialized); Assert.NotEqual(hash, rebuilt.Baseline);
-        Assert.Single((await provider.QueryPackagesAsync(new("", false), rebuilt.Baseline, default)).Items);
+        Assert.Single((await provider.QueryPackagesAsync(new(""), rebuilt.Baseline, default)).Items);
     }
 
     /// <summary>首次浏览只能引导显式更新, 不能触发任何网络请求.</summary>
@@ -70,7 +70,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
             return new(HttpStatusCode.OK) { Content = new StringContent("{\"data\":[]}") };
         })));
         var provider = await router.GetProviderAsync("daxlib", null, default);
-        var error = await Assert.ThrowsAsync<AppException>(() => provider.SearchAsync("", false, default));
+        var error = await Assert.ThrowsAsync<AppException>(() => provider.SearchAsync("", default));
         Assert.Equal("UDF_CATALOG_UNINITIALIZED", error.Code);
         Assert.Equal(0, requests);
     }
@@ -103,14 +103,14 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
         Assert.True(status.Initialized);
         Assert.Equal(1, status.PackageCount); Assert.Equal(2, status.VersionCount); Assert.Equal(2, status.FunctionCount);
         var afterRefresh = requests;
-        Assert.Single(await provider.SearchAsync("Helper", false, default));
+        Assert.Single(await provider.SearchAsync("Helper", default));
         Assert.Equal(2, (await provider.GetVersionsAsync("Example.One", default)).Count);
         Assert.True((await provider.GetAsync("Example.One", "1.0.0", default)).FromCache);
         Assert.Equal(afterRefresh, requests);
         using var reopened = Router(_ => throw new InvalidOperationException("network"));
         var reader = Assert.IsType<IUdfCatalogProvider>(await reopened.GetProviderAsync("daxlib", null, default), exactMatch: false);
         Assert.Equal(status, await reader.GetStatusAsync(default));
-        Assert.Single(await reader.SearchAsync("helper description", false, default));
+        Assert.Single(await reader.SearchAsync("helper description", default));
     }
 
     /// <summary>提交、完整树和压缩包任一下载失败不能发布部分新代.</summary>
@@ -220,7 +220,7 @@ public sealed class UdfCatalogSnapshotTests : IDisposable
         var second = Assert.IsType<IUdfCatalogProvider>(await other.GetProviderAsync("daxlib", null, default), exactMatch: false);
         Assert.Equal("USER_DATA_BUSY", (await Assert.ThrowsAsync<AppException>(() => second.RefreshAsync(null, default))).Code);
         Assert.Equal(before, await second.GetStatusAsync(default));
-        Assert.Single(await second.SearchAsync("Example", false, default));
+        Assert.Single(await second.SearchAsync("Example", default));
         resume.SetResult(); await update;
     }
 

@@ -21,12 +21,12 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
     public UdfCatalogStatus Status { get; } = snapshot.Status;
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(snapshot.Lease.SafeFileHandle.IsClosed, this);
         cancellationToken.ThrowIfCancellationRequested();
         if (query is null || query.Length > 256) throw Invalid();
-        IReadOnlyList<UdfPackageSummary> result = Ranked(UdfCatalogSnapshotStore.LatestEntries(snapshot.Entries, includePrerelease), query.Trim(), cancellationToken)
+        IReadOnlyList<UdfPackageSummary> result = Ranked(ChoosePackageVersions(null), query.Trim(), cancellationToken)
             .Select(package => new UdfPackageSummary(package.Id, package.Version, package.Description!)).ToArray();
         return Task.FromResult(result);
     }
@@ -71,14 +71,8 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         {
             UdfValidation.PackageIdentity(pair.Key, pair.Value);
             if (!overrides.TryAdd(pair.Key, pair.Value) || !snapshot.Entries.Any(item => item.Id.Equals(pair.Key, StringComparison.OrdinalIgnoreCase) && item.Version == pair.Value)) throw Invalid();
-            if (UdfValidation.IsPrerelease(pair.Value) && !query.IncludePrerelease) throw new AppException("UDF_PRERELEASE_PERMISSION", "显示预发行标签需要明确启用预发行选项");
         }
-        // 有稳定版始终展示稳定版; beta-only 候选仅供发现, 选择仍须明确 tag 与独立预发行许可.
-        var chosen = snapshot.Entries.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(group => overrides.TryGetValue(group.Key, out var version) ? group.Single(item => item.Version == version)
-                : UdfCatalogSnapshotStore.LatestEntries(group.ToArray(), false).SingleOrDefault()
-                    ?? (query.IncludePrerelease ? UdfCatalogSnapshotStore.LatestEntries(group.ToArray(), true).SingleOrDefault() : null)).OfType<UdfCatalogSnapshotStore.PackageFile>();
-        var all = Ranked(chosen, query.Query.Trim(), cancellationToken).ToArray();
+        var all = Ranked(ChoosePackageVersions(overrides), query.Query.Trim(), cancellationToken).ToArray();
         if (all.Length > 1024 || query.Offset > all.Length) throw Invalid();
         var items = new List<UdfCatalogPackage>();
         var page = new UdfPackagePage(items, all.Length, query.Offset < all.Length ? query.Offset : null, Status);
@@ -100,6 +94,17 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         }
         return Task.FromResult(page);
     }
+
+    /// <summary>每包只展示一个版本, 优先使用精确选择, 否则在有稳定版时使用最新稳定版.</summary>
+    /// <param name="overrides">已核验的精确版本覆盖项; 省略时所有包使用默认版本.</param>
+    /// <returns>每个包的当前索引项, 包括只有预发行版本的包.</returns>
+    private IEnumerable<UdfCatalogSnapshotStore.PackageFile> ChoosePackageVersions(Dictionary<string, string>? overrides) =>
+        snapshot.Entries.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(group => overrides is not null && overrides.TryGetValue(group.Key, out var version)
+                ? group.Single(item => item.Version == version)
+                : group.OrderBy(item => UdfValidation.IsPrerelease(item.Version))
+                    .ThenByDescending(item => Version.Parse(item.Version.Split('-', '+')[0]))
+                    .ThenByDescending(item => item.Version, StringComparer.Ordinal).First());
 
     /// <summary>对每个可见精确版本只取最强命中, 先全目录排序再分页. 空查询与同分包使用确定的包名顺序.</summary>
     private IEnumerable<UdfCatalogSnapshotStore.PackageFile> Ranked(IEnumerable<UdfCatalogSnapshotStore.PackageFile> packages, string query, CancellationToken token)

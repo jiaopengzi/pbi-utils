@@ -141,7 +141,7 @@ public sealed class UdfPackageTests
         Assert.ThrowsAny<Exception>(() => DaxLibPackageReader.Read(output.ToArray(), "Example.Test", "1.0.0"));
     }
 
-    /// <summary>只在显式刷新请求固定 GitHub 主机, 搜索文本不进入网络且稳定版过滤在本地完成.</summary>
+    /// <summary>只在显式刷新请求固定 GitHub 主机, 普通查询在本地查找全部包.</summary>
     [Fact]
     public async Task HttpUsesTrustedHostsAndLocalQuery()
     {
@@ -155,9 +155,8 @@ public sealed class UdfPackageTests
             var provider = router.DefaultProvider;
             await provider.RefreshAsync(null, default);
             var count = requests.Count;
-            Assert.Single(await provider.SearchAsync("", false, default));
-            Assert.Equal(2, (await provider.SearchAsync("", true, default)).Count);
-            Assert.Empty(await provider.SearchAsync("a&b /", false, default));
+            Assert.Equal(["Beta", "Example.Test"], (await provider.SearchAsync("", default)).Select(item => item.Id));
+            Assert.Empty(await provider.SearchAsync("a&b /", default));
             Assert.Equal(count, requests.Count);
             Assert.All(requests, request => Assert.True(request.Host is "api.github.com" or "codeload.github.com" or "github.com"));
             Assert.All(requests, request => Assert.DoesNotContain("a&b", request.AbsoluteUri, StringComparison.Ordinal));
@@ -321,7 +320,7 @@ public sealed class UdfPackageTests
     private static UdfPackage Model(string id, string version, UdfPackageDependency[] dependencies, params UdfFunction[] functions) => new(id, version, "hash-" + version, "", "", new Dictionary<string, string>(), dependencies, functions, DateTimeOffset.UtcNow);
     private sealed class Packages(params UdfPackage[] values) : IUdfPackageProvider
     {
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(values.Where(p => p.Id == packageId).Select(p => p.Version).ToArray());
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => Task.FromResult(values.Single(p => p.Id.Equals(packageId, StringComparison.OrdinalIgnoreCase) && p.Version == version));
     }

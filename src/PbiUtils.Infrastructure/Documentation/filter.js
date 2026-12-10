@@ -59,9 +59,12 @@
         parts.append(name.slice(start))
         cell.replaceChildren(parts)
     }
+    let lastQuery
     /** 仅筛选已渲染的名称与简介, 同步每组数量及唯一函数总数, 空查询恢复全文. */
     function filter() {
         const query = input.value.trim().toLowerCase()
+        if (query === lastQuery) return
+        lastQuery = query
         const names = new Set()
         for (const { section, item, rows } of sections) {
             let count = 0
@@ -78,7 +81,29 @@
         }
         matches.textContent = names.size ? names.size + " 个函数" : "没有匹配的函数"
     }
+    let pendingSearch
+    let composing = false
+    /** 合并连续输入的筛选; now 为真或输入为空时立即更新, 不留下待执行的筛选. */
+    function updateSearch(now = false) {
+        clearTimeout(pendingSearch)
+        if (now || !input.value.trim()) filter()
+        else pendingSearch = setTimeout(filter, 250)
+    }
+
     document.getElementById("searchbar").hidden = false
-    input.addEventListener("input", filter)
+    input.addEventListener("compositionstart", () => {
+        composing = true
+        clearTimeout(pendingSearch)
+    })
+    input.addEventListener("compositionend", () => {
+        composing = false
+        updateSearch()
+    })
+    input.addEventListener("input", event => {
+        if (!composing && !event.isComposing) updateSearch()
+    })
+    input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !composing && !event.isComposing) updateSearch(true)
+    })
     filter()
 })()

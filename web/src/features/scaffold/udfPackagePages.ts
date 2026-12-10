@@ -11,7 +11,7 @@ import type { UdfPackagePage } from "./contracts"
 export async function readUdfPackagePage(
     request: UdfRequest,
     origin: { source: string; sourceBaseline?: string | null; catalogBaseline?: string | null },
-    query: { query: string; includePrerelease: boolean; offset: number; limit: number; packageVersions?: Record<string, string> },
+    query: { query: string; offset: number; limit: number; packageVersions?: Record<string, string> },
     invalid: () => Error,
 ): Promise<UdfPackagePage> {
     const items: UdfPackagePage["items"] = [],

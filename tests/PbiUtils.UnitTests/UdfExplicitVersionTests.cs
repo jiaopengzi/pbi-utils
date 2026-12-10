@@ -94,7 +94,7 @@ public sealed class UdfExplicitVersionTests
         /// <summary>生成固定合法摘要供内容基线断言使用.</summary>
         internal static string Hash(char character) => new(character, 64);
 
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) =>

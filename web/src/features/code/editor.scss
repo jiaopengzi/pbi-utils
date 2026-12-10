@@ -304,6 +304,13 @@
             border-radius: 4px;
             background: var(--surface);
         }
+        .cm-textfield[name="search"] {
+            padding-inline-start: 26px;
+            background-image: url("/icons/search.svg");
+            background-position: 6px center;
+            background-repeat: no-repeat;
+            background-size: 14px;
+        }
     }
     &.is-disabled .code-editor__surface {
         background: var(--canvas);

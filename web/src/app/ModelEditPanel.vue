@@ -13,6 +13,7 @@ import type { ProjectSnapshot } from "@/bridge/client"
 import type { ModelEditSession } from "@/features/model/modelEditSession"
 import UiPanel from "@/ui/UiPanel.vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
+import UiSearchSelect from "@/ui/UiSearchSelect.vue"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { useModelEdit, type ModelEditProps } from "@/composables/app/useModelEdit"
@@ -206,17 +207,16 @@ useMessageNotices(
                         :placeholder="t('model.functionNamePlaceholder')"
                         :validate-event="active"
                         :aria-label="t('model.functionName')"
-                        maxlength="200" /><el-select
+                        maxlength="200" /><UiSearchSelect
                         v-else
                         v-model="objectName"
                         :placeholder="t('model.targetPlaceholder')"
-                        filterable
                         :validate-event="active"
                         :aria-label="t('model.targetObject')"
                     >
                         <el-option v-for="name in names" :key="name" :value="name" :label="name">
                             <UiSelectOptionLabel :text="name" />
-                        </el-option> </el-select
+                        </el-option> </UiSearchSelect
                 ></el-form-item>
                 <el-form-item v-if="!fixedTable" :label="t('model.property')"
                     ><el-select v-model="property" :placeholder="t('model.propertyPlaceholder')" :aria-label="t('model.property')"

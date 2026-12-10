@@ -59,7 +59,12 @@ internal static class DocumentationHtml
         html.Append("""
             </ul></nav></details></aside><main id="functions" tabindex="-1">
             <div id="searchbar" hidden><label for="search">查找函数</label>
-            <input type="search" id="search" placeholder="函数名或简介" maxlength="160" autocomplete="off">
+            <span class="search-field">
+                <svg class="search-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <circle cx="7" cy="7" r="4.75"/><path d="m10.5 10.5 3.75 3.75"/>
+                </svg>
+                <input type="search" id="search" placeholder="函数名或简介" maxlength="160" autocomplete="off">
+            </span>
             <output id="matches" aria-live="polite"></output></div>
             """);
         for (var i = 0; i < groups.Length; i++)

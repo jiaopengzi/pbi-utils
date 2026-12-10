@@ -12,6 +12,8 @@ import type { MeasureChange } from "@/bridge/client"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { displayFolderOptions, measureFormatPresets } from "@/features/model/measureFieldOptions"
 import { computed, ref } from "vue"
+import UiIcon from "@/ui/UiIcon.vue"
+import { searchDelay } from "@/ui/searchDelay"
 const { t } = useI18n()
 /** 表单字段由父级拥有; 下拉复用模型文件夹原文, 自定义输入即时回传, 多选只启用明确勾选的属性. */
 const props = withDefaults(defineProps<{ batch?: boolean; disabled?: boolean; displayFolders?: readonly string[] }>(), { displayFolders: () => [] })
@@ -87,7 +89,7 @@ const labels = computed(() => ({
                 :aria-label="label"
                 :placeholder="t(key === 'formatString' ? 'measureField.formatPlaceholder' : 'measureField.folderPlaceholder')"
                 :maxlength="2000"
-                :debounce="0"
+                :debounce="searchDelay"
                 :disabled="disabled || (batch && !enabled.includes(key))"
                 clearable
                 fit-input-width
@@ -96,6 +98,7 @@ const labels = computed(() => ({
                 @input="showAllSuggestions = null"
                 @update:model-value="updateSuggestedField(key, $event)"
             >
+                <template #prefix><UiIcon name="search" monochrome /></template>
                 <template #default="{ item }">
                     <span class="measure-field-option">
                         <span>{{ item.labelKey ? t(item.labelKey) : item.label }}</span>

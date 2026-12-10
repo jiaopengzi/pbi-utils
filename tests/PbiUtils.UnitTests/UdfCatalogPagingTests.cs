@@ -30,7 +30,7 @@ public sealed class UdfCatalogPagingTests : IDisposable
         var source = await router.Sources.SaveAsync("Team", "https://github.com/example/team", null, null, default);
         var provider = Assert.IsType<IUdfCatalogProvider>(await router.GetProviderAsync(source.Id, source.Baseline, default), exactMatch: false);
         await provider.RefreshAsync(null, default);
-        Assert.Equal(["Example.One", "Example.Three", "Example.Two"], (await provider.SearchAsync("", false, default)).Select(item => item.Id));
+        Assert.Equal(["Example.One", "Example.Three", "Example.Two"], (await provider.SearchAsync("", default)).Select(item => item.Id));
         Assert.Equal(6, requests.Count);
         Assert.All(requests, request => Assert.Contains("/example/team", request.AbsolutePath, StringComparison.Ordinal));
     }

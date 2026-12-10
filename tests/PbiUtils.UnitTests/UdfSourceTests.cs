@@ -382,7 +382,7 @@ public sealed class UdfSourceTests : IDisposable
     {
         internal int Reads { get; private set; }
         /// <inheritdoc />
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) { Reads++; throw new InvalidOperationException(); }
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) { Reads++; throw new InvalidOperationException(); }
         /// <inheritdoc />
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) { Reads++; throw new InvalidOperationException(); }
         /// <inheritdoc />

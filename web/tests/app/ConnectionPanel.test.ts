@@ -498,20 +498,26 @@ async function serviceReady(onRecent?: (value: RecentSlot) => void) {
 
 it("Service 的两个目录下拉框分别标记筛选字词, 关闭后复位", async () => {
     const { bridge, wrapper } = await serviceReady()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     try {
         /** 输入筛选词并关闭当前下拉框, 核对标记随输入切换且复位. */
         async function checkFilter(label: string, query: string) {
             const input = wrapper.get(`input[role="combobox"][aria-label="${label}"]`)
             await input.setValue(query)
-            await flushPromises()
+            await vi.advanceTimersByTimeAsync(250)
             expect(Array.from(document.querySelectorAll('[role="option"] mark'), (mark) => mark.textContent)).toEqual([query])
             await input.trigger("keydown", { key: "Escape", code: "Escape" })
             await flushPromises()
             expect(document.querySelector('[role="option"] mark')).toBeNull()
+            await input.setValue(query)
+            await vi.advanceTimersByTimeAsync(250)
+            expect(Array.from(document.querySelectorAll('[role="option"] mark'), (mark) => mark.textContent)).toEqual([query])
+            await input.trigger("keydown", { key: "Escape", code: "Escape" })
         }
         await checkFilter("工作区", "示例")
         await checkFilter("语义模型", " (模拟)")
     } finally {
+        vi.useRealTimers()
         wrapper.unmount()
         bridge.dispose()
     }

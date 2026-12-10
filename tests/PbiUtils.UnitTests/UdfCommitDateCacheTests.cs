@@ -35,9 +35,9 @@ public sealed class UdfCommitDateCacheTests : IDisposable
         Assert.Equal(TimeSpan.Zero, old.CommittedAt!.Value.Offset);
         Assert.Null(current.CommittedAt);
         Assert.Equal(new string('a', 64), old.Hash);
-        var page = await provider.QueryPackagesAsync(new("", false, PackageVersions: new Dictionary<string, string> { ["Example.One"] = "1.0.0" }), null, default);
+        var page = await provider.QueryPackagesAsync(new("", PackageVersions: new Dictionary<string, string> { ["Example.One"] = "1.0.0" }), null, default);
         Assert.Equal(old.CommittedAt, Assert.Single(page.Items).CommittedAt);
-        Assert.Null(Assert.Single((await provider.QueryPackagesAsync(new("", false), page.Status.Baseline, default)).Items).CommittedAt);
+        Assert.Null(Assert.Single((await provider.QueryPackagesAsync(new(""), page.Status.Baseline, default)).Items).CommittedAt);
     }
 
     /// <summary>日期必须在索引和包体一致且字段存在; 外部同步改写索引摘要也不能掩盖损坏.</summary>

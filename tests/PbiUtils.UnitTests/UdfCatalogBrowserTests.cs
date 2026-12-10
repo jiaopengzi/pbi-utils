@@ -33,12 +33,12 @@ public sealed class UdfCatalogBrowserTests : IDisposable
     {
         Publish(Package("Lib.One", "1.0.0", "Lib.ConvertNumber", "Lib.ConvertNext") with { Metadata = new("Alice", ["Math"], "Release", null, null) });
         using var router = Router();
-        var page = await router.DefaultProvider.QueryPackagesAsync(new(query, false), null, default);
+        var page = await router.DefaultProvider.QueryPackagesAsync(new(query), null, default);
         var row = Assert.Single(page.Items);
         Assert.Equal("Lib.One", row.Id); Assert.Equal(2, row.FunctionCount);
         Assert.Equal("Alice", row.Authors); Assert.Equal("Math", Assert.Single(row.Tags));
         Assert.Null(row.CommittedAt);
-        Assert.Empty((await router.DefaultProvider.QueryPackagesAsync(new("<img", false), page.Status.Baseline, default)).Items);
+        Assert.Empty((await router.DefaultProvider.QueryPackagesAsync(new("<img"), page.Status.Baseline, default)).Items);
     }
 
     /// <summary>跨页和完整搜索都取包内最佳命中, 忽略未选版本, 低优先级命中不挤走函数名.</summary>
@@ -54,14 +54,14 @@ public sealed class UdfCatalogBrowserTests : IDisposable
         using var router = Router();
         var provider = router.DefaultProvider;
         string[] expected = ["Z.Names", "B.Description", "A.Body", "C.Metadata"];
-        Assert.Equal(expected, (await provider.SearchAsync(" nEeDLe ", false, default)).Select(item => item.Id));
+        Assert.Equal(expected, (await provider.SearchAsync(" nEeDLe ", default)).Select(item => item.Id));
         for (var offset = 0; offset < expected.Length; offset++)
         {
-            var page = await provider.QueryPackagesAsync(new("Needle", false, offset, 1), null, default);
+            var page = await provider.QueryPackagesAsync(new("Needle", offset, 1), null, default);
             Assert.Equal(expected.Length, page.Total);
             Assert.Equal(expected[offset], Assert.Single(page.Items).Id);
         }
-        var historical = await provider.QueryPackagesAsync(new("Needle", false, PackageVersions: new Dictionary<string, string> { ["A.Body"] = "0.9.0" }), null, default);
+        var historical = await provider.QueryPackagesAsync(new("Needle", PackageVersions: new Dictionary<string, string> { ["A.Body"] = "0.9.0" }), null, default);
         Assert.Equal("A.Body", historical.Items[0].Id);
     }
 
@@ -101,7 +101,7 @@ public sealed class UdfCatalogBrowserTests : IDisposable
         int? offset = 0;
         do
         {
-            var page = await router.DefaultProvider.QueryPackagesAsync(new("", false, offset!.Value, 500), null, default);
+            var page = await router.DefaultProvider.QueryPackagesAsync(new("", offset!.Value, 500), null, default);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(page, JsonSerializerOptions.Web);
             Assert.True(bytes.Length <= 48 * 1024); Assert.Equal(80, page.Total); Assert.NotEmpty(page.Items);
             Assert.DoesNotContain("README BODY", System.Text.Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
@@ -111,27 +111,34 @@ public sealed class UdfCatalogBrowserTests : IDisposable
         Assert.Equal(80, ids.Count); Assert.Equal(80, ids.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
-    /// <summary>默认最新稳定, 显示预发行也不自动采用 beta; 显式 tag 按整包统一读取.</summary>
+    /// <summary>默认使用最新稳定版, 明确选择历史或预发行版本后按该版本搜索.</summary>
     [Fact]
     public async Task ExplicitHistoricalTagWorksWithoutSelectingBetaByDefault()
     {
         Publish(Package("Lib.One", "1.0.0", "Lib.Old"), Package("Lib.One", "2.0.0", "Lib.New"), Package("Lib.One", "3.0.0-beta", "Lib.Beta"));
         using var router = Router();
-        Assert.Equal("2.0.0", Assert.Single((await router.DefaultProvider.QueryPackagesAsync(new("", true), null, default)).Items).Version);
-        var page = await router.DefaultProvider.QueryPackagesAsync(new("Old", false, PackageVersions: new Dictionary<string, string> { ["Lib.One"] = "1.0.0" }), null, default);
+        var provider = router.DefaultProvider;
+        Assert.Equal("2.0.0", Assert.Single(await provider.SearchAsync("", default)).Version);
+        Assert.Equal("2.0.0", Assert.Single((await provider.QueryPackagesAsync(new(""), null, default)).Items).Version);
+        var page = await provider.QueryPackagesAsync(new("Old", PackageVersions: new Dictionary<string, string> { ["Lib.One"] = "1.0.0" }), null, default);
         Assert.Equal("1.0.0", Assert.Single(page.Items).Version);
-        Assert.Empty((await router.DefaultProvider.QueryPackagesAsync(new("New", false, PackageVersions: new Dictionary<string, string> { ["Lib.One"] = "1.0.0" }), null, default)).Items);
+        Assert.Empty((await provider.QueryPackagesAsync(new("New", PackageVersions: new Dictionary<string, string> { ["Lib.One"] = "1.0.0" }), null, default)).Items);
+        var beta = await provider.QueryPackagesAsync(new("Beta", PackageVersions: new Dictionary<string, string> { ["Lib.One"] = "3.0.0-beta" }), null, default);
+        Assert.Equal("3.0.0-beta", Assert.Single(beta.Items).Version);
     }
 
-    /// <summary>预发行显示只提供 beta-only 包发现候选, 不把它解释为 latest 或预发行授权.</summary>
+    /// <summary>只含预发行的包始终可搜索, 精确版本可以通过列表切换.</summary>
     [Fact]
-    public async Task PrereleaseVisibilityDiscoversBetaOnlyCandidate()
+    public async Task PrereleaseOnlyPackagesAppearInSearchAndAcceptAnExactTag()
     {
-        Publish(Package("Lib.Beta", "1.0.0-beta", "Lib.Experimental"));
+        Publish(Package("Lib.Beta", "1.0.0-beta", "Lib.Experimental"), Package("Lib.Beta", "2.0.0-rc", "Lib.Candidate"));
         using var router = Router();
-        Assert.Empty((await router.DefaultProvider.QueryPackagesAsync(new("", false), null, default)).Items);
-        Assert.Equal("1.0.0-beta", Assert.Single((await router.DefaultProvider.QueryPackagesAsync(new("", true), null, default)).Items).Version);
-        await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.QueryPackagesAsync(new("", false, PackageVersions: new Dictionary<string, string> { ["Lib.Beta"] = "1.0.0-beta" }), null, default));
+        var provider = router.DefaultProvider;
+        Assert.Equal("2.0.0-rc", Assert.Single(await provider.SearchAsync("Candidate", default)).Version);
+        Assert.Equal("2.0.0-rc", Assert.Single((await provider.QueryPackagesAsync(new("Candidate"), null, default)).Items).Version);
+        Assert.Equal(["1.0.0-beta", "2.0.0-rc"], (await provider.GetVersionsAsync("Lib.Beta", default)).Order(StringComparer.Ordinal));
+        var exact = await provider.QueryPackagesAsync(new("Experimental", PackageVersions: new Dictionary<string, string> { ["Lib.Beta"] = "1.0.0-beta" }), null, default);
+        Assert.Equal("1.0.0-beta", Assert.Single(exact.Items).Version);
     }
 
     /// <summary>摘要浏览不读取无关包体, 精确包详情仍对目标包做内容摘要核验并包含全部函数.</summary>
@@ -143,7 +150,7 @@ public sealed class UdfCatalogBrowserTests : IDisposable
             .Single(path => Path.GetFileName(path).Length == 69 && File.ReadAllText(path).Contains("\"id\":\"Lib.Two\"", StringComparison.Ordinal));
         File.WriteAllText(body, "damaged");
         using var router = Router();
-        var page = await router.DefaultProvider.QueryPackagesAsync(new("Alpha", false), null, default); Assert.Single(page.Items);
+        var page = await router.DefaultProvider.QueryPackagesAsync(new("Alpha"), null, default); Assert.Single(page.Items);
         var bridge = new UdfCatalogBridge(router.DefaultProvider, null);
         var detail = JsonSerializer.SerializeToElement(await bridge.ReadAsync(JsonSerializer.SerializeToElement(new
         { action = "package", packageId = "Lib.One", version = "1.0.0", catalogBaseline = page.Status.Baseline }), default), JsonSerializerOptions.Web);
@@ -228,14 +235,14 @@ public sealed class UdfCatalogBrowserTests : IDisposable
     {
         Publish(Package("Lib.One", "1.0.0", "Lib.Alpha", "Lib.Beta") with { Metadata = new("Author", ["Math"], "Release", null, null, "data:image/png;base64,AA==") });
         using var router = Router();
-        var page = await router.DefaultProvider.QueryPackagesAsync(new("", false), null, default);
+        var page = await router.DefaultProvider.QueryPackagesAsync(new(""), null, default);
         var package = Assert.Single(page.Items); Assert.NotNull(package.IconKey);
         var icon = await router.DefaultProvider.GetIconAsync("Lib.One", "1.0.0", package.IconKey!, page.Status.Baseline, default);
         Assert.Equal("data:image/png;base64,AA==", icon.DataUrl);
         await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.GetIconAsync("Lib.One", "1.0.0", new string('f', 64), page.Status.Baseline, default));
-        var changed = await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.QueryPackagesAsync(new("", false), new string('f', 64), default));
+        var changed = await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.QueryPackagesAsync(new(""), new string('f', 64), default));
         Assert.Equal("UDF_CATALOG_CHANGED", changed.Code);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => router.DefaultProvider.QueryPackagesAsync(new("", false), page.Status.Baseline, new(true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => router.DefaultProvider.QueryPackagesAsync(new(""), page.Status.Baseline, new(true)));
     }
 
     /// <summary>错误页界限不能通过取整或截断变成成功.</summary>
@@ -247,7 +254,7 @@ public sealed class UdfCatalogBrowserTests : IDisposable
     public async Task InvalidPageIsRejected(int offset, int limit)
     {
         Publish(Package("Lib.One", "1.0.0", "Lib.One")); using var router = Router();
-        await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.QueryPackagesAsync(new("", false, offset, limit), null, default));
+        await Assert.ThrowsAsync<AppException>(() => router.DefaultProvider.QueryPackagesAsync(new("", offset, limit), null, default));
     }
 
     /// <summary>直接通过正式stage/publish构造已验证的本地目录, 不替换产品分页逻辑.</summary>

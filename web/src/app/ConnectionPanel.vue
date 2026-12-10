@@ -11,6 +11,7 @@ import type { ProjectSnapshot } from "@/bridge/client"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
+import UiSearchSelect from "@/ui/UiSearchSelect.vue"
 import UiTabs from "@/ui/UiTabs.vue"
 import PowerBiPanel from "./PowerBiPanel.vue"
 import ModelInstanceCard from "./ModelInstanceCard.vue"
@@ -184,30 +185,28 @@ useMessageNotices(
             <template v-if="status?.account">
                 <el-form label-position="top" @submit.prevent>
                     <el-form-item :label="t('connection.workspace')"
-                        ><el-select
+                        ><UiSearchSelect
                             v-model="workspace"
                             :class="{ 'operation-lock': preserveAppearance }"
-                            filterable
                             :disabled="blocked"
                             :placeholder="t('connection.selectWorkspace')"
                             :aria-label="t('connection.workspace')"
                         >
                             <el-option v-for="item in workspaceOptions" :key="item.id" :label="item.label" :value="item.id">
                                 <UiSelectOptionLabel :text="item.label" />
-                            </el-option> </el-select
+                            </el-option> </UiSearchSelect
                     ></el-form-item>
                     <el-form-item :label="t('connection.semanticModel')"
-                        ><el-select
+                        ><UiSearchSelect
                             v-model="modelId"
                             :class="{ 'operation-lock': preserveAppearance && !!workspace }"
-                            filterable
                             :disabled="blocked || !workspace"
                             :placeholder="t('connection.selectModel')"
                             :aria-label="t('connection.semanticModel')"
                         >
                             <el-option v-for="model in modelOptions" :key="model.id" :label="model.label" :value="model.id" :disabled="model.disabled">
                                 <UiSelectOptionLabel :text="model.label" />
-                            </el-option> </el-select
+                            </el-option> </UiSearchSelect
                     ></el-form-item>
                 </el-form>
                 <el-empty v-if="!loading && recentStorageReady && !models.length" :description="t('connection.noModels')" :image-size="48" />

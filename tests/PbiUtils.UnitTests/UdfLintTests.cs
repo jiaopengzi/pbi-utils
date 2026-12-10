@@ -259,7 +259,7 @@ public sealed class UdfLintTests
     private sealed class NoPackages : IUdfPackageProvider
     {
         public Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken cancellationToken) => throw new InvalidOperationException("本测试不访问远端包");
-        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, bool includePrerelease, CancellationToken cancellationToken) => throw new InvalidOperationException("本测试不访问远端包");
+        public Task<IReadOnlyList<UdfPackageSummary>> SearchAsync(string query, CancellationToken cancellationToken) => throw new InvalidOperationException("本测试不访问远端包");
         public Task<UdfPackage> GetAsync(string packageId, string version, CancellationToken cancellationToken) => throw new InvalidOperationException("本测试不访问远端包");
     }
 

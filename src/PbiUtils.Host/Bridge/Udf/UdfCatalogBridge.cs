@@ -40,12 +40,12 @@ internal sealed partial class UdfCatalogBridge(IUdfPackageProvider? packages, IU
             if (status?.Baseline != digest) throw new AppException("UDF_CATALOG_CHANGED", "函数目录在读取期间已更新, 请重新读取并核验选择", 3);
         }
         var queryText = input.TryGetProperty("query", out _) ? String(input, "query") : "";
-        if (queryText.Length > 256 || input.TryGetProperty("includePrerelease", out var include) && include.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw Invalid();
+        if (queryText.Length > 256) throw Invalid();
         if (action == "search")
         {
             var offset = Integer(input, "offset", 0, 0, 1024);
             var limit = Integer(input, "limit", 50, 1, 100);
-            var all = await provider.SearchAsync(queryText, input.TryGetProperty("includePrerelease", out var prerelease) && prerelease.GetBoolean(), token);
+            var all = await provider.SearchAsync(queryText, token);
             if (all.Count > 1024 || offset > all.Count) throw Invalid();
             var page = new List<UdfPackageSummary>();
             foreach (var item in all.Skip(offset).Take(limit))

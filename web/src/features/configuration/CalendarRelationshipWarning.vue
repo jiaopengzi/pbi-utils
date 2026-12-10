@@ -9,6 +9,7 @@
 import { computed, ref } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
+import UiSearchSelect from "@/ui/UiSearchSelect.vue"
 import { useConnectionDraft } from "@/composables/app/useConnectionDrafts"
 import UiDialog from "@/ui/UiDialog.vue"
 import type { CalendarRelationshipConflict, CalendarRelationshipResolution } from "../scaffold/contracts"
@@ -109,9 +110,8 @@ function submit() {
                     <template v-for="side in sides" :key="side">
                         <div v-if="row[side].candidates?.length" class="relation-field">
                             <span>{{ row[side].column }} →</span>
-                            <el-select
+                            <UiSearchSelect
                                 v-model="choices[index]![side === 'from' ? 'fromColumn' : 'toColumn']"
-                                filterable
                                 :aria-label="row[side].table + '[' + row[side].column + '] ' + t('configuration.relationsReplace')"
                                 :placeholder="t('configuration.relationsSelect')"
                             >
@@ -128,7 +128,7 @@ function submit() {
                                 <el-option v-for="name in row[side].candidates" :key="name" :value="name" :label="name">
                                     <UiSelectOptionLabel :text="name" />
                                 </el-option>
-                            </el-select>
+                            </UiSearchSelect>
                         </div>
                     </template>
                 </div>

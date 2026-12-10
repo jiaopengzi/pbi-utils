@@ -28,8 +28,8 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
     const source = ref("daxlib"),
         query = ref(""),
         searchQuery = ref(""),
-        searching = ref(false),
-        prerelease = ref(false)
+        searchReset = ref(0),
+        searching = ref(false)
     const sources = ref<UdfSourceEntry[]>([]),
         preferGitHub = ref<boolean>(),
         sourceManager = ref(false),
@@ -92,8 +92,8 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         source,
         query,
         searchQuery,
+        searchReset,
         searching,
-        prerelease,
         sources,
         preferGitHub,
         sourceManager,
