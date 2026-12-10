@@ -1,0 +1,116 @@
+<!--
+ * FilePath    : pbi-utils\DEV.md
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 说明本地开发、验证、构建、安装器打包和维护入口.
+-->
+
+# pbi-utils 开发者指南
+
+从源码运行、修改或打包 pbi-utils 时使用本指南。安装和业务操作见 [用户指南](README.md)，开发约定与授权边界见 [AGENTS.md](AGENTS.md)。
+
+## 准备开发环境
+
+在 Windows x64 上使用 Git 和 PowerShell 7，在仓库根目录运行下面的命令。开发机需要 [global.json](global.json) 绑定的精确 .NET SDK，以及 [web/package.json](web/package.json) 指定的 Node.js 和 pnpm。桌面预览需要 Microsoft Edge WebView2 Evergreen Runtime，真实模型验收还需要 Power BI Desktop。生成安装器时准备 NSIS，并确保 `makensis` 可用。
+
+```powershell
+pwsh -NoProfile -File ./run.ps1 -List
+pwsh -NoProfile -File ./run.ps1 -Choice setupAll -Scope All -NonInteractive
+```
+
+也可运行 `.\run.ps1` 打开交互菜单，输入动作名或编号，输入 `q` 退出。首次准备或依赖变更时用 `setupAll`，也可分别执行 `setupC#` 和 `setupVue`。清理生成目录后，先执行 `.\run.ps1 -Choice 'setupC#' -Scope All` 再运行完整门禁。SDK 与配置不匹配时，按脚本报告核对实际版本。
+
+C# 目标框架见 [Directory.Build.props](Directory.Build.props)，NuGet 依赖见 [Directory.Packages.props](Directory.Packages.props) 和各项目锁文件，Vue 依赖见 [pnpm 锁文件](web/pnpm-lock.yaml)。
+
+## 运行与调试
+
+```powershell
+.\run.ps1 -Choice devDesktop
+```
+
+`devDesktop` 构建 Debug 入口，启动本机 Vite，再打开使用真实 WebView2 和本机业务后台的桌面窗口。可在桌面端按 `F12` 查看开发者工具，或在调试器中打开 [pbi-utils.slnx](pbi-utils.slnx)，附加到需要排查的 Desktop、Host 或 CLI 进程。退出桌面窗口后，脚本会清理由本次启动的 Vite 进程。
+
+```powershell
+.\run.ps1 -Choice devWeb
+```
+
+只检查页面布局、双语和前端交互时，运行 `devWeb`，在浏览器打开 `http://127.0.0.1:5173`。该模式使用模拟传输。两个预览动作使用相同端口，运行前先关闭自己的另一种预览。
+
+排查已生成应用的运行环境时，可在对应的构建输出目录运行 `.\pbi-utils.exe doctor --json`。排查请求时，从设置页打开日志目录，按时间和进程区分 `desktop-*.clef`、`host-*.clef` 和 `cli-*.clef`。桥接故障可同时排查 WebView2 控制台、消息来源和宿主侧错误。Debug 预览的本地开发来源固定为 `http://127.0.0.1:5173`。参见 [UI 与桥接](.agents/skills/pbi-utils-development/references/ui-and-bridge.md)与[连接、用户数据和日志](.agents/skills/pbi-utils-development/references/connections-and-storage.md)。
+
+## 修改代码的位置
+
+| 位置 | 负责内容 |
+| --- | --- |
+| `src/PbiUtils.Core` | 共享输入、输出和错误契约 |
+| `src/PbiUtils.Application` | 共享用例、验证与策略 |
+| `src/PbiUtils.Infrastructure` | 文件、离线模型、外部服务、持久化与日志 |
+| `src/PbiUtils.Windows` | Power BI Desktop 发现、在线模型与 Windows 适配 |
+| `src/PbiUtils.Host` | 共享业务后台、客户端上下文、模型写入协调 |
+| `src/PbiUtils.Desktop`、`web/src` | WinForms/WebView2 外壳、Vue 页面与类型化桥接 |
+| `src/PbiUtils.Cli` | 命令行入口和 MCP stdio 启动 |
+| `contracts`、`tests/contracts` | 产品桥接 schema、共享规则和契约样例 |
+| `tests`、`web/tests`、`scripts/tests` | C#、Vue 和开发脚本回归 |
+
+从页面出发时，可沿 Vue 的类型化客户端、Desktop 到 Host 的本机通道、Host 的 `BridgeSession` 处理器找到共享用例。更改桥接时同步核对 [C# 方法登记](src/PbiUtils.Host/Bridge/Protocol/BridgeMethods.cs)、[TypeScript 方法](web/src/bridge/methods.ts)、[桥接 schema](contracts/bridge.schema.json)及相关测试样例。改动桌面业务时，一并核对 CLI 和 MCP 的发现、参数与实际结果。
+
+按领域查看 [架构与调用链](.agents/skills/pbi-utils-development/references/architecture.md)、[模型安全](.agents/skills/pbi-utils-development/references/model-safety.md)、[本地 MCP](.agents/skills/pbi-utils-development/references/local-mcp.md)或[脚手架、日历与 UDF](.agents/skills/pbi-utils-development/references/scaffolding-calendar-udf.md)。
+
+## 检查、测试与构建
+
+| 开发任务 | 在仓库根目录执行 |
+| --- | --- |
+| 检查 C# 与 Vue | `.\run.ps1 -Choice checkAll` |
+| 测试 C#、Vue 和开发脚本 | `.\run.ps1 -Choice testAll` |
+| 仅测试开发、构建和打包脚本 | `.\run.ps1 -Choice testScripts` |
+| 检查单侧代码 | `.\run.ps1 -Choice 'checkC#'` 或 `.\run.ps1 -Choice checkVue` |
+| 构建可运行的调试版 | `.\run.ps1 -Choice buildAll -Configuration Debug` |
+| 查看会被清理的生成目录 | `.\run.ps1 -Choice clean -WhatIf` |
+
+`check` 动作只读，`formatAll`、`formatC#` 和 `formatVue` 会写入源码。`-Scope Core` 包含共享业务、Windows 适配、CLI、Host 和对应 C# 测试。默认的 `All` 还包含桌面项目、桌面测试和文档维护工具。独立 Vue 动作无需指定范围。
+
+修改产品源码、契约或发布行为后，执行完整门禁。
+
+```powershell
+pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration Release -NonInteractive
+```
+
+该命令检查、测试并构建应用。`-Scope All` 交付成功后会更新 Power BI 的 `pbi-utils (开发)` 外部工具登记，可能需要管理员权限。也可用 `registerExternalTool` 从已有桌面产物登记，或用 `cleanExternalTool` 移除当前仓库的开发登记。登记完成后重启 Power BI Desktop。开发外部工具与安装器登记的入口分别维护。
+
+Debug 产物位于 `artifacts/build/debug/win-x64`，Release 产物位于 `artifacts/build/release/win-x64/<模式>`。Release 默认 `without-dotnet`，Debug 默认 `with-dotnet`。`All` 产物中的 CLI、Host、Desktop 三个 EXE 与 `web/` 同级。
+
+影响发布产物时，可用 [发布 smoke 脚本](scripts/tests/published-smoke.ps1)核对文件清单、运行时及 CLI/MCP 启动。
+
+```powershell
+pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode without-dotnet
+```
+
+实际安装、WebView2 交互、Power BI 模型提交与报表保存、外部 MCP 客户端以及云端连接各自取证。定向测试示例、门禁行为和验收范围见 [验证、发布与交付](.agents/skills/pbi-utils-development/references/validation-and-delivery.md)。
+
+## 打包与发布
+
+```powershell
+# 对当前源码执行完整 Release/All 门禁并生成安装器
+.\run.ps1 -Choice release -DotNetMode without-dotnet
+
+# 用已有的同模式 Release/All 产物重新打包
+.\run.ps1 -Choice package -DotNetMode without-dotnet
+```
+
+两种动作均把安装器及校验文件写入 `artifacts/release/win-x64/<模式>`。`without-dotnet` 需要目标机安装匹配的 x64 .NET Desktop Runtime，`with-dotnet` 随包提供 .NET，两种模式都需要 Evergreen WebView2。安装器的运行时下限从 [global.json](global.json) 读取。本地打包的交付物是安装器，实际安装及远端分发由独立入口执行。
+
+远端发布前，在 [CHANGELOG.md](CHANGELOG.md) 顶部填写本次变更，运行 `git savetag --prepare` 生成 [version](version)，再审阅两份文件。提交发布准备后，`git savetag --dry-run` 可在干净工作区核对 HEAD 与发布标签。实际执行 `git savetag` 会创建注释标签并推送，随后由 [发布工作流](.github/workflows/build.yaml)构建并向 GitHub、Gitee 分发。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
+
+## 更新依赖与随包资源
+
+- 修改第三方依赖、锁文件或资源时，同步维护对应版本的许可、版权声明与清单。先安装受影响的依赖，再运行 `.\run.ps1 -Choice setupLicense`，按 [许可维护说明](licenses/README.md)审阅。
+- 保存或更换随包示例后，执行 `.\run.ps1 -Choice updateSampleManifest` 同步资源清单，再执行 `.\run.ps1 -Choice 'testC#'`。参见 [示例资源说明](src/PbiUtils.Infrastructure/SampleData/README.md)。
+
+更新随包 DAX 与 M 函数目录时，先运行第一条命令。若 `catalog.diff.json` 中的 `changes` 非空，执行第二条命令并核对审阅文件，填写待补的 `summaryZh` 和 `summaryEn`，再执行第三条命令。 [更新随包 DAX 与 M 简介](.agents/skills/pbi-utils-development/references/release-and-updates.md#更新随包-dax-与-m-简介)
+
+```powershell
+.\run.ps1 -Choice checkDocumentation -ShowProgress
+.\run.ps1 -Choice prepareDocumentation -OutputPath ./catalog.review.json -ShowProgress
+.\run.ps1 -Choice mergeDocumentation -ReviewPath ./catalog.review.json -ShowProgress
+```
