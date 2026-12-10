@@ -118,7 +118,7 @@ public static class McpDesktopCatalog
         Add("model.edit", "Edit the current writable model. Use table.set with objectName=table name, property=description and empty table. For measure.batch set property=items and value to JSON with baselineId and items (action, table, name and changed fields). For measure.format set property=items and value to the same JSON parameters used for desktop_model_formatMeasures; the host verifies the baseline and saves all formatted measures in one operation. For table.deleteBatch or udf.deleteUnused supply objectName=selection, property=items, an empty table and a JSON string value with projectId, baselineId and the exact tables or names array. table.deleteBatch also removes incident relationships and rejects surviving dependencies or unverifiable references. Check report usage separately. All deletions require confirm=true, including delete items inside measure.batch. Obtain identifiers from desktop_project_inspect; use configuration.apply for calendar, period and UDF installation.", McpModelEdit.Schema(schemas["model.edit"]));
         Add("model.save", "Complete an existing supported pending save without replaying model modifications.");
         Add("model.discard", "Discard only uncommitted application edits after rereading the authoritative model.");
-        Add("sample.status", "Read sample output configuration and generated table statistics.");
+        Add("sample.status", "Read sample table statistics and coveredThrough, the last covered date across orders, inventory and target end dates.");
         var directorySchema = JsonSerializer.SerializeToElement(new
         {
             type = "object",

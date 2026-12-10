@@ -19,16 +19,14 @@ public sealed partial class SampleDataGenerator
     /// <param name="verifyReportGeography">报表已核实分区绑定时, 以实际地区表验证关系并重算目标. 纯 CSV 可省略地区表.</param>
     /// <param name="cancellationToken">取消读取或生成; 不将部分 staging 宣布为成功.</param>
     /// <returns>既有维度数和本次新增事实行数.</returns>
-    /// <exception cref="SampleDateConflictException">增量窗口与已有订单日期区间交叉.</exception>
+    /// <exception cref="SampleDateConflictException">增量日期与已覆盖的下单、入库或目标区间重叠.</exception>
     public SampleGenerationResult AppendIncremental(ISampleTableStorage storage, bool verifyReportGeography = false, CancellationToken cancellationToken = default)
     {
         Begin(cancellationToken);
         SampleTables.RequireAppendFiles(storage, _options.Locale);
         var (stores, registrations, productLines) = LoadExistingDimensions(storage, verifyReportGeography);
         var locations = new Dictionary<string, HistoricalOrder>(StringComparer.OrdinalIgnoreCase);
-        var (number, min, max) = ScanExistingOrders(storage, stores, registrations, locations);
-        if (min is { } existingMin && max is { } existingMax && _start <= existingMax && _end >= existingMin)
-            throw new SampleDateConflictException(existingMin, existingMax);
+        var (number, coveredFrom, coveredThrough) = ScanExistingOrders(storage, stores, registrations, locations);
         foreach (var (row, line) in ReadRows(storage, SampleTables.FileInventory))
         {
             const string file = SampleTables.FileInventory;
@@ -36,13 +34,17 @@ public sealed partial class SampleDataGenerator
             ReadQuantity(row, 2, file, line);
             RequireStore(stores, row[3], file, line, 3);
             // 历史允许开业前备货, 但必须能按真实入库日期关联日历.
-            ReadDate(row, 4, file, line);
+            var received = ReadDate(row, 4, file, line);
+            if (coveredFrom is null || received < coveredFrom) coveredFrom = received;
+            if (coveredThrough is null || received > coveredThrough) coveredThrough = received;
             _idInventory = Math.Max(_idInventory, ReadAutoId(row, file, line));
         }
         var hasTargets = storage.Exists(SampleTables.FileSaleTarget);
         LoadOrderItems(storage, locations, productLines, hasTargets);
-        var observedThrough = max is { } latest && latest > _end ? latest : _end;
-        if (hasTargets) observedThrough = ReadTargetWindow(storage, stores, observedThrough);
+        if (hasTargets) (coveredFrom, coveredThrough) = ReadTargetWindow(storage, stores, coveredFrom, coveredThrough);
+        if (coveredFrom is { } first && coveredThrough is { } latest && _start <= latest && _end >= first)
+            throw new SampleDateConflictException(first, latest, _options.Locale);
+        var observedThrough = coveredThrough is { } covered && covered > _end ? covered : _end;
         CheckAppendCapacity(storage, verifyReportGeography, number);
         GenerateOrders(storage, true, number);
         if (hasTargets) GenerateSaleTargets(storage, observedThrough);
@@ -50,7 +52,7 @@ public sealed partial class SampleDataGenerator
         return Result();
     }
 
-    /// <summary>读取历史维度, 校验商品、门店和客户的唯一编号和商品金额. 带报表时按实际地区链核验门店, 返回事实索引.</summary>
+    /// <summary>读取历史维度, 校验业务编号唯一、门店自动编号有效及商品金额. 带报表时按实际地区链核验门店, 返回事实索引.</summary>
     private (Dictionary<string, (Store Store, int Line)> Stores, Dictionary<string, (DateOnly Date, int Line)> Registrations, Dictionary<string, int> ProductLines)
         LoadExistingDimensions(ISampleTableStorage storage, bool verifyReportGeography)
     {
@@ -79,7 +81,7 @@ public sealed partial class SampleDataGenerator
             const string file = SampleTables.FileStore;
             var store = new Store
             {
-                Id = ParseInt(r[0]),
+                Id = ReadAutoId(r, file, line),
                 Code = r[1],
                 Name = r[2],
                 Manager = r[3],
@@ -111,7 +113,7 @@ public sealed partial class SampleDataGenerator
         return (stores, registrations, productLines);
     }
 
-    /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期范围和明细关联索引.</summary>
+    /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期区间和明细关联索引.</summary>
     private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, Dictionary<string, (Store Store, int Line)> stores,
         Dictionary<string, (DateOnly Date, int Line)> registrations, Dictionary<string, HistoricalOrder> locations)
     {
@@ -140,18 +142,31 @@ public sealed partial class SampleDataGenerator
         return (orderMax, min, max);
     }
 
-    /// <summary>核对历史明细的订单、商品、正整数销量及成交金额, 要求每笔订单至少有一行明细. 同时记录最大自动编号, 有目标时累计店月实绩.</summary>
+    /// <summary>核对历史明细的唯一自动编号、订单、商品、正整数销量及成交金额. 每笔订单须有明细, 有目标时累计有效的店月实绩.</summary>
+    /// <param name="storage">用于读取历史明细的暂存表.</param>
+    /// <param name="locations">经核验的订单索引, 同时记录各订单是否存在明细.</param>
+    /// <param name="productLines">经核验的商品编号索引.</param>
+    /// <param name="hasTargets">存在目标表时按门店和订单月份累计销售.</param>
+    /// <exception cref="AppException">自动编号重复或明细行无效, 报告 CSV 行列.</exception>
     private void LoadOrderItems(ISampleTableStorage storage, Dictionary<string, HistoricalOrder> locations, Dictionary<string, int> productLines, bool hasTargets)
     {
         const string file = SampleTables.FileOrderItem;
+        var idLines = new Dictionary<int, int>();
         foreach (var (row, line) in ReadRows(storage, file))
         {
+            var id = ReadAutoId(row, file, line);
+            if (!idLines.TryAdd(id, line))
+            {
+                var first = idLines[id];
+                throw InvalidField(file, line, 0, $"自动编号 {I(id)} 重复, 首次出现于第 {first} 行",
+                    $"Duplicate row identifier {I(id)}, first seen on row {first}");
+            }
             if (!locations.TryGetValue(row[1], out var location))
                 throw InvalidField(file, line, 1, "找不到对应的订单主表记录", "The referenced order does not exist in the order header table");
             RequireProduct(productLines, row[2], file, line, 2);
             var quantity = ReadQuantity(row, 5, file, line);
             var amount = ValidateHistoricalSale(row, line, quantity);
-            _idItem = Math.Max(_idItem, ReadAutoId(row, file, line));
+            _idItem = Math.Max(_idItem, id);
             if (hasTargets) AccumulateStoreSales(location.Store, location.Date, amount);
             if (!location.HasItem) locations[row[1]] = location with { HasItem = true };
         }
@@ -187,15 +202,18 @@ public sealed partial class SampleDataGenerator
     private AppException DuplicateCode(string file, int line, int first, string sku = "") =>
         InvalidField(file, line, 1, $"{sku}编号重复, 首次出现于第 {first} 行", $"{sku}Duplicate code, first seen on row {first}");
 
-    /// <summary>仅以通过门店、月份及有效营业区间核验的目标延长观察期, 包括期末无订单的日期.</summary>
+    /// <summary>以已核验目标补足无销售的期末覆盖, 无任何订单和入库时也使用目标开始日.</summary>
     /// <param name="storage">当前暂存历史表.</param>
     /// <param name="stores">经核验且编号唯一的门店.</param>
-    /// <param name="observedThrough">订单与请求已覆盖的截止日.</param>
-    /// <returns>含有效历史目标的最后一天. 店月重复或日期越界时报告具体行列.</returns>
-    private DateOnly ReadTargetWindow(ISampleTableStorage storage, Dictionary<string, (Store Store, int Line)> stores, DateOnly observedThrough)
+    /// <param name="coveredFrom">历史下单和入库已覆盖的首日, 没有对应记录时为空.</param>
+    /// <param name="coveredThrough">历史下单和入库已覆盖的截止日, 没有对应记录时为空.</param>
+    /// <returns>含有效历史目标的首日及最后一天. 店月重复或日期越界时报告具体行列.</returns>
+    private (DateOnly? From, DateOnly? Through) ReadTargetWindow(ISampleTableStorage storage, Dictionary<string, (Store Store, int Line)> stores,
+        DateOnly? coveredFrom, DateOnly? coveredThrough)
     {
         const string file = SampleTables.FileSaleTarget;
         HashSet<(string, DateOnly)> seen = [];
+        DateOnly? earliestTarget = null;
         foreach (var (row, line) in ReadRows(storage, file))
         {
             var store = RequireStore(stores, row[1], file, line, 1);
@@ -208,9 +226,11 @@ public sealed partial class SampleDataGenerator
                 throw InvalidField(file, line, 5, "目标开始日期须在本月且不早于开店日", "The target start must be in this month and on or after store opening");
             if (through.Year != month.Year || through.Month != month.Month || through < from || store.CloseDate is { } close && through > close)
                 throw InvalidField(file, line, 6, "目标截止日期须在本月, 不早于目标开始且不晚于关店日", "The target end must be in this month, on or after the start and on or before store closure");
-            if (through > observedThrough) observedThrough = through;
+            if (earliestTarget is null || from < earliestTarget) earliestTarget = from;
+            if (coveredThrough is null || through > coveredThrough) coveredThrough = through;
         }
-        return observedThrough;
+        // 重算会为历史营业月补出零目标, 不应把首笔订单与入库之前从未生成的区间算作已生成事实.
+        return (coveredFrom ?? earliestTarget, coveredThrough);
     }
 
     /// <summary>读取历史单价或实绩, 仅接受可按非负整数分表示的十进制数. 无效值按 CSV 行列定位.</summary>
@@ -243,7 +263,7 @@ public sealed partial class SampleDataGenerator
         }
     }
 
-    /// <summary>读取事实续号所需的正整数自动编号, 无效时给出表和字段位置.</summary>
+    /// <summary>读取历史续号或生成系数所需的正整数自动编号, 无效时给出表和字段位置.</summary>
     private int ReadAutoId(string[] row, string file, int line) =>
         int.TryParse(row[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id :
             throw InvalidField(file, line, 0, "自动编号必须为正整数", "The row identifier must be a positive integer");

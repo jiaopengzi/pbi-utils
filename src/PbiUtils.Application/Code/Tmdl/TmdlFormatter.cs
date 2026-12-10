@@ -15,6 +15,7 @@ namespace PbiUtils.Application.Code.Tmdl;
 public static class TmdlFormatter
 {
     private const int MaximumLength = 30000;
+    private const int TabWidth = 4;
     private enum Language { Opaque, Dax, M }
     private sealed record Section(string Indent, string Layout, string Kind, string Value, Language? DefaultLanguage);
     private readonly record struct Line(string Text, string Ending);
@@ -47,7 +48,7 @@ public static class TmdlFormatter
                 output.Append(line.Ending);
                 continue;
             }
-            // 同级或回退后的下一项必须使用可比较的前缀. 混合 Tab/空格时 TOM 仍可能按字符数收进原表达式.
+            // 声明仍按可比较的前缀定位, 表达式内的混合缩进由 ReadBody 单独识别.
             while (sections.TryPeek(out var top) && !IsChild(prefix, top.Indent))
             {
                 if (!top.Indent.StartsWith(prefix, StringComparison.Ordinal)) throw Invalid();
@@ -103,7 +104,7 @@ public static class TmdlFormatter
             var bodyIndent = layout + (defaultLanguage.HasValue ? "\t\t" : "\t");
             if (value.Length == 0)
             {
-                var body = ReadBody(lines, prefix, ref i);
+                var body = ReadBody(lines, prefix, ref i, out var mixedTabOffset);
                 if (body.Length == 0)
                 {
                     output.Append(line.Ending);
@@ -111,7 +112,15 @@ public static class TmdlFormatter
                 }
                 // 前导空行是表达式的一部分. 此处也包括非代码的 SQL、JSON 和原文 annotation.
                 if (language == Language.Opaque || char.IsWhiteSpace(body[0]))
+                {
+                    // 公共缩进移到新列时保留内部 Tab 的制表位, 否则原有同宽正文行可能被读成属性.
+                    if (mixedTabOffset is { } offset)
+                    {
+                        var padding = (offset - IndentWidth(bodyIndent) % TabWidth + TabWidth) % TabWidth;
+                        bodyIndent += new string(' ', padding);
+                    }
                     WriteBlock(output, body, bodyIndent, line.Ending, lines[i].Ending);
+                }
                 else
                     WriteExpression(output, FormatExpression(body, language, cancellationToken), bodyIndent, line.Ending, lines[i].Ending);
             }
@@ -126,31 +135,41 @@ public static class TmdlFormatter
         return output.ToString();
     }
 
-    /// <summary>以首个非空行识别非围栏表达式的左边界, 返回去掉外层缩进的正文及最后一行. 拒绝有歧义的混合缩进.</summary>
-    private static string ReadBody(List<Line> lines, string parentIndent, ref int index)
+    /// <summary>按 TOM 的普通正文规则读取有效行, 文本边界不足时抛出格式错误.</summary>
+    /// <param name="lines">保留原物理行尾的文档.</param>
+    /// <param name="parentIndent">拥有正文的声明缩进.</param>
+    /// <param name="index">定义所在行; 有正文时更新为正文最后一行.</param>
+    /// <param name="mixedTabOffset">混合缩进时公共缩进在制表位内的列偏移, 供输出重建; 普通缩进时为 null.</param>
+    /// <returns>去除公共缩进和行末空白的正文.</returns>
+    private static string ReadBody(List<Line> lines, string parentIndent, ref int index, out int? mixedTabOffset)
     {
+        mixedTabOffset = null;
         var first = index + 1;
         while (first < lines.Count && string.IsNullOrWhiteSpace(lines[first].Text)) first++;
         if (first == lines.Count) return "";
         var bodyPrefix = Indent(lines[first].Text);
-        if (!IsChild(bodyPrefix, parentIndent)) throw Invalid();
+        var bodyWidth = IndentWidth(bodyPrefix);
+        if (bodyWidth <= IndentWidth(parentIndent)) throw Invalid();
+        var commonLength = bodyPrefix.Length;
         var last = first;
         for (var next = first + 1; next < lines.Count; next++)
         {
             var text = lines[next].Text;
             if (string.IsNullOrWhiteSpace(text)) continue;
-            if (!text.StartsWith(bodyPrefix, StringComparison.Ordinal))
-            {
-                if (!bodyPrefix.StartsWith(Indent(text), StringComparison.Ordinal)) throw Invalid();
-                break;
-            }
+            // 正文范围按展开后的宽度判断, 但 TOM 只剥离实际共有的缩进字符.
+            var nextIndent = Indent(text);
+            if (IndentWidth(nextIndent) < bodyWidth) break;
+            commonLength = bodyPrefix.AsSpan(0, commonLength).CommonPrefixLength(nextIndent.AsSpan());
             last = next;
         }
+        if (commonLength != bodyPrefix.Length)
+            mixedTabOffset = IndentWidth(bodyPrefix.AsSpan(0, commonLength)) % TabWidth;
         var body = new StringBuilder();
         for (var j = index + 1; j <= last; j++)
         {
-            var part = lines[j].Text;
-            body.Append(part.StartsWith(bodyPrefix, StringComparison.Ordinal) ? part[bodyPrefix.Length..] : part);
+            // 普通块的行末空白在 TOM 读取时丢弃. 在格式化前处理, 防止转为围栏后改变字符串内容.
+            var part = lines[j].Text.AsSpan().TrimEnd();
+            if (!part.IsEmpty) body.Append(part[commonLength..]);
             if (j < last) body.Append(lines[j].Ending);
         }
         index = last;
@@ -245,6 +264,17 @@ public static class TmdlFormatter
 
     /// <summary>读取结构前缀, 仅把 Tab 与普通空格视为缩进.</summary>
     private static string Indent(string line) => line[..(line.Length - line.AsSpan().TrimStart(" \t").Length)];
+    /// <summary>按 TOM 的四列制表位计算正文缩进宽度.</summary>
+    /// <param name="indent">由 Tab 和空格组成的行前缀.</param>
+    /// <returns>从行首开始的缩进列数.</returns>
+    private static int IndentWidth(ReadOnlySpan<char> indent)
+    {
+        var width = 0;
+        foreach (var character in indent)
+            width += character == '\t' ? TabWidth - width % TabWidth : 1;
+        return width;
+    }
+
     /// <summary>按实际前缀判断父子, 不改变同级成员的顺序或归属.</summary>
     private static bool IsChild(string indent, string parent) => indent.Length > parent.Length && indent.StartsWith(parent, StringComparison.Ordinal);
     /// <summary>对不完整的 TMDL 名称或表达式返回固定错误, 不回显用户代码.</summary>

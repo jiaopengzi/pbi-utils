@@ -118,8 +118,8 @@ useMessageNotices("sample-panel", () => [
                         @open="openDirectory"
                     />
                 </el-form-item>
-                <div v-if="state?.lastFactDate" class="sample-cutoff">
-                    <el-tag type="info">{{ text.cutoff }} {{ state.lastFactDate }}</el-tag><span v-if="nextDate">{{ text.nextDate }} {{ nextDate }}</span
+                <div v-if="state?.coveredThrough" class="sample-cutoff">
+                    <el-tag type="info">{{ text.cutoff }} {{ state.coveredThrough }}</el-tag><span v-if="nextDate">{{ text.nextDate }} {{ nextDate }}</span
                     ><el-button v-if="nextDate" text :disabled="busy" @click="useNextDate"><UiIcon name="arrow-right" />{{ text.useNext }}</el-button>
                 </div>
 

@@ -72,12 +72,11 @@ public interface ISampleTableStorage
     bool Exists(string fileName);
 }
 
-/// <summary>增量窗口与既有事实日期交叉, 在开启追加写入器前抛出.</summary>
-public sealed class SampleDateConflictException(DateOnly existingMin, DateOnly existingMax)
-    : Exception($"增量日期与已有订单区间 [{existingMin:yyyy-MM-dd}, {existingMax:yyyy-MM-dd}] 重叠.")
-{
-    /// <summary>既有最早事实日期.</summary>
-    public DateOnly ExistingMin { get; } = existingMin;
-    /// <summary>既有最晚事实日期.</summary>
-    public DateOnly ExistingMax { get; } = existingMax;
-}
+/// <summary>增量区间与既有样本覆盖重叠, 在开启追加写入器前抛出.</summary>
+/// <param name="coveredFrom">最早已有下单或入库日; 没有实际记录时使用目标开始日.</param>
+/// <param name="coveredThrough">现有下单、入库和目标覆盖日期的最大值.</param>
+/// <param name="locale">用于业务错误的显示语言.</param>
+public sealed class SampleDateConflictException(DateOnly coveredFrom, DateOnly coveredThrough, string locale)
+    : Exception(locale == "en-us"
+        ? FormattableString.Invariant($"The incremental dates overlap the existing coverage [{coveredFrom:yyyy-MM-dd}, {coveredThrough:yyyy-MM-dd}]. To continue, start after {coveredThrough:yyyy-MM-dd}.")
+        : FormattableString.Invariant($"增量日期与已有覆盖区间 [{coveredFrom:yyyy-MM-dd}, {coveredThrough:yyyy-MM-dd}] 重叠. 如需续接, 起始日须晚于 {coveredThrough:yyyy-MM-dd}."));

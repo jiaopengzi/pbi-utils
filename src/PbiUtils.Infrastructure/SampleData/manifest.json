@@ -246,8 +246,8 @@
       "path": "pbip/demo/demo.SemanticModel/definition/tables/T05_订单子表.tmdl"
     },
     {
-      "sha256": "da716eee77d2aeab2acc8142d76bfb5bbb46fe44a4184d119c70e82f70b01916",
-      "bytes": 3216,
+      "sha256": "bcf6ea6fcc1f52f2b3a8b9d058a60b3eeb4a7fa372f6cc4046adf6bd07a4178e",
+      "bytes": 3562,
       "path": "pbip/demo/demo.SemanticModel/definition/tables/T06_销售目标表.tmdl"
     },
     {

@@ -36,7 +36,7 @@ export function useSampleOperations(props: SampleOperationsProps, emit: SampleOp
     const progressVisible = ref(false)
     const committed = ref(false)
     const cancelling = ref(false)
-    const nextDate = computed(() => (state.value?.lastFactDate ? followingDate(state.value.lastFactDate) : ""))
+    const nextDate = computed(() => (state.value?.coveredThrough ? followingDate(state.value.coveredThrough) : ""))
     const parameterError = computed(() => optionsError(options))
     const canGenerate = computed(() => !busy.value && !!state.value?.outputPath && !parameterError.value)
     const stageText = computed(() => text.value[stage.value as keyof typeof text.value] ?? text.value.committing)
@@ -137,10 +137,6 @@ export function useSampleOperations(props: SampleOperationsProps, emit: SampleOp
         if (!canGenerate.value) return
         if (mode === "incremental" && !state.value?.hasData) {
             error.value = text.value.noBase
-            return
-        }
-        if (mode === "incremental" && nextDate.value && options.startDate !== nextDate.value) {
-            error.value = `${text.value.nextDate} ${nextDate.value}`
             return
         }
         setBusy(mode)

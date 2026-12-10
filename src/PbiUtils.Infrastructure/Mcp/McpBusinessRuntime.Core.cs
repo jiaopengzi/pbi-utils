@@ -86,13 +86,13 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => await ApplyConfigurationAsync(input, token));
         Register<IdInput>("configuration_discard", "Release an uncommitted configuration plan without changing its PBIP project.", false,
             (input, _) => Task.FromResult<object>(new { discarded = DiscardConfiguration(input.Id) }));
-        Register<OutputInput>("sample_inspect", "Inspect the existing eleven-table retail sample-data output without generating data.", false,
+        Register<OutputInput>("sample_inspect", "Inspect sample table statistics without writing files. coveredThrough is the latest order, inventory or target end date; lastFactDate is the latest order date.", false,
             async (input, token) => { RequirePath(input.Output); return await sample.GetAsync(input.Output, token); });
         Register<SampleInput>("sample_generate", "Generate the existing eleven-table sample dataset and PBIP. Requires --allow-write; overwrite defaults false and must be explicitly true to replace known generated output.", true,
             async (input, token) => { RequirePath(input.Output); return await sample.GenerateAsync(input.Output, input.Options, input.Overwrite, beginCommit: CommitLocalWrite, cancellationToken: token); });
         Register<OutputInput>("sample_verify_time_intelligence", "Create an independent time intelligence verification PBIP under output/TimeIntelligence. Existing files or directories at that name are preserved. Returns projectPath. Requires --allow-write.", true,
             async (input, token) => { RequirePath(input.Output); return await sample.VerifyTimeIntelligenceAsync(input.Output, CommitLocalWrite, token); });
-        Register<SampleAppendInput>("sample_append", "Append a non-overlapping window to existing sample data using shared key and dimension rules. Requires --allow-write.", true,
+        Register<SampleAppendInput>("sample_append", "Append a window that does not overlap existing sample coverage. To continue forward, start after sample_inspect.coveredThrough. Requires --allow-write.", true,
             async (input, token) => { RequirePath(input.Output); return await sample.IncrementAsync(input.Output, input.Options, beginCommit: CommitLocalWrite, cancellationToken: token); });
         Register<SampleClearInput>("sample_clear", "Delete the fixed eleven generated CSV files and the whole pbip child directory from the selected sample output. Retains the root and unrelated files. Requires --allow-write and confirm=true.", true,
             async (input, token) => { RequireConfirmation(input.Confirm); RequirePath(input.Output); return await sample.ClearAsync(input.Output, CommitLocalWrite, token); });

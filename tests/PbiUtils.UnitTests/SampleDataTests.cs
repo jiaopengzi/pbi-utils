@@ -258,7 +258,7 @@ public sealed partial class SampleDataTests : IDisposable
             .ToDictionary(name => name, name => File.ReadAllBytes(Path.Combine(root, "data", name)));
         var expression = File.ReadAllBytes(Expression(root));
         var targets = new SampleCsvStorage(Path.Combine(root, "data")).Read(SampleTables.FileSaleTarget).ToDictionary(row => row[1] + ":" + row[3], row => row[4]);
-        var start = DateOnly.ParseExact(original.State.LastFactDate!, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
+        var start = DateOnly.ParseExact(original.State.CoveredThrough!, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
         var progress = new List<SampleDataProgress>();
         var response = await service.IncrementAsync(root, Options with { StartDate = Date(start), EndDate = Date(start.AddDays(400)) }, new InlineProgress(progress.Add));
         Assert.All(progress.Take(progress.Count - 1), value => Assert.InRange(value.Percent, 0, 99));
@@ -295,7 +295,7 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(root, "data", SampleTables.FileOrder)));
         File.Delete(Path.Combine(root, "data", SampleTables.FileSaleTarget));
         Directory.Delete(Path.Combine(root, "pbip"), true);
-        var start = DateOnly.ParseExact(original.State.LastFactDate!, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
+        var start = DateOnly.ParseExact(original.State.CoveredThrough!, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
         await service.IncrementAsync(root, Options with { StartDate = Date(start), EndDate = Date(start.AddDays(90)) });
         Assert.False(File.Exists(Path.Combine(root, "data", SampleTables.FileSaleTarget)));
         Assert.False(Directory.Exists(Path.Combine(root, "pbip")));

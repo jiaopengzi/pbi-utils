@@ -135,7 +135,7 @@ public sealed class McpWriteScaffoldTests
         Assert.Empty(fixture.SampleRiskConfirmations);
         Assert.NotNull(first.State.LastFactDate);
         // 增量参数描述独立追加窗口, 起点必须晚于实际订单末日且窗口仍满足至少60天.
-        var nextStart = DateOnly.ParseExact(first.State.LastFactDate, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
+        var nextStart = DateOnly.ParseExact(Assert.IsType<string>(first.State.CoveredThrough), "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
         var increment = (await fixture.WriteAsync("sample.generate", SampleOptions("incremental",
             nextStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), nextStart.AddDays(90).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), 42), commitStarted: true))
             .Deserialize<SampleDataResponse>(JsonSerializerOptions.Web)!;

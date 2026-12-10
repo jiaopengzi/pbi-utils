@@ -89,6 +89,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         ExecuteAwaitableAsync(outputPath, async root =>
         {
             var (start, end) = options.Validate();
+            if (!incremental) SampleResources.RequireDemoDateRange(start, end, options.Locale);
             var existing = new SampleCsvStorage(Path.Combine(root, "data"));
             if (incremental) SampleTables.RequireAppendFiles(existing, options.Locale);
             if (!incremental && (SampleTables.AllFiles.Any(existing.Exists) || Directory.Exists(Path.Combine(root, "pbip"))) && !overwrite)
@@ -103,6 +104,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 var pbip = Path.Combine(stage, "pbip");
                 using var project = incremental ? await SampleAppendProject.OpenAsync(stage, root, options.Locale, cancellationToken).ConfigureAwait(false) : null;
                 var hasTemplate = project is null && (!incremental || Directory.Exists(pbip));
+                if (hasTemplate && incremental) SampleResources.RequireDemoDateRange(start, end, options.Locale);
                 var calendar = hasTemplate ? SampleResources.PrepareCalendar(pbip, start.Year, end.Year, incremental, cancellationToken) : null;
                 var storage = new SampleCsvStorage(Path.Combine(stage, "data"));
                 var lastPercent = 0.0;
@@ -120,6 +122,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                 if (hasTemplate)
                 {
                     var (first, last) = ScaffoldCalendarWriter.SampleDateRange(options, storage, skipMissing: true, cancellationToken);
+                    SampleResources.RequireDemoDateRange(first, last, options.Locale);
                     if (first.Year != start.Year || last.Year != end.Year)
                         calendar = SampleResources.PrepareCalendar(pbip, first.Year, last.Year, incremental, cancellationToken);
                     SampleResources.WriteTemplate(pbip, Path.Combine(root, "data"), calendar, incremental, cancellationToken);
@@ -198,7 +201,7 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         finally { gate.Release(); }
     }
 
-    /// <summary>从当前完整表结构统计行数和字节及订单截止日期, 缺表只跳过该表.</summary>
+    /// <summary>从固定表统计行数、字节及已覆盖截止日, 单独保留最晚下单日, 缺表只跳过该表.</summary>
     private static SampleDataState Inspect(string directory, string displayRoot, CancellationToken cancellationToken)
     {
         var before = LocalSampleDataCache.CaptureStamps(directory);
@@ -206,27 +209,36 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
         var storage = new SampleCsvStorage(data);
         var hasData = SampleTables.AllFiles.Any(storage.Exists) || Directory.Exists(Path.Combine(directory, "pbip"));
         var stats = new List<SampleTableStat>();
-        DateOnly? last = null;
+        DateOnly? lastOrder = null;
+        DateOnly? coveredThrough = null;
         foreach (var name in SampleTables.AllFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!storage.Exists(name)) continue;
+            var dateColumn = name switch
+            {
+                SampleTables.FileOrder => 3,
+                SampleTables.FileInventory => 4,
+                SampleTables.FileSaleTarget => 6,
+                _ => -1,
+            };
             long rows = 0;
             foreach (var row in storage.Read(name))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 rows++;
-                if (name == SampleTables.FileOrder)
+                if (dateColumn >= 0 && DateOnly.TryParseExact(row[dateColumn].AsSpan().Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 {
-                    var date = row[3];
-                    if (DateOnly.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) && (last is null || value > last)) last = value;
+                    if (name == SampleTables.FileOrder && (lastOrder is null || date > lastOrder)) lastOrder = date;
+                    if (coveredThrough is null || date > coveredThrough) coveredThrough = date;
                 }
             }
             stats.Add(new(Path.GetFileNameWithoutExtension(name), rows, new FileInfo(Path.Combine(data, name)).Length));
         }
         var after = LocalSampleDataCache.CaptureStamps(directory);
-        return new(displayRoot, hasData, last?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stats)
+        return new(displayRoot, hasData, lastOrder?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stats)
         {
+            CoveredThrough = coveredThrough?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             // 发布沿用这些文件的时间戳; 外部文件在统计期间变化时不生成可复用缓存.
             FileStamps = before.SequenceEqual(after) ? after : null,
         };

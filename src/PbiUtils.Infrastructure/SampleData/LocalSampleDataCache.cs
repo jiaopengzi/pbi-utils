@@ -20,13 +20,15 @@ namespace PbiUtils.Infrastructure.SampleData;
 public sealed class LocalSampleDataCache(string root) : ISampleDataCache
 {
     private const int MaximumBytes = 16384;
+    private const int CacheSchema = 2;
+    internal const string FileName = "sample-data-result-v2.json";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 6,
     };
-    private readonly string path = Path.Combine(root, "sample-data-result.json");
+    private readonly string path = Path.Combine(root, FileName);
 
     /// <summary>缓存版本仅由本机宿主维护, 固定标记与统计分开序列化.</summary>
     private sealed record CacheDocument(int SchemaVersion, SampleDataState State, SampleDataFileStamp[] Stamps);
@@ -56,7 +58,7 @@ public sealed class LocalSampleDataCache(string root) : ISampleDataCache
     {
         if (state.FileStamps is null) return;
         var output = SampleDataAdapter.ValidateOutput(state.OutputPath);
-        var document = new CacheDocument(1, state, [.. state.FileStamps]);
+        var document = new CacheDocument(CacheSchema, state, [.. state.FileStamps]);
         Validate(document);
         if (!document.Stamps.SequenceEqual(CaptureStamps(output))) return;
         UserDataStore.Check(root);
@@ -110,7 +112,7 @@ public sealed class LocalSampleDataCache(string root) : ISampleDataCache
             JsonInputValidation.RejectDuplicates(json.RootElement);
             RequireFields(json.RootElement, "schemaVersion", "state", "stamps");
             var state = json.RootElement.GetProperty("state");
-            RequireFields(state, "outputPath", "hasData", "lastFactDate", "tables");
+            RequireFields(state, "outputPath", "hasData", "lastFactDate", "coveredThrough", "tables");
             foreach (var table in state.GetProperty("tables").EnumerateArray()) RequireFields(table, "name", "rows", "size");
             foreach (var stamp in json.RootElement.GetProperty("stamps").EnumerateArray()) RequireFields(stamp, "name", "exists", "size", "lastWriteUtcTicks");
             var document = JsonSerializer.Deserialize<CacheDocument>(bytes.AsSpan(0, length), Json) ?? throw new JsonException();
@@ -139,16 +141,18 @@ public sealed class LocalSampleDataCache(string root) : ISampleDataCache
     private static void Validate(CacheDocument document)
     {
         var state = document.State;
-        if (document.SchemaVersion != 1 || state is null || state.OutputPath is null || state.OutputPath.Length is 0 or > 240
+        if (document.SchemaVersion != CacheSchema || state is null || state.OutputPath is null || state.OutputPath.Length is 0 or > 240
             || !Path.IsPathFullyQualified(state.OutputPath) || state.OutputPath.Any(char.IsControl)
             || state.OutputPath.StartsWith(@"\\?\", StringComparison.Ordinal) || state.OutputPath.StartsWith(@"\\.\", StringComparison.Ordinal)
             || state.OutputPath != Path.TrimEndingDirectorySeparator(Path.GetFullPath(state.OutputPath))
             || string.Equals(state.OutputPath, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(state.OutputPath)!), StringComparison.OrdinalIgnoreCase)
             || state.Tables is null || state.Tables.Count > SampleTables.AllFiles.Count || document.Stamps is null
             || !document.Stamps.Select(stamp => stamp?.Name).SequenceEqual(SampleTables.AllFiles.Append("pbip"))) throw InvalidCache();
-        if (state.LastFactDate is not null && !DateOnly.TryParseExact(state.LastFactDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) throw InvalidCache();
+        if (state.CoveredThrough is not null && !DateOnly.TryParseExact(state.CoveredThrough, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            || state.LastFactDate is not null && (!DateOnly.TryParseExact(state.LastFactDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                || string.CompareOrdinal(state.CoveredThrough, state.LastFactDate) < 0)) throw InvalidCache();
         if (state.HasData != document.Stamps.Any(stamp => stamp.Exists)
-            || !state.HasData && (state.Tables.Count != 0 || state.LastFactDate is not null)
+            || !state.HasData && (state.Tables.Count != 0 || state.CoveredThrough is not null)
             || state.Tables.Any(table => table is null || table.Rows < 0 || table.Size < 0)
             || state.Tables.Select(table => table.Name).Distinct(StringComparer.Ordinal).Count() != state.Tables.Count) throw InvalidCache();
         foreach (var stamp in document.Stamps)
@@ -164,7 +168,9 @@ public sealed class LocalSampleDataCache(string root) : ISampleDataCache
             if (stamp.Exists != (table is not null) || table is not null && table.Size != stamp.Size || stamp.Exists && stamp.LastWriteUtcTicks == 0) throw InvalidCache();
         }
         if (state.Tables.Any(table => !SampleTables.AllFiles.Any(name => Path.GetFileNameWithoutExtension(name) == table.Name))
-            || state.LastFactDate is not null && !document.Stamps.Any(stamp => stamp.Name == SampleTables.FileOrder && stamp.Exists)) throw InvalidCache();
+            || state.LastFactDate is not null && !document.Stamps.Any(stamp => stamp.Name == SampleTables.FileOrder && stamp.Exists)
+            || state.CoveredThrough is not null && !document.Stamps.Any(stamp => stamp.Exists
+                && stamp.Name is SampleTables.FileOrder or SampleTables.FileInventory or SampleTables.FileSaleTarget)) throw InvalidCache();
     }
 
     /// <summary>缓存错误只返回稳定安全文案, 不包含目录或解析正文.</summary>

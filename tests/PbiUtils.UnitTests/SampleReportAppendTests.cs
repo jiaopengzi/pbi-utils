@@ -23,6 +23,41 @@ public sealed class SampleReportAppendTests : IDisposable
     private static readonly SampleDataOptions Initial = new("zh-cn", 8, 9, 17, "2023-09-01", "2024-03-13", 261125);
     private static readonly SampleDataOptions Append = Initial with { StartDate = "2024-03-14", EndDate = "2024-12-31" };
 
+    /// <summary>末段零订单仍有目标及库存时, 早于覆盖结束日的请求拒绝且次日可正常追加.</summary>
+    [Fact]
+    public async Task ObservedCoverageRejectsReplayingAlreadySimulatedDays()
+    {
+        var root = Path.Combine(workspace, "无订单尾段");
+        var generated = await service.GenerateAsync(root, Initial with { StoreCount = 1, Seed = 261126 });
+        Assert.Equal("2024-03-09", generated.State.LastFactDate);
+        Assert.Equal("2024-03-13", generated.State.CoveredThrough);
+        Assert.Equal(generated.State.CoveredThrough, (await new SampleDataService(new SampleDataAdapter()).GetAsync(root)).CoveredThrough);
+        var before = SampleDataPublication.Fingerprint(root, default);
+        var early = Append with { StartDate = "2024-03-10", EndDate = "2024-06-30" };
+        var error = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root, early));
+        Assert.Equal("SAMPLE_DATE_CONFLICT", error.Code);
+        Assert.Contains("2024-03-13", error.Message);
+        Assert.Equal(before, SampleDataPublication.Fingerprint(root, default));
+        Assert.True((await service.IncrementAsync(root, Append)).Result.Orders > 0);
+    }
+
+    /// <summary>纯 CSV 缺少可选的目标表时, 仍然按入库截止日拒绝重叠的追加.</summary>
+    [Fact]
+    public async Task InventoryDeterminesCoverageWithoutTheOptionalTargetTable()
+    {
+        var root = Path.Combine(workspace, "只有库存尾段");
+        await service.GenerateAsync(root, Initial with { StoreCount = 1, Seed = 261126 });
+        Directory.Delete(Path.Combine(root, "pbip"), true);
+        File.Delete(Path.Combine(root, "data", SampleTables.FileSaleTarget));
+        var before = SampleDataPublication.Fingerprint(root, default);
+        Assert.Equal("2024-03-13", (await service.GetAsync(root)).CoveredThrough);
+        var error = await Assert.ThrowsAsync<AppException>(() => service.IncrementAsync(root, Append with { StartDate = "2024-03-13", Locale = "en-us" }));
+        Assert.Equal("SAMPLE_DATE_CONFLICT", error.Code);
+        Assert.Contains("after 2024-03-13", error.Message);
+        Assert.Equal(before, SampleDataPublication.Fingerprint(root, default));
+        Assert.True((await service.IncrementAsync(root, Append)).Result.Orders > 0);
+    }
+
     /// <summary>两种入口都须按已写事实使非活动送货关系覆盖次年, 同时回读分区和生成归属.</summary>
     [Theory]
     [InlineData(false, 70)]
@@ -217,6 +252,8 @@ public sealed class SampleReportAppendTests : IDisposable
         var error = await Assert.ThrowsAsync<AppException>(() => service.GenerateAsync(root,
             Initial with { StartDate = "2098-09-01", EndDate = "2099-12-31" }, overwrite: true));
         Assert.Equal("INVALID_DATE_RANGE", error.Code);
+        Assert.Contains("2100-01-", error.Message);
+        Assert.Contains("2099-12-31", error.Message);
         Assert.Equal(before, SampleDataPublication.Fingerprint(root, default));
     }
 

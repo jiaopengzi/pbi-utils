@@ -23,7 +23,7 @@
 
 入口: `src/PbiUtils.Application/Scaffolding/ScaffoldService.cs`, `src/PbiUtils.Application/Scaffolding/ScaffoldInputJson.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldWorkspace.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldPlanStore.cs`, `src/PbiUtils.Infrastructure/Scaffolding/Assets/README.md`, `web/src/features/scaffold/ScaffoldPanel.vue`.
 
-向新建或模型配置生成的工程追加示例时, 沿 PBIP 报表绑定核实实际 TMDL、`PbiUtilsProjectRoot`、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立“示例”生成的 `demo.pbip` 通过 `Path` 参数读取 `data` 目录. 验收复制或移动场景时, 核对分区实际读取的目录并从刷新后的模型读取行数. 全量和追加均包含结束日与关店日. 核对独立示例的维表分区绑定、地区逐级引用及按地区汇总, 两种追加均检查历史入库日期和续号容量. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
+向新建或模型配置生成的工程追加示例时, 沿 PBIP 报表绑定核实实际 TMDL、`PbiUtilsProjectRoot`、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立“示例”生成的 `demo.pbip` 通过 `Path` 参数读取 `data` 目录. 验收复制或移动场景时, 核对分区实际读取的目录并从刷新后的模型读取行数. 全量和追加均包含结束日与关店日. 覆盖区间取下单、入库和目标有效期, 继续追加从已覆盖截止日的次日开始. 验收独立示例农历范围时同时核对实际送货日及错误中的越界日期. 核对独立示例的维表分区绑定、地区逐级引用及按地区汇总, 两种追加均检查历史入库、事实编号和报表货币范围. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
 
 ## 同目标模型配置与生成归属
 

@@ -20,6 +20,7 @@ export class MockSettings {
         outputPath: "C:/Users/preview/PowerBISampleData",
         hasData: false,
         lastFactDate: null,
+        coveredThrough: null,
         tables: [],
         isSimulation: true,
     }
@@ -119,13 +120,14 @@ export class MockSettings {
             return true
         }
         if (method === "sample.clear") {
-            this.sampleState = { ...this.sampleState, hasData: false, lastFactDate: null, tables: [] }
+            this.sampleState = { ...this.sampleState, hasData: false, lastFactDate: null, coveredThrough: null, tables: [] }
             reply(structuredClone(this.sampleState))
             return true
         }
         if (method === "sample.generate") {
             this.sampleState.hasData = true
             this.sampleState.lastFactDate = params.endDate ?? null
+            this.sampleState.coveredThrough = params.endDate ?? null
             this.sampleState.tables = [
                 "T00_产品表",
                 "T01_门店表",

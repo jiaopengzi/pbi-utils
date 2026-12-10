@@ -25,7 +25,7 @@ type Request = { id: string; method: string; params: Record<string, unknown> }
 /** 仅返回内存模拟状态, 生成请求由测试手动推进, 不创建文件. */
 class SampleTransport implements Transport {
     requests: Request[] = []
-    state: SampleDataState = { outputPath: "C:/fixture/示例", hasData: false, lastFactDate: null, tables: [], isSimulation: true }
+    state: SampleDataState = { outputPath: "C:/fixture/示例", hasData: false, lastFactDate: null, coveredThrough: null, tables: [], isSimulation: true }
     listeners = new Set<(event: MessageEvent) => void>()
     corruptStatistics = false
     deferStatistics = false
@@ -56,7 +56,7 @@ class SampleTransport implements Transport {
             this.send({ id: request.id, error: { code: "SAMPLE_DATA_INVALID", message: "示例 CSV 损坏，请重新生成或清空" } })
         else if (request.method === "sample.status" || request.method === "sample.chooseDirectory") this.reply(request.id, structuredClone(this.state))
         else if (request.method === "sample.clear") {
-            this.state = { ...this.state, hasData: false, lastFactDate: null, tables: [] }
+            this.state = { ...this.state, hasData: false, lastFactDate: null, coveredThrough: null, tables: [] }
             this.reply(request.id, structuredClone(this.state))
         } else if (request.method === "request.cancel") this.reply(request.id, { accepted: true })
     }
@@ -71,7 +71,8 @@ class SampleTransport implements Transport {
     /** 完成最后生成请求, 统计保持模拟标识. */
     finish(): void {
         const request = this.requests.findLast((item) => item.method === "sample.generate")!
-        this.state = { ...this.state, hasData: true, lastFactDate: request.params.endDate as string, tables: [{ name: "T00_产品表", rows: 7, size: 1024 }] }
+        const endDate = request.params.endDate as string
+        this.state = { ...this.state, hasData: true, lastFactDate: endDate, coveredThrough: endDate, tables: [{ name: "T00_产品表", rows: 7, size: 1024 }] }
         this.reply(request.id, { state: structuredClone(this.state), result: { products: 7, stores: 2, customers: 3, inventory: 4, orders: 5, orderItem: 6 } })
     }
 }
@@ -265,7 +266,7 @@ it.each(["zh-cn", "en-us"])("移除说明和刷新入口, %s 的全部动作按�
     setLocale(locale as AppLocale)
     const transport = new SampleTransport(),
         bridge = new BridgeClient(transport)
-    transport.state = { ...transport.state, hasData: true, lastFactDate: "2026-01-31" }
+    transport.state = { ...transport.state, hasData: true, lastFactDate: "2026-01-31", coveredThrough: "2026-01-31" }
     const wrapper = mount(SamplePanel, { props: { bridge: markRaw(bridge) } })
     await flushPromises()
     expect(wrapper.find(".eyebrow").exists()).toBe(false)
@@ -377,7 +378,7 @@ it.each([
     setLocale(locale)
     const transport = new SampleTransport(),
         bridge = new BridgeClient(transport)
-    transport.state = { ...transport.state, hasData: true, lastFactDate: "2026-01-31", isSimulation: false }
+    transport.state = { ...transport.state, hasData: true, lastFactDate: "2026-01-31", coveredThrough: "2026-01-31", isSimulation: false }
     const wrapper = mount(SamplePanel, { props: { bridge: markRaw(bridge) } })
     await flushPromises()
     await wrapper.findAllComponents(ElDatePicker)[0]!.setValue("2026-02-01")
@@ -436,15 +437,27 @@ it("生成失败关闭唯一进度并保留错误, 权威统计回读结束后�
     wrapper.unmount()
     bridge.dispose()
 })
-it("增量必须接续事实截止日, 目录管理重读并清空统计", async () => {
+it("增量使用晚于最后订单日的已覆盖截止日, 目录管理重读并清空统计", async () => {
     const transport = new SampleTransport(),
         bridge = new BridgeClient(transport)
-    transport.state = { ...transport.state, hasData: true, lastFactDate: "2026-01-31", tables: [{ name: "T04_订单主表", rows: 2, size: 10 }] }
+    transport.state = {
+        ...transport.state,
+        hasData: true,
+        lastFactDate: "2026-01-28",
+        coveredThrough: "2026-01-31",
+        tables: [{ name: "T04_订单主表", rows: 2, size: 10 }],
+    }
     const wrapper = mount(SamplePanel, { props: { bridge: markRaw(bridge) } })
     await flushPromises()
+    expect(wrapper.get(".sample-cutoff").text()).toContain("已覆盖截止日 2026-01-31")
+    await wrapper.findAllComponents(ElDatePicker)[0]!.setValue("2026-01-29")
+    await wrapper.findAllComponents(ElDatePicker)[1]!.setValue("2026-05-01")
     await button(wrapper, "增量更新").trigger("click")
-    expect(transport.requests).toHaveLength(1)
-    expect(showMessage).toHaveBeenCalledWith(expect.stringContaining("增量起始日期应为 2026-02-01"), "error")
+    const overlapping = transport.requests.at(-1)!
+    expect(overlapping.params).toMatchObject({ mode: "incremental", startDate: "2026-01-29" })
+    transport.send({ id: overlapping.id, error: { code: "SAMPLE_DATE_CONFLICT", message: "增量日期与已有覆盖区间重叠" } })
+    await flushPromises()
+    expect(showMessage).toHaveBeenCalledWith("增量日期与已有覆盖区间重叠", "error")
     await button(wrapper, "使用增量起始日期").trigger("click")
     await wrapper.findAllComponents(ElDatePicker)[1]!.setValue("2026-05-01")
     await button(wrapper, "增量更新").trigger("click")

@@ -849,6 +849,7 @@
       "fields": [
         "outputPath",
         "hasData",
+        "coveredThrough",
         "tables"
       ],
       "note": "实际只读业务结果",
@@ -1451,6 +1452,7 @@
       "fields": [
         "outputPath",
         "hasData",
+        "coveredThrough",
         "tables"
       ],
       "note": "实际只读业务结果",

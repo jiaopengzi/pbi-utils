@@ -176,6 +176,59 @@ public sealed class TmdlFormatterTests
         Assert.Equal(before.Model.Tables["T"].Measures["Name"].Expression, after.Model.Tables["T"].Measures["Name"].Expression);
     }
 
+    /// <summary>普通表达式以 TOM 的有效行内容为准, 显式逐字围栏则保留字符串内的行末空白.</summary>
+    /// <param name="verbatim">是否使用原有逐字围栏.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreservesDaxAndPartitionStringsThroughTom(bool verbatim)
+    {
+        var fence = verbatim ? " ```" : "";
+        var source = $"table T\n\tmeasure M ={fence}\n\t\t\t\"a  \t\u00a0\r\n\t\t\tb\"\n"
+            + (verbatim ? "\t\t\t```\n" : "") + "\t\tformatString: 0.00\n"
+            + $"\tpartition T = m\n\t\tmode: import\n\t\tsource ={fence}\n"
+            + "\t\t\t\tlet Text = \"a  \t\u00a0\r\n\t\t\t\tb\" in #table({\"Text\"}, {{Text}})\n"
+            + (verbatim ? "\t\t\t\t```\n" : "");
+        using var before = ParseTable(source, "T");
+        var formatted = TmdlFormatter.Format(source);
+        using var after = ParseTable(formatted, "T");
+        var original = before.Model.Tables["T"];
+        var result = after.Model.Tables["T"];
+
+        var literal = verbatim ? "\"a  \t\u00a0\nb\"" : "\"a\nb\"";
+        Assert.Equal(literal, original.Measures["M"].Expression.ReplaceLineEndings("\n"));
+        Assert.Equal(literal, result.Measures["M"].Expression.ReplaceLineEndings("\n"));
+        Assert.Equal("0.00", result.Measures["M"].FormatString);
+        var m = Assert.IsType<TOM.MPartitionSource>(original.Partitions["T"].Source).Expression;
+        var formattedM = Assert.IsType<TOM.MPartitionSource>(result.Partitions["T"].Source).Expression;
+        Assert.Contains(literal, m.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Equal((verbatim ? m : PowerQueryFormatter.Format(m)).ReplaceLineEndings("\n"), formattedM.ReplaceLineEndings("\n"));
+        Assert.Equal(formatted, TmdlFormatter.Format(formatted));
+    }
+
+    /// <summary>普通正文共享外层空格时允许不同内部缩进, 并保留后续度量属性的绑定.</summary>
+    /// <param name="firstIndent">正文首行的原始缩进.</param>
+    /// <param name="followingIndent">正文后续行的原始缩进.</param>
+    /// <param name="literalIndent">TOM 读取后应留在字符串内的空白.</param>
+    [Theory]
+    [InlineData("            ", "        \t", "\t")]
+    [InlineData("         \t", "            ", "   ")]
+    public void PreservesTomBodyWithMixedInnerIndentationAndFollowingProperties(string firstIndent, string followingIndent, string literalIndent)
+    {
+        var source = $"table T\n    measure M =\n{firstIndent}VAR X = \"a\n{followingIndent}b\"\n{followingIndent}RETURN X\n        formatString: 0.00\n        isHidden";
+        using var before = ParseTable(source, "T");
+        var formatted = TmdlFormatter.Format(source);
+        using var after = ParseTable(formatted, "T");
+        var original = before.Model.Tables["T"].Measures["M"];
+        var result = after.Model.Tables["T"].Measures["M"];
+
+        Assert.Contains($"\"a\n{literalIndent}b\"", original.Expression, StringComparison.Ordinal);
+        Assert.Equal(original.Expression, result.Expression);
+        Assert.Equal("0.00", result.FormatString);
+        Assert.True(result.IsHidden);
+        Assert.Equal(formatted, TmdlFormatter.Format(formatted));
+    }
+
     /// <summary>使用实际嵌入资源验证所有计算项、格式、列、分区和引用绑定完整等价.</summary>
     [Fact]
     public void UnitRoundTripsThroughTomAndPreservesTheTemplateMarker()
@@ -204,14 +257,20 @@ public sealed class TmdlFormatterTests
         Assert.ThrowsAny<OperationCanceledException>(() => TmdlFormatter.Format("", new CancellationToken(true)));
     }
 
-    /// <summary>不同物理缩进可被 TOM 解释成同一表达式, 无法推断字面量左边界时整段拒绝.</summary>
+    /// <summary>同宽正文行即使没有共同物理缩进也属于同一表达式, 字面量中的空格仍保留.</summary>
     [Fact]
-    public void RejectsIncomparableIndentationInsteadOfReinterpretingPayloadAsMetadata()
+    public void KeepsAllPayloadIndentationWithoutACommonBodyPrefix()
     {
         const string input = "table T\n\tmeasure X =\n\t\t\t\"first\n            second\"\n\t\tisHidden";
-        using var database = ParseTable(input, "T");
-        Assert.Contains("            second", database.Model.Tables["T"].Measures["X"].Expression, StringComparison.Ordinal);
-        Assert.Equal("TMDL_FORMAT_INVALID", Assert.Throws<AppException>(() => TmdlFormatter.Format(input)).Code);
+        using var before = ParseTable(input, "T");
+        var formatted = TmdlFormatter.Format(input);
+        using var after = ParseTable(formatted, "T");
+        var original = before.Model.Tables["T"].Measures["X"];
+        var result = after.Model.Tables["T"].Measures["X"];
+        Assert.Contains("            second", original.Expression, StringComparison.Ordinal);
+        Assert.Equal(original.Expression, result.Expression);
+        Assert.True(result.IsHidden);
+        Assert.Equal(formatted, TmdlFormatter.Format(formatted));
     }
 
     /// <summary>未围栏表达式相对首行回退时 TOM 读取下一个属性; 冒号后的双引号仅影响本行标量.</summary>

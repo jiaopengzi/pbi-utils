@@ -37,6 +37,20 @@ internal static partial class SampleResources
     /// <summary>线程安全地取得完整地理与姓名基础数据.</summary>
     internal static SampleDataset Load() => Dataset.Value;
 
+    /// <summary>验证独立报表的请求或实际日期范围, 越界时提供日期供用户调整请求.</summary>
+    /// <param name="first">请求或实际日期的最早一天.</param>
+    /// <param name="last">请求或实际日期的最后一天, 包含跨年送货等日期.</param>
+    /// <param name="locale">诊断文案语言.</param>
+    /// <exception cref="AppException">日期超出内置农历年份范围.</exception>
+    internal static void RequireDemoDateRange(DateOnly first, DateOnly last, string locale)
+    {
+        if (first.Year >= 2000 && last.Year <= 2099) return;
+        var dates = FormattableString.Invariant($"{first:yyyy-MM-dd} – {last:yyyy-MM-dd}");
+        throw new AppException("INVALID_DATE_RANGE", locale == "en-us"
+            ? $"Standalone sample dates must be within 2000-01-01 – 2099-12-31. The requested or actual calendar dates, including deliveries, span {dates}. Adjust the sample date range."
+            : $"独立示例日期须在 2000-01-01 至 2099-12-31 之间. 所请求或实际日历日期（含送货）为 {dates}. 请调整示例日期范围.");
+    }
+
     /// <summary>将准备好的日期表与模板写入本轮暂存目录; 增量只写需要扩张的日期表.</summary>
     /// <param name="directory">本轮隔离的 PBIP 目录.</param>
     /// <param name="dataDirectory">全量生成后供 Path 参数引用的数据目录.</param>

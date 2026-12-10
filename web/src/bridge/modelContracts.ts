@@ -207,6 +207,7 @@ export interface SampleDataState {
     outputPath: string
     hasData: boolean
     lastFactDate: string | null
+    coveredThrough: string | null
     tables: { name: string; rows: number; size: number }[]
     isSimulation?: boolean
 }

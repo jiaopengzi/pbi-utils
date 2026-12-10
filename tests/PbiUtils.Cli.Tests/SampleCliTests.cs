@@ -36,7 +36,7 @@ public sealed class SampleCliTests : IDisposable
         Assert.True(File.Exists(Path.Combine(output, "pbip", "demo.pbip")));
         var overwrite = await Cli("sample", "generate", "--output", output, "--request", request, "--json");
         Assert.Equal(3, overwrite.Code); Assert.Contains("SAMPLE_OVERWRITE_REQUIRED", overwrite.Out);
-        var last = generated.RootElement.GetProperty("data").GetProperty("state").GetProperty("lastFactDate").GetString()!;
+        var last = generated.RootElement.GetProperty("data").GetProperty("state").GetProperty("coveredThrough").GetString()!;
         var start = DateOnly.ParseExact(last, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1);
         WriteOptions(request, start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), start.AddDays(65).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         var append = await Cli("sample", "append", "--output", output, "--request", request, "--json");

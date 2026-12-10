@@ -1491,6 +1491,7 @@
         }
       },
       "then": {
+        "description": "Returns example table statistics with lastFactDate (latest order date) and coveredThrough (latest order, inventory, or target end date) as nullable YYYY-MM-DD strings.",
         "properties": {
           "params": {
             "type": "object",

@@ -30,7 +30,7 @@ public sealed class SampleDataCacheTests : IDisposable
     private static readonly SampleDataOptions Options = new("zh-cn", 2, 2, 14, "2024-01-01", "2024-03-01", 42);
     private string Output => Path.Combine(root, "output");
     private string CacheRoot => Path.Combine(root, "user-data");
-    private string CachePath => Path.Combine(CacheRoot, "sample-data-result.json");
+    private string CachePath => Path.Combine(CacheRoot, LocalSampleDataCache.FileName);
 
     /// <summary>新的服务和桥接会话恢复宿主目录与完整统计, 命中不再调用逐行统计.</summary>
     [Fact]
@@ -195,7 +195,7 @@ public sealed class SampleDataCacheTests : IDisposable
         var document = JsonNode.Parse(File.ReadAllText(CachePath))!;
         switch (mutation)
         {
-            case "version": document["schemaVersion"] = 2; break;
+            case "version": document["schemaVersion"] = 3; break;
             case "unknown": document["unexpected"] = true; break;
             case "missing": document["state"]!.AsObject().Remove("hasData"); break;
             case "negative": document["state"]!["tables"]![0]!["rows"] = -1; break;
@@ -204,7 +204,7 @@ public sealed class SampleDataCacheTests : IDisposable
         }
         var text = mutation switch
         {
-            "duplicate" => "{\"schemaVersion\":1," + document.ToJsonString()[1..],
+            "duplicate" => "{\"schemaVersion\":2," + document.ToJsonString()[1..],
             "oversize" => new string(' ', 16385),
             "malformed" => "{",
             _ => document.ToJsonString(),
@@ -315,7 +315,7 @@ public sealed class SampleDataCacheTests : IDisposable
             lease?.Dispose();
             if (failure == "readonly-file") File.SetAttributes(CachePath, FileAttributes.Normal);
         }
-        if (failure == "root-file") Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(backup, "sample-data-result.json")));
+        if (failure == "root-file") Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(backup, LocalSampleDataCache.FileName)));
         else if (failure == "cache-directory") Assert.Equal(bytes, File.ReadAllBytes(backup));
         else Assert.Equal(bytes, File.ReadAllBytes(CachePath));
         if (Directory.Exists(CacheRoot)) Assert.Empty(Directory.GetFiles(CacheRoot, "*.tmp"));
@@ -337,7 +337,7 @@ public sealed class SampleDataCacheTests : IDisposable
         Assert.StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, Path.GetFullPath(link), StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase);
         Directory.Move(link, target);
-        var protectedFile = replaced == "cache" ? Path.Combine(target, "sample-data-result.json")
+        var protectedFile = replaced == "cache" ? Path.Combine(target, LocalSampleDataCache.FileName)
             : Path.Combine(target, replaced == "output" ? "data" : "", SampleTables.FileProduct);
         var before = File.ReadAllBytes(protectedFile);
         CreateJunction(link, target);

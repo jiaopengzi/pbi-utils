@@ -16,9 +16,12 @@ namespace PbiUtils.Application.SampleData;
 /// <summary>一张固定 CSV 的名称, 数据行数与实际文件字节数.</summary>
 public sealed record SampleTableStat(string Name, long Rows, long Size);
 
-/// <summary>宿主绑定或 CLI 明确选择的输出目录状态; 截止日期来自既有订单表.</summary>
+/// <summary>宿主绑定或 CLI 明确选择的输出目录状态, 分别提供最晚下单日和已覆盖截止日.</summary>
 public sealed record SampleDataState(string OutputPath, bool HasData, string? LastFactDate, IReadOnlyList<SampleTableStat> Tables)
 {
+    /// <summary>现有订单、入库及目标有效日期的最晚日期. 没有这些记录时为空.</summary>
+    public string? CoveredThrough { get; init; }
+
     /// <summary>统计前后均一致的固定文件元数据, 仅用于缓存一致性, 不发送到网页.</summary>
     [JsonIgnore]
     public IReadOnlyList<SampleDataFileStamp>? FileStamps { get; init; }

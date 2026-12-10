@@ -4,12 +4,15 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 依照观察期内的门店月实绩分配销售目标, 保持各级完成率和金额可加总.
 
-using System.Globalization;
+using PbiUtils.Core;
 
 namespace PbiUtils.Application.SampleData;
 
 public sealed partial class SampleDataGenerator
 {
+    // Currency.Type 以 64 位有符号整数保存万分位. 对仅有整分的目标取其正向上限的整分部分.
+    private const long MaxTargetCents = long.MaxValue / 100;
+
     /// <summary>累计一条订单明细的已舍入销售金额, 门店编号和订单月份共同确定目标粒度.</summary>
     private void AccumulateStoreSales(string storeCode, DateOnly orderDate, decimal amount)
     {
@@ -20,6 +23,7 @@ public sealed partial class SampleDataGenerator
     /// <summary>逐月分配全国、省份与门店目标, 写出门店营业期和观察期相交的唯一店月明细.</summary>
     /// <param name="storage">本轮暂存区, 写入失败或取消由外层事务处理.</param>
     /// <param name="observedThrough">已生成数据的截止日期, 包括当月无订单的情况.</param>
+    /// <exception cref="AppException">实际分配的店月目标超出报表可表示范围时报告门店、月份和输出字段.</exception>
     private void GenerateSaleTargets(ISampleTableStorage storage, DateOnly observedThrough)
     {
         using var writer = storage.Create(SampleTables.FileSaleTarget, SampleTables.HeaderSaleTarget);
@@ -52,8 +56,16 @@ public sealed partial class SampleDataGenerator
             foreach (var row in rows)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                var amount = (row.Budget.Amount / 100m).ToString("0.##", CultureInfo.InvariantCulture);
-                writer.Write([I(checked(++id)), row.Store.Code, row.Store.Name, D(month), amount, D(row.From), D(row.To)]);
+                var amount = row.Budget.Amount;
+                if (amount is < 0 or > MaxTargetCents)
+                {
+                    var storeMonth = $"{row.Store.Code} {D(month)}";
+                    var limit = F(MaxTargetCents / 100m);
+                    throw InvalidField(SampleTables.FileSaleTarget, checked(id + 2), 4,
+                        $"门店月份 {storeMonth} 的目标金额须在 0 到 {limit} 之间",
+                        $"The target amount for store and month {storeMonth} must be between 0 and {limit}");
+                }
+                writer.Write([I(checked(++id)), row.Store.Code, row.Store.Name, D(month), F(amount / 100m), D(row.From), D(row.To)]);
             }
         }
     }
