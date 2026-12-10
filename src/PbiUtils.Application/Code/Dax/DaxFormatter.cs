@@ -298,7 +298,7 @@ public static partial class DaxFormatter
         if (equals < 1 || equals + 1 < source.Length && source[equals + 1] is '=' or '>') return 0;
         var name = source[..equals].TrimEnd();
         var body = source[(equals + 1)..];
-        if (name.IsEmpty || name[0] is '(' or '\'' || name.ContainsAny(DefinitionDelimiters)
+        if (name.IsEmpty || name[0] == '\'' || name.ContainsAny(DefinitionDelimiters)
             || name[0] == '@' && !ParameterPrefixedName().IsMatch(name)
             || name.Contains("--", StringComparison.Ordinal) && (!JoinedDashName().IsMatch(name) || HasCommentContinuation(body, cancellationToken))
             || name.Contains("//", StringComparison.Ordinal) || name.Contains("/*", StringComparison.Ordinal) || name.EndsWith(':')) return 0;
@@ -332,9 +332,10 @@ public static partial class DaxFormatter
                 if (depth == 0 && close < 0) close = index;
             }
             if (depth != 0) return depth == 1 && IsOpenNameParenthesis(name, open, body, cancellationToken) ? name.Length : 0;
-            if (UdfDaxBuiltins.Contains(prefix.ToString()) || prefix.Contains('.') && !prefix.Contains(' '))
+            if (open == 0 || UdfDaxBuiltins.Contains(prefix.ToString()) || prefix.Contains('.') && !prefix.Contains(' '))
             {
-                // 函数调用可单独比较或接二元运算. 右括号后还有单位或业务词时, 保留完整名称.
+                // 括号表达式和函数调用可单独比较或接二元运算. 右括号后还有单位或业务词时,
+                // 如 "(万元)销售额" 或 "(%)  Sales", 将完整名称作为一个词元保留.
                 var suffix = name[(close + 1)..].TrimStart();
                 if (suffix.IsEmpty || "+-*/^&|".Contains(suffix[0], StringComparison.Ordinal)
                     || suffix.StartsWith("IN", StringComparison.OrdinalIgnoreCase)

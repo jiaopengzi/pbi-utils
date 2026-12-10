@@ -10,33 +10,42 @@ namespace PbiUtils.Application.SampleData;
 
 public sealed partial class SampleDataGenerator
 {
-    /// <summary>按注册日排列客户后流式写出三张事实表, 从指定订单号续编. 中途失败释放写入器.</summary>
+    private const int DailyOrderScale = 4;
+    private const int ItemKindScale = 5;
+
+    /// <summary>按注册日排列客户后流式写出三张事实表, 从指定订单号续编. 全量与追加均包含结束日和关店日, 中途失败释放写入器.</summary>
     private void GenerateOrders(ISampleTableStorage storage, bool incremental, int startingOrderNumber)
+    {
+        using var inventory = incremental ? storage.Append(SampleTables.FileInventory) : storage.Create(SampleTables.FileInventory, SampleTables.HeaderInventory);
+        using var order = incremental ? storage.Append(SampleTables.FileOrder) : storage.Create(SampleTables.FileOrder, SampleTables.HeaderOrder);
+        using var item = incremental ? storage.Append(SampleTables.FileOrderItem) : storage.Create(SampleTables.FileOrderItem, SampleTables.HeaderOrderItem);
+        GenerateFacts(inventory, order, item, incremental, startingOrderNumber);
+    }
+
+    /// <summary>在每家门店实际营业区间生成事实并上报进度. 容量预演时三个写入器均为空, 复用相同抽样和续号检查, 错误或取消直接传播.</summary>
+    private void GenerateFacts(ISampleRowWriter? inventory, ISampleRowWriter? order, ISampleRowWriter? item, bool incremental, int orderNumber)
     {
         _customers.Sort((left, right) =>
         {
             var byDate = left.Registration.CompareTo(right.Registration);
             return byDate != 0 ? byDate : left.Id.CompareTo(right.Id);
         });
-        using var inventory = incremental ? storage.Append(SampleTables.FileInventory) : storage.Create(SampleTables.FileInventory, SampleTables.HeaderInventory);
-        using var order = incremental ? storage.Append(SampleTables.FileOrder) : storage.Create(SampleTables.FileOrder, SampleTables.HeaderOrder);
-        using var item = incremental ? storage.Append(SampleTables.FileOrderItem) : storage.Create(SampleTables.FileOrderItem, SampleTables.HeaderOrderItem);
-        var orderNumber = startingOrderNumber;
         for (var i = 0; i < _stores.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var store = _stores[i];
-            var from = store.OpenDate > _start ? store.OpenDate : _start;
-            var to = store.CloseDate is { } close && close < _end ? close : _end;
-            // 全量的结束日和关店日不出单, 追加包含这两个端点.
-            if (!incremental) to = to.AddDays(-1);
+            var (from, to) = OrderWindow(store);
             GenerateStoreOrders(inventory, order, item, store, from, to, ref orderNumber);
             Report(incremental ? (i + 1) * 100.0 / _stores.Count : 55 + (i + 1) * 35.0 / _stores.Count, "stageOrders");
         }
     }
 
-    /// <summary>在门店的本次有效日期闭区间内生成订单, 每满配置天数结算销量, 期末只结算一次剩余批量.</summary>
-    private void GenerateStoreOrders(ISampleRowWriter inventory, ISampleRowWriter order, ISampleRowWriter item, Store store,
+    /// <summary>取请求和营业期交集, 返回包含两端的日期, 起日晚于止日表示本次不出单.</summary>
+    private (DateOnly From, DateOnly To) OrderWindow(Store store) =>
+        (store.OpenDate > _start ? store.OpenDate : _start, store.CloseDate is { } close && close < _end ? close : _end);
+
+    /// <summary>在门店有效日期闭区间生成订单, 每满配置天数结算销量, 期末只结算一次剩余批量. 空写入器预演同样的结算, 失败直接传播.</summary>
+    private void GenerateStoreOrders(ISampleRowWriter? inventory, ISampleRowWriter? order, ISampleRowWriter? item, Store store,
         DateOnly from, DateOnly to, ref int orderNumber)
     {
         Dictionary<string, int> quantities = [];
@@ -56,12 +65,14 @@ public sealed partial class SampleDataGenerator
         }
     }
 
-    /// <summary>按门店及日期抽取订单数, 从此前已注册的客户中分配订单, 无人符合时写空客户编号.</summary>
-    private void GenerateDayOrders(ISampleRowWriter order, ISampleRowWriter item, Store store, DateOnly date, int day, ref int orderNumber, Dictionary<string, int> quantities, List<string> keys)
+    /// <summary>按门店及日期抽取订单数, 从此前已注册的客户中分配订单, 无人符合时写空客户编号. 预演和实际写入均先检查当日两种编号容量.</summary>
+    private void GenerateDayOrders(ISampleRowWriter? order, ISampleRowWriter? item, Store store, DateOnly date, int day, ref int orderNumber, Dictionary<string, int> quantities, List<string> keys)
     {
         _cancellationToken.ThrowIfCancellationRequested();
         var month = date.Month;
-        var count = StochasticFloor(_random.NextDouble() * 4 * MonthTrend[month - 1] * CityOrderFactor(store.CityId) * OrderVolumeFactor(store, date));
+        var count = StochasticFloor(_random.NextDouble() * DailyOrderScale * MonthTrend[month - 1] * CityOrderFactor(store.CityId) * OrderVolumeFactor(store, date));
+        RequireCapacity(SampleTables.FileOrder, 0, _idOrder, count);
+        RequireCapacity(SampleTables.FileOrder, 1, orderNumber, count);
         var customerMax = RegisteredBefore(date) - 1;
         for (var i = 1; i <= count; i++)
         {
@@ -73,19 +84,19 @@ public sealed partial class SampleDataGenerator
             var customerCode = customerIndex >= 0 ? _customers[customerIndex].Code : "";
             var delivery = date.AddDays(RoundInt(4 * sj + 8) + 1);
             _idOrder = checked(_idOrder + 1);
-            order.Write([I(_idOrder), code, store.Code, D(date), D(delivery), customerCode, sj >= 0.7 ? "线下" : "线上"]);
+            order?.Write([I(_idOrder), code, store.Code, D(date), D(delivery), customerCode, sj >= 0.7 ? "线下" : "线上"]);
             _nOrders = checked(_nOrders + 1);
             GenerateOrderItems(item, store, customerIndex, code, date, quantities, keys);
         }
     }
 
-    /// <summary>种类数, 人气和分类/行业季节共同决定销量; 折扣允许超过 1 的旺季溢价.</summary>
-    private void GenerateOrderItems(ISampleRowWriter writer, Store store, int customerIndex, string orderCode, DateOnly date, Dictionary<string, int> quantities, List<string> keys)
+    /// <summary>按去重后的实际种类检查编号, 不足即失败. 种类数、人气和分类/行业季节共同决定销量, 折扣允许超过 1 的旺季溢价. 预演不写入或累计实绩.</summary>
+    private void GenerateOrderItems(ISampleRowWriter? writer, Store store, int customerIndex, string orderCode, DateOnly date, Dictionary<string, int> quantities, List<string> keys)
     {
         var productMax = _products.Count - 1;
         var year = date.Year;
         var month = date.Month;
-        var kinds = RoundInt(5 * _random.NextDouble() * IndustrySeasonFactor(customerIndex, year, month) * RegionOrderSeasonFactor(store, year, month)) + 1;
+        var kinds = RoundInt(ItemKindScale * _random.NextDouble() * IndustrySeasonFactor(customerIndex, year, month) * RegionOrderSeasonFactor(store, year, month)) + 1;
         HashSet<int> selected = [];
         List<int> selectionOrder = [];
         for (var n = 1; n <= kinds; n++)
@@ -93,6 +104,7 @@ public sealed partial class SampleDataGenerator
             var productIndex = kinds < 4 ? RoundInt(productMax * _random.NextDouble() / 5) : RoundInt(productMax * _random.NextDouble());
             if (selected.Add(productIndex)) selectionOrder.Add(productIndex);
         }
+        RequireCapacity(SampleTables.FileOrderItem, 0, _idItem, selectionOrder.Count);
         foreach (var sku in selectionOrder)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -103,11 +115,11 @@ public sealed partial class SampleDataGenerator
             var discount = decimal.Round((decimal)seasonalDiscount, 2, MidpointRounding.AwayFromZero);
             var amount = SaleAmount(product.SalePrice, discount, quantity);
             _idItem = checked(_idItem + 1);
-            writer.Write([I(_idItem), orderCode, product.Code, F(product.SalePrice), F(discount), I(quantity), F(amount)]);
+            writer?.Write([I(_idItem), orderCode, product.Code, F(product.SalePrice), F(discount), I(quantity), F(amount)]);
             _nItems = checked(_nItems + 1);
             if (!quantities.ContainsKey(product.Code)) keys.Add(product.Code);
             quantities[product.Code] = checked(quantities.GetValueOrDefault(product.Code) + quantity);
-            AccumulateStoreSales(store.Code, date, amount);
+            if (writer is not null) AccumulateStoreSales(store.Code, date, amount);
         }
     }
 
@@ -166,14 +178,15 @@ public sealed partial class SampleDataGenerator
         return lower;
     }
 
-    /// <summary>累计销量结算为入库, 末批每种产品增加相同随机缓冲量.</summary>
-    private void FlushInventory(ISampleRowWriter writer, Store store, DateOnly date, Dictionary<string, int> quantities, List<string> keys, int extra)
+    /// <summary>按本批实际产品数检查入库编号, 不足即失败. 累计销量结算为入库, 末批每种产品增加相同随机缓冲量, 预演只续号.</summary>
+    private void FlushInventory(ISampleRowWriter? writer, Store store, DateOnly date, Dictionary<string, int> quantities, List<string> keys, int extra)
     {
+        RequireCapacity(SampleTables.FileInventory, 0, _idInventory, keys.Count);
         foreach (var code in keys)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             _idInventory = checked(_idInventory + 1);
-            writer.Write([I(_idInventory), code, I(checked(quantities[code] + extra)), store.Code, D(date)]);
+            writer?.Write([I(_idInventory), code, I(checked(quantities[code] + extra)), store.Code, D(date)]);
             _nInventory = checked(_nInventory + 1);
         }
     }

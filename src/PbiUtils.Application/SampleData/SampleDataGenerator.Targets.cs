@@ -45,7 +45,7 @@ public sealed partial class SampleDataGenerator
             // 城市汇总门店, 大区汇总省份. 同一区间内金额相加后仍满足该级完成率上下界.
             var provinces = rows.GroupBy(row => _cityToProvince.GetValueOrDefault(row.Store.CityId, -1))
                 .Select(group => TargetBudget.Combine([.. group.Select(row => row.Budget)], 0.90m, 1.20m,
-                    PerformanceScore(_provinceById.GetValueOrDefault(group.Key)?.RegionId ?? -1, group.Key, month)))
+                    PerformanceScore(_provinceToRegion.GetValueOrDefault(group.Key, -1), group.Key, month)))
                 .ToArray();
             var national = TargetBudget.Combine(provinces, 0.98m, 1.10m, PerformanceScore(0, 0, month));
             national.Distribute();
@@ -59,7 +59,7 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>结合上级年度表现、本级季度变化和当月扰动, 返回可从维度编号和年月重建的 [0,1) 系数.</summary>
-    private static decimal PerformanceScore(long parentId, int id, DateOnly month)
+    private static decimal PerformanceScore(long parentId, long id, DateOnly month)
     {
         var year = month.Year;
         var quarter = (month.Month - 1) / 3 + 1;

@@ -37,7 +37,9 @@ public sealed class SampleTargetAttainmentTests
     public void EarlierAppendPreservesObservedDayWithoutSales()
     {
         var storage = new SampleTestStorage();
-        new SampleDataGenerator(Options with { StoreCount = 9, StartDate = "2025-06-01", EndDate = "2026-01-01" }, Dataset).GenerateAll(storage);
+        // 单店固定种子在元旦恰好没有订单, 观察截止日只能从目标表恢复.
+        new SampleDataGenerator(Options with { StoreCount = 1, StartDate = "2025-06-01", EndDate = "2026-01-01" }, Dataset).GenerateAll(storage);
+        Assert.DoesNotContain(storage.Read(SampleTables.FileOrder), row => row[3] == "2026-01-01");
         var january = storage.Read(SampleTables.FileSaleTarget).Where(row => row[3] == "2026-01-01").ToArray();
         Assert.NotEmpty(january);
         Assert.All(january, row =>
@@ -49,6 +51,29 @@ public sealed class SampleTargetAttainmentTests
         new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
         var after = storage.Read(SampleTables.FileSaleTarget).Where(row => Date(row[3]).Year == 2026).ToArray();
         Assert.Equal(january.Select(row => row[1..]), after.Select(row => row[1..]));
+    }
+
+    /// <summary>更换北京的省和大区为有效的 64 位键后, 重算历史目标须按实际地区分组, 各级具名汇总仍覆盖全部实绩和目标.</summary>
+    [Fact]
+    public void AppendUsesReportGeographyForHistoricalTargets()
+    {
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(Options, Dataset).GenerateAll(storage);
+        var previous = storage.Read(SampleTables.FileSaleTarget).Select(row => row[4]).ToArray();
+        var city = storage.Tables[SampleTables.FileCity].Single(row => row[2] == "110000");
+        var province = storage.Tables[SampleTables.FileProvince].Single(row => row[2] == city[1]);
+        var region = storage.Tables[SampleTables.FileRegion].Single(row => row[1] == province[1]);
+        foreach (var row in storage.Tables[SampleTables.FileCity].Where(row => row[1] == province[2])) row[1] = "5000000000";
+        province[2] = "5000000000";
+        foreach (var row in storage.Tables[SampleTables.FileProvince].Where(row => row[1] == region[1])) row[1] = "6000000000";
+        region[1] = "6000000000";
+
+        // 在开店前追加空区间, 保持销售不变, 只观察地区映射对历史目标的影响.
+        var append = Options with { StartDate = "2024-01-01", EndDate = "2024-06-30" };
+        new SampleDataGenerator(append, Dataset).AppendIncremental(storage, true);
+        string[] updated = [.. storage.Read(SampleTables.FileSaleTarget).Select(row => row[4])];
+        Assert.NotEqual(previous, updated);
+        AssertAttainment(storage, Date(Options.EndDate));
     }
 
     /// <summary>一分销售额也能获得正目标并满足整体区间, 零成交门店保留零目标.</summary>
@@ -94,6 +119,7 @@ public sealed class SampleTargetAttainmentTests
         var targets = storage.Read(SampleTables.FileSaleTarget).ToDictionary(row => (row[1], Date(row[3])));
         var cities = storage.Read(SampleTables.FileCity).ToDictionary(row => row[2], row => row[1]);
         var provinces = storage.Read(SampleTables.FileProvince).ToDictionary(row => row[2], row => row[1]);
+        var regions = storage.Read(SampleTables.FileRegion).ToDictionary(row => row[1], row => row[2]);
         var observations = new List<StoreMonth>();
         foreach (var store in storage.Read(SampleTables.FileStore))
         {
@@ -114,11 +140,13 @@ public sealed class SampleTargetAttainmentTests
                 Assert.Equal(decimal.Round(target, 2), target);
                 if (actual == 0) Assert.Equal(0m, target);
                 else Assert.True(target > 0);
-                observations.Add(new(provinces[province], province, city, code, month, actual, target));
+                observations.Add(new(regions[provinces[province]], province, city, code, month, actual, target));
             }
         }
         Assert.Equal(targets.Count, observations.Count);
         Assert.Equal(sales.Values.Sum(), observations.Sum(row => row.Sales));
+        Assert.Equal(targets.Values.Sum(row => Amount(row[4])), observations.Sum(row => row.Target));
+        Assert.All(observations, row => Assert.False(string.IsNullOrWhiteSpace(row.Region)));
         var active = observations.Where(row => row.Sales > 0).ToList();
         Assert.Contains(active, row => row.Sales > row.Target);
         Assert.Contains(active, row => row.Sales < row.Target);

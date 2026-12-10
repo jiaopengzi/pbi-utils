@@ -112,7 +112,8 @@ public sealed class SampleDataAdapter(ILogger<SampleDataAdapter>? logger = null)
                     lastPercent = Math.Clamp(value.Percent, lastPercent, 99);
                     if (value.Stage != "stageDone") progress?.Report(value with { Percent = lastPercent });
                 }));
-                var result = incremental ? generator.AppendIncremental(storage, hasTemplate, cancellationToken) : generator.GenerateAll(storage, cancellationToken);
+                // 独立报表已核实分区, 脚手架已核实模型归属和 CSV 摘要. 两者均按真实地区链生成, 纯 CSV 不要求地区表.
+                var result = incremental ? generator.AppendIncremental(storage, hasTemplate || project is not null, cancellationToken) : generator.GenerateAll(storage, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(new(lastPercent, "stagePbip"));
                 var projectFiles = project?.Update(stage, options, storage, cancellationToken);

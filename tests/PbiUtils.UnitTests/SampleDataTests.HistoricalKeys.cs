@@ -53,6 +53,11 @@ public sealed partial class SampleDataTests
     [InlineData(SampleTables.FileProduct, 5, "invalid", "SKU_000001")]
     [InlineData(SampleTables.FileProduct, 5, "1E999", "有限数值")]
     [InlineData(SampleTables.FileStore, 5, "999999", SampleTables.FileCity)]
+    [InlineData(SampleTables.FileCity, 1, "999999", SampleTables.FileProvince)]
+    [InlineData(SampleTables.FileProvince, 1, "999999", SampleTables.FileRegion)]
+    [InlineData(SampleTables.FileRegion, 1, "", "64 位整数")]
+    [InlineData(SampleTables.FileProvince, 2, "9223372036854775808", "64 位整数")]
+    [InlineData(SampleTables.FileCity, 1, "1.5", "64 位整数")]
     public async Task InvalidHistoricalFieldPreservesProject(string file, int column, string value, string reason)
     {
         var root = Root("损坏事实");
@@ -66,6 +71,26 @@ public sealed partial class SampleDataTests
         var error = await AssertRejectedSampleUnchanged(root, HistoricalOptions);
         Assert.Contains($"{file} 第 2 行 ({SampleTables.Header(file)[column]})", error.Message, StringComparison.Ordinal);
         Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>带前导零的同值地区键也会导致模型一端重复, 英文诊断定位两条记录并保持全工程不变.</summary>
+    [Theory]
+    [InlineData(SampleTables.FileRegion, 1)]
+    [InlineData(SampleTables.FileProvince, 2)]
+    [InlineData(SampleTables.FileCity, 2)]
+    public async Task DuplicateGeographyKeyPreservesProject(string file, int column)
+    {
+        var root = Root("重复地区");
+        await service.GenerateAsync(root, HistoricalOptions);
+        var storage = new SampleCsvStorage(Path.Combine(root, "data"));
+        var rows = storage.Read(file).ToArray();
+        rows[1][column] = "0" + rows[0][column];
+        using (var writer = storage.Create(file, SampleTables.Header(file)))
+            foreach (var row in rows) writer.Write(row);
+
+        var error = await AssertRejectedSampleUnchanged(root, HistoricalOptions with { Locale = "en-us" });
+        Assert.Contains($"{file}, row 3 ({SampleTables.Header(file)[column]})", error.Message, StringComparison.Ordinal);
+        Assert.Contains("first seen on row 2", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>从真实城市表移除门店所用键后拒绝报表追加. 仅保留六张必需表时仍可追加, 地理和目标表保持缺失.</summary>

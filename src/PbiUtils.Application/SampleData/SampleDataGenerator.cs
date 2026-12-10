@@ -16,11 +16,12 @@ public sealed partial class SampleDataGenerator
     private readonly SampleDataset _dataset;
     private readonly DateOnly _start;
     private readonly DateOnly _end;
+    private readonly int _seed;
     private readonly Random _random;
     private readonly IProgress<SampleDataProgress>? _progress;
     private readonly int _windowDays;
-    private readonly Dictionary<long, int> _cityToProvince;
-    private readonly Dictionary<int, SampleProvince> _provinceById;
+    private readonly Dictionary<long, long> _cityToProvince;
+    private readonly Dictionary<long, long> _provinceToRegion;
     private readonly Dictionary<int, SampleCity[]> _provinceCities;
     private readonly Dictionary<int, double> _provinceCityFactor;
     private readonly List<Product> _products = [];
@@ -88,12 +89,14 @@ public sealed partial class SampleDataGenerator
         _dataset = dataset;
         (_start, _end) = options.Validate();
         _windowDays = _end.DayNumber - _start.DayNumber;
-        _random = options.Seed is { } seed ? new Random(seed) : new Random();
+        // 未指定种子时每次任务独立抽取一次, 让临近续号上限的只读预演和实际追加使用同一序列.
+        _seed = options.Seed ?? Random.Shared.Next();
+        _random = new Random(_seed);
         _progress = progress;
         if (dataset.Provinces.Count == 0 || dataset.Cities.Count == 0 || dataset.FirstNames.Count == 0 || dataset.LastNames.Count == 0)
             throw new AppException("SAMPLE_RESOURCE_INVALID", "示例基础地理或姓名资源为空.", 3);
-        _cityToProvince = dataset.Cities.ToDictionary(c => (long)c.CityId, c => c.ProvinceId);
-        _provinceById = dataset.Provinces.ToDictionary(p => p.ProvinceId);
+        _cityToProvince = dataset.Cities.ToDictionary(c => (long)c.CityId, c => (long)c.ProvinceId);
+        _provinceToRegion = dataset.Provinces.ToDictionary(p => (long)p.ProvinceId, p => (long)p.RegionId);
         _provinceCities = dataset.Cities.GroupBy(c => c.ProvinceId).ToDictionary(g => g.Key, g => g.OrderBy(c => CityOrderFactor(c.CityId)).ThenBy(c => c.CityId).ToArray());
         _provinceCityFactor = _provinceCities.ToDictionary(p => p.Key, p => p.Value.Average(c => CityOrderFactor(c.CityId)));
     }

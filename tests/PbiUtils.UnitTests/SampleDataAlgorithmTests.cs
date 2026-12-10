@@ -122,7 +122,8 @@ public sealed class SampleDataAlgorithmTests
             var store = stores[row[2]];
             var date = Date(row[3]);
             Assert.True(date >= Date(store[4]));
-            Assert.True(date < Date(store[9].Length == 0 ? Options.EndDate : store[9]));
+            Assert.True(date <= Date(Options.EndDate));
+            if (store[9].Length > 0) Assert.True(date <= Date(store[9]));
             Assert.InRange(Date(row[4]).DayNumber - date.DayNumber, 9, 13);
             if (row[5].Length > 0) Assert.True(Date(Assert.Contains(row[5], customers)[5]) < date);
             Assert.Contains(row[6], collection);
@@ -164,7 +165,29 @@ public sealed class SampleDataAlgorithmTests
         Assert.True(rows.Select(r => r[2]).Distinct().Count() >= 8);
     }
 
-    /// <summary>增量支持前置或后置窗口, 端点包含, 已关店跳过, 全量排除结束日.</summary>
+    /// <summary>固定种子同时产生在营和已关门店, 验证全量订单、末批入库及目标均可覆盖各自最后一天.</summary>
+    [Fact]
+    public void FullWindowIncludesEndAndStoreClosingDay()
+    {
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(Options with { Seed = 2 }, Dataset).GenerateAll(storage);
+        var stores = storage.Tables[SampleTables.FileStore].ToDictionary(row => row[1]);
+        var orders = storage.Tables[SampleTables.FileOrder];
+        var inventory = storage.Tables[SampleTables.FileInventory];
+        var targets = storage.Tables[SampleTables.FileSaleTarget];
+        Assert.Contains(orders, row => row[3] == Options.EndDate);
+        Assert.Contains(orders, row => row[3] == stores[row[2]][9]);
+        foreach (var store in stores.Values)
+        {
+            var end = store[9].Length == 0 ? Options.EndDate : store[9];
+            // 末批没有销量时不产生入库行. 端点有订单的门店必须在当天结算.
+            if (orders.Any(row => row[2] == store[1] && row[3] == end))
+                Assert.Contains(inventory, row => row[3] == store[1] && row[4] == end);
+            Assert.Contains(targets, row => row[1] == store[1] && row[6] == end);
+        }
+    }
+
+    /// <summary>增量支持前置或后置窗口, 端点包含, 已关店跳过.</summary>
     [Fact]
     public void IncrementalWindowIncludesEndAndClosedStoreIntersection()
     {
@@ -211,9 +234,11 @@ public sealed class SampleDataAlgorithmTests
         var maxOrder = orders.Max(r => Integer(r[1][3..]));
         var maxId = orders.Max(r => Integer(r[0]));
         var before = storage.Tables[SampleTables.FileSaleTarget].ToDictionary(r => (r[1], r[3]), r => r[4]);
-        var priorMaxYm = orders.Max(r => Ym(Date(r[3])));
+        // 追加从六月二日开始, 六月目标随新订单重算, 只比较此前完整月份.
+        var append = Options with { StartDate = "2025-06-02", EndDate = "2025-12-01" };
+        var firstChangedMonth = Ym(Date(append.StartDate));
         var dimensions = storage.Tables.Where(p => p.Key is not (SampleTables.FileInventory or SampleTables.FileOrder or SampleTables.FileOrderItem or SampleTables.FileSaleTarget)).ToDictionary(p => p.Key, p => p.Value.Select(r => string.Join('|', r)).ToArray());
-        var result = new SampleDataGenerator(Options with { StartDate = "2025-06-02", EndDate = "2025-12-01" }, Dataset).AppendIncremental(storage);
+        var result = new SampleDataGenerator(append, Dataset).AppendIncremental(storage);
         Assert.True(result.Orders > 0);
         Assert.Equal("OC_" + (maxOrder + 1).ToString("D7", CultureInfo.InvariantCulture), orders[count][1]);
         Assert.Equal((maxId + 1).ToString(CultureInfo.InvariantCulture), orders[count][0]);
@@ -222,7 +247,7 @@ public sealed class SampleDataAlgorithmTests
         Assert.Equal(storage.Tables[SampleTables.FileOrder].Count, storage.Tables[SampleTables.FileOrder].Select(r => r[1]).Distinct().Count());
         foreach (var (file, values) in dimensions) Assert.Equal(values, storage.Tables[file].Select(r => string.Join('|', r)));
         var after = storage.Tables[SampleTables.FileSaleTarget].ToDictionary(r => (r[1], r[3]), r => r[4]);
-        foreach (var (key, value) in before.Where(p => Ym(Date(p.Key.Item2)) <= priorMaxYm)) Assert.Equal(value, after[key]);
+        foreach (var (key, value) in before.Where(p => Ym(Date(p.Key.Item2)) < firstChangedMonth)) Assert.Equal(value, after[key]);
         storage.Tables.Remove(SampleTables.FileSaleTarget);
         new SampleDataGenerator(Options with { StartDate = "2026-01-01", EndDate = "2026-04-01" }, Dataset).AppendIncremental(storage);
         Assert.False(storage.Exists(SampleTables.FileSaleTarget));
@@ -259,7 +284,7 @@ public sealed class SampleDataAlgorithmTests
         var stores = storage.Tables[SampleTables.FileStore].ToDictionary(row => row[1]);
         var orders = storage.Tables[SampleTables.FileOrder];
         var inventory = storage.Tables[SampleTables.FileInventory];
-        AssertDates(orders, inventory, Date(options.StartDate), Date(options.EndDate).AddDays(-1));
+        AssertDates(orders, inventory, Date(options.StartDate), Date(options.EndDate));
         var orderCount = orders.Count;
         var inventoryCount = inventory.Count;
         var append = options with { StartDate = "2024-02-16", EndDate = "2024-10-31" };

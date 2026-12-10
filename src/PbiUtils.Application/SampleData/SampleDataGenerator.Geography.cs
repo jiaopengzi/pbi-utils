@@ -175,7 +175,8 @@ public sealed partial class SampleDataGenerator
         foreach (var (Code, Manager, CityId, City, Lat, Lng) in FixedStores)
             if (_cityToProvince.TryGetValue(CityId, out var pid))
             {
-                var index = Array.IndexOf(pids, pid);
+                // 仅全量分配固定门店, 此时省键来自内置 Int32 配额目录.
+                var index = Array.IndexOf(pids, checked((int)pid));
                 if (index >= 0) fixedCounts[index]++;
             }
         var ideal = pids.Select((_, i) => Math.Max((count + 7) * weights[i] / sum - fixedCounts[i], 0.1)).ToArray();
@@ -208,7 +209,7 @@ public sealed partial class SampleDataGenerator
     }
 
     /// <summary>按省分组; 省内按既有文件行序, 与上游增量重建一致.</summary>
-    private Dictionary<int, int[]> GroupStoresByProvince() => Enumerable.Range(0, _stores.Count)
+    private Dictionary<long, int[]> GroupStoresByProvince() => Enumerable.Range(0, _stores.Count)
         .GroupBy(i => _cityToProvince.GetValueOrDefault(_stores[i].CityId, -1)).ToDictionary(g => g.Key, g => g.ToArray());
 
     /// <summary>按省分层分配开店日; 单店中段, 两店抗互补, 多店均匀分层.</summary>
@@ -242,8 +243,13 @@ public sealed partial class SampleDataGenerator
     {
         EnsureProvinceWeights();
         var sum = _provinceQuotaWeight!.Sum(p => p.Value / _provinceCityFactor[p.Key]);
-        foreach (var (pid, list) in GroupStoresByProvince())
+        foreach (var (province, list) in GroupStoresByProvince())
+        {
+            // 自定义省键仍按真实地区汇总, 不截断为同低位的内置配额编号.
+            if (province is < int.MinValue or > int.MaxValue) continue;
+            var pid = (int)province;
             _provinceStoreComp[pid] = _stores.Count * (_provinceQuotaWeight!.GetValueOrDefault(pid) / _provinceCityFactor.GetValueOrDefault(pid, 1)) / sum / list.Length;
+        }
     }
 
     /// <summary>按同省营业天数 x 城市系数 x 客流排名均衡折扣; 少于三店全部中档.</summary>
@@ -257,11 +263,11 @@ public sealed partial class SampleDataGenerator
         }
     }
 
-    /// <summary>估算可从 T01 重建的门店相对规模, 不包含随机省权重.</summary>
+    /// <summary>按开业至本次截止日的累计营业天数估算相对规模, 包含关店当日, 不包含随机省权重.</summary>
     private double StoreExpectedVolume(Store store)
     {
         var end = store.CloseDate is { } close && close < _end ? close : _end;
-        return Math.Max(0, end.DayNumber - store.OpenDate.DayNumber) * CityOrderFactor(store.CityId) * store.Traffic;
+        return Math.Max(0, end.DayNumber - store.OpenDate.DayNumber + 1) * CityOrderFactor(store.CityId) * store.Traffic;
     }
 
     /// <summary>四家一组分配一深折, 两中档, 一溢价的确定性类别.</summary>
@@ -271,7 +277,9 @@ public sealed partial class SampleDataGenerator
     private double ProvinceBaseFactor(Store store)
     {
         var model = ProvinceWeights;
-        if (!_cityToProvince.TryGetValue(store.CityId, out var pid) || !model.Volume.TryGetValue(pid, out var volume)) return 1;
+        if (!_cityToProvince.TryGetValue(store.CityId, out var province) || province is < int.MinValue or > int.MaxValue) return 1;
+        var pid = (int)province;
+        if (!model.Volume.TryGetValue(pid, out var volume)) return 1;
         return volume * model.VolumeScale * _provinceStoreComp.GetValueOrDefault(pid, 1);
     }
 }

@@ -112,10 +112,11 @@ internal sealed class SampleAppendProject(TOM.Database database, string definiti
                 ? $"The report's Path parameter points to {actual}. The selected data directory is {expected}. Check the binding before appending."
                 : $"报表 Path 绑定的数据目录为 {actual}, 本次选择的数据目录为 {expected}. 请核对后再追加.", 3);
 
-        // 四个写入目标以及待核对城市键的两张维表须与报表读取同一文件, 排除同目录旧快照.
+        // 事实、目标及生成和汇总使用的维表须与报表读取同一文件, 排除同目录旧快照. 区县不参与这条关系链.
         var queryNames = model.Expressions.Select(item => item.Name).Concat(model.Tables.Select(item => item.Name)).ToHashSet(StringComparer.Ordinal);
         foreach (var file in new[] { SampleTables.FileInventory, SampleTables.FileOrder, SampleTables.FileOrderItem, SampleTables.FileSaleTarget,
-            SampleTables.FileStore, SampleTables.FileCity })
+            SampleTables.FileProduct, SampleTables.FileStore, SampleTables.FileCustomer,
+            SampleTables.FileCity, SampleTables.FileProvince, SampleTables.FileRegion })
             VerifyAppendPartition(model, parameter.Name, file, queryNames, locale, token);
 
         var queries = model.Expressions.Where(item => item.Kind == TOM.ExpressionKind.M && item != parameter).Select(item => item.Expression)

@@ -23,7 +23,7 @@
 
 入口: `src/PbiUtils.Application/Scaffolding/ScaffoldService.cs`, `src/PbiUtils.Application/Scaffolding/ScaffoldInputJson.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldWorkspace.cs`, `src/PbiUtils.Infrastructure/Scaffolding/ScaffoldPlanStore.cs`, `src/PbiUtils.Infrastructure/Scaffolding/Assets/README.md`, `web/src/features/scaffold/ScaffoldPanel.vue`.
 
-向新建或模型配置生成的工程追加示例时, 沿 PBIP 报表绑定核实实际 TMDL、`PbiUtilsProjectRoot`、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立“示例”生成的 `demo.pbip` 通过 `Path` 参数读取 `data` 目录. 验收复制或移动场景时, 核对分区实际读取的目录并从刷新后的模型读取行数. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
+向新建或模型配置生成的工程追加示例时, 沿 PBIP 报表绑定核实实际 TMDL、`PbiUtilsProjectRoot`、直接样例资产与日期角色. 运行同一文件事务更新事实、目标、已绑定日期范围和 CSV 归属. 自定义间接映射或歧义目标须在改写前明确拒绝. 独立“示例”生成的 `demo.pbip` 通过 `Path` 参数读取 `data` 目录. 验收复制或移动场景时, 核对分区实际读取的目录并从刷新后的模型读取行数. 全量和追加均包含结束日与关店日. 核对独立示例的维表分区绑定、地区逐级引用及按地区汇总, 两种追加均检查历史入库日期和续号容量. 独立示例及纯 CSV 的增量、缺失资源处理与发布范围见[示例资源与事务](../../../../src/PbiUtils.Infrastructure/SampleData/README.md).
 
 ## 同目标模型配置与生成归属
 
@@ -52,7 +52,7 @@
 - 日期只接受当前 schema3/function-m/v5, 不读取或迁移 v1/v2、旧 CSV 或 inline 归属. 读取本次字段调整前同版生成的日期表时, 先核验原表、函数、分区指纹和旧列真实映射. `Holiday` 保留原语义用于依赖检查, 仅在用户显式应用日期配置且没有模型依赖时移除; 不因扩展示例日期而移除, 也不把旧引用改绑到 `Description`. 当前无文件模型无需引入旧资产证明. 测试 Fixtures 的逐日资源不恢复生产嵌入, 315字节规则与来源许可保留.
 - 时间智能的51项期间各自内联完整计算, 仅生成勾选项, 依赖所选基础度量值和日期列; 去年公历同周保留日期整表筛选, 不将生成文本/解析成功当作引擎数值验证.
 - 基础度量值选项排除已核验的时间智能生成项. 当前模型使用完整期间清单, 新建工程检查模板的生成归属, 共享模型操作在生成前按权威定义重新核验. 普通度量值按实际身份保留, 不使用命名模式推断归属.
-- 时间智能沿用基础度量名中的 `.单位` 或 `.%`, 将标记移至期间代码之后. 百分比模板使用单个末尾 `.%`. 其余名称文字保留. 辅助表的 Unit 计算组可自定义要匹配的度量名称子串, 由辅助表配置独立传入.
+- 时间智能沿用基础度量名中的 `.单位` 或 `.%`, 将标记移至期间代码之后. 百分比模板使用单个末尾 `.%`. 基础度量含 `.%` 或模板为百分比时, 使用百分比精度, 包括比例基础度量的差值. 只改变显示格式, 不缩放计算结果. 其余名称文字保留. 辅助表的 Unit 计算组可自定义要匹配的度量名称子串, 由辅助表配置独立传入.
 
 入口: `src/PbiUtils.Application/Calendar/ScaffoldCalendarFields.cs`, `src/PbiUtils.Application/Calendar/ScaffoldCalendarProgramCompiler.cs`, `src/PbiUtils.Application/Calendar/ScaffoldCalendar.cs`, `src/PbiUtils.Application/Calendar/WorkdayImport.cs`, `src/PbiUtils.Infrastructure/Calendar/ScaffoldCalendarFunction.cs`, `src/PbiUtils.Infrastructure/Calendar/CalendarProgramPlanner.cs`, `src/PbiUtils.Host/Bridge/Calendar/CalendarCodePreview.cs`, `src/PbiUtils.Host/Bridge/Calendar/CalendarBridgeBudget.cs`, `web/src/features/scaffold/CalendarCodePreview.vue`.
 

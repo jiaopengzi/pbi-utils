@@ -52,8 +52,10 @@ internal static class ScaffoldPeriodConfiguration
             var suffix = "\\" + first.FolderLeaf;
             if (first.Measure.DisplayFolder?.EndsWith(suffix, StringComparison.Ordinal) != true) return null;
             var folder = first.Measure.DisplayFolder[..^suffix.Length];
-            var numbers = Digits(owned.Where(value => !value.TemplateId.EndsWith('%')).Select(value => value.Measure));
-            var percents = Digits(owned.Where(value => value.TemplateId.EndsWith('%')).Select(value => value.Measure), true);
+            // 同一模板在不同基础度量上可使用不同格式. 按实际格式推导精度, 再由 Matches 核对每个角色的生成定义.
+            var measures = owned.Select(value => value.Measure).ToLookup(measure => measure.FormatString?.EndsWith('%') == true);
+            var numbers = Digits(measures[false]);
+            var percents = Digits(measures[true], true);
             if (numbers < 0 || percents < 0) return null;
             ScaffoldPeriodOptions? result = null;
             foreach (var date in model.Tables.SelectMany(table => table.Columns).Where(column => column.DataType == TOM.DataType.DateTime))

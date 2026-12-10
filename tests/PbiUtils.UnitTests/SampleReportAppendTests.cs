@@ -25,7 +25,7 @@ public sealed class SampleReportAppendTests : IDisposable
 
     /// <summary>两种入口都须按已写事实使非活动送货关系覆盖次年, 同时回读分区和生成归属.</summary>
     [Theory]
-    [InlineData(false, 67)]
+    [InlineData(false, 70)]
     [InlineData(true, 75)]
     public async Task CalendarCoversActualNewYearDeliveries(bool incremental, int expectedDeliveries)
     {
@@ -91,7 +91,7 @@ public sealed class SampleReportAppendTests : IDisposable
         Assert.Empty(Directory.GetDirectories(workspace, ".pbi-utils-sample-*"));
     }
 
-    /// <summary>待写表或门店城市关系的维表即使改绑同目录真实快照, 也须在追加前指出分区及两个文件名, 保留全部文件.</summary>
+    /// <summary>待写表和生成所用维表即使改绑同目录真实快照, 也须在追加前指出分区及两个文件名, 保留全部文件.</summary>
     [Theory]
     [InlineData(SampleTables.FileInventory, "zh-cn")]
     [InlineData(SampleTables.FileOrder, "en-us")]
@@ -99,6 +99,10 @@ public sealed class SampleReportAppendTests : IDisposable
     [InlineData(SampleTables.FileSaleTarget, "en-us")]
     [InlineData(SampleTables.FileStore, "zh-cn")]
     [InlineData(SampleTables.FileCity, "en-us")]
+    [InlineData(SampleTables.FileProduct, "zh-cn")]
+    [InlineData(SampleTables.FileCustomer, "en-us")]
+    [InlineData(SampleTables.FileProvince, "zh-cn")]
+    [InlineData(SampleTables.FileRegion, "en-us")]
     public async Task ReboundAppendPartitionPreservesWholeProject(string file, string locale)
     {
         var root = Path.Combine(workspace, "分区快照");

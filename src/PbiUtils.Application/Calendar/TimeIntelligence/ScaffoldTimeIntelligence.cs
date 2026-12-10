@@ -66,7 +66,8 @@ public static partial class ScaffoldTimeIntelligence
                 "{{MEASURE}}" => measure,
                 _ => throw new InvalidOperationException()
             });
-            var isPercent = template.Id.EndsWith(PercentMarker, StringComparison.Ordinal);
+            // 比例基础度量的当期、同期和差值仍是比例. 仅设置显示格式, 保留原始数值和差值公式.
+            var isPercent = baseIsPercent || template.Id.EndsWith(PercentMarker, StringComparison.Ordinal);
             var digits = isPercent ? options.PercentDigits : options.NumberDigits;
             var format = "#,0" + (digits == 0 ? "" : "." + new string('0', digits)) + (isPercent ? "%" : "");
             result.Add(new(GeneratedName(definition, stem, unit, baseIsPercent), DaxFormatter.FormatMeasure(expression), format, folder, template.Id)

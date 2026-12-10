@@ -63,6 +63,7 @@ public sealed class ScaffoldPeriodTests
             Assert.Equal($"时间智能\\{folder}", item.Folder);
             Assert.Contains($"[{basis}]", item.Expression);
         });
+        Assert.Equal(ordinary.EndsWith('%') ? "#,0.00%" : "#,0.00", result[0].FormatString);
         Assert.Equal("#,0.00%", result[1].FormatString);
     }
 

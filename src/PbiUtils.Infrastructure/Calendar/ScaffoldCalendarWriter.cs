@@ -242,7 +242,8 @@ internal static partial class ScaffoldCalendarWriter
                     foreach (var column in columns)
                     {
                         if (row[column].Length == 0) continue;
-                        var date = DateOnly.ParseExact(row[column], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        // 与追加历史校验一致, 接受日期两侧空白, 避免通过校验后在扩展日历时解析失败.
+                        var date = DateOnly.ParseExact(row[column].Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
                         if (date < first) first = date;
                         if (date > last) last = date;
                     }

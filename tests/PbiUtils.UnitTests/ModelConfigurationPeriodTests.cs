@@ -61,6 +61,35 @@ public sealed class ModelConfigurationPeriodTests : IDisposable
         Assert.False(origin.TryGetProperty("UnitMarker", out _));
     }
 
+    /// <summary>混合基础度量写入后, 比例的当期和差值沿用百分比精度, 无选项注解时也可从实际定义核验两类精度.</summary>
+    [Fact]
+    public void PercentageBaseKeepsNumericValuesAndPercentPrecisionAcrossPeriods()
+    {
+        using var database = Database();
+        var model = database.Model;
+        var measures = model.Tables["销售"].Measures;
+        measures.Add(new TOM.Measure { Name = "毛利率.%", Expression = "0.25" });
+        var options = Options(["AC", "ΔPD", "DOD.%"]) with { BaseMeasures = ["销售额", "毛利率.%"], NumberDigits = 0, PercentDigits = 1 };
+        ScaffoldPeriodMeasures.Apply(model, options, configuration: true);
+        Assert.Equal("#,0", measures["销售额.00.AC"].FormatString);
+        Assert.Equal("#,0", measures["销售额.02.ΔPD"].FormatString);
+        Assert.Equal("#,0.0%", measures["销售额.03.DOD.%"].FormatString);
+        foreach (var name in new[] { "毛利率.00.AC.%", "毛利率.02.ΔPD.%", "毛利率.03.DOD.%" })
+        {
+            var measure = measures[name];
+            Assert.Equal("#,0.0%", measure.FormatString);
+            Assert.Contains("[毛利率.%]", measure.Expression);
+            Assert.DoesNotContain("FORMAT (", measure.Expression);
+            Assert.DoesNotContain("* 100", measure.Expression);
+        }
+        Assert.Equal(1, ScaffoldPeriodConfiguration.Read(model)!.PercentDigits);
+        ModelConfigurationOwnership.SetSection(model.Annotations, "TimeIntelligenceOptions", null);
+        var inferred = ScaffoldPeriodConfiguration.Read(model);
+        Assert.NotNull(inferred);
+        Assert.Equal(0, inferred.NumberDigits);
+        Assert.Equal(1, inferred.PercentDigits);
+    }
+
     /// <summary>旧命名只在明确应用时原位更新, 发生新旧引用冲突前保留旧定义.</summary>
     [Theory]
     [InlineData(1, false)]

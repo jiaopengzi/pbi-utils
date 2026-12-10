@@ -16,6 +16,8 @@ public sealed partial class SampleDataGenerator
     private const double DiscountSeasonKappa = 0.4;
     private const double MarginRegionKappa = 0.55;
     private const int DiscountSeasonLag = 3;
+    private const double RegionOrderDrift = 0.10;
+    private const double IndustryDrift = 0.20;
 
     /// <summary>归一化大区让利的销量加权年均值, 只保留月度形态, 消除年度偏移.</summary>
     private static double[] MarginNormalizations()
@@ -60,9 +62,8 @@ public sealed partial class SampleDataGenerator
     /// <summary>城市经省份关联大区, 未知城市或大区为 -1.</summary>
     private int RegionIndex(long cityId)
     {
-        if (!_cityToProvince.TryGetValue(cityId, out var pid) || !_provinceById.TryGetValue(pid, out var province)) return -1;
-        var result = province.RegionId - 1;
-        return result is >= 0 and < 6 ? result : -1;
+        if (!_cityToProvince.TryGetValue(cityId, out var pid) || !_provinceToRegion.TryGetValue(pid, out var region)) return -1;
+        return region is >= 1 and <= 6 ? (int)region - 1 : -1;
     }
 
     /// <summary>门店编号的散列索引, 与大区交错序列解耦, 全量/增量一致.</summary>
@@ -79,7 +80,7 @@ public sealed partial class SampleDataGenerator
     private double RegionOrderSeasonFactor(Store store, int year, int month)
     {
         var index = RegionIndex(store.CityId);
-        return index < 0 ? 1 : DimensionSeason(RegionSeasonParameters[index], 100 + index, year, month, 0.10);
+        return index < 0 ? 1 : DimensionSeason(RegionSeasonParameters[index], 100 + index, year, month, RegionOrderDrift);
     }
 
     /// <summary>分类季节与生命周期年度漂移作用于产品数量, 未知分类为 1.</summary>
@@ -94,7 +95,7 @@ public sealed partial class SampleDataGenerator
     {
         if (customerIndex < 0 || customerIndex >= _customers.Count) return 1;
         var index = Array.IndexOf(Industries, _customers[customerIndex].Industry);
-        return index < 0 ? 1 : DimensionSeason(IndustrySeasonParameters[index], 200 + index, year, month, 0.20);
+        return index < 0 ? 1 : DimensionSeason(IndustrySeasonParameters[index], 200 + index, year, month, IndustryDrift);
     }
 
     /// <summary>折扣修正叠加大区水平漂移, 旺季滞后三月让利和分类 x 大区年度交互.</summary>
