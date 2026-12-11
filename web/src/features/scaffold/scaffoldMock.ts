@@ -13,6 +13,8 @@ import { CalendarMock } from "./calendarMock"
 import { UdfMock } from "./udfMock"
 import { mockTemplateQueries as templateQueries } from "./mockTemplateQueries"
 import { absent, validUnitMarker } from "./validationRules"
+import { validDwmqhyMarkers } from "./auxiliaryTables"
+import { validDwmqhyDate } from "./dwmqhyDate"
 import brandSvg from "../../../public/branding/logo.svg?raw"
 
 /** 用名称、文本、说明和数据分类构建独立的浏览器模拟默认行. */
@@ -92,10 +94,13 @@ export class ScaffoldMock {
                 tables: [
                     {
                         name: "Calendar",
-                        columns: recommendedFields.map((field) => ({
-                            name: calendarColumnName(field, true),
-                            dataType: calendarFields.find((item) => item.id === field)!.dataType,
-                        })),
+                        columns: [
+                            { name: "Dates", dataType: "DateTime" },
+                            ...recommendedFields.map((field) => ({
+                                name: calendarColumnName(field, true),
+                                dataType: calendarFields.find((item) => item.id === field)!.dataType,
+                            })),
+                        ],
                         measures: [],
                         isDate: true,
                     },
@@ -123,9 +128,16 @@ export class ScaffoldMock {
             const section = String(params.section),
                 value = copy(params.value)
             if (section === "base") {
-                const marker = (value as Partial<ScaffoldRequest>).unitMarker
-                if (!absent(marker) && !validUnitMarker(marker)) throw new Error("INVALID_SCAFFOLD_REQUEST")
+                const { unitMarker, dwmqhyMarkers, dwmqhyDate } = value as Partial<ScaffoldRequest>
+                if (
+                    (!absent(unitMarker) && !validUnitMarker(unitMarker)) ||
+                    (!absent(dwmqhyMarkers) && !validDwmqhyMarkers(dwmqhyMarkers)) ||
+                    (!absent(dwmqhyDate) && !validDwmqhyDate(dwmqhyDate))
+                )
+                    throw new Error("INVALID_SCAFFOLD_REQUEST")
                 delete this.draft.value.unitMarker
+                delete this.draft.value.dwmqhyMarkers
+                delete this.draft.value.dwmqhyDate
                 Object.assign(this.draft.value, value)
             } else if (section === "measure") {
                 const item = value as { index: number; item: TemplateMeasureDefinition | null }
@@ -151,6 +163,10 @@ export class ScaffoldMock {
             this.checkDraft(params)
             if (!this.output) throw new Error("SCAFFOLD_OUTPUT_REQUIRED")
             const request = { schemaVersion: 1, ...copy(this.draft.value) } as unknown as ScaffoldRequest
+            if (!request.templateQueries?.includes("DWMQHY")) {
+                delete request.dwmqhyMarkers
+                delete request.dwmqhyDate
+            }
             this.plan = {
                 id: crypto.randomUUID(),
                 digest: "a".repeat(64),

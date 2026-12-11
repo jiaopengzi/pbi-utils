@@ -23,6 +23,7 @@ import ModelPanel from "@/app/ModelPanel.vue"
 import { previewProject } from "@/bridge/preview"
 import ConfigurationPanel from "@/features/configuration/ConfigurationPanel.vue"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
+import { mockThemeColors } from "@/features/scaffold/mockThemeColors"
 import type { ConfigurationContext, ProjectSnapshot } from "@/bridge/client"
 import type { Transport } from "@/bridge/client"
 
@@ -847,6 +848,13 @@ it("缺少 Git 时取消选择并禁用, 目录和创建仍可使用", async () 
 it("主题行改名后仍仅用于本项目, 失败与往返保留, 创建下一项目时只沿用普通行", async () => {
     setLocale("zh-cn")
     const transport = new ControlledTransport()
+    const theme = mockThemeColors({ kind: "defaults" })
+    // 完整色盘由主题专项测试覆盖, 本用例用一个合并项和一个新增项验证生命周期.
+    transport.responses.set("configuration.themeColors", {
+        ...theme,
+        measures: theme.measures.slice(0, 2),
+        alternateMeasures: theme.alternateMeasures.slice(0, 2),
+    })
     const bridge = markRaw(new BridgeClient(transport))
     const { draft } = scaffoldSession(bridge, "zh-cn")
     let wrapper = mount(ScaffoldPanel, { attachTo: document.body, props: { bridge } })
@@ -869,16 +877,16 @@ it("主题行改名后仍仅用于本项目, 失败与往返保留, 创建下一
         wrapper.unmount()
         wrapper = mount(ScaffoldPanel, { props: { bridge } })
         await flushPromises()
-        expect(draft.measures).toHaveLength(16)
+        expect(draft.measures).toHaveLength(3)
         await button(wrapper, "选择目录").trigger("click")
         await flushPromises()
         transport.hold = "scaffold.preview"
         await button(wrapper, "创建项目").trigger("click")
         await flushPromises()
-        expect(transport.held?.params.projectOnlyMeasureIndexes).toEqual(Array.from({ length: 15 }, (_, index) => index + 1))
+        expect(transport.held?.params.projectOnlyMeasureIndexes).toEqual([1, 2])
         transport.send({ id: transport.held!.id, error: { code: "TEST_FAILURE", message: "预览失败" } })
         await flushPromises()
-        expect(draft.measures).toHaveLength(16)
+        expect(draft.measures).toHaveLength(3)
         transport.hold = ""
         await button(wrapper, "创建项目").trigger("click")
         await flushPromises()

@@ -131,7 +131,7 @@ export function hostText(value: string | null | undefined): string {
         const appendRecovery = "部分追加文件无法安全恢复, 请核对当前文件、变更清单和本轮原件: "
         if (value.startsWith(appendRecovery))
             return `Some sample files could not be restored. Compare the current files with the change list and original copies in ${value.slice(appendRecovery.length)}`
-        const auxiliary = value.match(/^(Hour24|MQHY|RefreshTime|TypeDetails|Unit) 待更换的定义仍有模型引用(?: \((.*)\))?, 请先处理依赖后再覆盖$/s)
+        const auxiliary = value.match(/^(Hour24|MQHY|RefreshTime|TypeDetails|Unit|DWMQHY) 待更换的定义仍有模型引用(?: \((.*)\))?, 请先处理依赖后再覆盖$/s)
         if (auxiliary) {
             const owner = auxiliary[2]?.replace(/^关系 /, "relationship ")
             return `The model still references ${auxiliary[1]}${owner ? ` (${owner})` : ""}. Resolve the dependency before replacing it.`

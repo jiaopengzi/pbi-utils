@@ -20,8 +20,8 @@ internal sealed record EmptyInput;
 internal sealed record UpdateCheckInput(string? Source = null, bool Automatic = false);
 /// <summary>可选固定来源, 缺省按已保存设置返回发布页地址.</summary>
 internal sealed record UpdateReleasePageInput(string? Source = null);
-/// <summary>配置目录可接收与新建及模型应用相同的 Unit 字面匹配标记.</summary>
-internal sealed record ConfigurationCatalogInput(string? UnitMarker = null);
+/// <summary>配置目录可接收与新建及模型应用相同的名称标记及日期引用.</summary>
+internal sealed record ConfigurationCatalogInput(string? UnitMarker = null, DwmqhyMarkers? DwmqhyMarkers = null, DwmqhyDate? DwmqhyDate = null);
 /// <summary>具体本机 PBIP 入口.</summary>
 internal sealed record ProjectInput(string Project);
 /// <summary>本地格式化的原始文本. 工具名确定语言, 共享操作核验文本预算.</summary>

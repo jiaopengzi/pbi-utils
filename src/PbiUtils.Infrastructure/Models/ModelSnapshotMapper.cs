@@ -71,6 +71,7 @@ public static class ModelSnapshotMapper
         var columns = calendar?.FunctionName is null ? table.Columns.AsEnumerable() : table.Columns.OrderBy(column => column.DisplayOrdinal);
         return new(table.Name, table.Description, table.IsHidden,
             columns.Select(column => new ColumnInfo(column.Name, column.Type.ToString(), column.DataType.ToString(), column.IsHidden, column.Description)).ToArray(),
-            table.Partitions.Select(partition => partition.Source?.GetType().Name ?? "unknown").ToArray(), calendar);
+            table.Partitions.Select(partition => partition.Source?.GetType().Name ?? "unknown").ToArray(), calendar,
+            TomModelMetadata.ExcludeFromDateSelection(table));
     }
 }

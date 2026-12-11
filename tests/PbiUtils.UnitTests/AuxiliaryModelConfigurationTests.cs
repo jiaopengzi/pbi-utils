@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 通过共享模型编辑和临时 PBIP 核验固定辅助对象的冻结、覆盖授权、提交与回读.
 
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Models.Configuration;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Scaffolding;
@@ -32,6 +33,21 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         {
             initial.Model.Expressions.Add(new TOM.NamedExpression { Name = "TypeDetails", Kind = TOM.ExpressionKind.M, Expression = "123" });
             initial.Model.Expressions.Add(new TOM.NamedExpression { Name = "Unselected", Kind = TOM.ExpressionKind.M, Expression = "456" });
+            var calendar = new TOM.Table { Name = "财务日历", DataCategory = "Time" };
+            calendar.Columns.Add(new TOM.CalculatedTableColumn
+            {
+                Name = "日期键",
+                SourceColumn = "[Date]",
+                DataType = TOM.DataType.DateTime,
+                IsKey = true
+            });
+            calendar.Partitions.Add(new TOM.Partition
+            {
+                Name = calendar.Name,
+                Mode = TOM.ModeType.Import,
+                Source = new TOM.CalculatedPartitionSource { Expression = "CALENDAR ( DATE ( 2025, 1, 1 ), DATE ( 2025, 12, 31 ) )" }
+            });
+            initial.Model.Tables.Add(calendar);
             await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(initial));
         }
         var reader = new ProjectReader();
@@ -44,7 +60,9 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         edits.Select(baseline);
         var selected = ScaffoldTemplateQueries.All.Select(query => query.Id).ToArray();
         var groups = new Dictionary<string, string>(StringComparer.Ordinal) { ["TypeDetails"] = "My group", ["Hour24"] = "" };
-        var request = new ModelConfigurationRequest(TemplateQueries: selected, TemplateQueryGroups: groups, UnitMarker: ".revenue");
+        var markers = new DwmqhyMarkers(".period", ".start", ".end");
+        var request = new ModelConfigurationRequest(TemplateQueries: selected, TemplateQueryGroups: groups, UnitMarker: ".revenue",
+            DwmqhyMarkers: markers, DwmqhyDate: new("财务日历", "日期键"));
         var unapproved = await compiler.PrepareAsync(request, baseline, default);
         var refusal = await Assert.ThrowsAsync<AppException>(() => edits.EditConfigurationAndSaveAsync(unapproved, default));
         Assert.Equal("CONFIGURATION_AUXILIARY_REPLACEMENT_APPROVAL_REQUIRED", refusal.Code);
@@ -55,6 +73,18 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         Assert.NotEqual(unapproved.Value, prepared.Value);
         var changedMarker = await compiler.PrepareAsync(request with { AllowAuxiliaryReplacement = true, UnitMarker = ".other" }, baseline, default);
         Assert.NotEqual(changedMarker.Value, prepared.Value);
+        var changedDwmqhyMarker = await compiler.PrepareAsync(request with
+        {
+            AllowAuxiliaryReplacement = true,
+            DwmqhyMarkers = markers with { EndDate = ".finish" }
+        }, baseline, default);
+        Assert.NotEqual(changedDwmqhyMarker.Value, prepared.Value);
+        var changedDate = await compiler.PrepareAsync(request with
+        {
+            AllowAuxiliaryReplacement = true,
+            DwmqhyDate = new("财务日历", "另一个日期键")
+        }, baseline, default);
+        Assert.NotEqual(changedDate.Value, prepared.Value);
         groups["TypeDetails"] = "Changed after preparation";
         selected[0] = "Changed after preparation";
         var denyPlan = await compiler.PrepareAsync(prepared.Configuration!.Request, baseline, default);
@@ -89,6 +119,14 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         Assert.Contains("\".revenue\"", amount.Expression, StringComparison.Ordinal);
         Assert.Contains("\".revenue\"", amount.FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.True(persisted.Model.DiscourageImplicitMeasures);
+        var dwmqhy = persisted.Model.Tables["DWMQHY"];
+        Assert.Equal(51, dwmqhy.CalculationGroup.CalculationItems.Count);
+        Assert.Contains("'财务日历'[日期键]", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".period", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".start", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".end", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Same(dwmqhy.Columns["期间排序"], dwmqhy.Columns["期间"].SortByColumn);
+        Assert.Null(persisted.Model.Tables.Find("G03_P60_DWMQHY_Dim"));
 
         ModelConfigurationOwnership.SetRoles(persisted.Model, new(1, new() { ["Hour24"] = "sample-helper" }, false, []));
         await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(persisted));
@@ -254,7 +292,11 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         [
             new(TemplateQueries: []), new(TemplateQueries: ["Other"]), new(TemplateQueries: ["Unit", "Unit"]),
             new(TemplateQueries: ["Hour24"], TemplateQueryGroups: new() { ["TypeDetails"] = "unselected" }),
-            new(TemplateQueries: ["Hour24"], Measures: []), new(AllowAuxiliaryReplacement: true)
+            new(TemplateQueries: ["Hour24"], Measures: []), new(AllowAuxiliaryReplacement: true),
+            new(TemplateQueries: ["Unit"], DwmqhyMarkers: new(".period", ".start", ".end")),
+            new(DwmqhyMarkers: new(".period", ".start", ".end")),
+            new(TemplateQueries: ["Unit"], DwmqhyDate: new("Calendar", "Dates")),
+            new(DwmqhyDate: new("Calendar", "Dates"))
         ];
         foreach (var request in invalid)
             Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => ModelConfigurationValidation.Validate(request)).Code);

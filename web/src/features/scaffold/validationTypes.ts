@@ -6,7 +6,11 @@
  * Description : 共享配置校验的字段定位与输入契约, 不携带宿主授权.
  */
 import type { SampleDataOptions } from "@/bridge/client"
+import type { dwmqhyMarkerFields } from "./auxiliaryTables"
+import type { DwmqhyDateTable } from "./dwmqhyDate"
 import type {
+    DwmqhyDate,
+    DwmqhyMarkers,
     PbipTemplateInfo,
     ScaffoldCalendarOptions,
     ScaffoldPeriodOptions,
@@ -18,7 +22,7 @@ import type {
 } from "./contracts"
 
 export interface ScaffoldValidationFields {
-    template: "templateId" | "projectName" | "output" | "templateQueryGroups" | "unitMarker"
+    template: "templateId" | "projectName" | "output" | "templateQueryGroups" | "unitMarker" | "dwmqhyDateColumn" | (typeof dwmqhyMarkerFields)[number]["field"]
     sample: "productCount" | "storeCount" | "inventoryCycle" | "startDate" | "endDate" | "seed"
     measures: "measures" | "name" | "value" | "dataCategory" | "description" | "displayFolder"
     calendar:
@@ -60,5 +64,8 @@ export interface ScaffoldValidationInput {
     templateQueries?: string[] | null
     templateQueryGroups?: Record<string, string> | null
     unitMarker?: string
+    dwmqhyMarkers?: DwmqhyMarkers
+    dwmqhyDate?: DwmqhyDate
+    dwmqhyDates?: readonly DwmqhyDateTable[]
     templateQueryDefinitions?: TemplateQueryDefinition[]
 }

@@ -73,6 +73,7 @@ const {
     locked,
     template,
     previewContext,
+    dwmqhyDates,
     steps,
     currentStep,
     baseIssue,
@@ -243,6 +244,10 @@ onBeforeUnmount(() => {
                         v-model="selectedTemplateQueries"
                         v-model:groups="templateQueryGroups"
                         v-model:unit-marker="draft.unitMarker"
+                        v-model:dwmqhy-markers="draft.dwmqhyMarkers"
+                        v-model:dwmqhy-date="draft.dwmqhyDate"
+                        :dwmqhy-dates="dwmqhyDates"
+                        :dwmqhy-unavailable="dwmqhyDates.length === 0"
                         :queries="templateQueries"
                         :disabled="locked"
                     />

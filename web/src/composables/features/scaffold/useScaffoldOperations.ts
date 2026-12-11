@@ -74,6 +74,8 @@ export function useScaffoldOperations(state: ScaffoldState, emitBusy: (value: bo
             selectedTemplateQueries,
             templateQueryGroups,
             () => state.draft.unitMarker,
+            () => state.draft.dwmqhyMarkers,
+            () => state.draft.dwmqhyDate,
         ],
         invalidate,
         { deep: true, flush: "sync" },

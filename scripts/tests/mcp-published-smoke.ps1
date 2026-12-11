@@ -114,6 +114,13 @@ try {
     foreach ($required in @('server_info', 'updates_check', 'format_dax', 'format_m', 'format_tmdl', 'scaffold_templates', 'scaffold_plan', 'scaffold_create', 'configuration_plan', 'configuration_apply', 'calendar_preview', 'sample_generate', 'sample_verify_time_intelligence', 'desktop_sample_verifyTimeIntelligence', 'desktop_sessions', 'desktop_model_edit', 'desktop_model_exportTables', 'desktop_documentation_query', 'desktop_documentation_export', 'desktop_configuration_apply', 'desktop_configuration_themeColors')) {
         if ($names -notcontains $required) { throw "MCP 发布包缺少业务工具: $required" }
     }
+    foreach ($markerToolName in @('desktop_configuration_apply', 'desktop_scaffold_updateDraft')) {
+        $markerTool = @($tools.tools | Where-Object name -CEQ $markerToolName)[0]
+        if (($markerTool.inputSchema.'$defs'.dwmqhyMarkers.required -join ',') -cne 'period,startDate,endDate' -or
+            ($markerTool.inputSchema.'$defs'.dwmqhyDate.required -join ',') -cne 'table,column') {
+            throw "MCP 参数契约缺少 DWMQHY 标记或日期定义: $markerToolName"
+        }
+    }
     if ($names -contains 'desktop_documentation_refresh') { throw 'MCP 发布包仍公开已移除的文档在线更新工具' }
     $edit = @($tools.tools | Where-Object name -CEQ 'desktop_model_edit')[0]
     $editFields = $edit.inputSchema.properties.parameters.properties
@@ -156,14 +163,40 @@ try {
         !$unit[0].expression.Contains('".单位"', [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录缺少默认使用 .单位 的计算组模板'
     }
+    $dwmqhy = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'DWMQHY')
+    if ($dwmqhy.Count -ne 1 -or $dwmqhy[0].kind -cne 'calculationGroup' -or $dwmqhy[0].queryGroup -cne '' -or
+        [regex]::Matches($dwmqhy[0].expression, '(?m)^\t\tcalculationItem ').Count -ne 51 -or
+        $dwmqhy[0].expression -notmatch [regex]::Escape("'Calendar'[Dates]") -or
+        $dwmqhy[0].expression.Split('".D."', [StringSplitOptions]::None).Count -ne 67 -or
+        $dwmqhy[0].expression.Split('".开始日期"', [StringSplitOptions]::None).Count -ne 52 -or
+        $dwmqhy[0].expression.Split('".结束日期"', [StringSplitOptions]::None).Count -ne 52) {
+        throw 'MCP 发布目录缺少完整的 DWMQHY 单表计算组预览'
+    }
     $formattedUnit = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_tmdl'; arguments = @{ text = $unit[0].expression } }
     if ($formattedUnit.isError -or $formattedUnit.structuredContent.executed -ne $false -or $formattedUnit.structuredContent.text -cne $unit[0].expression) {
         throw '只读 MCP 的 TMDL 格式化与辅助表 Unit 目录不一致'
     }
-    $customCatalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{ unitMarker = '金额*?' } }
+    $customCatalog = Invoke-McpSmoke 'tools/call' @{
+        _meta = $meta
+        name = 'configuration_catalog'
+        arguments = @{
+            unitMarker = '金额*?'
+            dwmqhyMarkers = @{ period = '.数*?~"值.'; startDate = '.起*'; endDate = '.止?' }
+            dwmqhyDate = @{ table = "财务'日期"; column = '日期键' }
+        }
+    }
     $customUnit = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
     if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 6) {
         throw 'MCP 发布目录未按字面标记预览全部 Unit 表达式'
+    }
+    $customDwmqhy = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'DWMQHY')
+    if ($customDwmqhy.Count -ne 1 -or
+        $customDwmqhy[0].expression.Split('".数~*~?~~""值."', [StringSplitOptions]::None).Count -ne 67 -or
+        $customDwmqhy[0].expression.Split('".起~*"', [StringSplitOptions]::None).Count -ne 52 -or
+        $customDwmqhy[0].expression.Split('".止~?"', [StringSplitOptions]::None).Count -ne 52 -or
+        !$customDwmqhy[0].expression.Contains("'财务''日期'[日期键]", [StringComparison]::Ordinal) -or
+        $customDwmqhy[0].expression.Contains("'Calendar'[Dates]", [StringComparison]::Ordinal)) {
+        throw 'MCP 发布目录未按所选日期列和标记预览 DWMQHY'
     }
     if ($format.isError -or $format.structuredContent.text -cne 'SUM ( Sales[Amount] )') { throw 'MCP 正式业务调用失败' }
     $server = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'server_info'; arguments = @{} }

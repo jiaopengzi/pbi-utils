@@ -28,7 +28,7 @@ internal static class AuxiliaryReplacementProtection
             var source = templates.GetValueOrDefault(query.Id);
             var dropTable = old is not null && source is null;
             var columns = old?.Columns.Where(column => column is not TOM.RowNumberColumn &&
-                (source?.Columns.Find(column.Name) is not { } next || column is not TOM.DataColumn || next.DataType != column.DataType))
+                (source?.Columns.Find(column.Name) is not { } next || !AuxiliaryTableTemplate.CanReuseColumn(column, next) || next.DataType != column.DataType))
                 .ToHashSet() ?? [];
             var measures = old?.Measures.Where(measure => dropTable || source!.Columns.ContainsName(measure.Name)).ToHashSet() ?? [];
             var items = old?.CalculationGroup?.CalculationItems.Where(item => source?.CalculationGroup?.CalculationItems.ContainsName(item.Name) != true)

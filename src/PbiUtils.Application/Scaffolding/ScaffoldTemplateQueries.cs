@@ -6,6 +6,7 @@
 
 using System.Text.Json;
 using System.Collections.ObjectModel;
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Code.Dax;
 using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Application.Code.Tmdl;
@@ -19,19 +20,34 @@ public sealed record ScaffoldTemplateQuery(string Id, string QueryGroup, string 
 /// <summary>只从编译资源加载版本化目录, 返回不可变集合供预览和创建共用.</summary>
 public static class ScaffoldTemplateQueries
 {
-    /// <summary>固定自包含辅助项. 模板资源缺失或损坏时明确失败.</summary>
+    /// <summary>固定辅助项目录. DWMQHY 使用示例日期引用, 写入时重新绑定真实模型.</summary>
     public static IReadOnlyList<ScaffoldTemplateQuery> All { get; } = Load();
 
     /// <summary>判断 Unit 计算组的字面搜索标记是否非空白且可放入单行名称.</summary>
-    public static bool IsValidUnitMarker(string? marker) => !string.IsNullOrWhiteSpace(marker)
-        && !marker.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
+    public static bool IsValidUnitMarker(string? marker) => DaxLiterals.IsValidSearchPattern(marker);
 
-    /// <summary>校验目录 ID、M 项分组和 Unit 原文标记. 新建的分段草稿允许先提供基础参数再选择计算组.</summary>
-    /// <exception cref="AppException">选择重复、未知、组名无效或 Unit 标记为空白、含控制符或换行符.</exception>
-    public static void ValidateSelection(string[]? selected, IReadOnlyDictionary<string, string>? groups, string? unitMarker)
+    /// <summary>校验目录 ID、M 项分组和计算组配置. 分段草稿和目录预览可以先提供配置.</summary>
+    /// <param name="selected">本次选择的固定目录 ID.</param>
+    /// <param name="groups">选中 M 项的可选分组.</param>
+    /// <param name="unitMarker">Unit 字面标记, null 使用默认值.</param>
+    /// <param name="dwmqhyMarkers">DWMQHY 的三种字面标记, null 使用默认值.</param>
+    /// <param name="dwmqhyDate">DWMQHY 的表名和列名, null 使用实际模型默认日期.</param>
+    /// <param name="allowUnselectedDwmqhyOptions">只有分段草稿或目录预览可以携带未选计算组的专属配置.</param>
+    /// <exception cref="AppException">选择重复、未知, 配置与所选项不匹配, 或值超出约束.</exception>
+    public static void ValidateSelection(string[]? selected, IReadOnlyDictionary<string, string>? groups, string? unitMarker,
+        DwmqhyMarkers? dwmqhyMarkers = null, DwmqhyDate? dwmqhyDate = null, bool allowUnselectedDwmqhyOptions = false)
     {
         if (unitMarker is not null && !IsValidUnitMarker(unitMarker))
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "Unit 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符");
+        DwmqhyCalculationGroup.ValidateMarkers(dwmqhyMarkers);
+        DwmqhyCalculationGroup.ValidateDate(dwmqhyDate);
+        if (!allowUnselectedDwmqhyOptions && selected?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) != true)
+        {
+            if (dwmqhyMarkers is not null)
+                throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 度量名称匹配标记需要明确选择 DWMQHY 计算组");
+            if (dwmqhyDate is not null)
+                throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 日期绑定需要明确选择 DWMQHY 计算组");
+        }
         if (selected is not null && (selected.Length > All.Count || selected.Distinct(StringComparer.Ordinal).Count() != selected.Length
             || selected.Any(id => !All.Any(query => query.Id == id)))
             || groups is not null && (groups.Count > All.Count || groups.Any(pair =>
@@ -41,16 +57,27 @@ public static class ScaffoldTemplateQueries
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助项或查询分组无效, 请检查选择内容");
     }
 
-    /// <summary>返回辅助项目录及按指定度量名称标记展开的 Unit TMDL, 空白或控制字符由共享选择校验拒绝.</summary>
-    /// <param name="unitMarker">明确的搜索文本, null 使用原始目录.</param>
-    /// <returns>保持原顺序的目录, 仅 Unit 的字面标记按需替换.</returns>
-    /// <exception cref="AppException">标记违反共享选择约束.</exception>
-    public static IReadOnlyList<ScaffoldTemplateQuery> PreviewCatalog(string? unitMarker)
+    /// <summary>返回辅助项目录及按指定标记和日期引用展开的计算组 TMDL.</summary>
+    /// <param name="unitMarker">Unit 字面标记, null 使用原始目录.</param>
+    /// <param name="dwmqhyMarkers">DWMQHY 的三种字面标记, null 使用原始目录.</param>
+    /// <param name="dwmqhyDate">预览要使用的日期表名和列名, 不要求实际连接.</param>
+    /// <returns>保持原顺序的目录, 按需生成具有指定配置的计算组定义.</returns>
+    /// <exception cref="AppException">标记或日期名称违反共享选择约束.</exception>
+    public static IReadOnlyList<ScaffoldTemplateQuery> PreviewCatalog(string? unitMarker, DwmqhyMarkers? dwmqhyMarkers = null,
+        DwmqhyDate? dwmqhyDate = null)
     {
-        if (unitMarker is null) return All;
-        ValidateSelection(null, null, unitMarker);
-        return All.Select(query => query.Id == "Unit"
-            ? query with { Expression = BindUnitMarker(query.Expression, unitMarker) } : query).ToArray();
+        if (unitMarker is null && dwmqhyMarkers is null && dwmqhyDate is null) return All;
+        ValidateSelection(null, null, unitMarker, dwmqhyMarkers, dwmqhyDate, allowUnselectedDwmqhyOptions: true);
+        return All.Select(query => query.Id switch
+        {
+            "Unit" when unitMarker is not null => query with { Expression = BindUnitMarker(query.Expression, unitMarker) },
+            DwmqhyCalculationGroup.Id when dwmqhyMarkers is not null || dwmqhyDate is not null => query with
+            {
+                Expression = DwmqhyCalculationGroup.CreateTmdl(dwmqhyDate?.Table ?? DwmqhyCalculationGroup.DefaultDateTable,
+                    dwmqhyDate?.Column ?? DwmqhyCalculationGroup.DefaultDateColumn, markers: dwmqhyMarkers)
+            },
+            _ => query
+        }).ToArray();
     }
 
     /// <summary>仅替换固定模板内的 Unit 搜索调用, 先转义 SEARCH 的通配符再编码 DAX 文本; 百分比检测保留原文.</summary>
@@ -60,8 +87,7 @@ public static class ScaffoldTemplateQueries
     private static string BindUnitMarker(string template, string? marker)
     {
         if (marker is null) return template;
-        var literal = DaxLiterals.Text(marker.Replace("~", "~~", StringComparison.Ordinal)
-            .Replace("*", "~*", StringComparison.Ordinal).Replace("?", "~?", StringComparison.Ordinal));
+        var literal = DaxLiterals.SearchPattern(marker);
         return template.Replace("""SEARCH ( ".单位", MeasureName, 1, 0 )""", $"SEARCH ( {literal}, MeasureName, 1, 0 )", StringComparison.Ordinal);
     }
 
@@ -82,7 +108,7 @@ public static class ScaffoldTemplateQueries
     public static string BindCalculationExpression(string template, IReadOnlySet<string> tableNames, string? unitMarker) =>
         BindCalculationExpression(BindUnitMarker(template, unitMarker), tableNames);
 
-    /// <summary>加载时统一排版内置 M 查询和 Unit TMDL, 供预览、复制和实际生成共同使用.</summary>
+    /// <summary>加载内置 M 查询和计算组的 TMDL, 供预览、复制和实际生成共同使用.</summary>
     private static ReadOnlyCollection<ScaffoldTemplateQuery> Load()
     {
         using var resource = typeof(ScaffoldTemplateQueries).Assembly.GetManifestResourceStream("PbiUtils.Scaffolding.TemplateQueries.v1")
@@ -95,6 +121,7 @@ public static class ScaffoldTemplateQueries
             ?? throw new InvalidOperationException("Unit 计算组模板缺失");
         using var reader = new StreamReader(unit);
         queries.Add(new("Unit", "", TmdlFormatter.Format(reader.ReadToEnd()), "calculationGroup"));
+        queries.Add(new(DwmqhyCalculationGroup.Id, "", DwmqhyCalculationGroup.CreateTmdl(), "calculationGroup"));
         return queries.AsReadOnly();
     }
 }

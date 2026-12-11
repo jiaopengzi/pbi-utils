@@ -15,6 +15,7 @@ import ConfigurationFields from "@/features/configuration/ConfigurationFields.vu
 import CalendarStep from "@/features/scaffold/CalendarStep.vue"
 import UdfStep from "@/features/scaffold/UdfStep.vue"
 import MeasuresEditor from "@/features/scaffold/MeasuresEditor.vue"
+import DwmqhyDateFields from "@/features/scaffold/DwmqhyDateFields.vue"
 import { createConfigurationDraft, type ConfigurationOperation } from "@/features/configuration/draft"
 import { configurationDrafts } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft } from "@/features/configuration/templateMeasureDraft"
@@ -211,6 +212,16 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     await marker.setValue("   ")
     expect(button.attributes("disabled")).toBeDefined()
     await marker.setValue(' 量"级 ')
+    const dateColumn = wrapper.getComponent(DwmqhyDateFields).getComponent({ name: "ElSelect" })
+    expect(dateColumn.props("modelValue")).toBe("")
+    expect(dateColumn.props("disabled")).toBe(false)
+    expect(button.attributes("disabled")).toBeDefined()
+    await dateColumn.vm.$emit("update:modelValue", JSON.stringify(["Dates", "Date"]))
+    const dwmqhyEnd = wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyEndDateMarker"] input')
+    expect(dwmqhyEnd.element.value).toBe(".结束日期")
+    await dwmqhyEnd.setValue("")
+    expect(button.attributes("disabled")).toBeDefined()
+    await dwmqhyEnd.setValue(".截至")
     expect(button.attributes("disabled")).toBeUndefined()
     await wrapper.get('button[aria-expanded][aria-label*="Unit"]').trigger("click")
     const preview = wrapper.get('[data-lang="tmdl"] .cm-content')
@@ -226,9 +237,11 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
         baselineId: context.project.baselineId,
         section: "auxiliary",
         request: {
-            templateQueries: ["Hour24", "MQHY", "RefreshTime", "TypeDetails", "Unit"],
+            templateQueries: ["Hour24", "MQHY", "RefreshTime", "TypeDetails", "Unit", "DWMQHY"],
             templateQueryGroups: { Hour24: "", MQHY: "model", RefreshTime: "model", TypeDetails: "config" },
             unitMarker: ' 量"级 ',
+            dwmqhyMarkers: { period: ".D.", startDate: ".开始日期", endDate: ".截至" },
+            dwmqhyDate: { table: "Dates", column: "Date" },
             measures: null,
             calendar: null,
             periods: null,
@@ -237,12 +250,17 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
         },
     })
     expect(input!.request.templateQueryGroups).not.toHaveProperty("Unit")
+    expect(input!.request.templateQueryGroups).not.toHaveProperty("DWMQHY")
     expect(input!.request).not.toHaveProperty("allowAuxiliaryReplacement")
     await wrapper.get('[data-template-query="Unit"] input').setValue(false)
+    await wrapper.get('[data-template-query="DWMQHY"] input').setValue(false)
     await button.trigger("click")
     await flushPromises()
     expect(applications).toHaveLength(2)
     expect(applications[1]!.request).not.toHaveProperty("unitMarker")
+    expect(applications[1]!.request).not.toHaveProperty("dwmqhyMarkers")
+    expect(applications[1]!.request).not.toHaveProperty("dwmqhyDate")
+    expect(dwmqhyEnd.element.value).toBe(".截至")
 })
 
 it("应用前完整基线变化撤销辅助表选择并保留分组, 不重放到新基线", async () => {
@@ -250,6 +268,9 @@ it("应用前完整基线变化撤销辅助表选择并保留分组, 不重放�
     await wrapper.get('[data-template-group="Hour24"] input').setValue("分析")
     const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
     await marker.setValue("标记")
+    const dateColumn = wrapper.getComponent(DwmqhyDateFields).getComponent({ name: "ElSelect" })
+    const selectedDate = JSON.stringify(["Dates", "Date"])
+    await dateColumn.vm.$emit("update:modelValue", selectedDate)
     await wrapper.get("[data-template-select-all] input").setValue(true)
     context.project = { ...context.project, baselineId: "updated-independently" }
     await button.trigger("click")
@@ -259,4 +280,8 @@ it("应用前完整基线变化撤销辅助表选择并保留分组, 不重放�
     expect((wrapper.get("[data-template-select-all] input").element as HTMLInputElement).checked).toBe(false)
     expect((wrapper.get('[data-template-group="Hour24"] input').element as HTMLInputElement).value).toBe("分析")
     expect((marker.element as HTMLInputElement).value).toBe("标记")
+    expect(dateColumn.props("modelValue")).toBe("")
+    await wrapper.setProps({ project: context.project })
+    await flushPromises()
+    expect(dateColumn.props("modelValue")).toBe(selectedDate)
 })

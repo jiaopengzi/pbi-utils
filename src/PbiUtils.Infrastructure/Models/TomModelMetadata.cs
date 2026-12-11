@@ -2,15 +2,20 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 为明确生成的 TOM 导入对象写入一致类型元数据, 不修改分区或提交模型.
+// Description : 读取真实日期角色的表类型, 并为生成的 TOM 导入对象写入一致元数据.
 
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 namespace PbiUtils.Infrastructure.Models;
 
-/// <summary>仅处理调用方明确生成的导入列及文本参数, 不推断用户定义.</summary>
+/// <summary>读取明确的 TOM 表类型, 写入限于调用方选择生成的导入列及文本参数.</summary>
 internal static class TomModelMetadata
 {
+    /// <summary>阻止计算组和仅用于变体的自动日期表参与显式日期列绑定.</summary>
+    /// <param name="table">模型中的实际 TOM 表对象.</param>
+    /// <returns>表不能作为显式日期来源时返回 true, 不受其可见性影响.</returns>
+    internal static bool ExcludeFromDateSelection(TOM.Table table) => table.CalculationGroup is not null || table.ShowAsVariationsOnly;
+
     /// <summary>仅本工具明确重写的类型化导入分区调用; M转datetime后旧Date提示会被Desktop删除.</summary>
     /// <param name="table">调用方已确认类型并拥有的导入表, 不扫描模型中的其他表.</param>
     internal static void ImportedDateMetadata(TOM.Table table)

@@ -53,6 +53,29 @@ public sealed class McpBusinessTests : IDisposable
         Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
     }
 
+    /// <summary>只读 MCP 目录按字面标记及日期引用渲染 DWMQHY, 严格拒绝缺键及无效值.</summary>
+    [Fact]
+    public async Task DwmqhyMarkersAreValidatedAndRenderedInMcpCatalog()
+    {
+        await using var client = new McpWireClient();
+        var catalog = await ToolAsync(client, "configuration_catalog", new
+        {
+            dwmqhyMarkers = new { period = "T?*", startDate = ".start", endDate = ".end" },
+            dwmqhyDate = new { table = "财务'日期", column = "日]期" }
+        });
+        var expression = catalog.GetProperty("templateQueries").EnumerateArray().Single(item => item.GetProperty("id").GetString() == "DWMQHY")
+            .GetProperty("expression").GetString()!;
+        Assert.Contains("""SEARCH ( "T~?~*", SELECTEDMEASURENAME (), 1, 0 )""", expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".start", MeasureName, 1, 0 )""", expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".end", MeasureName, 1, 0 )""", expression, StringComparison.Ordinal);
+        Assert.Contains("'财务''日期'[日]]期]", expression, StringComparison.Ordinal);
+        Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyMarkers = new { period = "T", startDate = ".start" } }));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",
+            new { dwmqhyMarkers = new { period = "T", startDate = ".start", endDate = "　 " } }));
+        Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyDate = new { table = "Calendar" } }));
+        Assert.Equal("INVALID_OBJECT_NAME", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyDate = new { table = "", column = "Dates" } }));
+    }
+
     /// <summary>通过实际 stdio 核对期间说明、生成项禁止再当基础度量、逐基础度量整组替换和落盘回读.</summary>
     [Fact]
     public async Task TimeIntelligencePeriodsRemainIndependentThroughMcp()

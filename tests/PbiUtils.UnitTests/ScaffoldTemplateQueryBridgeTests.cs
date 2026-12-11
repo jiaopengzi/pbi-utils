@@ -29,6 +29,7 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
     private ScaffoldTemplateCatalog? catalog;
     private static readonly string[] Hour24Selection = ["Hour24"];
     private static readonly string[] UnitSelection = ["Unit"];
+    private static readonly string[] DwmqhySelection = ["DWMQHY"];
     private string UserRoot => Path.Combine(root, "user");
 
     /// <summary>从分段草稿冻结自定义 Unit 标记, 校验独立批准, 然后回读生成的全部匹配与百分比表达式.</summary>
@@ -62,6 +63,56 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
             Assert.Contains(search, item.FormatStringDefinition.Expression, StringComparison.Ordinal);
             Assert.Contains("""SEARCH ( ".%", MeasureName, 1, 0 )""", item.FormatStringDefinition.Expression, StringComparison.Ordinal);
         });
+    }
+
+    /// <summary>未选计算组的日期及标记只保留在草稿, 后续选中时冻结并回读实际生成表达式.</summary>
+    [Fact]
+    public async Task DwmqhyMarkersRemainInDraftUntilSelectedAndSurviveTmdlRoundTrip()
+    {
+        var template = await catalog!.GetAsync("builtin:blank", default);
+        await CallAsync("scaffold.chooseOutput", new { });
+        var identity = await CallAsync("scaffold.updateDraft", new
+        {
+            section = "base",
+            value = new
+            {
+                templateId = template.Info.Id,
+                templateBaseline = template.Info.Baseline,
+                projectName = "queries",
+                locale = "zh-cn",
+                dwmqhyMarkers = new { period = ".period", startDate = ".from", endDate = ".to" },
+                dwmqhyDate = new { table = "财务日期", column = "Dates" }
+            }
+        });
+        var unselected = await CallAsync("scaffold.preview", identity);
+        Assert.False(unselected.GetProperty("request").TryGetProperty("dwmqhyMarkers", out _));
+        Assert.False(unselected.GetProperty("request").TryGetProperty("dwmqhyDate", out _));
+        identity = await CallAsync("scaffold.updateDraft", new
+        {
+            draftId = identity.GetProperty("draftId").GetString(),
+            revision = identity.GetProperty("revision").GetInt32(),
+            section = "calendar",
+            value = new { kind = "simple", startYear = 2025, endYear = 2025, tableName = "财务日期" }
+        });
+        identity = await UpdateAsync(identity, DwmqhySelection);
+        var plan = await CallAsync("scaffold.preview", identity);
+        var markers = plan.GetProperty("request").GetProperty("dwmqhyMarkers");
+        Assert.Equal(".period", markers.GetProperty("period").GetString());
+        Assert.Equal(".from", markers.GetProperty("startDate").GetString());
+        Assert.Equal(".to", markers.GetProperty("endDate").GetString());
+        var date = plan.GetProperty("request").GetProperty("dwmqhyDate");
+        Assert.Equal("财务日期", date.GetProperty("table").GetString());
+        Assert.Equal("Dates", date.GetProperty("column").GetString());
+        Assert.True((await CreateAsync(identity, plan)).GetProperty("verified").GetBoolean());
+        var output = plan.GetProperty("outputPath").GetString()!;
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(
+            Directory.GetDirectories(output, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
+        var items = database.Model.Tables["DWMQHY"].CalculationGroup.CalculationItems;
+        Assert.Contains("""SEARCH ( ".period", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".from", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".to", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""SEARCH ( ".period", SELECTEDMEASURENAME (), 1, 0 )""", items["DOD%"].FormatStringDefinition.Expression, StringComparison.Ordinal);
+        Assert.Contains("'财务日期'[Dates]", items["AC"].Expression, StringComparison.Ordinal);
     }
 
     /// <summary>替换基础步骤时省略旧标记会恢复模板默认值, 不会从上次预览继承.</summary>

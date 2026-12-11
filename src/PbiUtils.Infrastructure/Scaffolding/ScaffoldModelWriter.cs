@@ -119,7 +119,8 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             ScaffoldCalendarWriter.Apply(model, request.Calendar, request.Sample, request.Locale, builtin, staging, results, warnings, cancellationToken, sample,
                 roles.FirstOrDefault(role => role.Value == "calendar" && (request.Calendar is null || role.Key == request.Calendar.TableName)).Key);
         if (request.Calendar is { } calendar) roles[calendar.TableName] = "calendar";
-        ScaffoldTemplateQueryWriter.Apply(model, request.TemplateQueries, builtin, request.TemplateQueryGroups, unitMarker: request.UnitMarker);
+        ScaffoldTemplateQueryWriter.Apply(model, request.TemplateQueries, builtin, request.TemplateQueryGroups,
+            unitMarker: request.UnitMarker, calendarTable: request.Calendar?.TableName, dwmqhyMarkers: request.DwmqhyMarkers, dwmqhyDate: request.DwmqhyDate);
         var sampleCalendar = sample is null ? null : model.Tables.Find(request.Calendar?.TableName
             ?? roles.FirstOrDefault(role => role.Value == "calendar").Key ?? "Calendar");
         if (sample is not null) ScaffoldSampleModel.ApplyDefinitions(model, roles, sampleCalendar, warnings);

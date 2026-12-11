@@ -5,6 +5,7 @@
 // Description : 在新建工程和连接模型中写入固定辅助项, 校验覆写授权和保留既有对象引用.
 
 using System.Text.Json;
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Models;
@@ -24,14 +25,20 @@ internal static class ScaffoldTemplateQueryWriter
     /// <param name="groups">M 项可选分组映射, 缺键沿用目录, 空串移除分组.</param>
     /// <param name="allowOverwrite">关联模型请求的独立覆写确认. 新建流程使用 null 保留原模板保护.</param>
     /// <param name="unitMarker">Unit 在度量名称中搜索的字面子串, 缺省使用模板标记.</param>
+    /// <param name="calendarTable">新建流程明确选中的日期表, null 时从实际模型识别.</param>
+    /// <param name="dwmqhyMarkers">DWMQHY 在度量值名称中匹配的三种字面标记.</param>
+    /// <param name="dwmqhyDate">DWMQHY 显式选择的日期表与日期列.</param>
     /// <exception cref="AppException">输入无效、缺少确认或不能完整保留原对象引用.</exception>
     internal static void Apply(TOM.Model model, string[]? selected, bool builtin, IReadOnlyDictionary<string, string>? groups = null,
-        bool? allowOverwrite = null, string? unitMarker = null)
+        bool? allowOverwrite = null, string? unitMarker = null, string? calendarTable = null, DwmqhyMarkers? dwmqhyMarkers = null,
+        DwmqhyDate? dwmqhyDate = null)
     {
-        ScaffoldTemplateQueries.ValidateSelection(selected, groups, unitMarker);
+        ScaffoldTemplateQueries.ValidateSelection(selected, groups, unitMarker, dwmqhyMarkers, dwmqhyDate);
         if (selected is not { Length: > 0 }) return;
         var queries = ScaffoldTemplateQueries.All.Where(query => selected.Contains(query.Id, StringComparer.Ordinal)).ToArray();
         var tables = ScaffoldSampleModel.CloneAuxiliaries([.. queries.Where(query => query.Kind == "table").Select(query => query.Id)]);
+        var priorities = model.Tables.Where(table => table.CalculationGroup is not null)
+            .Select(table => table.CalculationGroup.Precedence).ToHashSet();
         var collisions = new List<string>();
         var conflictCode = allowOverwrite.HasValue ? "CONFIGURATION_AUXILIARY_CONFLICT" : "SCAFFOLD_OBJECT_CONFLICT";
         foreach (var query in queries)
@@ -45,7 +52,8 @@ internal static class ScaffoldTemplateQueryWriter
                 !(builtin && query.Kind != "calculationGroup" && expression.Kind == TOM.ExpressionKind.M)))
                 throw new AppException(conflictCode, $"{query.Id} 与模板现有表或查询同名", 2);
             if (query.Kind == "calculationGroup")
-                tables.Add(query.Id, AuxiliaryTableTemplate.CreateCalculationGroup(model, query, conflictCode, unitMarker));
+                tables.Add(query.Id, AuxiliaryTableTemplate.CreateCalculationGroup(model, query, conflictCode, unitMarker, priorities,
+                    selected, calendarTable, dwmqhyMarkers, dwmqhyDate));
             if (target is not null || expression is not null && !builtin) collisions.Add(query.Id);
         }
         if (collisions.Count > 0 && allowOverwrite != true)

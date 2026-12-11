@@ -54,6 +54,8 @@ internal static class ScaffoldDraftChanges
         Locale = value.Locale,
         GitInitialize = value.GitInitialize,
         UnitMarker = value.UnitMarker,
+        DwmqhyMarkers = value.DwmqhyMarkers,
+        DwmqhyDate = value.DwmqhyDate,
         Sample = request.Sample is { } sample ? sample with { Locale = value.Locale } : null
     };
 

@@ -291,6 +291,17 @@ export const hostMessages: Record<string, string> = {
     "辅助项或查询分组无效, 请检查选择内容": "Check the selected helper objects and Power Query group names.",
     "Unit 计算组要求模型兼容级别至少为 1500": "The Unit calculation group requires model compatibility level 1500 or higher.",
     已取消覆盖辅助表: "Helper table replacement was cancelled.",
+    "DWMQHY 需要日期表, 请在 Power BI 中将含日期列的表标记为日期表":
+        "DWMQHY requires a date table. In Power BI, mark the table containing the date column as a date table.",
+    "DWMQHY 找到多个日期表, 请仅保留一个已标记日期表或使用 Calendar[Dates]":
+        "DWMQHY found multiple date tables. Keep one marked date table or use Calendar[Dates].",
+    "DWMQHY 计算组要求模型兼容级别至少为 1500": "The DWMQHY calculation group requires model compatibility level 1500 or later.",
+    "DWMQHY 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符":
+        "DWMQHY measure name markers cannot be empty or whitespace-only, or contain control characters or line breaks.",
+    "DWMQHY 度量名称匹配标记需要明确选择 DWMQHY 计算组": "Select the DWMQHY calculation group before supplying its measure name markers.",
+    "DWMQHY 需要可用的日期列, 请选择日期表和日期列": "DWMQHY requires a date column. Select a date table and date column.",
+    "DWMQHY 所选日期表或日期列不存在, 或所选列不是日期类型, 请重新选择":
+        "The selected DWMQHY table or column is unavailable, or the column is not a date. Select the table and column again.",
     "函数目录超出完整枚举限制, 未返回部分结果": "The complete function catalog exceeds the enumeration limit. No partial results were returned.",
     "函数目录分页包含重复身份, 无法确认完整目录": "Catalog pages contain duplicate identities. The complete catalog could not be verified.",
     请先完成保存或核验后分析函数: "Complete saving or verification before analyzing functions.",

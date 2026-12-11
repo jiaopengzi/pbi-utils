@@ -4,7 +4,9 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证辅助项整批预检、显式原位覆盖、计算组优先级及绑定保护.
 
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Core;
+using PbiUtils.Infrastructure.Models;
 using PbiUtils.Infrastructure.Scaffolding.Templates;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
@@ -117,6 +119,128 @@ public sealed class AuxiliaryTableOverwriteTests
         Assert.Empty(model.QueryGroups);
         Assert.Null(model.Annotations.Find("PBI_QueryOrder"));
         Assert.Equal(1500, database.CompatibilityLevel);
+    }
+
+    /// <summary>按同一批次生成两个计算组, 以真实日期列编译计算项, 保留覆写时仍被引用的计算列及优先级.</summary>
+    [Fact]
+    public void DwmqhyUsesActualDateKeyAndKeepsCalculatedColumnsOnOverwrite()
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "财务'Calendar", "营业Date", marked: false);
+        model.Tables.Add(new TOM.Table { Name = "业务计算组", CalculationGroup = new TOM.CalculationGroup { Precedence = 60 } });
+        var fact = new TOM.Table { Name = "事实" };
+        model.Tables.Add(fact);
+        var binding = new DwmqhyDate("财务'calendar", "营业date");
+        ScaffoldTemplateQueryWriter.Apply(model, ["DWMQHY", "Unit"], false, allowOverwrite: false, dwmqhyDate: binding);
+
+        var group = model.Tables["DWMQHY"];
+        Assert.Equal(61, group.CalculationGroup.Precedence);
+        Assert.Equal(3, model.Tables.Where(table => table.CalculationGroup is not null)
+            .Select(table => table.CalculationGroup.Precedence).Distinct().Count());
+        Assert.IsType<TOM.CalculationGroupSource>(Assert.Single(group.Partitions).Source);
+        Assert.Equal(51, group.CalculationGroup.CalculationItems.Count);
+        Assert.Contains("'财务''Calendar'[营业Date]", group.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Null(model.Tables.Find("G03_P60_DWMQHY_Dim"));
+
+        var category = Assert.IsType<TOM.CalculatedColumn>(group.Columns["比较类型"]);
+        var categorySort = Assert.IsType<TOM.CalculatedColumn>(category.SortByColumn);
+        Assert.True(categorySort.IsHidden);
+        fact.Measures.Add(new TOM.Measure { Name = "业务度量", Expression = "MAX ( 'DWMQHY'[比较类型] )" });
+        var originalExpression = category.Expression;
+        category.Expression = "\"自定义\"";
+        category.SortByColumn = null;
+        group.CalculationGroup.Precedence = 65;
+        ScaffoldTemplateQueryWriter.Apply(model, ["DWMQHY", "Unit"], false, allowOverwrite: true, dwmqhyDate: binding);
+
+        Assert.Equal(65, group.CalculationGroup.Precedence);
+        Assert.Same(category, group.Columns["比较类型"]);
+        Assert.Same(categorySort, category.SortByColumn);
+        Assert.Equal(originalExpression, category.Expression);
+        Assert.Equal("MAX ( 'DWMQHY'[比较类型] )", fact.Measures["业务度量"].Expression);
+    }
+
+    /// <summary>没有固定默认列时不得猜测任何日期来源, 即使模型中只标记了一张日期表.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void DwmqhyRequiresExplicitBindingWithoutDefault(int marked)
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "事实", "日期", marked: false);
+        for (var index = 0; index < marked; index++)
+            AddDateTable(model, $"日期表{index}", "营业日期");
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => ScaffoldTemplateQueryWriter.Apply(model,
+            ["TypeDetails", "Unit", "DWMQHY"], false, allowOverwrite: true));
+        Assert.Equal("CONFIGURATION_AUXILIARY_CONFLICT", error.Code);
+        Assert.Contains("日期表", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>默认使用固定日期列, 仅在新建没有固定默认列时读取当次生成的真实日期键.</summary>
+    [Theory]
+    [InlineData(true, "'Calendar'[Dates]")]
+    [InlineData(false, "'日期'[C00_Dates]")]
+    public void DwmqhyUsesDefaultBeforeGeneratedCalendar(bool hasDefault, string reference)
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        if (hasDefault) AddDateTable(model, "Calendar", "Dates", marked: false);
+        AddDateTable(model, "日期", "C00_Dates");
+        ScaffoldTemplateQueryWriter.Apply(model, ["DWMQHY"], false, calendarTable: "日期");
+        Assert.Contains(reference, model.Tables["DWMQHY"].CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+    }
+
+    /// <summary>显式绑定不可用时整批拒绝, 不自动改用有效的默认列.</summary>
+    [Theory]
+    [InlineData("不存在", "Dates")]
+    [InlineData("Calendar", "不存在")]
+    [InlineData("Calendar", "代码")]
+    [InlineData("自动日期", "Dates")]
+    [InlineData("Unit", "Dates")]
+    public void DwmqhyRejectsExplicitUnavailableDateBeforeWriting(string table, string column)
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "Calendar", "Dates");
+        model.Tables["Calendar"].Columns.Add(new TOM.DataColumn { Name = "代码", SourceColumn = "代码", DataType = TOM.DataType.String });
+        AddDateTable(model, "自动日期", "Dates", marked: false);
+        model.Tables["自动日期"].ShowAsVariationsOnly = true;
+        AddDateTable(model, "Unit", "Dates", marked: false);
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => ScaffoldTemplateQueryWriter.Apply(model, ["DWMQHY", "Unit"], false,
+            allowOverwrite: true, dwmqhyDate: new(table, column)));
+        Assert.Equal("CONFIGURATION_AUXILIARY_CONFLICT", error.Code);
+        Assert.Contains("所选日期表或日期列", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>展示筛选与写入复核使用相同表类型, 普通隐藏日期表保持可选.</summary>
+    [Fact]
+    public void DateSelectionMetadataExcludesOnlyVariationsAndCalculationGroups()
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "隐藏日期", "Dates");
+        model.Tables["隐藏日期"].IsHidden = true;
+        AddDateTable(model, "自动日期", "Dates", marked: false);
+        model.Tables["自动日期"].ShowAsVariationsOnly = true;
+        model.Tables.Add(new TOM.Table { Name = "计算组", CalculationGroup = new TOM.CalculationGroup() });
+        var flags = ModelSnapshotMapper.Map(database).Tables.ToDictionary(table => table.Name, table => table.ExcludeFromDateSelection);
+        Assert.False(flags["隐藏日期"]);
+        Assert.True(flags["自动日期"]);
+        Assert.True(flags["计算组"]);
+    }
+
+    /// <summary>构造测试使用的已标记日期键或普通事实日期列.</summary>
+    private static void AddDateTable(TOM.Model model, string name, string date, bool marked = true)
+    {
+        var table = new TOM.Table { Name = name, DataCategory = marked ? "Time" : null };
+        table.Columns.Add(new TOM.DataColumn { Name = date, SourceColumn = date, DataType = TOM.DataType.DateTime, IsKey = marked });
+        model.Tables.Add(table);
     }
 
     /// <summary>创建唯一的断开 TOM 模型, 调用方结束时释放.</summary>

@@ -10,6 +10,8 @@ import type { ScaffoldPeriodOptions, ScaffoldResult, TemplateMeasureDefinition }
 import { deselectedPeriodNames, generatedPeriodNameKeys } from "@/features/configuration/periodSelections"
 import { mockTemplateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { absent, nameKey, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
+import { validDwmqhyMarkers } from "@/features/scaffold/auxiliaryTables"
+import { validDwmqhyDate } from "@/features/scaffold/dwmqhyDate"
 import { previewProject } from "./preview"
 
 /** 提交前冻结的模拟冲突清单, 供交互预览展示与宿主相同的一次性确认. */
@@ -175,6 +177,8 @@ export class ConfigurationMock {
             !selected?.length ||
             selected.length !== queries.length ||
             (!absent(request.unitMarker) && (!selected.includes("Unit") || !validUnitMarker(request.unitMarker))) ||
+            (!absent(request.dwmqhyMarkers) && (!selected.includes("DWMQHY") || !validDwmqhyMarkers(request.dwmqhyMarkers))) ||
+            (!absent(request.dwmqhyDate) && (!selected.includes("DWMQHY") || !validDwmqhyDate(request.dwmqhyDate))) ||
             Object.entries(groups).some(
                 ([id, group]) => !queries.some((query) => query.id === id && query.kind !== "calculationGroup") || !queryGroupName(group),
             )

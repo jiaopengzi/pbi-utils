@@ -37,9 +37,10 @@ public static class ModelConfigurationValidation
                 || request.MeasureConfigurationRevision is not null || request.UnitMarker is not null && !selected.Contains("Unit", StringComparer.Ordinal)
                 || request.TemplateQueryGroups?.Keys.Any(key => !selected.Contains(key, StringComparer.Ordinal)) == true)
                 throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助表请求只能包含本次选中的辅助表和分组");
-            ScaffoldTemplateQueries.ValidateSelection(selected, request.TemplateQueryGroups, request.UnitMarker);
+            ScaffoldTemplateQueries.ValidateSelection(selected, request.TemplateQueryGroups, request.UnitMarker, request.DwmqhyMarkers, request.DwmqhyDate);
         }
-        else if (request.AllowAuxiliaryReplacement || request.TemplateQueryGroups is not null || request.UnitMarker is not null)
+        else if (request.AllowAuxiliaryReplacement || request.TemplateQueryGroups is not null || request.UnitMarker is not null
+            || request.DwmqhyMarkers is not null || request.DwmqhyDate is not null)
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助表分组和替换确认需要明确选择辅助表");
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         TemplateMeasureValidation.Validate(request.Measures);

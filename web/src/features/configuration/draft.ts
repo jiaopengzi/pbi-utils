@@ -10,8 +10,10 @@ import type { AppLocale } from "@/i18n"
 import type { ModelConfigurationRequest } from "@/bridge/client"
 import { defaultOptions } from "@/features/sample/presentation"
 import { effectiveFields, recommendedFields } from "../scaffold/calendarFields"
-import { defaultUnitMarker } from "../scaffold/auxiliaryTables"
+import { defaultDwmqhyMarkers, defaultUnitMarker } from "../scaffold/auxiliaryTables"
 import type {
+    DwmqhyDate,
+    DwmqhyMarkers,
     ScaffoldCalendarOptions,
     ScaffoldPeriodOptions,
     TemplateMeasureDefinition,
@@ -25,6 +27,8 @@ export interface ConfigurationDraft {
     templateQueries: string[]
     templateQueryGroups: Record<string, string>
     unitMarker: string
+    dwmqhyMarkers: DwmqhyMarkers
+    dwmqhyDate?: DwmqhyDate
     /** 目标完整基线变化时撤销旧的辅助表选择. */
     auxiliaryBaselineId?: string
     measuresEnabled: boolean
@@ -65,6 +69,7 @@ export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft 
         templateQueries: [],
         templateQueryGroups: {},
         unitMarker: defaultUnitMarker,
+        dwmqhyMarkers: { ...defaultDwmqhyMarkers },
 
         measuresEnabled: false,
         measuresMode: "tmdl" as TemplateMeasureMode,

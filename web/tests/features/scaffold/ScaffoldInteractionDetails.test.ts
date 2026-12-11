@@ -226,7 +226,7 @@ it("辅助表默认全部折叠, 独立展开与关闭且锁定时保持原状�
     const wrapper = mount(TemplateQueries, { props: { queries: templateQueries, modelValue: [], groups: {}, disabled: false } })
     try {
         const toggles = wrapper.findAll("button[aria-expanded]")
-        expect(toggles).toHaveLength(5)
+        expect(toggles).toHaveLength(templateQueries.length)
         expect(toggles.every((button) => button.attributes("aria-expanded") === "false")).toBe(true)
         expect(wrapper.findAllComponents(CodeEditor)).toHaveLength(0)
         await toggles[0]!.trigger("click")

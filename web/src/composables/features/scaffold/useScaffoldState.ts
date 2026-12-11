@@ -10,6 +10,7 @@ import type { BridgeClient } from "@/bridge/client"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { configurationSections } from "@/features/configuration/draft"
 import { scaffoldSession } from "@/features/scaffold/session"
+import { dwmqhyDateTables } from "@/features/scaffold/dwmqhyDate"
 import { validateScaffoldBase } from "@/features/scaffold/validation"
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "@/features/scaffold/validation"
 import type { CalendarPreviewContext, ScaffoldPlan } from "@/features/scaffold/contracts"
@@ -93,6 +94,13 @@ export function useScaffoldState(bridge: BridgeClient) {
         },
     })
     const currentTarget = computed(() => `${output.value.replaceAll("\\", "/").replace(/\/+$/, "")}/${projectName.value.trim()}`.toLowerCase())
+    const dwmqhyDates = computed(() =>
+        dwmqhyDateTables(previewContext.value ? details.value : undefined, draft.calendarEnabled ? draft.calendar : undefined, selectedTemplateQueries.value),
+    )
+    // 无日期列可用时不提交 DWMQHY, 保留原始勾选及字段草稿供原条件恢复.
+    const effectiveTemplateQueries = computed(() =>
+        dwmqhyDates.value.length ? selectedTemplateQueries.value : selectedTemplateQueries.value.filter((id) => id !== "DWMQHY"),
+    )
     const targetCreated = computed(() => publishedTargets.value.has(currentTarget.value))
     const validationInput = computed<ScaffoldValidationInput>(() => ({
         template: template.value,
@@ -101,9 +109,12 @@ export function useScaffoldState(bridge: BridgeClient) {
         ...configurationSections(draft, locale.value),
         details: details.value,
         periodDefinitions: definitions.value,
-        templateQueries: selectedTemplateQueries.value,
+        templateQueries: effectiveTemplateQueries.value,
         templateQueryGroups: templateQueryGroups.value,
         unitMarker: draft.unitMarker,
+        dwmqhyMarkers: draft.dwmqhyMarkers,
+        dwmqhyDate: draft.dwmqhyDate,
+        dwmqhyDates: dwmqhyDates.value,
         templateQueryDefinitions: templateQueries.value,
     }))
     const baseIssue = computed(() => (result.value?.projectCreated ? undefined : validateScaffoldBase(validationInput.value)))
@@ -192,6 +203,8 @@ export function useScaffoldState(bridge: BridgeClient) {
         locked,
         template,
         previewContext,
+        dwmqhyDates,
+        effectiveTemplateQueries,
         steps,
         currentStep,
         currentTarget,

@@ -18,15 +18,17 @@ public static class ScaffoldValidation
 {
     /// <summary>验证完整请求; 不接触文件系统, 失败为稳定输入错误.</summary>
     /// <param name="request">包含固定辅助表 ID、已选分组及可选生成段的完整创建请求.</param>
+    /// <param name="draft">分段编辑时允许暂存未选择计算组的有效配置.</param>
     /// <exception cref="AppException">版本、参数、重复/未知目录项或分组无效时拒绝创建.</exception>
-    public static void Validate(ScaffoldRequest request)
+    public static void Validate(ScaffoldRequest request, bool draft = false)
     {
         if (request is null || request.SchemaVersion != 1 || request.Locale is not ("zh-cn" or "en-us")
             || string.IsNullOrWhiteSpace(request.TemplateId) || request.TemplateId.Length > 200
             || request.TemplateId.Any(char.IsControl) || !InputValidation.IsDigest(request.TemplateBaseline)) throw Invalid();
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         ProjectName(request.ProjectName);
-        ScaffoldTemplateQueries.ValidateSelection(request.TemplateQueries, request.TemplateQueryGroups, request.UnitMarker);
+        ScaffoldTemplateQueries.ValidateSelection(request.TemplateQueries, request.TemplateQueryGroups, request.UnitMarker, request.DwmqhyMarkers,
+            request.DwmqhyDate, allowUnselectedDwmqhyOptions: draft);
         TemplateMeasureValidation.Validate(request.Measures);
         request.Sample?.Validate();
         if (request.Calendar is { } calendar) CalendarValidation.Validate(calendar);

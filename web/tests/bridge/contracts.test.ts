@@ -93,16 +93,17 @@ it("模拟宿主按原请求展示同名项, 取消保留基线, 确认后仅完
             targetId: initial.targetId,
             baselineId: initial.project.baselineId,
             section: "auxiliary",
-            request: { templateQueries: ["Unit", "TypeDetails"] },
+            request: { templateQueries: ["Unit", "DWMQHY", "TypeDetails"] },
         }
         const created = await bridge.request("configuration.apply", params).promise
         expect(created.project.model.tables.filter((table) => table.name === "Unit")).toHaveLength(1)
+        expect(created.project.model.tables.filter((table) => table.name === "DWMQHY")).toHaveLength(1)
         expect(created.project.model.tables.some((table) => table.name === "TypeDetails")).toBe(false)
         params.baselineId = created.project.baselineId
         let id = ""
         bridge.onDialog((dialog) => {
             expect(dialog.titleKey).toBe("configuration.auxiliaryReplaceTitle")
-            expect(dialog.messageArgs?.names).toBe("Unit, TypeDetails")
+            expect(dialog.messageArgs?.names).toBe("Unit, DWMQHY, TypeDetails")
             id = dialog.id
         })
         const cancelled = bridge.request("configuration.apply", params)
@@ -114,6 +115,7 @@ it("模拟宿主按原请求展示同名项, 取消保留基线, 确认后仅完
         await bridge.request("ui.dialogRespond", { dialogId: id, action: "confirm", values: {} }).promise
         const applied = await confirmed.promise
         expect(applied.project.model.tables.filter((table) => table.name === "Unit")).toHaveLength(1)
+        expect(applied.project.model.tables.filter((table) => table.name === "DWMQHY")).toHaveLength(1)
         expect(applied.project.baselineId).not.toBe(created.project.baselineId)
     } finally {
         bridge.dispose()

@@ -165,6 +165,19 @@ export interface ScaffoldRequest {
     templateQueries?: string[] | null
     templateQueryGroups?: Record<string, string> | null
     unitMarker?: string | null
+    dwmqhyMarkers?: DwmqhyMarkers | null
+    dwmqhyDate?: DwmqhyDate | null
+}
+/** DWMQHY 计算项引用的实际日期表及其日期列. */
+export interface DwmqhyDate {
+    table: string
+    column: string
+}
+/** 计算组按字面匹配度量值名称的三个标记. */
+export interface DwmqhyMarkers {
+    period: string
+    startDate: string
+    endDate: string
 }
 /** 宿主固定查询目录, 原文供预览复制与创建共用, 不接受网页编辑代码. */
 export interface TemplateQueryDefinition {
@@ -207,7 +220,7 @@ export interface ScaffoldResult {
     isSimulation?: boolean
 }
 export interface ModelConfigurationCatalog {
-    tables: { name: string; columns: { name: string; dataType: string }[]; measures: string[]; isDate: boolean }[]
+    tables: { name: string; columns: { name: string; dataType: string }[]; measures: string[]; isDate: boolean; excludeFromDateSelection?: boolean }[]
     defaultDateTable: string | null
     defaultDateColumn: string | null
     defaultMeasureTable: string | null

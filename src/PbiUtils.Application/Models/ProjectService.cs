@@ -5,6 +5,7 @@
 // Description : 定义离线工程快照和共享只读用例, 不依赖 TOM 或文件系统.
 
 using PbiUtils.Application.Logging;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PbiUtils.Core;
@@ -22,7 +23,8 @@ public sealed record MeasureInfo(string Table, string Name, string Expression, s
 public sealed record ColumnInfo(string Name, string Kind, string DataType, bool IsHidden, string? Description);
 /// <summary>表结构, 分区只返回类型, 不暴露连接信息.</summary>
 public sealed record TableInfo(string Name, string? Description, bool IsHidden, IReadOnlyList<ColumnInfo> Columns, IReadOnlyList<string> PartitionKinds,
-    ScaffoldCalendarCapability? CalendarCapability = null);
+    ScaffoldCalendarCapability? CalendarCapability = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ExcludeFromDateSelection = false);
 /// <summary>DAX UDF 完整定义.</summary>
 public sealed record FunctionInfo(string Name, string Expression, string? Description);
 /// <summary>原始关系两端及 TOM 枚举名称, 保留端点顺序以解释基数和筛选方向.</summary>

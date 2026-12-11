@@ -39,7 +39,7 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
             ModelConfigurationValidation.Validate(new(TemplateQueries: ["Unit"], UnitMarker: marker))).Code);
     }
 
-    /// <summary>从空白来源创建全部五项, 回读四个计算项、排序列和 M 查询分组, 保持报表字节.</summary>
+    /// <summary>从空白来源创建四个 M 辅助项和 Unit, 回读计算项、排序列及查询分组, 保持报表字节.</summary>
     [Theory]
     [InlineData("blank")]
     public async Task SelectedQueriesRoundTripThroughEveryBuiltin(string kind)

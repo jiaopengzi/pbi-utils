@@ -57,15 +57,7 @@ public static partial class ScaffoldTimeIntelligence
             if (id is null || !Definitions.TryGetValue(id, out var definition))
                 throw new AppException("INVALID_PERIOD_TEMPLATE", "存在未知期间模板");
             var template = definition.Template;
-            // 一次扫描替换避免用户名称中的占位文本被第二次解释为公式.
-            var templateExpression = DaxGeneratedVariables.AvoidTableNames(definition.Expression, tableNames);
-            var expression = Placeholder().Replace(templateExpression, match => match.Value switch
-            {
-                "{{DATE}}" => date,
-                "{{TABLE}}" => dateTable,
-                "{{MEASURE}}" => measure,
-                _ => throw new InvalidOperationException()
-            });
+            var expression = BindExpression(definition.Expression, dateTable, date, measure, tableNames);
             // 比例基础度量的当期、同期和差值仍是比例. 仅设置显示格式, 保留原始数值和差值公式.
             var isPercent = baseIsPercent || template.Id.EndsWith(PercentMarker, StringComparison.Ordinal);
             var digits = isPercent ? options.PercentDigits : options.NumberDigits;
@@ -78,6 +70,28 @@ public static partial class ScaffoldTimeIntelligence
         if (result.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Count)
             throw new AppException("PERIOD_NAME_CONFLICT", "生成的期间名称存在冲突");
         return result;
+    }
+
+    /// <summary>避让模型表名, 再为度量值或计算项绑定已经转义的日期引用与基础计算.</summary>
+    /// <param name="template">自有 DAX 模板, 可以包含日期列、日期表及基础度量占位符.</param>
+    /// <param name="dateTable">已转义的日期表引用.</param>
+    /// <param name="date">已转义的完整日期列引用.</param>
+    /// <param name="measure">已转义的度量引用, 或计算项的 SELECTEDMEASURE 调用.</param>
+    /// <param name="tableNames">避让变量冲突所需的完整表名集合.</param>
+    /// <param name="additionalBindings">计算项额外已编码的占位内容, 与常规引用在同一扫描中替换.</param>
+    /// <returns>已按同一规则绑定模型引用、尚未排版的 DAX 正文.</returns>
+    internal static string BindExpression(string template, string dateTable, string date, string measure, IReadOnlySet<string> tableNames,
+        IReadOnlyDictionary<string, string>? additionalBindings = null)
+    {
+        // 一次扫描替换避免用户名称中的占位文本被第二次解释为公式.
+        var templateExpression = DaxGeneratedVariables.AvoidTableNames(template, tableNames);
+        return Placeholder().Replace(templateExpression, match => match.Value switch
+        {
+            "{{DATE}}" => date,
+            "{{TABLE}}" => dateTable,
+            "{{MEASURE}}" => measure,
+            _ => additionalBindings?.GetValueOrDefault(match.Value) ?? match.Value
+        });
     }
 
     /// <summary>按当前基础度量命名规则核对归属, 并返回其文件夹末段.</summary>
@@ -179,6 +193,6 @@ public static partial class ScaffoldTimeIntelligence
         return ModelNames.Validate(unitBeforeOrdinal ? $"{stem}{unit}{period}{percent}" : $"{stem}{period}{percent ?? unit}");
     }
 
-    [GeneratedRegex("\\{\\{(?:DATE|TABLE|MEASURE)\\}\\}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("\\{\\{[A-Z_]+\\}\\}", RegexOptions.CultureInvariant)]
     private static partial Regex Placeholder();
 }

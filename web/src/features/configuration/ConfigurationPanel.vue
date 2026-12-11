@@ -23,6 +23,7 @@ const emit = defineEmits<{ busy: [value: boolean]; updated: [value: ProjectSnaps
 const {
     context,
     auxiliaryQueries,
+    dwmqhyDates,
     draft,
     definitions,
     visited,
@@ -86,6 +87,9 @@ defineExpose({ loadMessage })
                     v-model="draft.templateQueries"
                     v-model:groups="draft.templateQueryGroups"
                     v-model:unit-marker="draft.unitMarker"
+                    v-model:dwmqhy-markers="draft.dwmqhyMarkers"
+                    v-model:dwmqhy-date="draft.dwmqhyDate"
+                    :dwmqhy-dates="dwmqhyDates"
                     :queries="auxiliaryQueries"
                     :disabled="locked || !canWrite"
                 >

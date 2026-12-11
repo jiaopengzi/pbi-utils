@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 新建及当前模型的辅助表选择、查询分组与 Unit 标记草稿, 以及对应的只读 M/TMDL 预览.
+ * Description : 新建及当前模型的辅助表选择、查询分组与计算组标记草稿, 以及对应的只读 M/TMDL 预览.
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, provide, ref, useId, watch } from "vue"
@@ -13,43 +13,70 @@ import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import CodeEditor from "../code/CodeEditor.vue"
 import ScaffoldField from "./ScaffoldField.vue"
-import type { TemplateQueryDefinition } from "./contracts"
+import type { DwmqhyDate, DwmqhyMarkers, TemplateQueryDefinition } from "./contracts"
 import { auxiliaryTableIssue } from "./validation"
 import { validUnitMarker } from "./validationRules"
-import { defaultUnitMarker, unitPreview } from "./auxiliaryTables"
+import { defaultDwmqhyMarkers, defaultUnitMarker, dwmqhyPreview, unitPreview, validDwmqhyMarkers } from "./auxiliaryTables"
+import { resolveDwmqhyDate, type DwmqhyDateTable } from "./dwmqhyDate"
+import DwmqhySettings from "./DwmqhySettings.vue"
 import { scaffoldValidationKey } from "./validationContext"
 
-/** 目录只读, model 保存当前入口的选择, groups 和 unitMarker 独立保存输入; disabled 阻止选择、编辑、展开和复制. */
-const props = defineProps<{ queries: TemplateQueryDefinition[]; disabled: boolean }>()
+/** 目录只读, 各入口保存选择和分组及标记草稿; disabled 阻止选择、编辑、展开和复制. */
+const props = withDefaults(
+    defineProps<{ queries: TemplateQueryDefinition[]; disabled: boolean; dwmqhyDates?: readonly DwmqhyDateTable[]; dwmqhyUnavailable?: boolean }>(),
+    { dwmqhyDates: () => [] },
+)
 const selected = defineModel<string[]>({ required: true })
 const groups = defineModel<Record<string, string>>("groups", { required: true })
 const unitMarker = defineModel<string>("unitMarker", { default: defaultUnitMarker })
+const dwmqhyMarkers = defineModel<DwmqhyMarkers>("dwmqhyMarkers", { default: () => ({ ...defaultDwmqhyMarkers }) })
+const dwmqhyDate = defineModel<DwmqhyDate>("dwmqhyDate")
 const { t } = useI18n()
 const { showFeedback } = useFeedback()
 const previews = ref(new Set<string>())
 const prefix = useId()
 let disposed = false
+const availableQueries = computed(() => props.queries.filter(({ id }) => isAvailable(id)))
+const activeSelection = computed(() => selected.value.filter(isAvailable))
+
+/** 新建工程缺少日期列时保留 DWMQHY 的草稿, 该项不参与当前选择. */
+function isAvailable(id: string): boolean {
+    return id !== "DWMQHY" || !props.dwmqhyUnavailable
+}
+
 // 与页面基础校验共用首个已选项错误, ScaffoldField 立即关联真实输入, 未选错误只保留草稿.
 const issue = computed(() =>
     auxiliaryTableIssue({
-        templateQueries: selected.value,
+        templateQueries: activeSelection.value,
         templateQueryGroups: groups.value,
         unitMarker: unitMarker.value,
+        dwmqhyMarkers: dwmqhyMarkers.value,
+        dwmqhyDate: dwmqhyDate.value,
+        dwmqhyDates: props.dwmqhyDates,
         templateQueryDefinitions: props.queries,
     }),
 )
 provide(scaffoldValidationKey, issue)
 const expanded = ref(false)
-const selectedCount = computed(() => props.queries.filter((query) => selected.value.includes(query.id)).length)
-const allSelected = computed(() => props.queries.length > 0 && selectedCount.value === props.queries.length)
+const selectedCount = computed(() => availableQueries.value.filter((query) => selected.value.includes(query.id)).length)
+const allSelected = computed(() => availableQueries.value.length > 0 && selectedCount.value === availableQueries.value.length)
 const unitCode = computed(() => {
     const query = props.queries.find((item) => item.id === "Unit")
     return query && validUnitMarker(unitMarker.value) ? unitPreview(query.expression, unitMarker.value) : undefined
 })
+const dwmqhyCode = computed(() => {
+    const query = props.queries.find((item) => item.id === "DWMQHY")
+    const date = resolveDwmqhyDate(props.dwmqhyDates, dwmqhyDate.value)
+    return query && date.table && date.column && validDwmqhyMarkers(dwmqhyMarkers.value)
+        ? dwmqhyPreview(query.expression, dwmqhyMarkers.value, date)
+        : undefined
+})
 
-/** 返回与复制相同的只读代码, Unit 的输入无效时没有可生成的代码. */
+/** 返回与复制相同的只读代码, 计算组标记无效时清除旧预览. */
 function previewCode(query: TemplateQueryDefinition): string | undefined {
-    return query.id === "Unit" ? unitCode.value : query.expression
+    if (!isAvailable(query.id)) return undefined
+    if (query.id === "Unit") return unitCode.value
+    return query.id === "DWMQHY" ? dwmqhyCode.value : query.expression
 }
 
 /** 保存用户输入的原始标记, 不改选中状态; 锁定期间拒绝迟到的输入事件. */
@@ -57,10 +84,10 @@ function setUnitMarker(value: string): void {
     if (!props.disabled) unitMarker.value = value
 }
 
-/** 全选或清除当前目录的全部项, 保留分组草稿和代码预览; 锁定或空目录时不修改选择. */
+/** 全选当前可用项, 保留暂时禁用项已有的选择意图. 清除时取消全部选择. */
 function selectAll(enabled: boolean): void {
-    if (props.disabled || !props.queries.length) return
-    selected.value = enabled ? props.queries.map((query) => query.id) : []
+    if (props.disabled || availableQueries.value.length === 0) return
+    selected.value = enabled ? props.queries.filter(({ id }) => isAvailable(id) || selected.value.includes(id)).map(({ id }) => id) : []
 }
 
 /** 按目录类型选择只读预览与复制的代码语言, 计算组显示 TMDL. */
@@ -86,7 +113,7 @@ function toggleDetails(event: Event): void {
 
 /** 按目录顺序生成显式选择快照, 忽略在途或未知 ID, 不接收代码文本. */
 function select(id: string, enabled: boolean): void {
-    if (props.disabled || !props.queries.some((query) => query.id === id)) return
+    if (props.disabled || !isAvailable(id) || !props.queries.some((query) => query.id === id)) return
     const ids = new Set(selected.value)
     if (enabled) ids.add(id)
     else ids.delete(id)
@@ -101,7 +128,7 @@ function setGroup(id: string, value: string): void {
 
 /** 独立切换已知查询的只读预览, 默认全部折叠, 操作锁期间保留各项展开状态. */
 function togglePreview(id: string): void {
-    if (props.disabled || !props.queries.some((query) => query.id === id)) return
+    if (props.disabled || !isAvailable(id) || !props.queries.some((query) => query.id === id)) return
     if (previews.value.has(id)) previews.value.delete(id)
     else previews.value.add(id)
 }
@@ -134,7 +161,7 @@ onBeforeUnmount(() => {
     >
         <template #summary>
             {{ t("scaffold.queryTitle") }}
-            <span class="muted">{{ t("scaffold.helperSelection", { count: selected.length }) }}</span>
+            <span class="muted">{{ t("scaffold.helperSelection", { count: selectedCount }) }}</span>
             <span v-if="issue" class="template-query-issue">{{ t("scaffold.helperFixErrors") }}</span>
         </template>
         <p class="muted">{{ t("scaffold.queryHint") }}</p>
@@ -144,8 +171,8 @@ onBeforeUnmount(() => {
                 data-template-select-all
                 :model-value="allSelected"
                 :indeterminate="selectedCount > 0 && !allSelected"
-                :disabled="disabled || !queries.length"
-                :class="{ 'operation-lock': disabled && queries.length > 0 }"
+                :disabled="disabled || !availableQueries.length"
+                :class="{ 'operation-lock': disabled && availableQueries.length > 0 }"
                 @update:model-value="selectAll($event === true)"
                 >{{ t("scaffold.querySelectAll") }}</el-checkbox
             >
@@ -155,9 +182,9 @@ onBeforeUnmount(() => {
             <div class="template-query-toolbar">
                 <el-checkbox
                     :data-template-query="query.id"
-                    :model-value="selected.includes(query.id)"
-                    :disabled="disabled"
-                    :class="{ 'operation-lock': disabled }"
+                    :model-value="activeSelection.includes(query.id)"
+                    :disabled="disabled || !isAvailable(query.id)"
+                    :class="{ 'operation-lock': disabled && isAvailable(query.id) }"
                     @update:model-value="select(query.id, $event === true)"
                     >{{ query.id }}</el-checkbox
                 >
@@ -186,16 +213,17 @@ onBeforeUnmount(() => {
                     <el-input
                         :id="`${prefix}-unit-marker`"
                         :model-value="unitMarker"
-                        :placeholder="t('scaffold.unitMarkerPlaceholder')"
+                        :placeholder="t('scaffold.measureMarkerPlaceholder')"
                         :disabled="disabled"
                         :class="{ 'operation-lock': disabled }"
                         @update:model-value="setUnitMarker"
                     />
                 </ScaffoldField>
+                <span v-if="query.id === 'DWMQHY'" class="muted template-query-summary">{{ t("scaffold.queryDWMQHY") }}</span>
                 <span class="template-query-spacer" />
                 <el-button
                     :disabled="disabled || previewCode(query) === undefined"
-                    :class="{ 'operation-lock': disabled }"
+                    :class="{ 'operation-lock': disabled && isAvailable(query.id) }"
                     :aria-label="t('scaffold.queryPreview', { name: query.id, language: language(query) })"
                     :aria-expanded="previews.has(query.id) && previewCode(query) !== undefined"
                     :aria-controls="`${prefix}-${query.id}`"
@@ -205,13 +233,22 @@ onBeforeUnmount(() => {
                 <el-button
                     :data-template-copy="query.id"
                     :disabled="disabled || previewCode(query) === undefined"
-                    :class="{ 'operation-lock': disabled }"
+                    :class="{ 'operation-lock': disabled && isAvailable(query.id) }"
                     :aria-label="t('scaffold.queryCopy', { name: query.id, language: language(query) })"
                     @click="copy(query)"
                     ><UiIcon name="copy" monochrome />{{ t("model.copy") }}</el-button
                 >
             </div>
-            <p class="muted">{{ t(`scaffold.query${query.id}`) }}</p>
+            <DwmqhySettings
+                v-if="query.id === 'DWMQHY'"
+                v-model:date="dwmqhyDate"
+                v-model:markers="dwmqhyMarkers"
+                :dates="dwmqhyDates"
+                :row="index + 1"
+                :disabled="disabled"
+                :unavailable="dwmqhyUnavailable === true"
+            />
+            <p v-else class="muted">{{ t(`scaffold.query${query.id}`) }}</p>
             <div :id="`${prefix}-${query.id}`" v-show="previews.has(query.id)">
                 <CodeEditor
                     v-if="previews.has(query.id) && previewCode(query) !== undefined"
@@ -277,5 +314,8 @@ onBeforeUnmount(() => {
     :deep(.scaffold-field__error) {
         grid-column: 1 / -1;
     }
+}
+.template-query-summary {
+    font-size: var(--el-font-size-small);
 }
 </style>

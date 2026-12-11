@@ -1899,6 +1899,12 @@
                         },
                         "unitMarker": {
                           "$ref": "#/$defs/unitMarker"
+                        },
+                        "dwmqhyMarkers": {
+                          "$ref": "#/$defs/dwmqhyMarkers"
+                        },
+                        "dwmqhyDate": {
+                          "$ref": "#/$defs/dwmqhyDate"
                         }
                       },
                       "required": [
@@ -1927,7 +1933,7 @@
                         "array",
                         "null"
                       ],
-                      "maxItems": 5,
+                      "maxItems": 6,
                       "uniqueItems": true,
                       "items": {
                         "enum": [
@@ -1935,7 +1941,8 @@
                           "MQHY",
                           "RefreshTime",
                           "TypeDetails",
-                          "Unit"
+                          "Unit",
+                          "DWMQHY"
                         ]
                       }
                     }
@@ -4288,7 +4295,7 @@
                       "array",
                       "null"
                     ],
-                    "maxItems": 5,
+                    "maxItems": 6,
                     "uniqueItems": true,
                     "items": {
                       "enum": [
@@ -4296,7 +4303,8 @@
                         "MQHY",
                         "RefreshTime",
                         "TypeDetails",
-                        "Unit"
+                        "Unit",
+                        "DWMQHY"
                       ]
                     },
                     "minItems": 1
@@ -4341,6 +4349,12 @@
                   },
                   "unitMarker": {
                     "$ref": "#/$defs/unitMarker"
+                  },
+                  "dwmqhyMarkers": {
+                    "$ref": "#/$defs/dwmqhyMarkers"
+                  },
+                  "dwmqhyDate": {
+                    "$ref": "#/$defs/dwmqhyDate"
                   }
                 },
                 "allOf": [
@@ -4361,6 +4375,33 @@
                           "type": "array",
                           "contains": {
                             "const": "Unit"
+                          }
+                        }
+                      },
+                      "required": [
+                        "templateQueries"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "anyOf": [
+                        {
+                          "properties": { "dwmqhyMarkers": { "type": "object" } },
+                          "required": ["dwmqhyMarkers"]
+                        },
+                        {
+                          "properties": { "dwmqhyDate": { "type": "object" } },
+                          "required": ["dwmqhyDate"]
+                        }
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "templateQueries": {
+                          "type": "array",
+                          "contains": {
+                            "const": "DWMQHY"
                           }
                         }
                       },
@@ -4464,6 +4505,12 @@
                           "const": false
                         },
                         "unitMarker": {
+                          "type": "null"
+                        },
+                        "dwmqhyMarkers": {
+                          "type": "null"
+                        },
+                        "dwmqhyDate": {
                           "type": "null"
                         }
                       }
@@ -5312,6 +5359,60 @@
       "description": "Literal text matched in measure names by Unit. Defaults to .单位 when omitted.",
       "minLength": 1,
       "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]+(?![\\s\\S])"
+    },
+    "dwmqhyMarkers": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Literal measure-name markers for DWMQHY. Defaults are .D., .开始日期 and .结束日期 when omitted.",
+      "additionalProperties": false,
+      "properties": {
+        "period": {
+          "$ref": "#/$defs/unitMarker",
+          "type": "string",
+          "description": "Marker for numeric period results."
+        },
+        "startDate": {
+          "$ref": "#/$defs/unitMarker",
+          "type": "string",
+          "description": "Marker for start-date labels."
+        },
+        "endDate": {
+          "$ref": "#/$defs/unitMarker",
+          "type": "string",
+          "description": "Marker for end-date labels."
+        }
+      },
+      "required": [
+        "period",
+        "startDate",
+        "endDate"
+      ]
+    },
+    "dwmqhyDate": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Calendar table and date column for DWMQHY. Defaults to Calendar[Dates] when available.",
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "table",
+        "column"
+      ]
     }
   }
 }

@@ -40,15 +40,23 @@ public sealed partial class McpBusinessRuntime
                     parameters = operation.InputSchema
                 }
             });
-            if (McpDesktopRead.Supports(operation.Method))
+            var supportsRead = McpDesktopRead.Supports(operation.Method);
+            var hasDefinitions = operation.InputSchema.TryGetProperty("$defs", out var definitions);
+            if (supportsRead || hasDefinitions)
             {
                 var expanded = JsonNode.Parse(schema.GetRawText())!;
-                expanded["properties"]!["read"] = McpDesktopRead.Schema(operation.Method);
+                if (supportsRead) expanded["properties"]!["read"] = McpDesktopRead.Schema(operation.Method);
+                // 本地引用从 MCP 工具输入根解析, 合并到包装后的对应层级.
+                if (hasDefinitions)
+                {
+                    expanded["properties"]!["parameters"]!.AsObject().Remove("$defs");
+                    expanded["$defs"] = JsonNode.Parse(definitions.GetRawText());
+                }
                 schema = JsonSerializer.SerializeToElement(expanded);
             }
             RegisterRaw("desktop_" + operation.Method.Replace('.', '_'),
                 operation.Description + " Uses a same-installation host, automatically started in the background when needed. "
-                + (McpDesktopRead.Supports(operation.Method) ? "Defaults to a compact summary. Use read.section (tables/columns/relationships/roles/measures/functions/periodMeasures/calendarOverrides/configuration), limit 1-100 and offset for details. periodMeasures lists the base measure, period ID and name of each verified generated measure. calendarOverrides reads exact date, status and description rows from a verified calendar. columns and calendarOverrides require table. Later pages require read.projectId and read.baselineId. Use read.includeExpressions=true for measure, function or role filter expressions. configuration is only available for desktop_configuration_context. " : ""),
+                + (supportsRead ? "Defaults to a compact summary. Use read.section (tables/columns/relationships/roles/measures/functions/periodMeasures/calendarOverrides/configuration), limit 1-100 and offset for details. periodMeasures lists the base measure, period ID and name of each verified generated measure. calendarOverrides reads exact date, status and description rows from a verified calendar. columns and calendarOverrides require table. Later pages require read.projectId and read.baselineId. Use read.includeExpressions=true for measure, function or role filter expressions. configuration is only available for desktop_configuration_context. " : ""),
                 !operation.ReadOnly, schema, (input, token) => InvokeDesktopAsync(operation, input, token),
                 operation.Method.StartsWith("powerbi.service", StringComparison.Ordinal) || operation.Method is "model.tableStatistics" or "udf.catalogRefresh" or "learning.open");
         }

@@ -909,13 +909,20 @@ it("全选超过 128 项且公式合计超限时展示宿主进度, 跳过空公
                     }),
                 }) as ReturnType<BridgeClient["request"]>,
         )
-        await button("批量格式化 DAX").trigger("click")
-        expect(request.mock.calls[0]).toEqual(["model.formatMeasures", expected, expect.any(Function)])
-        report({ requestId: "large-format", sequence: 1, type: "measureFormatProgress", timestamp: "", payload: { completed: 32, total: 132 } })
-        await flushPromises()
-        expect(document.querySelector(".operation-message")).toBeNull()
-        await vi.waitFor(() => expect(document.querySelector(".operation-message")?.textContent).toContain("32 / 132"))
-        expect(document.querySelector(".operation-message [role=progressbar]")?.getAttribute("aria-valuenow")).toBe("24")
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+        try {
+            await button("批量格式化 DAX").trigger("click")
+            expect(request.mock.calls[0]).toEqual(["model.formatMeasures", expected, expect.any(Function)])
+            report({ requestId: "large-format", sequence: 1, type: "measureFormatProgress", timestamp: "", payload: { completed: 32, total: 132 } })
+            await flushPromises()
+            await vi.advanceTimersByTimeAsync(249)
+            expect(document.querySelector(".operation-message")).toBeNull()
+            await vi.advanceTimersByTimeAsync(1)
+            expect(document.querySelector(".operation-message")?.textContent).toContain("32 / 132")
+            expect(document.querySelector(".operation-message [role=progressbar]")?.getAttribute("aria-valuenow")).toBe("24")
+        } finally {
+            vi.useRealTimers()
+        }
         expect(document.querySelector(".format-preview")).toBeNull()
         finish(
             formatResult(

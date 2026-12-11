@@ -32,7 +32,7 @@ public sealed record ModelConfigurationContext(string TargetId, ProjectSnapshot 
         var tables = snapshot.Model.Tables.Select(table => new ScaffoldTemplateTable(table.Name,
             table.Columns.Select(column => new ScaffoldTemplateColumn(column.Name, column.DataType)).ToArray(),
             snapshot.Model.Measures.Where(measure => measure.Table == table.Name).Select(measure => measure.Name).ToArray(),
-            table.Columns.Any(column => column.DataType == "DateTime"))).ToArray();
+            table.Columns.Any(column => column.DataType == "DateTime"), table.ExcludeFromDateSelection)).ToArray();
         var date = tables.FirstOrDefault(table => table.IsDate);
         var measures = tables.FirstOrDefault(table => table.Measures.Count > 0)?.Name;
         var capabilities = snapshot.Model.Tables.Select(table => table.CalendarCapability).OfType<ScaffoldCalendarCapability>().ToArray();

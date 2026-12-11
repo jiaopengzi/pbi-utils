@@ -35,6 +35,8 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
         projectName,
         draft,
         templateQueries,
+        dwmqhyDates,
+        effectiveTemplateQueries,
         result,
         plan,
         publishedTargets,
@@ -54,6 +56,12 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
             await showIssue(issue)
             return
         }
+        // 使用已校验的目录与选择冻结辅助项, 在异步准备期间不重新纳入迟到的日期字段.
+        const { unitMarker, dwmqhyMarkers, dwmqhyDate, ...auxiliary } = auxiliaryTableRequest(
+            templateQueries.value,
+            { ...draft, templateQueries: effectiveTemplateQueries.value },
+            dwmqhyDates.value,
+        )
         clearIssue()
         await run("create", async () => {
             invalidate()
@@ -62,7 +70,6 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
             gitCapability.value = capability.git ?? { available: false, reason: "GIT_PROBE_FAILED" }
             if (!capability.git?.available) git.value = false
             const current = template.value!
-            const { unitMarker, ...auxiliary } = auxiliaryTableRequest(templateQueries.value, draft)
             // 在分块前按完整数组取行号并固定本次传输顺序. 创建期间表单锁定. 关闭模板段不传索引, 不影响上一次普通偏好.
             const sections = configurationSections(draft, locale.value)
             const projectOnlyMeasureIndexes = sections.measures?.flatMap((row, index) => (isThemeMeasure(row) ? [index] : [])) ?? []
@@ -76,6 +83,8 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
                     locale: locale.value,
                     gitInitialize: git.value,
                     ...(unitMarker !== undefined ? { unitMarker } : {}),
+                    ...(dwmqhyMarkers !== undefined ? { dwmqhyMarkers } : {}),
+                    ...(dwmqhyDate !== undefined ? { dwmqhyDate } : {}),
                 },
                 {
                     ...sections,

@@ -169,7 +169,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                     return await UpdateDraftAsync(Read<DraftInput>(parameters), epoch, token);
                 case "scaffold.preview":
                     var identity = Read<PreviewInput>(parameters);
-                    var request = Current(identity.DraftId, identity.Revision);
+                    var request = CurrentWrite(identity.DraftId, identity.Revision);
                     var reusable = identity.Preferences(request.Measures);
                     var output = Output(request);
                     await DiscardCurrentAsync();
@@ -186,7 +186,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                     return plan;
                 case "scaffold.create":
                     var create = Read<CreateInput>(parameters);
-                    var creating = Current(create.DraftId, create.Revision);
+                    var creating = CurrentWrite(create.DraftId, create.Revision);
                     lock (sync) if (planDigest != create.Digest) throw new AppException("INVALID_SCAFFOLD_PLAN", "请先预览当前脚手架配置", 3);
                     var created = await service.CreateAsync(create.Digest, creating, Output(creating), progress, token, () => { EnsureCurrent(epoch); committing?.Invoke(); });
                     await Task.Run(() => BindCreatedPath(created, epoch));
@@ -227,14 +227,14 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
             if (input.Section != "base" || input.Revision is not null) throw Stale();
             var value = Read<BaseInput>(input.Value);
             candidate = new(1, value.TemplateId, value.TemplateBaseline, value.ProjectName, value.Locale, null, null, null, null, null,
-                value.GitInitialize, UnitMarker: value.UnitMarker);
+                value.GitInitialize, UnitMarker: value.UnitMarker, DwmqhyMarkers: value.DwmqhyMarkers, DwmqhyDate: value.DwmqhyDate);
         }
         else
         {
             candidate = Current(input.DraftId, input.Revision ?? throw Stale());
             candidate = ScaffoldDraftChanges.Apply(candidate, input.Section, input.Value);
         }
-        ScaffoldValidation.Validate(candidate);
+        ScaffoldValidation.Validate(candidate, draft: true);
         if (JsonSerializer.SerializeToUtf8Bytes(candidate, Json).Length > 4 * 1024 * 1024) throw Invalid();
         await DiscardCurrentAsync();
         token.ThrowIfCancellationRequested();
@@ -253,6 +253,19 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
     private ScaffoldRequest Current(string id, int version)
     {
         lock (sync) { if (draft is null || id != draftId || version != revision) throw Stale(); return draft; }
+    }
+
+    /// <summary>冻结当前版本用于预览和创建, 未选计算组的专属配置仅保留在原草稿.</summary>
+    /// <param name="id">当前草稿身份.</param>
+    /// <param name="version">调用方已经观察的草稿修订号.</param>
+    /// <returns>同一个有效修订所选范围内的创建请求, 过期身份按原规则拒绝.</returns>
+    private ScaffoldRequest CurrentWrite(string id, int version)
+    {
+        var request = Current(id, version);
+        return (request.DwmqhyMarkers is not null || request.DwmqhyDate is not null)
+            && request.TemplateQueries?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) != true
+            ? request with { DwmqhyMarkers = null, DwmqhyDate = null }
+            : request;
     }
     /// <summary>输出只从系统选择结果和共享校验后的项目名派生.</summary>
     private string Output(ScaffoldRequest request)

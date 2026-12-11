@@ -11,7 +11,13 @@ import type { ConfigurationDraft, ConfigurationOperation } from "./draft"
 /** 收集各个可独立应用的配置段, 排除业务修订和服务端句柄. */
 function editableSections(draft: ConfigurationDraft) {
     return {
-        auxiliary: { tables: draft.templateQueries, groups: draft.templateQueryGroups, unitMarker: draft.unitMarker },
+        auxiliary: {
+            tables: draft.templateQueries,
+            groups: draft.templateQueryGroups,
+            unitMarker: draft.unitMarker,
+            dwmqhyMarkers: draft.dwmqhyMarkers,
+            dwmqhyDate: draft.dwmqhyDate,
+        },
         measures: { mode: draft.measuresMode, measures: draft.measures },
         sample: draft.sample,
         periods: draft.periods,

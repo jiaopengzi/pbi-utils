@@ -306,7 +306,8 @@
         "MQHY",
         "RefreshTime",
         "TypeDetails",
-        "Unit"
+        "Unit",
+        "DWMQHY"
       ]
     },
     "error": {
@@ -345,6 +346,32 @@
         "measureTable": "Sales",
         "baseMeasures": ["Amount.单位"],
         "templates": ["AC", "DOD.%"]
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "scaffold-dwmqhy-markers-contract",
+    "method": "scaffold.updateDraft",
+    "params": {
+      "draftId": "contract-draft",
+      "revision": 4,
+      "section": "base",
+      "value": {
+        "templateId": "builtin:blank",
+        "templateBaseline": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "projectName": "Dwmqhy",
+        "locale": "zh-cn",
+        "gitInitialize": false,
+        "dwmqhyMarkers": {
+          "period": ".Period.*",
+          "startDate": ".From",
+          "endDate": ".To"
+        },
+        "dwmqhyDate": { "table": "Calendar", "column": "Dates" }
       }
     },
     "error": {
@@ -475,13 +502,20 @@
       "request": {
         "templateQueries": [
           "Hour24",
-          "Unit"
+          "Unit",
+          "DWMQHY"
         ],
         "templateQueryGroups": {
           "Hour24": "model"
         },
         "allowAuxiliaryReplacement": true,
-        "unitMarker": "营业额.unit"
+        "unitMarker": "营业额.unit",
+        "dwmqhyMarkers": {
+          "period": ".期间.",
+          "startDate": ".起始",
+          "endDate": ".截止"
+        },
+        "dwmqhyDate": { "table": "财务日期", "column": "日期键" }
       }
     },
     "error": {

@@ -46,7 +46,8 @@ internal static class ModelConfigurationMutation
             var priorTables = selected.Where(id => request.AllowAuxiliaryReplacement && model.Tables.ContainsName(id))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             ScaffoldTemplateQueryWriter.Apply(model, selected, builtin: false, groups: request.TemplateQueryGroups,
-                allowOverwrite: request.AllowAuxiliaryReplacement, unitMarker: request.UnitMarker);
+                allowOverwrite: request.AllowAuxiliaryReplacement, unitMarker: request.UnitMarker, dwmqhyMarkers: request.DwmqhyMarkers,
+                dwmqhyDate: request.DwmqhyDate);
             ModelConfigurationOwnership.RemoveReplacedAuxiliaryRoles(model, priorTables);
             token.ThrowIfCancellationRequested();
             return [];

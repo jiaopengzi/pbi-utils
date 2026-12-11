@@ -7,7 +7,10 @@
 using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
+using Microsoft.AnalysisServices.Tabular.Serialization;
+using System.Text;
 using System.Text.Json;
+using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
@@ -27,6 +30,66 @@ public sealed class ScaffoldPeriodTests
         Assert.Equal(51, generated.Count);
         Assert.Equal(generated.Select(item => item.Name), generated.Select(item => item.Name).Order(StringComparer.Ordinal));
         Assert.All(generated, item => { Assert.DoesNotContain("SELECTEDMEASURE", item.Expression); Assert.DoesNotContain("Calendar", item.Expression); });
+    }
+
+    /// <summary>TOM 回读单表的完整计算项、分类与日期角色, 核验百分比格式和日期标签各自属于正确的项.</summary>
+    [Fact]
+    public void CalculationGroupRoundTripsItsPeriodsAndDateBinding()
+    {
+        var context = MetadataSerializationContext.Create(MetadataSerializationStyle.Tmdl);
+        using var reader = new StringReader(DwmqhyCalculationGroup.CreateTmdl("日期'表", "日]期",
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Result", "SelectedEndDate", "PeriodValue" }, 72));
+        context.ReadFromDocument("tables/DWMQHY", reader, Encoding.UTF8);
+        using var database = new TOM.Database { CompatibilityLevel = 1606, Model = new TOM.Model() };
+        context.UpdateModel(database.Model);
+        var group = Assert.Single(database.Model.Tables);
+        Assert.Equal("DWMQHY", group.Name);
+        Assert.Equal(72, group.CalculationGroup.Precedence);
+        Assert.IsType<TOM.CalculationGroupSource>(Assert.Single(group.Partitions).Source);
+        Assert.Same(group.Columns["Ordinal"], group.Columns["DWMQHY"].SortByColumn);
+        Assert.True(group.Columns["Ordinal"].IsHidden);
+        foreach (var name in new[] { "比较类型", "期间", "粒度" })
+        {
+            var column = Assert.IsType<TOM.CalculatedColumn>(group.Columns[name]);
+            Assert.Equal(name + "排序", column.SortByColumn.Name);
+            Assert.True(column.SortByColumn.IsHidden);
+        }
+        Assert.IsType<TOM.CalculatedColumn>(group.Columns["说明"]);
+        var items = group.CalculationGroup.CalculationItems.OrderBy(item => item.Ordinal).ToArray();
+        Assert.Equal(Enumerable.Range(0, 51), items.Select(item => item.Ordinal));
+        Assert.Equal(ScaffoldTimeIntelligence.Templates.Select(template => template.Id.Replace(".%", "%", StringComparison.Ordinal)), items.Select(item => item.Name));
+        Assert.All(items, item =>
+        {
+            Assert.Contains("'日期''表'[日]]期]", item.Expression);
+            Assert.Contains("VAR SelectedEndDate1", item.Expression);
+            Assert.Contains("VAR PeriodValue1", item.Expression);
+            Assert.Contains("VAR Result1", item.Expression);
+            Assert.Contains("""SEARCH ( ".D.", MeasureName, 1, 0 )""", item.Expression);
+            Assert.Contains("""SEARCH ( ".开始日期", MeasureName, 1, 0 )""", item.Expression);
+            Assert.Contains("""SEARCH ( ".结束日期", MeasureName, 1, 0 )""", item.Expression);
+        });
+        Assert.Equal(15, items.Count(item => item.FormatStringDefinition is not null));
+        Assert.Contains("0.0%", items[3].FormatStringDefinition.Expression);
+        Assert.Contains("""SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 )""", items[3].FormatStringDefinition.Expression);
+        Assert.Contains("SELECTEDMEASUREFORMATSTRING", items[3].FormatStringDefinition.Expression);
+        Assert.DoesNotContain("FORMAT (", items[3].Expression);
+        Assert.Contains("开始日期:YYYY-MM-DD", items[10].Expression);
+        Assert.Contains("结束日期:YYYY-MM-DD", items[10].Expression);
+    }
+
+    /// <summary>预览与实际编译共享字面匹配, 特殊字符和业务名中的占位符保持原文.</summary>
+    [Fact]
+    public void DwmqhyCatalogAndModelPreserveLiteralSearchPatterns()
+    {
+        var markers = new DwmqhyMarkers(""" ~*?"{{DATE}} """, "{{END_DATE_MARKER}}", "_结束日期");
+        var catalog = ScaffoldTemplateQueries.PreviewCatalog(null, markers);
+        var preview = catalog.Single(query => query.Id == "DWMQHY").Expression;
+        Assert.Equal(DwmqhyCalculationGroup.CreateTmdl(markers: markers), preview);
+        Assert.Contains("""SEARCH ( " ~~~*~?""{{DATE}} ", MeasureName, 1, 0 )""", preview);
+        Assert.Contains("""SEARCH ( " ~~~*~?""{{DATE}} ", SELECTEDMEASURENAME (), 1, 0 )""", preview);
+        Assert.Contains("""SEARCH ( "{{END_DATE_MARKER}}", MeasureName, 1, 0 )""", preview);
+        Assert.Contains("""SEARCH ( "_结束日期", MeasureName, 1, 0 )""", preview);
+        Assert.Equal(ScaffoldTemplateQueries.All.Single(query => query.Id == "Unit"), catalog.Single(query => query.Id == "Unit"));
     }
 
     /// <summary>重复选择差值率仅生成一项, 基础度量名安全转义且结果保持数值.</summary>

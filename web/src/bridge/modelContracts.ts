@@ -12,6 +12,8 @@ import type {
     TemplateMeasureMode,
     ScaffoldCalendarOptions,
     CalendarRelationshipResolution,
+    DwmqhyDate,
+    DwmqhyMarkers,
     ScaffoldPeriodMeasureInfo,
     ScaffoldPeriodOptions,
     UdfSelection,
@@ -22,6 +24,8 @@ export interface ModelConfigurationRequest {
     templateQueries?: string[] | null
     templateQueryGroups?: Record<string, string> | null
     unitMarker?: string | null
+    dwmqhyMarkers?: DwmqhyMarkers | null
+    dwmqhyDate?: DwmqhyDate | null
     /** 后台客户端可按完整基线允许覆盖; GUI 的一次确认由宿主持有. */
     allowAuxiliaryReplacement?: boolean
     measures?: TemplateMeasureDefinition[] | null

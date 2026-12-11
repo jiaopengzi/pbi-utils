@@ -13,10 +13,15 @@ import { MockTransport } from "@/bridge/mock"
 import { setLocale } from "@/i18n"
 import ScaffoldPanel from "@/features/scaffold/ScaffoldPanel.vue"
 import TemplateQueries from "@/features/scaffold/TemplateQueries.vue"
+import DwmqhyDateFields from "@/features/scaffold/DwmqhyDateFields.vue"
+import DwmqhySettings from "@/features/scaffold/DwmqhySettings.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
 import * as messageUi from "@/ui/message"
 import { auxiliaryTableIssue, validateScaffoldBase } from "@/features/scaffold/validation"
+import { defaultDwmqhyMarkers, dwmqhyPreview } from "@/features/scaffold/auxiliaryTables"
+import { dwmqhyDateTables, resolveDwmqhyDate } from "@/features/scaffold/dwmqhyDate"
+import { scaffoldSession } from "@/features/scaffold/session"
 
 const originalWriteText = navigator.clipboard.writeText
 afterEach(() => {
@@ -32,7 +37,14 @@ it("辅助表的默认及编辑分组跨步骤、语言和重新挂载保留, �
     let wrapper = mount(ScaffoldPanel, { props: { bridge } })
     try {
         await flushPromises()
-        expect(wrapper.findAll("[data-template-query] input")).toHaveLength(5)
+        expect(wrapper.findAll("[data-template-query]").map((item) => item.attributes("data-template-query"))).toEqual([
+            "Hour24",
+            "MQHY",
+            "RefreshTime",
+            "TypeDetails",
+            "Unit",
+            "DWMQHY",
+        ])
         expect(wrapper.findAll("[data-template-group] input").map((item) => (item.element as HTMLInputElement).value)).toEqual([
             "model",
             "model",
@@ -42,6 +54,7 @@ it("辅助表的默认及编辑分组跨步骤、语言和重新挂载保留, �
         await wrapper.get('[data-template-group="Hour24"] input').setValue("业务辅助")
         await wrapper.get('[data-template-group="MQHY"] input').setValue("保留但本次不提交")
         await wrapper.get('[data-template-group="RefreshTime"] input').setValue("刷新分组")
+        await wrapper.get('[data-scaffold-field="dwmqhyPeriodMarker"] input').setValue("保留但未选标记")
         await wrapper.get('[data-template-query="Hour24"] input').setValue(true)
         await wrapper.get('[data-template-query="TypeDetails"] input').setValue(true)
         await wrapper.get('[data-template-query="RefreshTime"] input').setValue(true)
@@ -52,6 +65,7 @@ it("辅助表的默认及编辑分组跨步骤、语言和重新挂载保留, �
         setLocale("en-us")
         await flushPromises()
         expect((wrapper.get('[data-template-group="MQHY"] input').element as HTMLInputElement).value).toBe("保留但本次不提交")
+        expect(wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyPeriodMarker"] input').element.value).toBe("保留但未选标记")
         expect(wrapper.findComponent(TemplateQueries).props("queries")).toEqual(templateQueries)
         expect((wrapper.get('[data-template-query="RefreshTime"] input').element as HTMLInputElement).checked).toBe(true)
         expect((wrapper.get('[data-template-group="RefreshTime"] input').element as HTMLInputElement).value).toBe("刷新分组")
@@ -86,7 +100,10 @@ it("辅助表的默认及编辑分组跨步骤、语言和重新挂载保留, �
             TypeDetails: "config",
             RefreshTime: "刷新分组",
         })
-        expect(updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value).not.toHaveProperty("unitMarker")
+        const base = updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value
+        expect(base).not.toHaveProperty("unitMarker")
+        expect(base).not.toHaveProperty("dwmqhyMarkers")
+        expect(base).not.toHaveProperty("dwmqhyDate")
     } finally {
         wrapper.unmount()
         bridge.dispose()
@@ -130,6 +147,8 @@ it("临时操作锁阻止选择和复制, 解锁后原文与选择均保留", as
         expect(wrapper.emitted("update:groups")).toBeUndefined()
         await wrapper.get('[data-scaffold-field="unitMarker"] input').setValue("不得修改")
         expect(wrapper.emitted("update:unitMarker")).toBeUndefined()
+        await wrapper.get('[data-scaffold-field="dwmqhyPeriodMarker"] input').setValue("不得修改")
+        expect(wrapper.emitted("update:dwmqhyMarkers")).toBeUndefined()
         await wrapper.get('[data-template-copy="Hour24"]').trigger("click")
         expect(writeText).not.toHaveBeenCalled()
         expect(wrapper.findAllComponents(CodeEditor).every((editor) => editor.props("readonly") === true)).toBe(true)
@@ -194,6 +213,211 @@ it("Unit 标记只在选中时校验, 错误可定位, 新建冻结原始值并�
         wrapper.unmount()
         bridge.dispose()
     }
+})
+
+it("DWMQHY 标记可跨步骤编辑, 已选错误定位到对应字段, 预览、复制和创建使用同一组标记", async () => {
+    const transport = new MockTransport()
+    const send = vi.spyOn(transport, "postMessage")
+    const bridge = markRaw(new BridgeClient(transport))
+    const wrapper = mount(ScaffoldPanel, { props: { bridge }, attachTo: document.body })
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+    try {
+        await flushPromises()
+        await wrapper
+            .findAll("button")
+            .find((item) => item.text() === "选择目录")!
+            .trigger("click")
+        await flushPromises()
+        const period = () => wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyPeriodMarker"] input')
+        const start = () => wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyStartDateMarker"] input')
+        const end = () => wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyEndDateMarker"] input')
+        const create = wrapper.findAll("button").find((item) => item.text() === "创建项目")!
+        expect([period().element.value, start().element.value, end().element.value]).toEqual([".D.", ".开始日期", ".结束日期"])
+        const dateColumn = wrapper.getComponent(DwmqhyDateFields).getComponent({ name: "ElSelect" })
+        expect(dateColumn.props("filterable")).toBe(true)
+        expect(dateColumn.props("modelValue")).toBe(JSON.stringify(["Calendar", "Dates"]))
+        expect(dateColumn.text()).toContain("Calendar[Dates]")
+        await dateColumn.vm.$emit("update:modelValue", JSON.stringify(["Calendar", "C01_Dates"]))
+        await wrapper.get('[data-template-query="DWMQHY"] input').setValue(true)
+        const session = scaffoldSession(bridge, "zh-cn")
+        const details = session.details.value!
+        session.details.value = {
+            ...details,
+            tables: details.tables.map((table) => ({ ...table, columns: table.columns.filter(({ name }) => name !== "C01_Dates") })),
+        }
+        await flushPromises()
+        expect(create.attributes("disabled")).toBeDefined()
+        expect(dateColumn.props("modelValue")).toBe("")
+        const dateInput = wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyDateColumn"] input')
+        expect(dateInput.attributes("aria-invalid")).toBe("true")
+        await wrapper.get(".scaffold-create-hint").trigger("click")
+        await flushPromises()
+        expect(document.activeElement).toBe(dateInput.element)
+        session.details.value = details
+        await flushPromises()
+        expect(dateColumn.props("modelValue")).toBe(JSON.stringify(["Calendar", "C01_Dates"]))
+        await wrapper.get('[data-template-query="DWMQHY"] input').setValue(false)
+        await end().setValue("　")
+        expect(create.attributes("disabled")).toBeUndefined()
+        await wrapper.get('[data-template-query="DWMQHY"] input').setValue(true)
+        expect(create.attributes("disabled")).toBeDefined()
+        expect(end().attributes("aria-invalid")).toBe("true")
+        expect(wrapper.get('[data-template-copy="DWMQHY"]').attributes("disabled")).toBeDefined()
+        await wrapper.get(".scaffold-create-hint").trigger("click")
+        await flushPromises()
+        expect(document.activeElement).toBe(end().element)
+        const markers = { period: ' ~$&*?"期间 ', startDate: ".结束日期", endDate: "Stop" }
+        await period().setValue(markers.period)
+        await start().setValue(markers.startDate)
+        await end().setValue(markers.endDate)
+        await wrapper.get('[data-step="scaffold-measures"]').trigger("click")
+        await wrapper.get('[data-step="scaffold-template"]').trigger("click")
+        setLocale("en-us")
+        await flushPromises()
+        expect([period().element.value, start().element.value, end().element.value]).toEqual(Object.values(markers))
+        expect(wrapper.get(`label[for="${end().attributes("id")}"]`).text()).toBe("End date")
+        await wrapper.get('button[aria-label*="DWMQHY"][aria-expanded]').trigger("click")
+        const code = String(wrapper.getComponent(CodeEditor).props("modelValue"))
+        expect(code.split('" ~~$&~*~?""期间 "')).toHaveLength(3)
+        expect(code).toContain('SEARCH ( ".结束日期", MeasureName, 1, 0 )')
+        expect(code).toContain('SEARCH ( "Stop", MeasureName, 1, 0 )')
+        expect(code).toContain("LASTDATE ( 'Calendar'[C01_Dates] )")
+        await wrapper.get('[data-template-copy="DWMQHY"]').trigger("click")
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(code)
+        await end().setValue("")
+        expect(wrapper.findComponent(CodeEditor).exists()).toBe(false)
+        await end().setValue(markers.endDate)
+        await create.trigger("click")
+        await flushPromises()
+        const updates = send.mock.calls.map(([item]) => item as { method: string; params: { section?: string; value?: unknown } })
+        expect(updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value).toHaveProperty(
+            "dwmqhyMarkers",
+            markers,
+        )
+        expect(updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value).toHaveProperty("dwmqhyDate", {
+            table: "Calendar",
+            column: "C01_Dates",
+        })
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
+it("新建模板没有日期列时停用 DWMQHY 并保留其草稿, 其他辅助项可正常创建", async () => {
+    const transport = new MockTransport()
+    const send = vi.spyOn(transport, "postMessage")
+    const bridge = markRaw(new BridgeClient(transport))
+    const wrapper = mount(ScaffoldPanel, { props: { bridge } })
+    try {
+        await flushPromises()
+        const session = scaffoldSession(bridge, "zh-cn")
+        const dateColumn = wrapper.getComponent(DwmqhyDateFields).getComponent({ name: "ElSelect" })
+        const marker = () => wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyPeriodMarker"] input')
+        const selection = () => wrapper.get<HTMLInputElement>('[data-template-query="DWMQHY"] input')
+        await dateColumn.vm.$emit("update:modelValue", JSON.stringify(["Calendar", "C01_Dates"]))
+        await marker().setValue("保留标记")
+        await selection().setValue(true)
+        await wrapper.get('[data-template-query="Hour24"] input').setValue(true)
+
+        const details = session.details.value!
+        const withoutDates = { ...details, tables: details.tables.map((table) => ({ ...table, columns: [] })) }
+        session.details.value = withoutDates
+        await flushPromises()
+        expect(selection().element.disabled).toBe(true)
+        expect(selection().element.checked).toBe(false)
+        for (const field of ["dwmqhyDateColumn", "dwmqhyPeriodMarker", "dwmqhyStartDateMarker", "dwmqhyEndDateMarker"])
+            expect(wrapper.get<HTMLInputElement>(`[data-scaffold-field="${field}"] input`).element.disabled).toBe(true)
+        await wrapper.getComponent(DwmqhySettings).getComponent({ name: "ElInput" }).vm.$emit("update:modelValue", "不可写入")
+        expect(session.draft.dwmqhyMarkers.period).toBe("保留标记")
+        expect(session.draft.dwmqhyDate).toEqual({ table: "Calendar", column: "C01_Dates" })
+        expect(wrapper.get('[data-template-copy="DWMQHY"]').attributes("disabled")).toBeDefined()
+        expect(wrapper.get('button[aria-label*="DWMQHY"][aria-expanded]').attributes("disabled")).toBeDefined()
+        session.details.value = details
+        await flushPromises()
+        expect(selection().element.checked).toBe(true)
+        expect(marker().element.value).toBe("保留标记")
+        session.details.value = withoutDates
+        await flushPromises()
+        await wrapper.get("[data-template-select-all] input").setValue(true)
+        expect(selection().element.checked).toBe(false)
+        expect(wrapper.get<HTMLInputElement>('[data-template-query="Unit"] input').element.checked).toBe(true)
+        // 模拟页面恢复时仍带旧选择, 验证提交独立核对可用性.
+        if (!session.selectedTemplateQueries.value.includes("DWMQHY")) session.selectedTemplateQueries.value.push("DWMQHY")
+        await wrapper
+            .findAll("button")
+            .find((item) => item.text() === "选择目录")!
+            .trigger("click")
+        await flushPromises()
+        const create = wrapper.findAll("button").find((item) => item.text() === "创建项目")!
+        expect(create.attributes("disabled")).toBeUndefined()
+        await create.trigger("click")
+        await flushPromises()
+        const requests = send.mock.calls.map(([item]) => item as { method: string; params: { section?: string; value?: unknown } })
+        const updates = requests.filter((item) => item.method === "scaffold.updateDraft")
+        expect(updates.find((item) => item.params.section === "templateQueries")?.params.value).toEqual([
+            "Hour24",
+            "MQHY",
+            "RefreshTime",
+            "TypeDetails",
+            "Unit",
+        ])
+        const base = updates.find((item) => item.params.section === "base")?.params.value
+        expect(base).not.toHaveProperty("dwmqhyDate")
+        expect(base).not.toHaveProperty("dwmqhyMarkers")
+        expect(requests.some((item) => item.method === "scaffold.create")).toBe(true)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
+it("DWMQHY 仅列出合格日期列, 生成编号字段覆盖原目录, 过期显式绑定不跳回默认", () => {
+    const metadata = {
+        tables: [
+            {
+                name: "calendar",
+                columns: [
+                    { name: "dates", dataType: "DateTime" },
+                    { name: "Amount", dataType: "Int64" },
+                ],
+                isDate: true,
+                measures: [],
+            },
+            { name: "Auto Date", columns: [{ name: "Date", dataType: "DateTime" }], isDate: true, measures: [], excludeFromDateSelection: true },
+            { name: "RefreshTime", columns: [{ name: "Updated", dataType: "DateTime" }], isDate: false, measures: [] },
+        ],
+        defaultDateTable: null,
+        defaultDateColumn: null,
+        defaultMeasureTable: null,
+    }
+    const options = dwmqhyDateTables(metadata, undefined, ["RefreshTime"])
+    expect(options).toEqual([{ name: "calendar", columns: ["dates"] }])
+    expect(resolveDwmqhyDate(options)).toEqual({ table: "calendar", column: "dates" })
+    expect(resolveDwmqhyDate(options, { table: "Removed", column: "Date" })).toEqual({ table: "", column: "" })
+    expect(resolveDwmqhyDate(options, { table: "Calendar", column: "Removed" })).toEqual({ table: "calendar", column: "" })
+    const generated = dwmqhyDateTables(metadata, {
+        kind: "simple",
+        tableName: "calendar",
+        startYear: 2025,
+        endYear: 2026,
+        overrides: [],
+        fields: ["Dates"],
+        numberedColumns: true,
+    })
+    expect(generated[0]).toEqual({ name: "calendar", columns: ["C01_Dates"] })
+    expect(resolveDwmqhyDate(generated)).toEqual({ table: "", column: "" })
+})
+
+it("DWMQHY 只转义固定日期引用和标记, 表级筛选一起换绑且不误改字符串", () => {
+    const code = dwmqhyPreview(
+        `SEARCH ( ".D.", MeasureName, 1, 0 ) + LASTDATE ( 'Calendar'[Dates] ) + ALL ( 'Calendar' ) + "'Calendar'[Dates]"`,
+        { ...defaultDwmqhyMarkers, period: "'Calendar'[Dates]" },
+        { table: "Date's table", column: "Today]" },
+    )
+    expect(code).toBe(
+        `SEARCH ( "'Calendar'[Dates]", MeasureName, 1, 0 ) + LASTDATE ( 'Date''s table'[Today]]] ) + ALL ( 'Date''s table' ) + "'Calendar'[Dates]"`,
+    )
 })
 
 it("复制失败使用统一错误反馈, 不清空可手动选取的只读原文", async () => {
@@ -306,7 +530,7 @@ it("选中项的分组错误关联真实输入并可通过创建提示定位, �
     }
 })
 
-it("展开后全选、部分选择及清除共享同一目录顺序, Unit 使用无分组的只读 TMDL", async () => {
+it("展开后全选、部分选择及清除共享同一目录顺序, 计算组使用无分组的只读 TMDL", async () => {
     const bridge = markRaw(new BridgeClient(new MockTransport()))
     const wrapper = mount(ScaffoldPanel, { props: { bridge } })
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
@@ -314,9 +538,11 @@ it("展开后全选、部分选择及清除共享同一目录顺序, Unit 使用
         await flushPromises()
         await wrapper.get(".template-queries summary").trigger("click")
         expect(wrapper.find('[data-template-group="Unit"]').exists()).toBe(false)
+        expect(wrapper.find('[data-template-group="DWMQHY"]').exists()).toBe(false)
         const all = wrapper.get("[data-template-select-all] input")
         await all.setValue(true)
         expect(wrapper.getComponent(TemplateQueries).props("modelValue")).toEqual(templateQueries.map(({ id }) => id))
+        expect(wrapper.get<HTMLInputElement>('[data-template-query="DWMQHY"] input').element.checked).toBe(true)
         await wrapper.get('[data-template-query="Hour24"] input').setValue(false)
         expect((all.element as HTMLInputElement).indeterminate).toBe(true)
         await all.setValue(true)
@@ -337,6 +563,12 @@ it("展开后全选、部分选择及清除共享同一目录顺序, Unit 使用
         expect(surface.findAll(".pbi-code-dax.pbi-code-string").map((token) => token.text())).toContain('"量""&<标记>"')
         await wrapper.get('[data-template-copy="Unit"]').trigger("click")
         expect(writeText).toHaveBeenCalledExactlyOnceWith(editor.props("modelValue"))
+        await wrapper.get('[aria-label="预览 DWMQHY 的 TMDL 代码"]').trigger("click")
+        const dwmqhy = wrapper.findAllComponents(CodeEditor).find((item) => item.props("modelValue").includes("table DWMQHY"))
+        expect(dwmqhy?.props("language")).toBe("tmdl")
+        expect(dwmqhy?.props("readonly")).toBe(true)
+        await wrapper.get('[data-template-copy="DWMQHY"]').trigger("click")
+        expect(writeText).toHaveBeenLastCalledWith(dwmqhy?.props("modelValue"))
     } finally {
         wrapper.unmount()
         bridge.dispose()
