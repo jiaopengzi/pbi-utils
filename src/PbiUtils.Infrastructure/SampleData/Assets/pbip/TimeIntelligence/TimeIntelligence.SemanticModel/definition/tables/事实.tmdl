@@ -1,9 +1,18 @@
 table 事实
 	lineageTag: 65e089a4-3c3d-4881-ac45-a21fd966af2e
 
+	/// 核验起止日期时，在各期间度量自身的日期筛选上下文中读取边界。其余列仍计算销售额。
 	measure 销售额 =
-			
-			SUM ( '事实'[金额] )
+
+			VAR Result =
+			    SWITCH (
+			        SELECTEDVALUE ( '核验'[核验列] ),
+			        "开始日期", MIN ( '日期'[日期] ),
+			        "结束日期", MAX ( '日期'[日期] ),
+			        SUM ( '事实'[金额] )
+			    )
+			RETURN
+			    Result
 		formatString: #,0
 		lineageTag: 3c61df15-244a-4c92-8df4-42573339eebf
 
@@ -1451,6 +1460,28 @@ table 事实
 		formatString: #,0.00%
 		displayFolder: 时间智能\销售额
 		lineageTag: e98638d5-5d38-47cd-bf1d-e273e1b5e344
+
+	/// 由 DWMQHY 的 .D. 标记触发期间计算。
+	measure '销售额.D.单位' =
+
+			[销售额]
+		formatString: #,0.00
+		displayFolder: 时间智能\DWMQHY
+		lineageTag: 002dc64d-8797-49c1-b731-14869136cb43
+
+	/// 由 DWMQHY 返回期间的开始日期，差值和比率项留空。
+	measure '销售额.开始日期' =
+
+			BLANK ()
+		displayFolder: 时间智能\DWMQHY
+		lineageTag: 57e466c0-d97f-4443-8d64-1fdaea5ac224
+
+	/// 由 DWMQHY 返回期间的结束日期，差值和比率项留空。
+	measure '销售额.结束日期' =
+
+			BLANK ()
+		displayFolder: 时间智能\DWMQHY
+		lineageTag: b5480adb-1dfa-4b07-b054-43f7e13cac63
 
 	column 日期
 		dataType: dateTime

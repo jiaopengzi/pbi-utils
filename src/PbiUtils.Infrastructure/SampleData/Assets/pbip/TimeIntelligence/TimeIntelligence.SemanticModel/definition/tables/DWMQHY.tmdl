@@ -1,0 +1,2854 @@
+table DWMQHY
+	calculationGroup
+		precedence: 60
+
+		calculationItem 'AC' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                SelectedEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 0
+
+		calculationItem 'PD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, DAY )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                ComparisonEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 1
+
+		calculationItem 'ΔPD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, DAY )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PreviousDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result = SelectedDayValue - PreviousDayValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 2
+
+		calculationItem 'DOD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, DAY )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PreviousDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result =
+				            DIVIDE ( SelectedDayValue - PreviousDayValue, PreviousDayValue, BLANK () )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 3
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PY' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                ComparisonEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 4
+
+		calculationItem 'ΔPY' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorYearDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result = SelectedDayValue - PriorYearDayValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 5
+
+		calculationItem 'YOY%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorYearDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result =
+				            DIVIDE ( SelectedDayValue - PriorYearDayValue, PriorYearDayValue, BLANK () )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 6
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PW' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -7, DAY )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                ComparisonEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 7
+
+		calculationItem 'ΔPW' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -7, DAY )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorWeekDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result = SelectedDayValue - PriorWeekDayValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 8
+
+		calculationItem 'WOW%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -7, DAY )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorWeekDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result =
+				            DIVIDE ( SelectedDayValue - PriorWeekDayValue, PriorWeekDayValue, BLANK () )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 9
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'WTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                CurrentPeriodDates
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 10
+
+		calculationItem 'PWTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -7, DAY )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -7, DAY )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 11
+
+		calculationItem 'ΔPWTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -7, DAY )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -7, DAY )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR WeekToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousWeekToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = WeekToDateValue - PreviousWeekToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 12
+
+		calculationItem 'ΔPWTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -7, DAY )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -7, DAY )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR WeekToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousWeekToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                WeekToDateValue - PreviousWeekToDateValue,
+				                PreviousWeekToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 13
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PYWTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR SelectedWeekNumber =
+				            WEEKNUM ( SelectedEndDate, 2 )
+				        VAR SelectedYear =
+				            YEAR ( SelectedEndDate )
+				        // 按周一起算的公历周号匹配去年整周, 保留日期整表筛选.
+				        VAR ComparisonDates =
+				            CALCULATETABLE (
+				                '日期',
+				                FILTER (
+				                    ALL ( '日期' ),
+				                    WEEKNUM ( '日期'[日期], 2 ) = SelectedWeekNumber
+				                        && YEAR ( '日期'[日期] ) = SelectedYear - 1
+				                )
+				            )
+				        VAR ComparisonStartDate =
+				            CALCULATE ( FIRSTDATE ( '日期'[日期] ), ComparisonDates )
+				        VAR ComparisonEndDate =
+				            CALCULATE ( LASTDATE ( '日期'[日期] ), ComparisonDates )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 14
+
+		calculationItem 'ΔPYWTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR SelectedWeekNumber =
+				            WEEKNUM ( SelectedEndDate, 2 )
+				        VAR SelectedYear =
+				            YEAR ( SelectedEndDate )
+				        // 按周一起算的公历周号匹配去年整周, 保留日期整表筛选.
+				        VAR ComparisonDates =
+				            CALCULATETABLE (
+				                '日期',
+				                FILTER (
+				                    ALL ( '日期' ),
+				                    WEEKNUM ( '日期'[日期], 2 ) = SelectedWeekNumber
+				                        && YEAR ( '日期'[日期] ) = SelectedYear - 1
+				                )
+				            )
+				        VAR ComparisonStartDate =
+				            CALCULATE ( FIRSTDATE ( '日期'[日期] ), ComparisonDates )
+				        VAR ComparisonEndDate =
+				            CALCULATE ( LASTDATE ( '日期'[日期] ), ComparisonDates )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR WeekToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PriorYearFullWeekValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = WeekToDateValue - PriorYearFullWeekValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 15
+
+		calculationItem 'ΔPYWTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR DaysSinceMonday =
+				            WEEKDAY ( SelectedEndDate, 3 )
+				        // 从所选日期回退到本周一, 周一偏移为 0, 周日为 6.
+				        VAR CurrentPeriodStartDate =
+				            DATEADD ( SelectedEndDate, - DaysSinceMonday, DAY )
+				        VAR SelectedWeekNumber =
+				            WEEKNUM ( SelectedEndDate, 2 )
+				        VAR SelectedYear =
+				            YEAR ( SelectedEndDate )
+				        // 按周一起算的公历周号匹配去年整周, 保留日期整表筛选.
+				        VAR ComparisonDates =
+				            CALCULATETABLE (
+				                '日期',
+				                FILTER (
+				                    ALL ( '日期' ),
+				                    WEEKNUM ( '日期'[日期], 2 ) = SelectedWeekNumber
+				                        && YEAR ( '日期'[日期] ) = SelectedYear - 1
+				                )
+				            )
+				        VAR ComparisonStartDate =
+				            CALCULATE ( FIRSTDATE ( '日期'[日期] ), ComparisonDates )
+				        VAR ComparisonEndDate =
+				            CALCULATE ( LASTDATE ( '日期'[日期] ), ComparisonDates )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR WeekToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PriorYearFullWeekValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                WeekToDateValue - PriorYearFullWeekValue,
+				                PriorYearFullWeekValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 16
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PM' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, MONTH )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                ComparisonEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 17
+
+		calculationItem 'ΔPM' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, MONTH )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorMonthDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result = SelectedDayValue - PriorMonthDayValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 18
+
+		calculationItem 'MOM%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, MONTH )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorMonthDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result =
+				            DIVIDE ( SelectedDayValue - PriorMonthDayValue, PriorMonthDayValue, BLANK () )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 19
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'MTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                CurrentPeriodDates
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 20
+
+		calculationItem 'PMTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, MONTH )
+				        // 当前日期落在月末时, 比较期也取月末.
+				        VAR ComparisonEndDate =
+				            IF (
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+				                ENDOFMONTH ( ComparisonStartDate ),
+				                DATEADD ( SelectedEndDate, -1, MONTH )
+				            )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 21
+
+		calculationItem 'ΔPMTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, MONTH )
+				        // 当前日期落在月末时, 比较期也取月末.
+				        VAR ComparisonEndDate =
+				            IF (
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+				                ENDOFMONTH ( ComparisonStartDate ),
+				                DATEADD ( SelectedEndDate, -1, MONTH )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR MonthToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousMonthToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = MonthToDateValue - PreviousMonthToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 22
+
+		calculationItem 'ΔPMTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, MONTH )
+				        // 当前日期落在月末时, 比较期也取月末.
+				        VAR ComparisonEndDate =
+				            IF (
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+				                ENDOFMONTH ( ComparisonStartDate ),
+				                DATEADD ( SelectedEndDate, -1, MONTH )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR MonthToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousMonthToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                MonthToDateValue - PreviousMonthToDateValue,
+				                PreviousMonthToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 23
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PYMTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        // 当前日期落在月末时, 比较期也取月末.
+				        VAR ComparisonEndDate =
+				            IF (
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+				                ENDOFMONTH ( ComparisonStartDate ),
+				                DATEADD ( SelectedEndDate, -1, YEAR )
+				            )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 24
+
+		calculationItem 'ΔPYMTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        // 当前日期落在月末时, 比较期也取月末.
+				        VAR ComparisonEndDate =
+				            IF (
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+				                ENDOFMONTH ( ComparisonStartDate ),
+				                DATEADD ( SelectedEndDate, -1, YEAR )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR MonthToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearMonthToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = MonthToDateValue - PreviousYearMonthToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 25
+
+		calculationItem 'ΔPYMTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFMONTH ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        // 当前日期落在月末时, 比较期也取月末.
+				        VAR ComparisonEndDate =
+				            IF (
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate ),
+				                ENDOFMONTH ( ComparisonStartDate ),
+				                DATEADD ( SelectedEndDate, -1, YEAR )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR MonthToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearMonthToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                MonthToDateValue - PreviousYearMonthToDateValue,
+				                PreviousYearMonthToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 26
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PQ' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, QUARTER )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                ComparisonEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 27
+
+		calculationItem 'ΔPQ' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, QUARTER )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorQuarterDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result = SelectedDayValue - PriorQuarterDayValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 28
+
+		calculationItem 'QOQ%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, QUARTER )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorQuarterDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result =
+				            DIVIDE (
+				                SelectedDayValue - PriorQuarterDayValue,
+				                PriorQuarterDayValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 29
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'QTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                CurrentPeriodDates
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 30
+
+		calculationItem 'PQTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+				        // 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+				                    && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, QUARTER ) ),
+				                DATEADD ( SelectedEndDate, -1, QUARTER )
+				            )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 31
+
+		calculationItem 'ΔPQTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+				        // 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+				                    && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, QUARTER ) ),
+				                DATEADD ( SelectedEndDate, -1, QUARTER )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR QuarterToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousQuarterToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = QuarterToDateValue - PreviousQuarterToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 32
+
+		calculationItem 'ΔPQTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, QUARTER )
+				        // 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+				                    && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, QUARTER ) ),
+				                DATEADD ( SelectedEndDate, -1, QUARTER )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR QuarterToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousQuarterToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                QuarterToDateValue - PreviousQuarterToDateValue,
+				                PreviousQuarterToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 33
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PYQTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        // 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+				                    && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, YEAR ) ),
+				                DATEADD ( SelectedEndDate, -1, YEAR )
+				            )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 34
+
+		calculationItem 'ΔPYQTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        // 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+				                    && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, YEAR ) ),
+				                DATEADD ( SelectedEndDate, -1, YEAR )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR QuarterToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearQuarterToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = QuarterToDateValue - PreviousYearQuarterToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 35
+
+		calculationItem 'ΔPYQTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFQUARTER ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        // 所选日为季末时对齐比较季度末, 季中月末对齐相应月末.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                SelectedEndDate = ENDOFQUARTER ( SelectedEndDate ), ENDOFQUARTER ( ComparisonStartDate ),
+				                SelectedEndDate = ENDOFMONTH ( SelectedEndDate )
+				                    && SelectedEndDate < ENDOFQUARTER ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -1, YEAR ) ),
+				                DATEADD ( SelectedEndDate, -1, YEAR )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR QuarterToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearQuarterToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                QuarterToDateValue - PreviousYearQuarterToDateValue,
+				                PreviousYearQuarterToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 36
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PH' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -6, MONTH )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                ComparisonEndDate
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 37
+
+		calculationItem 'ΔPH' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -6, MONTH )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorHalfYearDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result = SelectedDayValue - PriorHalfYearDayValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 38
+
+		calculationItem 'HOH%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -6, MONTH )
+				        VAR SelectedDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), SelectedEndDate )
+				        VAR PriorHalfYearDayValue =
+				            CALCULATE ( SELECTEDMEASURE (), ComparisonEndDate )
+				        VAR Result =
+				            DIVIDE (
+				                SelectedDayValue - PriorHalfYearDayValue,
+				                PriorHalfYearDayValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 39
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'HTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                CurrentPeriodDates
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 40
+
+		calculationItem 'PHTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR ComparisonStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                DATEADD ( CurrentYearStartDate, -6, MONTH ),
+				                CurrentYearStartDate
+				            )
+				        // 6 月末和 12 月末对齐到上一半年的末日, 其余日期向前移动六个月.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                MOD ( MONTH ( SelectedEndDate ), 6 ) = 0
+				                    && SelectedEndDate = ENDOFMONTH ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -6, MONTH ) ),
+				                DATEADD ( SelectedEndDate, -6, MONTH )
+				            )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 41
+
+		calculationItem 'ΔPHTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR ComparisonStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                DATEADD ( CurrentYearStartDate, -6, MONTH ),
+				                CurrentYearStartDate
+				            )
+				        // 6 月末和 12 月末对齐到上一半年的末日, 其余日期向前移动六个月.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                MOD ( MONTH ( SelectedEndDate ), 6 ) = 0
+				                    && SelectedEndDate = ENDOFMONTH ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -6, MONTH ) ),
+				                DATEADD ( SelectedEndDate, -6, MONTH )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR HalfYearToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousHalfYearToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = HalfYearToDateValue - PreviousHalfYearToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 42
+
+		calculationItem 'ΔPHTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR ComparisonStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                DATEADD ( CurrentYearStartDate, -6, MONTH ),
+				                CurrentYearStartDate
+				            )
+				        // 6 月末和 12 月末对齐到上一半年的末日, 其余日期向前移动六个月.
+				        VAR ComparisonEndDate =
+				            SWITCH (
+				                TRUE (),
+				                MOD ( MONTH ( SelectedEndDate ), 6 ) = 0
+				                    && SelectedEndDate = ENDOFMONTH ( SelectedEndDate ), ENDOFMONTH ( DATEADD ( SelectedEndDate, -6, MONTH ) ),
+				                DATEADD ( SelectedEndDate, -6, MONTH )
+				            )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR HalfYearToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousHalfYearToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                HalfYearToDateValue - PreviousHalfYearToDateValue,
+				                PreviousHalfYearToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 43
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'PYHTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR ComparisonStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                DATEADD ( CurrentYearStartDate, -1, YEAR ),
+				                DATEADD ( CurrentYearStartDate, -6, MONTH )
+				            )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 44
+
+		calculationItem 'ΔPYHTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR ComparisonStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                DATEADD ( CurrentYearStartDate, -1, YEAR ),
+				                DATEADD ( CurrentYearStartDate, -6, MONTH )
+				            )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR HalfYearToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearHalfYearToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = HalfYearToDateValue - PreviousYearHalfYearToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 45
+
+		calculationItem 'ΔPYHTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentYearStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                CurrentYearStartDate,
+				                DATEADD ( CurrentYearStartDate, 6, MONTH )
+				            )
+				        VAR ComparisonStartDate =
+				            IF (
+				                MONTH ( SelectedEndDate ) < 7,
+				                DATEADD ( CurrentYearStartDate, -1, YEAR ),
+				                DATEADD ( CurrentYearStartDate, -6, MONTH )
+				            )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR HalfYearToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearHalfYearToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                HalfYearToDateValue - PreviousYearHalfYearToDateValue,
+				                PreviousYearHalfYearToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 46
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+		calculationItem 'YTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR Result =
+				            CALCULATE (
+				                IF (
+				                    HasPeriodMarker,
+				                    SELECTEDMEASURE (),
+				                    IF (
+				                        HasStartDateMarker,
+				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                    )
+				                ),
+				                CurrentPeriodDates
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 47
+
+		calculationItem 'PYTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR Result =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE (
+				                    IF (
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    ComparisonDates
+				                )
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF ( AppliesPeriod, PeriodValue, SELECTEDMEASURE () )
+				RETURN
+				    Result
+			ordinal: 48
+
+		calculationItem 'ΔPYTD' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR YearToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result = YearToDateValue - PreviousYearToDateValue
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 49
+
+		calculationItem 'ΔPYTD%' =
+				VAR MeasureName =
+				    SELECTEDMEASURENAME ()
+				VAR HasPeriodMarker =
+				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				VAR HasStartDateMarker =
+				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				VAR HasEndDateMarker =
+				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				VAR AppliesPeriod = HasPeriodMarker
+				VAR PeriodValue =
+				    IF (
+				        AppliesPeriod,
+				        VAR SelectedEndDate =
+				            LASTDATE ( '日期'[日期] )
+				        VAR CurrentPeriodStartDate =
+				            STARTOFYEAR ( SelectedEndDate )
+				        VAR ComparisonStartDate =
+				            DATEADD ( CurrentPeriodStartDate, -1, YEAR )
+				        VAR ComparisonEndDate =
+				            DATEADD ( SelectedEndDate, -1, YEAR )
+				        VAR CurrentPeriodDates =
+				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
+				        VAR ComparisonDates =
+				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
+				        VAR YearToDateValue =
+				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				        VAR PreviousYearToDateValue =
+				            IF (
+				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
+				                BLANK (),
+				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
+				            )
+				        VAR Result =
+				            DIVIDE (
+				                YearToDateValue - PreviousYearToDateValue,
+				                PreviousYearToDateValue,
+				                BLANK ()
+				            )
+				        RETURN
+				            Result
+				    )
+				VAR Result =
+				    IF (
+				        AppliesPeriod,
+				        PeriodValue,
+				        IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )
+				    )
+				RETURN
+				    Result
+			ordinal: 50
+			formatStringDefinition =
+				IF (
+				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    "0.0%",
+				    SELECTEDMEASUREFORMATSTRING ()
+				)
+
+	column DWMQHY
+		dataType: string
+		sourceColumn: Name
+		summarizeBy: none
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		sourceColumn: Ordinal
+		isHidden
+		summarizeBy: none
+
+	column '比较类型排序' =
+			VAR Result =
+			    SWITCH (
+			        'DWMQHY'[Ordinal],
+			        0, 0,
+			        1, 1,
+			        2, 2,
+			        3, 3,
+			        4, 1,
+			        5, 2,
+			        6, 3,
+			        7, 1,
+			        8, 2,
+			        9, 3,
+			        10, 0,
+			        11, 1,
+			        12, 2,
+			        13, 3,
+			        14, 1,
+			        15, 2,
+			        16, 3,
+			        17, 1,
+			        18, 2,
+			        19, 3,
+			        20, 0,
+			        21, 1,
+			        22, 2,
+			        23, 3,
+			        24, 1,
+			        25, 2,
+			        26, 3,
+			        27, 1,
+			        28, 2,
+			        29, 3,
+			        30, 0,
+			        31, 1,
+			        32, 2,
+			        33, 3,
+			        34, 1,
+			        35, 2,
+			        36, 3,
+			        37, 1,
+			        38, 2,
+			        39, 3,
+			        40, 0,
+			        41, 1,
+			        42, 2,
+			        43, 3,
+			        44, 1,
+			        45, 2,
+			        46, 3,
+			        47, 0,
+			        48, 1,
+			        49, 2,
+			        50, 3,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		dataType: int64
+		summarizeBy: none
+		isHidden
+
+	column '比较类型' =
+			VAR Result =
+			    SWITCH ( 'DWMQHY'[比较类型排序], 0, "B", 1, "P", 2, "Δ", 3, "%", BLANK () )
+			RETURN
+			    Result
+		dataType: string
+		summarizeBy: none
+		sortByColumn: '比较类型排序'
+
+	column '期间排序' =
+			VAR Result =
+			    SWITCH (
+			        'DWMQHY'[Ordinal],
+			        0, 0,
+			        1, 0,
+			        2, 0,
+			        3, 0,
+			        4, 0,
+			        5, 0,
+			        6, 0,
+			        7, 1,
+			        8, 1,
+			        9, 1,
+			        10, 1,
+			        11, 1,
+			        12, 1,
+			        13, 1,
+			        14, 1,
+			        15, 1,
+			        16, 1,
+			        17, 2,
+			        18, 2,
+			        19, 2,
+			        20, 2,
+			        21, 2,
+			        22, 2,
+			        23, 2,
+			        24, 2,
+			        25, 2,
+			        26, 2,
+			        27, 3,
+			        28, 3,
+			        29, 3,
+			        30, 3,
+			        31, 3,
+			        32, 3,
+			        33, 3,
+			        34, 3,
+			        35, 3,
+			        36, 3,
+			        37, 4,
+			        38, 4,
+			        39, 4,
+			        40, 4,
+			        41, 4,
+			        42, 4,
+			        43, 4,
+			        44, 4,
+			        45, 4,
+			        46, 4,
+			        47, 5,
+			        48, 5,
+			        49, 5,
+			        50, 5,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		dataType: int64
+		summarizeBy: none
+		isHidden
+
+	column '期间' =
+			VAR Result =
+			    SWITCH (
+			        'DWMQHY'[期间排序],
+			        0, "D",
+			        1, "W",
+			        2, "M",
+			        3, "Q",
+			        4, "H",
+			        5, "Y",
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		dataType: string
+		summarizeBy: none
+		sortByColumn: '期间排序'
+
+	column '粒度排序' =
+			VAR Result =
+			    SWITCH (
+			        'DWMQHY'[Ordinal],
+			        0, 0,
+			        1, 0,
+			        2, 0,
+			        3, 0,
+			        4, 0,
+			        5, 0,
+			        6, 0,
+			        7, 0,
+			        8, 0,
+			        9, 0,
+			        10, 1,
+			        11, 1,
+			        12, 1,
+			        13, 1,
+			        14, 1,
+			        15, 1,
+			        16, 1,
+			        17, 0,
+			        18, 0,
+			        19, 0,
+			        20, 1,
+			        21, 1,
+			        22, 1,
+			        23, 1,
+			        24, 1,
+			        25, 1,
+			        26, 1,
+			        27, 0,
+			        28, 0,
+			        29, 0,
+			        30, 1,
+			        31, 1,
+			        32, 1,
+			        33, 1,
+			        34, 1,
+			        35, 1,
+			        36, 1,
+			        37, 0,
+			        38, 0,
+			        39, 0,
+			        40, 1,
+			        41, 1,
+			        42, 1,
+			        43, 1,
+			        44, 1,
+			        45, 1,
+			        46, 1,
+			        47, 1,
+			        48, 1,
+			        49, 1,
+			        50, 1,
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		dataType: int64
+		summarizeBy: none
+		isHidden
+
+	column '粒度' =
+			VAR Result =
+			    SWITCH ( 'DWMQHY'[粒度排序], 0, "DAY", 1, "XTD", BLANK () )
+			RETURN
+			    Result
+		dataType: string
+		summarizeBy: none
+		sortByColumn: '粒度排序'
+
+	column '说明' =
+			VAR Result =
+			    SWITCH (
+			        'DWMQHY'[Ordinal],
+			        0, "AC：当前选择日期对应的值。",
+			        1, "PD：当前选择日期的前一日的值。",
+			        2, "ΔPD = AC-PD。",
+			        3, "DOD% = ( AC - PD ) / PD * 100%，即日环比。",
+			        4, "PY：当前选择日期的前一年相同日期的值。",
+			        5, "ΔPY = AC - PY。",
+			        6, "YOY% = ( AC - PY ) / PY * 100%，即同比去年。",
+			        7, "PW：当前所选日期对应周几的上一周周几，例如：当前选择是周一，PW 表示上周一。",
+			        8, "ΔPW = AC-PW。",
+			        9, "WOW% = ( AC - PW ) / PW * 100%，即周环比。",
+			        10, "WTD：当前所选日期对应周累计的值。",
+			        11, "PWTD：当前所选日期对应上周累计的值。",
+			        12, "ΔPWTD = WTD - PWTD。",
+			        13, "ΔPWTD% = ( WTD - PWTD ) / PWTD * 100%，即周累计环比。",
+			        14, "PYWTD：当前所选日期对应去年相同周的累计的值。 保留参考的去年公历同周整周口径（周一开始，非ISO周），不按当前星期截断。",
+			        15, "ΔPYWTD = WTD - PYWTD。",
+			        16, "ΔPYWTD% = ( WTD - PYWTD ) / PYWTD * 100%。",
+			        17, "PM：当前选择日期对应前一月相同日期的值，若当前选择3月30日，PM 对应的是 2 月 28 日或 2 月 29 日。",
+			        18, "ΔPM = AC - PM。",
+			        19, "MOM% = ( AC - PM ) / PM * 100%，即环比上月。",
+			        20, "MTD：当前所选日期对应月累计的值。",
+			        21, "PMTD：当前所选日期对应上月累计的值。",
+			        22, "ΔPMTD = MTD - PMTD。",
+			        23, "ΔPMTD% = ( MTD - PMTD ) / PMTD * 100%。",
+			        24, "PYMTD：当前所选日期对应去年相同月的累计的值。",
+			        25, "ΔPYMTD = MTD - PYMTD。",
+			        26, "ΔPYMTD% = ( MTD - PYMTD ) / PYMTD * 100%。",
+			        27, "PQ：当前选择日期对应前一季度相同天数的值，若当前选择 5 月 30 日，PQ 对应的是 2 月 28 日或 2 月 29 日。",
+			        28, "ΔPQ = AC - PQ。",
+			        29, "QOQ% = ( AC - PQ ) / PQ * 100%，即环比上季度。",
+			        30, "QTD：当前所选日期对应季度累计的值。",
+			        31, "PQTD：当前所选日期对应上季度累计的值。",
+			        32, "ΔPQTD = QTD - PQTD。",
+			        33, "ΔPQTD% = ( QTD - PQTD ) / PQTD * 100%。",
+			        34, "PYQTD：当前所选日期对应去年相同季度的累计的值。",
+			        35, "ΔPYQTD = QTD - PYQTD。",
+			        36, "ΔPYQTD% = ( QTD - PYQTD ) / PYQTD * 100%。",
+			        37, "PH：当前选择日期对应前一半年度相同天数的值，若当前选择 11 月 30 日，PH 对应的是 5 月 30 日。",
+			        38, "ΔPH = AC - PH。",
+			        39, "HOH% = ( AC - PH ) / PH * 100%，即环比前一个半年度。",
+			        40, "HTD：当前所选日期对应半年度累计的值。",
+			        41, "PHTD：当前所选日期对应前一个半年度累计的值。",
+			        42, "ΔPHTD = HTD - PHTD。",
+			        43, "ΔPHTD% = ( HTD - PHTD ) / PHTD * 100%。",
+			        44, "PYHTD：当前所选日期对应去年相同半年度的累计的值。",
+			        45, "ΔPYHTD = HTD - PYHTD。",
+			        46, "ΔPYHTD% = ( HTD - PYHTD ) / PYHTD * 100%。",
+			        47, "YTD：当前所选日期对应年累计的值。",
+			        48, "PYTD：当前所选日期对应上一年累计的值。",
+			        49, "ΔPYTD = YTD - PYTD。",
+			        50, "ΔPYTD%=(YTD-PYTD)/PYTD*100%。",
+			        BLANK ()
+			    )
+			RETURN
+			    Result
+		dataType: string
+		summarizeBy: none
+
+	partition DWMQHY = calculationGroup
+		mode: import

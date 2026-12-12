@@ -44,7 +44,8 @@ public sealed class PeriodVerificationReportTests
         finally { directory.Delete(true); }
     }
 
-    /// <summary>沿 PBIP 入口核对指定工程的正式度量、单选核对日和视觉资源.</summary>
+    /// <summary>沿 PBIP 入口核对两页矩阵和共享模型, 绑定或期间定义不一致时断言失败.</summary>
+    /// <param name="project">生成的验证工程目录.</param>
     private static void AssertVerificationMatrix(string project)
     {
         var entry = Read(Path.Combine(project, "TimeIntelligence.pbip"));
@@ -57,11 +58,34 @@ public sealed class PeriodVerificationReportTests
         Assert.Same(model.Tables["事实"].Columns["日期"], relationship.FromColumn);
         Assert.Same(model.Tables["日期"].Columns["日期"], relationship.ToColumn);
         var calculationItems = model.Tables["核验"].CalculationGroup.CalculationItems;
-        Assert.Equal(["实际值", "预设值", "判定"], calculationItems
+        Assert.Equal(["实际值", "预设值", "判定", "开始日期", "结束日期"], calculationItems
             .OrderBy(item => item.Ordinal).Select(item => item.Name));
         var pages = Path.Combine(report, "definition", "pages");
-        var pageId = Read(Path.Combine(pages, "pages.json")).GetProperty("activePageName").GetString()!;
+        var metadata = Read(Path.Combine(pages, "pages.json"));
+        var order = metadata.GetProperty("pageOrder").EnumerateArray().Select(id => id.GetString()!).ToArray();
+        Assert.Equal(2, order.Length);
+        Assert.Equal(order[0], metadata.GetProperty("activePageName").GetString());
+        var matrix = ReadMatrix(report, pages, order[0]);
+        var groupMatrix = ReadMatrix(report, pages, order[1]);
+        using var presetStream = typeof(PeriodVerificationReportTests).Assembly.GetManifestResourceStream("PbiUtils.Tests.PeriodVerification.Expected");
+        Assert.NotNull(presetStream);
+        using var presets = JsonDocument.Parse(presetStream);
+        var ids = presets.RootElement.EnumerateArray().Select(row => row.GetProperty("id").GetString()!).ToArray();
+        AssertMeasureMatrix(matrix, model, ids);
+        AssertGroupMatrix(groupMatrix, model, ids);
+        var groupFile = Path.Combine(report, binding, "definition", "tables", "DWMQHY.tmdl");
+        Assert.Equal(DwmqhyCalculationGroup.CreateTmdl("日期", "日期").ReplaceLineEndings(), File.ReadAllText(groupFile).ReplaceLineEndings());
+    }
+
+    /// <summary>读取指定页的唯一矩阵, 同时验证品牌资源和单选核对日.</summary>
+    /// <param name="report">报表目录.</param>
+    /// <param name="pages">页面集合目录.</param>
+    /// <param name="pageId">页面元数据中的标识.</param>
+    /// <returns>含筛选和投影的矩阵容器, 缺少预期资源时断言失败.</returns>
+    private static JsonElement ReadMatrix(string report, string pages, string pageId)
+    {
         var page = Read(Path.Combine(pages, pageId, "page.json"));
+        Assert.Equal(pageId, page.GetProperty("name").GetString());
         Assert.Equal("ActualSize", page.GetProperty("displayOption").GetString());
 
         var filter = Assert.Single(page.GetProperty("filterConfig").GetProperty("filters").EnumerateArray());
@@ -80,23 +104,55 @@ public sealed class PeriodVerificationReportTests
 
         var visuals = Directory.GetFiles(Path.Combine(pages, pageId, "visuals"), "visual.json", SearchOption.AllDirectories)
             .Select(Read).ToArray();
-        var matrix = Assert.Single(visuals, item => item.GetProperty("visual").GetProperty("visualType").GetString() == "pivotTable");
+        AssertReportBrand(report, Assert.Single(visuals.Select(item => item.GetProperty("visual")),
+            item => item.GetProperty("visualType").GetString() == "image"));
+        return Assert.Single(visuals, item => item.GetProperty("visual").GetProperty("visualType").GetString() == "pivotTable");
+    }
+
+    /// <summary>检查计算组页的期间顺序、独立预设行和五列度量投影, 错绑时断言失败.</summary>
+    /// <param name="matrix">计算组矩阵容器.</param>
+    /// <param name="model">报表绑定的模型.</param>
+    /// <param name="ids">预设清单中的期间代码.</param>
+    private static void AssertGroupMatrix(JsonElement matrix, TOM.Model model, string[] ids)
+    {
+        var group = model.Tables["DWMQHY"].CalculationGroup;
+        Assert.NotEqual(model.Tables["核验"].CalculationGroup.Precedence, group.Precedence);
+        Assert.Equal(ids.Select(id => id.Replace(".%", "%", StringComparison.Ordinal)),
+            group.CalculationItems.OrderBy(item => item.Ordinal).Select(item => item.Name));
+        var table = model.Tables["计算组核验"];
+        Assert.Same(table.Columns["序号"], table.Columns["计算项"].SortByColumn);
+        var visual = matrix.GetProperty("visual");
+        var query = visual.GetProperty("query").GetProperty("queryState");
+        var row = Assert.Single(query.GetProperty("Rows").GetProperty("projections").EnumerateArray());
+        AssertField(row.GetProperty("field").GetProperty("Column"), table.Name, "计算项");
+        var values = query.GetProperty("Values").GetProperty("projections");
+        string[] names = ["实际值", "预设值", "判定", "开始日期", "结束日期"];
+        Assert.Equal(names.Length, values.GetArrayLength());
+        for (var index = 0; index < names.Length; index++)
+        {
+            var measure = table.Measures[names[index]];
+            AssertField(values[index].GetProperty("field").GetProperty("Measure"), table.Name, measure.Name);
+            Assert.Equal($"{table.Name}.{measure.Name}", values[index].GetProperty("queryRef").GetString());
+        }
+    }
+
+    /// <summary>检查原度量页的矩阵投影和生成公式, 绑定或正文变化时断言失败.</summary>
+    /// <param name="matrix">度量矩阵容器.</param>
+    /// <param name="model">报表绑定的模型.</param>
+    /// <param name="ids">预设清单中的期间代码.</param>
+    private static void AssertMeasureMatrix(JsonElement matrix, TOM.Model model, string[] ids)
+    {
+        var calculationItems = model.Tables["核验"].CalculationGroup.CalculationItems;
         var visual = matrix.GetProperty("visual");
         var matrixMeasureFilters = matrix.GetProperty("filterConfig").GetProperty("filters").EnumerateArray()
             .Select(item => item.GetProperty("field"))
             .Where(field => field.TryGetProperty("Measure", out _))
             .Select(field => field.GetProperty("Measure")).ToArray();
-        AssertReportBrand(report, Assert.Single(visuals.Select(item => item.GetProperty("visual")),
-            item => item.GetProperty("visualType").GetString() == "image"));
         var valueOptions = visual.GetProperty("objects").GetProperty("values")[0].GetProperty("properties");
         Assert.Equal("true", valueOptions.GetProperty("valuesOnRow").GetProperty("expr").GetProperty("Literal").GetProperty("Value").GetString());
         var query = visual.GetProperty("query").GetProperty("queryState");
         var column = Assert.Single(query.GetProperty("Columns").GetProperty("projections").EnumerateArray());
         AssertField(column.GetProperty("field").GetProperty("Column"), "核验", "核验列");
-        using var presetStream = typeof(PeriodVerificationReportTests).Assembly.GetManifestResourceStream("PbiUtils.Tests.PeriodVerification.Expected");
-        Assert.NotNull(presetStream);
-        using var presets = JsonDocument.Parse(presetStream);
-        var ids = presets.RootElement.EnumerateArray().Select(row => row.GetProperty("id").GetString()!).ToArray();
         var expected = ScaffoldTimeIntelligence.Generate("销售额", new("日期", "日期", "事实", ["销售额"], ids));
         var values = query.GetProperty("Values").GetProperty("projections");
         Assert.Equal(51, values.GetArrayLength());

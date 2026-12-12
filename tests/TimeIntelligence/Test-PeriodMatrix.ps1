@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 只读连接指定验证 PBIP 所在的真实 Desktop, 独立核对固定事实和 51 行矩阵.
+# Description : 只读连接指定验证 PBIP 所在的真实 Desktop, 核对固定事实和两页期间矩阵.
 
 <#
 .SYNOPSIS
@@ -12,7 +12,7 @@
 .PARAMETER ClientDirectory
 包含 Microsoft.AnalysisServices.AdomdClient.dll 的 pbi-utils 发布目录.
 .OUTPUTS
-每个期间的实际值、预设值及结果. 任一不一致均在输出明细后报告失败.
+两页每个期间的实际值、预设值、判定和日期范围. 任一不一致均在输出明细后报告失败.
 #>
 [CmdletBinding()]
 param(
@@ -35,21 +35,28 @@ $library = Join-Path $ClientDirectory 'Microsoft.AnalysisServices.AdomdClient.dl
 [void][Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $library).Path)
 $connection = [Microsoft.AnalysisServices.AdomdClient.AdomdConnection]::new("Data Source=localhost:$($ports[0]);Connect Timeout=10")
 
-# 对指定查询严格读取一行, 保留数值、文本和空值的原始类型, 错误由调用方报告.
-function Read-ModelRow([string]$Query) {
+# 逐行返回指定 DAX 查询的原始字段数组, 保留空值, 查询异常向上传播.
+function Read-ModelRows([string]$Query) {
     $command = $connection.CreateCommand()
     try {
         $command.CommandTimeout = 60
         $command.CommandText = $Query
         $reader = $command.ExecuteReader()
         try {
-            if (!$reader.Read()) { throw 'DAX 未返回预期行.' }
-            $values = [object[]]::new($reader.FieldCount)
-            [void]$reader.GetValues($values)
-            if ($reader.Read()) { throw 'DAX 返回多于一行.' }
-            return ,$values
+            while ($reader.Read()) {
+                $values = [object[]]::new($reader.FieldCount)
+                [void]$reader.GetValues($values)
+                ,$values
+            }
         } finally { $reader.Dispose() }
     } finally { $command.Dispose() }
+}
+
+# 读取单行 DAX 查询的字段数组, 行数不符时拒绝核验.
+function Read-ModelRow([string]$Query) {
+    $rows = @(Read-ModelRows $Query)
+    if ($rows.Count -ne 1) { throw "DAX 应返回一行, 实际返回 $($rows.Count) 行." }
+    return ,$rows[0]
 }
 
 # 只接受非空数值, 整数精确比较, 比率允许双精度浮点舍入.
@@ -83,7 +90,6 @@ EVALUATE ROW (
 
     $oracle = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'expected.json') | ConvertFrom-Json
     if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '独立预设必须覆盖 51 个不同的期间.' }
-    if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '预设清单应包含 51 个不同的期间.' }
     $fields = for ($i = 0; $i -lt $oracle.Count; $i++) {
         $period = $oracle[$i].id
         $unitMarker = if ($period.EndsWith('.%', [StringComparison]::Ordinal)) { '' } else { '.单位' }
@@ -91,11 +97,26 @@ EVALUATE ROW (
     }
     $matrixRow = 'ROW (' + ($fields -join ', ') + ')'
     $slices = @{}
-    foreach ($item in '', '实际值', '预设值', '判定') {
+    foreach ($item in '', '实际值', '预设值', '判定', '开始日期', '结束日期') {
         $filter = "'日期'[日期] = DATE ( 2026, 11, 27 )"
         if ($item) { $filter += ", '核验'[核验列] = `"$item`"" }
         $slices[$item] = Read-ModelRow "EVALUATE CALCULATETABLE ( $matrixRow, $filter )"
     }
+    $groupRows = @(Read-ModelRows @'
+EVALUATE
+SUMMARIZECOLUMNS (
+    '计算组核验'[序号],
+    '计算组核验'[计算项],
+    TREATAS ( { DATE ( 2026, 11, 27 ) }, '日期'[日期] ),
+    "Actual", [实际值],
+    "Preset", [预设值],
+    "Verdict", [判定],
+    "Start", [开始日期],
+    "End", [结束日期]
+)
+ORDER BY '计算组核验'[序号]
+'@)
+    if ($groupRows.Count -ne $oracle.Count) { throw "计算组矩阵行数异常: $($groupRows.Count)" }
     # 固定的预设为 696. 改查下一天(697)和日历之外的日期(空白), 验证两类差异都会显示失败.
     foreach ($otherDate in 'DATE ( 2026, 11, 28 )', 'DATE ( 2027, 1, 1 )') {
         $negative = Read-ModelRow @"
@@ -103,24 +124,49 @@ EVALUATE CALCULATETABLE (
     ROW (
         "Actual", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "实际值" ),
         "Preset", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "预设值" ),
-        "Verdict", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "判定" )
+        "Verdict", CALCULATE ( [销售额.00.AC.单位], '核验'[核验列] = "判定" ),
+        "GroupActual", [实际值],
+        "GroupPreset", [预设值],
+        "GroupVerdict", [判定]
     ),
+    '计算组核验'[计算项] = "AC",
     '日期'[日期] = $otherDate
 )
 "@
-        $isExpectedActual = if ($otherDate -eq 'DATE ( 2026, 11, 28 )') { $negative[0] -eq 697 } else { $null -eq $negative[0] -or $negative[0] -is [DBNull] }
-        if (!$isExpectedActual -or $negative[1] -ne 696 -or $negative[2] -cne '失败') { throw "矩阵未识别核对日期反例: $otherDate" }
+        foreach ($offset in 0, 3) {
+            $actual = $negative[$offset]
+            $isExpectedActual = if ($otherDate -eq 'DATE ( 2026, 11, 28 )') { $actual -eq 697 } else { $null -eq $actual -or $actual -is [DBNull] }
+            if (!$isExpectedActual -or $negative[$offset + 1] -ne 696 -or $negative[$offset + 2] -cne '失败') {
+                throw "矩阵未识别核对日期反例: $otherDate, 列偏移 $offset"
+            }
+        }
     }
     $failures = 0
     for ($i = 0; $i -lt $oracle.Count; $i++) {
         $entry = $oracle[$i]
         $expected = [double]$entry.numerator / $entry.denominator
-        $ok = $slices['判定'][$i] -ceq '通过'
-        foreach ($item in '', '实际值', '预设值') {
-            $ok = (Test-ExpectedNumber $slices[$item][$i] $expected $entry.id.EndsWith('%')) -and $ok
+        $isRate = $entry.id.EndsWith('%')
+        # 清单中单日和连续区间以日期起头, 其余算式不应显示单一日期范围.
+        $dates = [regex]::Matches($entry.basis, '\d{4}-\d{2}-\d{2}')
+        $start = if ($dates.Count) { $dates[0].Value } else { '' }
+        $end = if ($dates.Count) { $dates[-1].Value } else { '' }
+        $group = $groupRows[$i]
+        if ($group[0] -ne $i -or $group[1] -cne $entry.id.Replace('.%', '%')) { throw "计算项名称或排序异常: $($entry.id)" }
+        $rows = [ordered]@{
+            '度量值' = @($slices['实际值'][$i], $slices['预设值'][$i], $slices['判定'][$i], $slices['开始日期'][$i], $slices['结束日期'][$i])
+            'DWMQHY' = $group[2..6]
         }
-        if (!$ok) { $failures++ }
-        [pscustomobject]@{ Period = $entry.id; Actual = $slices['实际值'][$i]; Expected = $expected; Verdict = $slices['判定'][$i]; Pass = $ok }
+        foreach ($page in $rows.Keys) {
+            $row = $rows[$page]
+            $ok = (Test-ExpectedNumber $row[0] $expected $isRate) -and (Test-ExpectedNumber $row[1] $expected $isRate) -and
+                $row[2] -ceq '通过' -and [string]$row[3] -ceq $start -and [string]$row[4] -ceq $end
+            if ($page -eq '度量值') { $ok = $ok -and (Test-ExpectedNumber $slices[''][$i] $expected $isRate) }
+            if (!$ok) { $failures++ }
+            [pscustomobject]@{
+                Page = $page; Period = $entry.id; Actual = $row[0]; Preset = $row[1]; Expected = $expected
+                Verdict = $row[2]; Start = $row[3]; End = $row[4]; Pass = $ok
+            }
+        }
     }
-    if ($failures) { throw "$failures / 51 项与独立预设不一致." }
+    if ($failures) { throw "$failures / 102 项与独立预设不一致." }
 } finally { $connection.Dispose() }

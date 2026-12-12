@@ -301,8 +301,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/c01ace204f3e4dc88e11/visuals/d3a9b712655c44ba83d8/visual.json"
     },
     {
-      "sha256": "3c6ea33e58340ec71ffaf6412250df3ac4caf0592556cb5d8f0dda50c34020d7",
-      "bytes": 224,
+      "sha256": "afaeaa2d45f2b7337d6f5033fdf76ae9b30d1264eb0634d2c4cd2eb8b57a31e7",
+      "bytes": 253,
       "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/pages.json"
     },
     {
@@ -351,8 +351,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/database.tmdl"
     },
     {
-      "sha256": "96b40611cca4804213cf9dedbfe1da40e877a92480a027348a3466aba68d72cc",
-      "bytes": 208,
+      "sha256": "93c78ac4946c52184db3b359df24c8a0e1d3913ac76803f7cb99939b7996064b",
+      "bytes": 253,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/model.tmdl"
     },
     {
@@ -361,8 +361,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/relationships.tmdl"
     },
     {
-      "sha256": "bcf7cc0c2599201bed7215b7f84153d171ffb36cc62193a28f01b19b0f48a397",
-      "bytes": 50372,
+      "sha256": "9baa16dc5b6f2b894578c09ba7f140baf965214650fd35c76da5e3fe0f1b1382",
+      "bytes": 51391,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/事实.tmdl"
     },
     {
@@ -371,8 +371,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/日期.tmdl"
     },
     {
-      "sha256": "88e17ef2edd3bef6360d687d2dfa17f33676aabe347e8dc79fd9bf25a53b4d2c",
-      "bytes": 8210,
+      "sha256": "d436fba04e5814a4223b51a97d6ef41a6415f1900e04f424a87c2cc983519608",
+      "bytes": 10666,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/核验.tmdl"
     },
     {
@@ -381,8 +381,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition.pbism"
     },
     {
-      "sha256": "d8d0f6b467ed38fab263f4e4ab6507e64a398c740366320d8dd6706e1d539aa2",
-      "bytes": 1203,
+      "sha256": "f22bb7e43c24656f3784b1462d83c5f5a0fc18cfad2fe0552b269c42c265d23b",
+      "bytes": 1716,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/diagramLayout.json"
     },
     {
@@ -394,6 +394,36 @@
       "sha256": "3122312ec76734dcc02688f2899433dd41f95e01608654f20022c376caf1b241",
       "bytes": 99979,
       "path": "pbip/demo/demo.Report/StaticResources/SharedResources/BaseThemes/Fluent2-CY26SU11.json"
+    },
+    {
+      "sha256": "acee183328f1ae7da4d982f7d2ac1f82538e1181239692adbe7dbc980402ab78",
+      "bytes": 2615,
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/3ea86b69acc142412419/page.json"
+    },
+    {
+      "sha256": "beed4f23546408bb36a9e5b4d2d6dec8c67557ca9c37ed183bcf4674e5d71726",
+      "bytes": 3364,
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/3ea86b69acc142412419/visuals/3e254b32872167e1f70b/visual.json"
+    },
+    {
+      "sha256": "b91dba680c0c65d6513eef3169675aae34922b0176b6d18cd1d68278ee623f15",
+      "bytes": 13628,
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/3ea86b69acc142412419/visuals/57d1cae4ea58aee98276/visual.json"
+    },
+    {
+      "sha256": "56323c5f111d95592bd614ba3b9887cf9238c604eea31157af105c598ba4156c",
+      "bytes": 2548,
+      "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/3ea86b69acc142412419/visuals/7bdaa7eece05a8369a94/visual.json"
+    },
+    {
+      "sha256": "462a3cb29a56fc67b794b801bac1ad09bef52e260f025cc3c95ed0c3aeb44929",
+      "bytes": 104715,
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/DWMQHY.tmdl"
+    },
+    {
+      "sha256": "b5ee1e5c8db9978debfd1d4401b11a21e2268838078db567d3db6377fefe3422",
+      "bytes": 5571,
+      "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/计算组核验.tmdl"
     }
   ],
   "upstream": "https://github.com/jiaopengzi/Power-BI-custom-sample-data",

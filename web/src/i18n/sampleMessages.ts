@@ -22,7 +22,7 @@ export const sampleText = {
         generate: "生成示例数据",
         verificationTitle: "时间智能验证示例",
         verificationHint:
-            "在所选目录的 TimeIntelligence 子目录生成独立 PBIP。打开报表后，可在同一矩阵中对照 51 项时间智能度量的实际值、预期值和验证结果。示例使用 2025–2026 年数据，参考日期固定为 2026-11-27。",
+            "在所选目录的 TimeIntelligence 子目录生成独立 PBIP。两页报表分别验证时间智能度量值和 DWMQHY 计算组，均可查看 51 个期间的实际值、预设值、判定和起止日期。示例使用 2025–2026 年数据，核对日为 2026-11-27。",
         verificationGenerate: "生成验证示例",
         verificationGenerating: "正在生成时间智能验证示例…",
         verificationCreated: "时间智能验证示例已生成",
@@ -83,7 +83,7 @@ export const sampleText = {
         generate: "Generate Sample Data",
         verificationTitle: "Time intelligence verification example",
         verificationHint:
-            "Create a standalone PBIP in the TimeIntelligence subfolder. Open the report to compare actual values, expected values, and verdicts for all 51 time intelligence measures in one matrix. The example uses 2025–2026 data and a fixed reference date of November 27, 2026.",
+            "Create a standalone PBIP in the TimeIntelligence subfolder. Separate pages verify time intelligence measures and the DWMQHY calculation group. Both show actual and expected values, verdicts, and start and end dates for 51 periods. The example uses 2025–2026 data with a reference date of November 27, 2026.",
         verificationGenerate: "Generate verification example",
         verificationGenerating: "Generating the time intelligence verification example…",
         verificationCreated: "Time intelligence verification example created",

@@ -9,4 +9,6 @@ annotation PBI_ProTooling = ["DevMode"]
 ref table 日期
 ref table 事实
 ref table 核验
+ref table DWMQHY
+ref table 计算组核验
 

@@ -133,6 +133,70 @@ table 核验
 				RETURN
 				    Result
 
+		/// 仅核对单日或连续期间，差值和比率没有唯一的起止日期。
+		calculationItem 开始日期 =
+				VAR Result =
+				    IF (
+				        ISSELECTEDMEASURE (
+				            [销售额.00.AC.单位],
+				            [销售额.01.PD.单位],
+				            [销售额.04.PY.单位],
+				            [销售额.07.PW.单位],
+				            [销售额.10.WTD.单位],
+				            [销售额.11.PWTD.单位],
+				            [销售额.14.PYWTD.单位],
+				            [销售额.17.PM.单位],
+				            [销售额.20.MTD.单位],
+				            [销售额.21.PMTD.单位],
+				            [销售额.24.PYMTD.单位],
+				            [销售额.27.PQ.单位],
+				            [销售额.30.QTD.单位],
+				            [销售额.31.PQTD.单位],
+				            [销售额.34.PYQTD.单位],
+				            [销售额.37.PH.单位],
+				            [销售额.40.HTD.单位],
+				            [销售额.41.PHTD.单位],
+				            [销售额.44.PYHTD.单位],
+				            [销售额.47.YTD.单位],
+				            [销售额.48.PYTD.单位]
+				        ),
+				        FORMAT ( SELECTEDMEASURE (), "yyyy-MM-dd" )
+				    )
+				RETURN
+				    Result
+
+		/// 仅核对单日或连续期间，差值和比率没有唯一的起止日期。
+		calculationItem 结束日期 =
+				VAR Result =
+				    IF (
+				        ISSELECTEDMEASURE (
+				            [销售额.00.AC.单位],
+				            [销售额.01.PD.单位],
+				            [销售额.04.PY.单位],
+				            [销售额.07.PW.单位],
+				            [销售额.10.WTD.单位],
+				            [销售额.11.PWTD.单位],
+				            [销售额.14.PYWTD.单位],
+				            [销售额.17.PM.单位],
+				            [销售额.20.MTD.单位],
+				            [销售额.21.PMTD.单位],
+				            [销售额.24.PYMTD.单位],
+				            [销售额.27.PQ.单位],
+				            [销售额.30.QTD.单位],
+				            [销售额.31.PQTD.单位],
+				            [销售额.34.PYQTD.单位],
+				            [销售额.37.PH.单位],
+				            [销售额.40.HTD.单位],
+				            [销售额.41.PHTD.单位],
+				            [销售额.44.PYHTD.单位],
+				            [销售额.47.YTD.单位],
+				            [销售额.48.PYTD.单位]
+				        ),
+				        FORMAT ( SELECTEDMEASURE (), "yyyy-MM-dd" )
+				    )
+				RETURN
+				    Result
+
 	column Ordinal
 		dataType: int64
 		isHidden
