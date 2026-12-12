@@ -222,11 +222,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR Result =
-			    IF (
-			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-			        BLANK (),
-			        CALCULATE ( [销售额], ComparisonDates )
-			    )
+			    IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( [销售额], ComparisonDates ) )
 			RETURN
 			    Result
 		formatString: #,0.00
@@ -254,11 +250,7 @@ table 事实
 			VAR WeekToDateValue =
 			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousWeekToDateValue =
-			    IF (
-			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-			        BLANK (),
-			        CALCULATE ( [销售额], ComparisonDates )
-			    )
+			    IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( [销售额], ComparisonDates ) )
 			VAR Result = WeekToDateValue - PreviousWeekToDateValue
 			RETURN
 			    Result
@@ -287,11 +279,7 @@ table 事实
 			VAR WeekToDateValue =
 			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousWeekToDateValue =
-			    IF (
-			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-			        BLANK (),
-			        CALCULATE ( [销售额], ComparisonDates )
-			    )
+			    IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( [销售额], ComparisonDates ) )
 			VAR Result =
 			    DIVIDE (
 			        WeekToDateValue - PreviousWeekToDateValue,

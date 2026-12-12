@@ -83,7 +83,14 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
         Assert.All(items.Skip(1), item => Assert.Contains("\".单位\"", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
         // 切换显示单位不能缩放参与其他计算组运算的数值.
         Assert.All(items, item => Assert.Equal("SELECTEDMEASURE ()", item.Expression.Trim()));
-        Assert.All(items.Skip(1), item => Assert.Contains("SELECTEDMEASUREFORMATSTRING", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
+        // 现有百分比格式必须先于名称补缺生效, 包括精度以及正负数分段.
+        Assert.All(items.Skip(1), item =>
+        {
+            var format = item.FormatStringDefinition.Expression;
+            var existing = format.IndexOf("""CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" )""", StringComparison.Ordinal);
+            var fallback = format.IndexOf("HasPercent, \"0.0%\"", StringComparison.Ordinal);
+            Assert.True(existing >= 0 && existing < fallback, format);
+        });
         Assert.All(items.Skip(1), item => Assert.Contains("SELECTEDMEASURENAME", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
         Assert.DoesNotContain("Unit", database.Model.Annotations["PBI_QueryOrder"].Value, StringComparison.Ordinal);
         Assert.Equal(["PbiUtilsProjectRoot", "TypeDetails"], database.Model.Expressions.Select(expression => expression.Name).Order(StringComparer.Ordinal));

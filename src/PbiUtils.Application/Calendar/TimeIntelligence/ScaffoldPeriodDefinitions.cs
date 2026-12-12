@@ -13,7 +13,7 @@ internal static class ScaffoldPeriodDefinitions
     internal sealed record Definition(int Ordinal, ScaffoldPeriodTemplate Template, string Expression);
 
     // DATESBETWEEN 的两个空端点会覆盖整张日历. 本期累计和比较项都要先确认存在截止日,
-    // 不能要求起点也存在, 否则会丢失日历首周的有效日期.
+    // WTD 和 PWTD 允许周一早于日历首日, 由 DATESBETWEEN 从实际首日累计.
     internal static readonly Definition[] All =
     [
         new(0, new("AC", "Day", "AC", "AC：当前选择日期对应的值。"),
@@ -177,11 +177,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR Result =
-                IF (
-                    ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-                    BLANK (),
-                    CALCULATE ( {{MEASURE}}, ComparisonDates )
-                )
+                IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( {{MEASURE}}, ComparisonDates ) )
             RETURN
                 Result
             """),
@@ -205,11 +201,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR WeekToDateValue =
                 IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousWeekToDateValue =
-                IF (
-                    ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-                    BLANK (),
-                    CALCULATE ( {{MEASURE}}, ComparisonDates )
-                )
+                IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( {{MEASURE}}, ComparisonDates ) )
             VAR Result = WeekToDateValue - PreviousWeekToDateValue
             RETURN
                 Result
@@ -234,11 +226,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR WeekToDateValue =
                 IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousWeekToDateValue =
-                IF (
-                    ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-                    BLANK (),
-                    CALCULATE ( {{MEASURE}}, ComparisonDates )
-                )
+                IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( {{MEASURE}}, ComparisonDates ) )
             VAR Result =
                 DIVIDE (
                     WeekToDateValue - PreviousWeekToDateValue,

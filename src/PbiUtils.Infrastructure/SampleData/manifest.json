@@ -181,7 +181,7 @@
       "path": "pbip/demo/demo.SemanticModel/definition/tables/Calendar.tmdl"
     },
     {
-      "sha256": "a1592503ce15b69adc62a5e41540378eda5fe94ae08f9e7964580397565548c2",
+      "sha256": "bbd8ab3a07a4017b2419c82ca9160d308e349580ccf11072ca7f7aef241a6b6e",
       "bytes": 3211,
       "path": "pbip/demo/demo.SemanticModel/definition/tables/Unit.tmdl"
     },
@@ -361,8 +361,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/relationships.tmdl"
     },
     {
-      "sha256": "6d65180ece13c170fe8ad6da17d4fab643b5007d2fc753d3a3d8fd94b14f1aa2",
-      "bytes": 52311,
+      "sha256": "e6185785dd3036149d6b59b74cb64d3481b2c08d3f7125b359e3416050971b7c",
+      "bytes": 52062,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/事实.tmdl"
     },
     {
@@ -416,8 +416,8 @@
       "path": "pbip/TimeIntelligence/TimeIntelligence.Report/definition/pages/3ea86b69acc142412419/visuals/7bdaa7eece05a8369a94/visual.json"
     },
     {
-      "sha256": "4452a347ffb76d65d86737e327024c6c0667906845af8bdc0831c220219abd32",
-      "bytes": 107212,
+      "sha256": "c458d08ed92e12558dde2c2bc97b29e82e7b47c72efec3b35b2e5a1764945b51",
+      "bytes": 107032,
       "path": "pbip/TimeIntelligence/TimeIntelligence.SemanticModel/definition/tables/DWMQHY.tmdl"
     },
     {

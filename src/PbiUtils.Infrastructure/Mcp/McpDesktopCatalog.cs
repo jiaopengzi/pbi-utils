@@ -149,7 +149,7 @@ public static class McpDesktopCatalog
         sampleDirectorySchema["required"]!.AsArray().Add("path");
         sampleDirectorySchema["properties"]!["path"] = System.Text.Json.Nodes.JsonNode.Parse(directorySchema.GetProperty("properties").GetProperty("path").GetRawText());
         Add("sample.chooseDirectory", "Bind an explicit local output path to this client. Omit purpose for retail samples or set purpose=timeIntelligence for the independent verification project.", JsonSerializer.SerializeToElement(sampleDirectorySchema));
-        Add("sample.generate", "Generate or append the existing sample dataset; the explicit mode selects overwrite and atomic publication is preserved.");
+        Add("sample.generate", "Generate or append the sample dataset. Incremental dates must overlap store operations and exclude existing coverage. Explicit mode and atomic publication apply.");
         Add("sample.verifyTimeIntelligence", "First bind a path with sample.chooseDirectory using purpose=timeIntelligence in this client. Create the independent verification PBIP in its TimeIntelligence child. Fails if the child exists. Returns projectPath.");
         Add("sample.clear", "Clear only the application-owned sample outputs using the explicit clear operation and verified output ownership.");
         Add("sample.openDirectory", "Open this client's retail directory by default. Set purpose=timeIntelligence to open its separately selected verification output directory.");

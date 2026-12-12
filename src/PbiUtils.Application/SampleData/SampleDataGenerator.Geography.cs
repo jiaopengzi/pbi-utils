@@ -212,7 +212,7 @@ public sealed partial class SampleDataGenerator
     private Dictionary<long, int[]> GroupStoresByProvince() => Enumerable.Range(0, _stores.Count)
         .GroupBy(i => _cityToProvince.GetValueOrDefault(_stores[i].CityId, -1)).ToDictionary(g => g.Key, g => g.ToArray());
 
-    /// <summary>按省分层分配开店日; 单店中段, 两店抗互补, 多店均匀分层.</summary>
+    /// <summary>为全量门店按省分层分配开关店日, 至少保留一家持续营业. 单店中段, 两店抗互补, 多店均匀分层.</summary>
     private void AssignStratifiedDates()
     {
         var span = Math.Max(_windowDays - 28, 1);
@@ -229,6 +229,9 @@ public sealed partial class SampleDataGenerator
                 if (closeCandidate <= _end) store.CloseDate = closeCandidate;
             }
         }
+        // 仅在全体都会关店时延续最后一家门店, 同日按生成顺序选取, 不再抽样.
+        if (_stores.All(store => store.CloseDate.HasValue))
+            _stores.MaxBy(store => store.CloseDate)!.CloseDate = null;
     }
 
     /// <summary>同省客流在 [0.75, 1.25] 铺开, 均值恒为 1, 单店恒为 1.</summary>

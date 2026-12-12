@@ -101,10 +101,9 @@ public sealed partial class SampleDataTests
         Assert.Equal(0, storage.AppendCount);
 
         var earlier = append with { StartDate = "2021-01-01", EndDate = "2021-04-01" };
-        var empty = new SampleDataGenerator(earlier, dataset).AppendIncremental(storage);
-        Assert.Equal(0, empty.Inventory);
-        Assert.Equal(0, empty.Orders);
-        Assert.Equal(0, empty.OrderItem);
+        var inactive = Assert.Throws<AppException>(() => new SampleDataGenerator(earlier, dataset).AppendIncremental(storage));
+        Assert.Equal("SAMPLE_NO_ACTIVE_STORE", inactive.Code);
+        Assert.Equal(0, storage.AppendCount);
     }
 
     /// <summary>业务订单号与主表自动编号独立续编, 前者耗尽时应准确指出订单编号列并保留全部文件.</summary>

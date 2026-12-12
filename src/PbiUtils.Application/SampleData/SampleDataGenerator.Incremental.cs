@@ -20,7 +20,7 @@ public sealed partial class SampleDataGenerator
     /// <param name="cancellationToken">取消读取或生成; 不将部分 staging 宣布为成功.</param>
     /// <returns>既有维度数和本次新增事实行数.</returns>
     /// <exception cref="SampleDateConflictException">增量日期与已覆盖的下单、入库或目标区间重叠.</exception>
-    /// <exception cref="AppException">历史记录无效或同一事实表内自动编号重复, 不发布本次追加.</exception>
+    /// <exception cref="AppException">历史记录无效、事实表内自动编号重复或没有营业期相交的门店, 不发布本次追加.</exception>
     public SampleGenerationResult AppendIncremental(ISampleTableStorage storage, bool verifyReportGeography = false, CancellationToken cancellationToken = default)
     {
         Begin(cancellationToken);
@@ -46,6 +46,11 @@ public sealed partial class SampleDataGenerator
         if (hasTargets) (coveredFrom, coveredThrough) = ReadTargetWindow(storage, stores, coveredFrom, coveredThrough);
         if (coveredFrom is { } first && coveredThrough is { } latest && _start <= latest && _end >= first)
             throw new SampleDateConflictException(first, latest, _options.Locale);
+        // 只按营业闭区间判断. 营业期内随机零订单仍可正常结算和更新目标.
+        if (!_stores.Select(OrderWindow).Any(window => window.From <= window.To))
+            throw new AppException("SAMPLE_NO_ACTIVE_STORE", _options.Locale == "en-us"
+                ? $"No store is open between {D(_start)} and {D(_end)}. Check the opening and closing dates in {SampleTables.FileStore} or generate a new sample."
+                : $"{D(_start)} 至 {D(_end)} 没有营业中的门店, 请检查 {SampleTables.FileStore} 的开店和关店日期, 或重新生成示例.", 3);
         var observedThrough = coveredThrough is { } covered && covered > _end ? covered : _end;
         CheckAppendCapacity(storage, verifyReportGeography, number);
         GenerateOrders(storage, true, number);
@@ -54,7 +59,7 @@ public sealed partial class SampleDataGenerator
         return Result();
     }
 
-    /// <summary>读取历史维度, 校验业务编号唯一、门店自动编号有效及商品金额. 带报表时按实际地区链核验门店, 返回事实索引.</summary>
+    /// <summary>读取历史维度, 校验业务编号、门店自动编号、商品金额及客户生日和注册日. 带报表时核验地区链, 返回事实索引, 无效行按字段报错.</summary>
     private (Dictionary<string, (Store Store, int Line)> Stores, Dictionary<string, (DateOnly Date, int Line)> Registrations, Dictionary<string, int> ProductLines)
         LoadExistingDimensions(ISampleTableStorage storage, bool verifyReportGeography)
     {
@@ -106,10 +111,14 @@ public sealed partial class SampleDataGenerator
         foreach (var (r, line) in ReadRows(storage, SampleTables.FileCustomer))
         {
             const string file = SampleTables.FileCustomer;
+            var birth = ReadDate(r, 3, file, line);
             var registration = ReadDate(r, 5, file, line);
+            if (birth > registration)
+                throw InvalidField(file, line, 5, $"注册日期 {D(registration)} 不能早于客户生日 {D(birth)}",
+                    $"Registration date {D(registration)} cannot precede the customer's birth date {D(birth)}");
             if (string.IsNullOrWhiteSpace(r[1])) throw InvalidField(file, line, 1, "客户编号为空", "The customer code is empty");
             if (!registrations.TryAdd(r[1], (registration, line))) throw DuplicateCode(file, line, registrations[r[1]].Line);
-            _customers.Add(new(ParseInt(r[0]), r[1], r[2], ReadDate(r, 3, file, line), r[4], registration, r[6], r[7]));
+            _customers.Add(new(ParseInt(r[0]), r[1], r[2], birth, r[4], registration, r[6], r[7]));
         }
         if (_products.Count == 0) throw new AppException("SAMPLE_NO_BASE_DATA", "现有产品表为空, 请先全量生成.", 3);
         return (stores, registrations, productLines);

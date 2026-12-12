@@ -462,8 +462,7 @@ table DWMQHY
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR Result =
 				            IF (
-				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-				                BLANK (),
+				                NOT ISBLANK ( ComparisonEndDate ),
 				                CALCULATE (
 				                    IF (
 				                        HasPeriodMarker,
@@ -521,8 +520,7 @@ table DWMQHY
 				            )
 				        VAR PreviousWeekToDateValue =
 				            IF (
-				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-				                BLANK (),
+				                NOT ISBLANK ( ComparisonEndDate ),
 				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
 				            )
 				        VAR Result = WeekToDateValue - PreviousWeekToDateValue
@@ -574,8 +572,7 @@ table DWMQHY
 				            )
 				        VAR PreviousWeekToDateValue =
 				            IF (
-				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
-				                BLANK (),
+				                NOT ISBLANK ( ComparisonEndDate ),
 				                CALCULATE ( SELECTEDMEASURE (), ComparisonDates )
 				            )
 				        VAR Result =

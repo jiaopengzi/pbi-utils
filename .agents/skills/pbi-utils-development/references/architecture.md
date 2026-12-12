@@ -40,7 +40,7 @@
 | 基础诊断 | `src/PbiUtils.Application/Diagnostics/DoctorService.cs` | CLI、桥接及设置页“运行环境” |
 | 模型连接与摘要 | `src/PbiUtils.Application/Connections/ModelConnectionService.cs`, `src/PbiUtils.Application/Connections/PowerBiServiceConnection.cs` | `src/PbiUtils.Windows/`, `src/PbiUtils.Infrastructure/Connections/PowerBiService/PowerBiCloudPolicy.cs` |
 | 模型编辑与保存 | `src/PbiUtils.Application/Models/Editing/ModelEditService.cs`, `src/PbiUtils.Application/Models/Editing/ToolWriteAuthorization.cs` | `src/PbiUtils.Windows/Models/Connected/DesktopModelEditing.cs`, `src/PbiUtils.Windows/Desktop/Files/DesktopFileSync.cs` |
-| 新建 | `src/PbiUtils.Application/Scaffolding/`, 辅助表原文位于其 `Templates/` | `src/PbiUtils.Infrastructure/Scaffolding/`, `web/src/features/scaffold/` |
+| 新建 | `src/PbiUtils.Application/Scaffolding/ScaffoldTemplateQueries.cs` 汇集辅助表. 固定 M 查询来自 `Scaffolding/Templates/templateQueries.json`, Unit 来自[示例 TMDL](../../../../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo/demo.SemanticModel/definition/tables/Unit.tmdl), DWMQHY 由[期间定义生成](../../../../src/PbiUtils.Application/Calendar/TimeIntelligence/DwmqhyCalculationGroup.cs) | `src/PbiUtils.Infrastructure/Scaffolding/`, `web/src/features/scaffold/` |
 | 持续模型配置 | `src/PbiUtils.Application/Models/Configuration/` | `src/PbiUtils.Infrastructure/Models/Configuration/`, `web/src/features/configuration/` |
 | 模板度量 | `src/PbiUtils.Application/TemplateMeasures/` 维护模板数据、DAX 生成和既有表达式识别 | `src/PbiUtils.Infrastructure/TemplateMeasures/` 将选定结果应用于模型和配置文件 |
 | 表数据查询 | `src/PbiUtils.Application/Models/Export/ModelTableExportQuery.cs` 构造导出查询, `Code/Dax/DaxIdentifiers.cs` 处理 DAX 标识符转义 | `ModelTableExportService` 管理导出、进度和文件发布, Windows 适配执行模型查询 |

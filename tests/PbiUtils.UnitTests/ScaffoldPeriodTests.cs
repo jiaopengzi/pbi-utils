@@ -179,6 +179,9 @@ public sealed class ScaffoldPeriodTests
     /// <summary>闰日/月末、季度与半年边界保留参考中的截断及整期对齐定义.</summary>
     [Theory]
     [InlineData("WTD", "WEEKDAY ( SelectedEndDate, 3 )")]
+    [InlineData("PWTD", "IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( [销售], ComparisonDates ) )")]
+    [InlineData("ΔPWTD", "IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( [销售], ComparisonDates ) )")]
+    [InlineData("ΔPWTD.%", "IF ( NOT ISBLANK ( ComparisonEndDate ), CALCULATE ( [销售], ComparisonDates ) )")]
     [InlineData("PMTD", "ENDOFMONTH")]
     [InlineData("PQTD", "ENDOFQUARTER")]
     [InlineData("PHTD", "MOD ( MONTH ( SelectedEndDate ), 6 ) = 0")]

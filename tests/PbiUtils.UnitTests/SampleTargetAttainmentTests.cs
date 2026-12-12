@@ -48,7 +48,9 @@ public sealed class SampleTargetAttainmentTests
             Assert.Equal("2026-01-01", row[5]);
             Assert.Equal("2026-01-01", row[6]);
         });
-        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
+        storage.Tables[SampleTables.FileStore][0][4] = "2025-01-01";
+        var added = new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
+        Assert.True(added.Orders > 0);
         var after = storage.Read(SampleTables.FileSaleTarget).Where(row => Date(row[3]).Year == 2026).ToArray();
         Assert.Equal(january.Select(row => row[1..]), after.Select(row => row[1..]));
     }
@@ -68,12 +70,13 @@ public sealed class SampleTargetAttainmentTests
         foreach (var row in storage.Tables[SampleTables.FileProvince].Where(row => row[1] == region[1])) row[1] = "6000000000";
         region[1] = "6000000000";
 
-        // 在开店前追加空区间, 保持销售不变, 只观察地区映射对历史目标的影响.
-        var append = Options with { StartDate = "2024-01-01", EndDate = "2024-06-30" };
+        // 从下一月开始追加, 保持历史月份销售不变, 只比较原有店月的目标.
+        var append = Options with { StartDate = "2026-10-01", EndDate = "2026-12-31" };
         new SampleDataGenerator(append, Dataset).AppendIncremental(storage, true);
-        string[] updated = [.. storage.Read(SampleTables.FileSaleTarget).Select(row => row[4])];
+        string[] updated = [.. storage.Read(SampleTables.FileSaleTarget).Where(row => Date(row[3]) < Date(append.StartDate)).Select(row => row[4])];
+        Assert.Equal(previous.Length, updated.Length);
         Assert.NotEqual(previous, updated);
-        AssertAttainment(storage, Date(Options.EndDate));
+        AssertAttainment(storage, Date(append.EndDate));
     }
 
     /// <summary>一分销售额也能获得正目标并满足整体区间, 零成交门店保留零目标.</summary>
@@ -96,9 +99,10 @@ public sealed class SampleTargetAttainmentTests
         item[4] = "0.10";
         item[5] = "1";
         item[6] = "0.01";
-        // 在最早开店日前追加空窗口, 触发生产增量逻辑从当前 T04/T05 重算历史目标.
-        new SampleDataGenerator(Options with { StartDate = "2025-01-01", EndDate = "2025-03-31" }, Dataset).AppendIncremental(storage);
-        var target = Assert.Single(storage.Read(SampleTables.FileSaleTarget), row => Amount(row[4]) > 0);
+        // 跨月追加以触发历史重算, 排除新月份的销售.
+        var append = Options with { StartDate = "2026-09-01", EndDate = "2026-11-30" };
+        new SampleDataGenerator(append, Dataset).AppendIncremental(storage);
+        var target = Assert.Single(storage.Read(SampleTables.FileSaleTarget), row => Date(row[3]) < Date(append.StartDate) && Amount(row[4]) > 0);
         Assert.Equal(order[2], target[1]);
         Assert.Equal(order[3][..7], target[3][..7]);
         Assert.Equal(0.01m, Amount(target[4]));

@@ -200,7 +200,7 @@ public sealed partial class SampleDataGenerator
         }
     }
 
-    /// <summary>客户数量按未关店门店营业天数生成; 年龄, 性别, 行业与职业沿用上游分布.</summary>
+    /// <summary>按在营门店营业天数生成客户, 年龄以注册日为准. 保持随机抽样顺序, 取消时停止生成.</summary>
     private void GenerateCustomers()
     {
         var halfWindow = _windowDays / 2.0;
@@ -215,8 +215,10 @@ public sealed partial class SampleDataGenerator
                 id++;
                 var sj = _random.NextDouble();
                 var age = AgeDistribution[id % 12];
-                var birth = _end.AddDays(-(7500 + RoundInt((age + _random.NextDouble()) * 7000)));
+                var ageDays = 7500 + RoundInt((age + _random.NextDouble()) * 7000);
                 var registration = _start.AddDays(RoundInt((age + _random.NextDouble()) * halfWindow));
+                // 公历起点附近无法表示完整年龄, 生日最早取 DateOnly 的下界.
+                var birth = DateOnly.FromDayNumber(Math.Max(0, registration.DayNumber - ageDays));
                 _customers.Add(new(id, "CC_" + Pad(id, 7), RandomName(0.8, sj), birth, sj >= 0.8 ? "女" : "男", registration,
                     Industries[RoundInt(_random.NextDouble() * IndustryDistribution[i % 7] * 6)], Professions[RoundInt(_random.NextDouble() * ProfessionDistribution[i % 7] * 6)]));
             }

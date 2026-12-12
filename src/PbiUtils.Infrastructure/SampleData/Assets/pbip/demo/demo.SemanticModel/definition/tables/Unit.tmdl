@@ -19,9 +19,9 @@ table Unit
 					VAR Result =
 					    SWITCH (
 					        TRUE (),
+					        CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" ), SELECTEDMEASUREFORMATSTRING (),
 					        HasPercent, "0.0%",
 					        NOT HasUnit || NOT ISNUMBER ( SelectedMeasure ), SELECTEDMEASUREFORMATSTRING (),
-					        CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" ), SELECTEDMEASUREFORMATSTRING (),
 					        ABS ( SelectedMeasure ) >= 1E4,
 					            UNICHAR ( 34 ) & FORMAT ( ABS ( SelectedMeasure ) / 1E4, "#,0.0" ) & "万"
 					                & UNICHAR ( 34 ),
@@ -44,9 +44,9 @@ table Unit
 					VAR Result =
 					    SWITCH (
 					        TRUE (),
+					        CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" ), SELECTEDMEASUREFORMATSTRING (),
 					        HasPercent, "0.0%",
 					        NOT HasUnit || NOT ISNUMBER ( SelectedMeasure ), SELECTEDMEASUREFORMATSTRING (),
-					        CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" ), SELECTEDMEASUREFORMATSTRING (),
 					        ABS ( SelectedMeasure ) >= 1E8,
 					            UNICHAR ( 34 ) & FORMAT ( ABS ( SelectedMeasure ) / 1E8, "#,0.00" ) & "亿"
 					                & UNICHAR ( 34 ),
@@ -72,9 +72,9 @@ table Unit
 					VAR Result =
 					    SWITCH (
 					        TRUE (),
+					        CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" ), SELECTEDMEASUREFORMATSTRING (),
 					        HasPercent, "0.0%",
 					        NOT HasUnit || NOT ISNUMBER ( SelectedMeasure ), SELECTEDMEASUREFORMATSTRING (),
-					        CONTAINSSTRING ( SELECTEDMEASUREFORMATSTRING (), "%" ), SELECTEDMEASUREFORMATSTRING (),
 					        ABS ( SelectedMeasure ) >= 1E9, "#,0,,,.00B",
 					        ABS ( SelectedMeasure ) >= 1E6, "#,0,,.0M",
 					        ABS ( SelectedMeasure ) >= 1E3, "#,0,.0K",

@@ -97,7 +97,7 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => { RequirePath(input.Output); return await sample.GenerateAsync(input.Output, input.Options, input.Overwrite, beginCommit: CommitLocalWrite, cancellationToken: token); });
         Register<OutputInput>("sample_verify_time_intelligence", "Create an independent time intelligence verification PBIP under output/TimeIntelligence. Existing files or directories at that name are preserved. Returns projectPath. Requires --allow-write.", true,
             async (input, token) => { RequirePath(input.Output); return await sample.VerifyTimeIntelligenceAsync(input.Output, CommitLocalWrite, token); });
-        Register<SampleAppendInput>("sample_append", "Append a window that does not overlap existing sample coverage. To continue forward, start after sample_inspect.coveredThrough. Requires --allow-write.", true,
+        Register<SampleAppendInput>("sample_append", "Append a non-overlapping window with at least one open store. Customer registration must not precede birth. To continue forward, start after sample_inspect.coveredThrough. Requires --allow-write.", true,
             async (input, token) => { RequirePath(input.Output); return await sample.IncrementAsync(input.Output, input.Options, beginCommit: CommitLocalWrite, cancellationToken: token); });
         Register<SampleClearInput>("sample_clear", "Delete the fixed eleven generated CSV files and the whole pbip child directory from the selected sample output. Retains the root and unrelated files. Requires --allow-write and confirm=true.", true,
             async (input, token) => { RequireConfirmation(input.Confirm); RequirePath(input.Output); return await sample.ClearAsync(input.Output, CommitLocalWrite, token); });

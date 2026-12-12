@@ -187,7 +187,31 @@ public sealed class SampleDataAlgorithmTests
         }
     }
 
-    /// <summary>增量支持前置或后置窗口, 端点包含, 已关店跳过.</summary>
+    /// <summary>长区间原种子分别触发出生前交易和全体关店. 核对全量日期顺序以及后续实际可追加.</summary>
+    [Theory]
+    [InlineData(16, 91216, 2030)]
+    [InlineData(5, 91212, 2026)]
+    [InlineData(1, 91212, 2050)]
+    public void LongSamplesKeepCustomersAndOpenStores(int stores, int seed, int endYear)
+    {
+        var options = new SampleDataOptions("zh-cn", 3, stores, 90, "2001-01-01", $"{endYear}-12-31", seed);
+        var storage = new SampleTestStorage();
+        new SampleDataGenerator(options, Dataset).GenerateAll(storage);
+        var active = storage.Tables[SampleTables.FileStore].Where(row => row[9].Length == 0).Select(row => row[1]).ToHashSet();
+        Assert.NotEmpty(active);
+        var customers = storage.Tables[SampleTables.FileCustomer].ToDictionary(row => row[1]);
+        Assert.NotEmpty(customers);
+        Assert.All(customers.Values, row => Assert.True(Date(row[3]) <= Date(row[5])));
+        var orders = storage.Tables[SampleTables.FileOrder];
+        var before = orders.Count;
+        var next = options with { StartDate = $"{endYear + 1}-01-01", EndDate = $"{endYear + 1}-12-31" };
+        new SampleDataGenerator(next, Dataset).AppendIncremental(storage);
+        Assert.Contains(orders.Skip(before), row => active.Contains(row[2]));
+        foreach (var row in orders.Where(row => row[5].Length != 0))
+            Assert.True(Date(customers[row[5]][5]) < Date(row[3]));
+    }
+
+    /// <summary>增量支持前置或后置窗口, 端点包含, 全部已关时不打开写入器.</summary>
     [Fact]
     public void IncrementalWindowIncludesEndAndClosedStoreIntersection()
     {
@@ -214,8 +238,11 @@ public sealed class SampleDataAlgorithmTests
         var targetDates = storage.Tables[SampleTables.FileSaleTarget].Select(row => Date(row[3])).ToArray();
         Assert.Equal(new DateOnly(2024, 1, 1), targetDates.Min());
         Assert.Equal(new DateOnly(2025, 7, 1), targetDates.Max());
-        var zero = new SampleDataGenerator(options with { StartDate = "2025-09-01", EndDate = "2025-11-15" }, Dataset).AppendIncremental(storage);
-        Assert.Equal(0, zero.Orders);
+        var writes = storage.AppendCount;
+        var closed = options with { StartDate = "2025-09-01", EndDate = "2025-11-15" };
+        var error = Assert.Throws<AppException>(() => new SampleDataGenerator(closed, Dataset).AppendIncremental(storage));
+        Assert.Equal("SAMPLE_NO_ACTIVE_STORE", error.Code);
+        Assert.Equal(writes, storage.AppendCount);
         var prior = new SampleDataGenerator(options with { StartDate = "2024-01-01", EndDate = "2024-05-01" }, Dataset).AppendIncremental(storage);
         Assert.True(prior.Orders > 0);
     }
