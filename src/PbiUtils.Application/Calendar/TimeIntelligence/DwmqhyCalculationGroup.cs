@@ -117,14 +117,20 @@ public static class DwmqhyCalculationGroup
         return tmdl.ToString();
     }
 
-    /// <summary>拒绝为空、全空白或含控制字符及换行符的任一名称标记.</summary>
+    /// <summary>按 SEARCH 的大小写无关匹配检查三个单行标记, 避免某个角色被另一角色永久遮蔽.</summary>
     /// <param name="markers">null 使用固定默认值, 非空对象要求三个有效值.</param>
-    /// <exception cref="AppException">任一标记不符合单行字面匹配约束.</exception>
+    /// <exception cref="AppException">任一标记无效, 或任意两个标记相同或互相包含.</exception>
     internal static void ValidateMarkers(DwmqhyMarkers? markers)
     {
-        if (markers is not null && !(DaxLiterals.IsValidSearchPattern(markers.Period)
+        if (markers is null) return;
+        if (!(DaxLiterals.IsValidSearchPattern(markers.Period)
             && DaxLiterals.IsValidSearchPattern(markers.StartDate) && DaxLiterals.IsValidSearchPattern(markers.EndDate)))
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符");
+        if (Overlaps(markers.Period, markers.StartDate) || Overlaps(markers.Period, markers.EndDate) || Overlaps(markers.StartDate, markers.EndDate))
+            throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 的数值、开始日期和结束日期标记不能相同或互相包含, 匹配时忽略大小写", 2);
+
+        static bool Overlaps(string left, string right) =>
+            left.Contains(right, StringComparison.OrdinalIgnoreCase) || right.Contains(left, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>仅检查可选日期绑定的两个模型对象名称, 实际列类型由写入端校验.</summary>

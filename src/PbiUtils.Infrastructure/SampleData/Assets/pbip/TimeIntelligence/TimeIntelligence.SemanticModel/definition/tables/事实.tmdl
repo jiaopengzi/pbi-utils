@@ -198,7 +198,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR Result =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			RETURN
 			    Result
 		formatString: #,0.00
@@ -252,7 +252,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR WeekToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousWeekToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -285,7 +285,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR WeekToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousWeekToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -375,7 +375,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR WeekToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PriorYearFullWeekValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -420,7 +420,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR WeekToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PriorYearFullWeekValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -501,7 +501,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR Result =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			RETURN
 			    Result
 		formatString: #,0.00
@@ -559,7 +559,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR MonthToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousMonthToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -594,7 +594,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR MonthToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousMonthToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -664,7 +664,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR MonthToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearMonthToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -699,7 +699,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR MonthToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearMonthToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -788,7 +788,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR Result =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			RETURN
 			    Result
 		formatString: #,0.00
@@ -850,7 +850,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR QuarterToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousQuarterToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -887,7 +887,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR QuarterToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousQuarterToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -961,7 +961,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR QuarterToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearQuarterToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -998,7 +998,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR QuarterToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearQuarterToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1089,7 +1089,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR Result =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			RETURN
 			    Result
 		formatString: #,0.00
@@ -1169,7 +1169,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR HalfYearToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousHalfYearToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1215,7 +1215,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR HalfYearToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousHalfYearToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1295,7 +1295,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR HalfYearToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearHalfYearToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1335,7 +1335,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR HalfYearToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearHalfYearToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1364,7 +1364,7 @@ table 事实
 			VAR CurrentPeriodDates =
 			    DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 			VAR Result =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			RETURN
 			    Result
 		formatString: #,0.00
@@ -1412,7 +1412,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR YearToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1442,7 +1442,7 @@ table 事实
 			VAR ComparisonDates =
 			    DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 			VAR YearToDateValue =
-			    CALCULATE ( [销售额], CurrentPeriodDates )
+			    IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( [销售额], CurrentPeriodDates ) )
 			VAR PreviousYearToDateValue =
 			    IF (
 			        ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),

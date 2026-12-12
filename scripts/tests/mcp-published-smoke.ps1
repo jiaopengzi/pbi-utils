@@ -207,7 +207,9 @@ try {
         }
     }
     $customUnit = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
-    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 6 -or
+    # 四个单位计算项均保留原值, 仅三个动态格式使用自定义标记.
+    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 4 -or
+        [regex]::Matches($customUnit[0].expression, '(?m)^\t\tcalculationItem \S+ = SELECTEDMEASURE \(\)\r?$').Count -ne 4 -or
         $customUnit[0].precedence -ne 18 -or $customUnit[0].expression -notmatch '(?m)^\t\tprecedence: 18\r?$') {
         throw 'MCP 发布目录未按字面标记和优先级预览 Unit'
     }
@@ -220,6 +222,14 @@ try {
         !$customDwmqhy[0].expression.Contains("'财务''日期'[日期键]", [StringComparison]::Ordinal) -or
         $customDwmqhy[0].expression.Contains("'Calendar'[Dates]", [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录未按所选日期列、标记和优先级预览 DWMQHY'
+    }
+    $overlap = Invoke-McpSmoke 'tools/call' @{
+        _meta = $meta
+        name = 'configuration_catalog'
+        arguments = @{ dwmqhyMarkers = @{ period = '.D.'; startDate = '.日期'; endDate = '.日期结束' } }
+    }
+    if (!$overlap.isError -or $overlap.structuredContent.error.code -cne 'INVALID_SCAFFOLD_REQUEST') {
+        throw 'MCP 发布包未拒绝互相包含的 DWMQHY 名称标记'
     }
     $invalidPrecedences = @(
         @{ label = '含字母的文本'; value = '90test'; code = 'INVALID_ARGUMENT' }

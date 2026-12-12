@@ -57,7 +57,7 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Directory.GetDirectories(output, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
         var items = database.Model.Tables["Unit"].CalculationGroup.CalculationItems;
         const string search = """SEARCH ( " ~*~?~~""金额 ", MeasureName, 1, 0 )""";
-        Assert.All(new[] { items["万"], items["万亿"] }, item => Assert.Contains(search, item.Expression, StringComparison.Ordinal));
+        Assert.All(items, item => Assert.Equal("SELECTEDMEASURE ()", item.Expression.Trim()));
         Assert.All(new[] { items["万"], items["万亿"], items["KMB"] }, item =>
         {
             Assert.Contains(search, item.FormatStringDefinition.Expression, StringComparison.Ordinal);

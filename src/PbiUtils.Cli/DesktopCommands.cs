@@ -32,6 +32,7 @@ internal static class DesktopCommands
         {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.deleteBatch","objectName":"tables","property":"items","value":"{\"projectId\":\"PROJECT\",\"baselineId\":\"BASELINE\",\"tables\":[\"Sales\"]}","table":"","confirm":true}}}
         desktop_scaffold_preview 的 projectOnlyMeasureIndexes 按当前完整草稿从 0 编号, 仅排除跨项目偏好, 不改变本次创建.
         固定主题名称自动排除. 改名后请传对应行号. 独立 scaffold_plan 仅使用显式请求, 不保存桌面偏好.
+        DWMQHY 的 dwmqhyMarkers 中 period、startDate、endDate 忽略大小写后不能相同或互相包含。
         辅助计算组优先级使用 calculationGroupPrecedences，例如 {"Unit":20,"DWMQHY":70}.
         新建草稿在 desktop_scaffold_updateDraft 的 base 段 value 中传入, 当前模型在 desktop_configuration_apply 的 auxiliary 段 request 中传入所选计算组的优先级.
         随包文档目录可离线读取; 使用 desktop list desktop_documentation_query 查看筛选与分页选项.

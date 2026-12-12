@@ -8,7 +8,7 @@
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "./validationTypes"
 export type { ScaffoldValidationFields, ScaffoldValidationStep, ScaffoldValidationIssue, ScaffoldValidationInput } from "./validationTypes"
 import { blank, boundarySpace, controls, digest, issue, objectName, queryGroupName, validUnitMarker } from "./validationRules"
-import { defaultDwmqhyMarkers, defaultUnitMarker, dwmqhyMarkerFields } from "./auxiliaryTables"
+import { conflictingDwmqhyMarkers, defaultDwmqhyMarkers, defaultUnitMarker, dwmqhyMarkerFields } from "./auxiliaryTables"
 import { resolveDwmqhyDate } from "./dwmqhyDate"
 import { resolveCalculationGroupPrecedences } from "./calculationGroupPriorities"
 import { calendarIssue, periodsIssue } from "./validationCalendar"
@@ -68,6 +68,8 @@ export function auxiliaryTableIssue(input: AuxiliaryValidationInput): Extract<Sc
                 const markers = input.dwmqhyMarkers ?? defaultDwmqhyMarkers
                 const invalid = dwmqhyMarkerFields.find(({ key }) => !validUnitMarker(markers[key]))
                 if (invalid) return issue("template", invalid.field, "UnitMarker", index + 1)
+                const [conflict] = conflictingDwmqhyMarkers(markers)
+                if (conflict) return issue("template", conflict.field, "DwmqhyMarkerConflict", index + 1)
                 const date = resolveDwmqhyDate(input.dwmqhyDates ?? [], input.dwmqhyDate)
                 if (!date.column) return issue("template", "dwmqhyDateColumn", "DwmqhyDateColumn", index + 1)
             }

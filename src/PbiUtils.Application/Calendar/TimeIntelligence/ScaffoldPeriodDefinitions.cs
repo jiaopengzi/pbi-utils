@@ -12,6 +12,8 @@ internal static class ScaffoldPeriodDefinitions
     /// <summary>原始序号和模板标识用于生成稳定的度量值名称.</summary>
     internal sealed record Definition(int Ordinal, ScaffoldPeriodTemplate Template, string Expression);
 
+    // DATESBETWEEN 的两个空端点会覆盖整张日历. 本期累计和比较项都要先确认存在截止日,
+    // 不能要求起点也存在, 否则会丢失日历首周的有效日期.
     internal static readonly Definition[] All =
     [
         new(0, new("AC", "Day", "AC", "AC：当前选择日期对应的值。"),
@@ -155,7 +157,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR Result =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             RETURN
                 Result
             """),
@@ -201,7 +203,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR WeekToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousWeekToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -230,7 +232,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR WeekToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousWeekToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -312,7 +314,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR WeekToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PriorYearFullWeekValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -353,7 +355,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR WeekToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PriorYearFullWeekValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -418,7 +420,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR Result =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             RETURN
                 Result
             """),
@@ -468,7 +470,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR MonthToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousMonthToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -499,7 +501,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR MonthToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousMonthToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -561,7 +563,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR MonthToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearMonthToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -592,7 +594,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR MonthToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearMonthToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -665,7 +667,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR Result =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             RETURN
                 Result
             """),
@@ -719,7 +721,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR QuarterToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousQuarterToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -752,7 +754,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR QuarterToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousQuarterToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -818,7 +820,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR QuarterToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearQuarterToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -851,7 +853,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR QuarterToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearQuarterToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -926,7 +928,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR Result =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             RETURN
                 Result
             """),
@@ -998,7 +1000,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR HalfYearToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousHalfYearToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1040,7 +1042,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR HalfYearToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousHalfYearToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1112,7 +1114,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR HalfYearToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearHalfYearToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1148,7 +1150,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR HalfYearToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearHalfYearToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1173,7 +1175,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR CurrentPeriodDates =
                 DATESBETWEEN ( {{DATE}}, CurrentPeriodStartDate, SelectedEndDate )
             VAR Result =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             RETURN
                 Result
             """),
@@ -1213,7 +1215,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR YearToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1239,7 +1241,7 @@ internal static class ScaffoldPeriodDefinitions
             VAR ComparisonDates =
                 DATESBETWEEN ( {{DATE}}, ComparisonStartDate, ComparisonEndDate )
             VAR YearToDateValue =
-                CALCULATE ( {{MEASURE}}, CurrentPeriodDates )
+                IF ( NOT ISBLANK ( SelectedEndDate ), CALCULATE ( {{MEASURE}}, CurrentPeriodDates ) )
             VAR PreviousYearToDateValue =
                 IF (
                     ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),

@@ -81,7 +81,9 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
         var items = unit.CalculationGroup.CalculationItems.OrderBy(item => item.Ordinal).ToArray();
         Assert.Equal(["常规", "万", "万亿", "KMB"], items.Select(item => item.Name));
         Assert.All(items.Skip(1), item => Assert.Contains("\".单位\"", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
-        Assert.All(items.Skip(1).Take(2), item => Assert.Contains("\".单位\"", item.Expression, StringComparison.Ordinal));
+        // 切换显示单位不能缩放参与其他计算组运算的数值.
+        Assert.All(items, item => Assert.Equal("SELECTEDMEASURE ()", item.Expression.Trim()));
+        Assert.All(items.Skip(1), item => Assert.Contains("SELECTEDMEASUREFORMATSTRING", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
         Assert.All(items.Skip(1), item => Assert.Contains("SELECTEDMEASURENAME", item.FormatStringDefinition.Expression, StringComparison.Ordinal));
         Assert.DoesNotContain("Unit", database.Model.Annotations["PBI_QueryOrder"].Value, StringComparison.Ordinal);
         Assert.Equal(["PbiUtilsProjectRoot", "TypeDetails"], database.Model.Expressions.Select(expression => expression.Name).Order(StringComparer.Ordinal));

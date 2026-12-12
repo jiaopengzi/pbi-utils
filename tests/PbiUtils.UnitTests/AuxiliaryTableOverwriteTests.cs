@@ -114,7 +114,7 @@ public sealed class AuxiliaryTableOverwriteTests
         ScaffoldTemplateQueryWriter.Apply(model, ["Unit"], false, allowOverwrite: false);
         var unit = model.Tables["Unit"];
         Assert.Equal(91, unit.CalculationGroup.Precedence);
-        Assert.Contains("Result1", unit.CalculationGroup.CalculationItems["万"].Expression, StringComparison.Ordinal);
+        Assert.Contains("Result1", unit.CalculationGroup.CalculationItems["万"].FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.True(model.DiscourageImplicitMeasures);
         Assert.Empty(model.QueryGroups);
         Assert.Null(model.Annotations.Find("PBI_QueryOrder"));

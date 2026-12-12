@@ -92,6 +92,19 @@ public sealed class ScaffoldPeriodTests
         Assert.Equal(ScaffoldTemplateQueries.All.Single(query => query.Id == "Unit"), catalog.Single(query => query.Id == "Unit"));
     }
 
+    /// <summary>三个角色的任意一对都不能因大小写、相同或包含而遮蔽. 校验预览与最终生成入口.</summary>
+    [Theory]
+    [InlineData(".D.", ".日期", ".日期结束")]
+    [InlineData(".D.", ".d.", ".end")]
+    [InlineData("StopNow", ".start", "STOP")]
+    [InlineData("?", "Start?", "*")]
+    public void RejectsOverlappingMarkers(string period, string start, string end)
+    {
+        var markers = new DwmqhyMarkers(period, start, end);
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => ScaffoldTemplateQueries.PreviewCatalog(null, markers)).Code);
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => DwmqhyCalculationGroup.CreateTmdl(markers: markers)).Code);
+    }
+
     /// <summary>重复选择差值率仅生成一项, 基础度量名安全转义且结果保持数值.</summary>
     [Fact]
     public void GeneratesSelectedPercentOnceAndKeepsItNumeric()

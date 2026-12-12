@@ -342,6 +342,7 @@ onBeforeUnmount(() => {
                 v-if="query.id === 'DWMQHY'"
                 v-model:date="dwmqhyDate"
                 v-model:markers="dwmqhyMarkers"
+                :selected="activeSelection.includes(query.id)"
                 :dates="dwmqhyDates"
                 :row="index + 1"
                 :disabled="disabled"

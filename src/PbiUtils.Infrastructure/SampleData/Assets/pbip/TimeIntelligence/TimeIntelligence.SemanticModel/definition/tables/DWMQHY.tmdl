@@ -410,17 +410,20 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR Result =
-				            CALCULATE (
-				                IF (
-				                    HasPeriodMarker,
-				                    SELECTEDMEASURE (),
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE (
 				                    IF (
-				                        HasStartDateMarker,
-				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
-				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
-				                    )
-				                ),
-				                CurrentPeriodDates
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    CurrentPeriodDates
+				                )
 				            )
 				        RETURN
 				            Result
@@ -512,7 +515,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR WeekToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousWeekToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -562,7 +568,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR WeekToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousWeekToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -699,7 +708,10 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR WeekToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PriorYearFullWeekValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -761,7 +773,10 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR WeekToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PriorYearFullWeekValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -929,17 +944,20 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR Result =
-				            CALCULATE (
-				                IF (
-				                    HasPeriodMarker,
-				                    SELECTEDMEASURE (),
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE (
 				                    IF (
-				                        HasStartDateMarker,
-				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
-				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
-				                    )
-				                ),
-				                CurrentPeriodDates
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    CurrentPeriodDates
+				                )
 				            )
 				        RETURN
 				            Result
@@ -1035,7 +1053,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR MonthToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousMonthToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1087,7 +1108,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR MonthToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousMonthToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1204,7 +1228,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR MonthToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearMonthToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1256,7 +1283,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR MonthToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearMonthToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1432,17 +1462,20 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR Result =
-				            CALCULATE (
-				                IF (
-				                    HasPeriodMarker,
-				                    SELECTEDMEASURE (),
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE (
 				                    IF (
-				                        HasStartDateMarker,
-				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
-				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
-				                    )
-				                ),
-				                CurrentPeriodDates
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    CurrentPeriodDates
+				                )
 				            )
 				        RETURN
 				            Result
@@ -1542,7 +1575,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR QuarterToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousQuarterToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1596,7 +1632,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR QuarterToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousQuarterToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1717,7 +1756,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR QuarterToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearQuarterToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1771,7 +1813,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR QuarterToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearQuarterToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -1949,17 +1994,20 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR Result =
-				            CALCULATE (
-				                IF (
-				                    HasPeriodMarker,
-				                    SELECTEDMEASURE (),
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE (
 				                    IF (
-				                        HasStartDateMarker,
-				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
-				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
-				                    )
-				                ),
-				                CurrentPeriodDates
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    CurrentPeriodDates
+				                )
 				            )
 				        RETURN
 				            Result
@@ -2077,7 +2125,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR HalfYearToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousHalfYearToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -2140,7 +2191,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR HalfYearToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousHalfYearToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -2267,7 +2321,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR HalfYearToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearHalfYearToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -2324,7 +2381,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR HalfYearToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearHalfYearToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -2376,17 +2436,20 @@ table DWMQHY
 				        VAR CurrentPeriodDates =
 				            DATESBETWEEN ( '日期'[日期], CurrentPeriodStartDate, SelectedEndDate )
 				        VAR Result =
-				            CALCULATE (
-				                IF (
-				                    HasPeriodMarker,
-				                    SELECTEDMEASURE (),
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE (
 				                    IF (
-				                        HasStartDateMarker,
-				                        FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
-				                        FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
-				                    )
-				                ),
-				                CurrentPeriodDates
+				                        HasPeriodMarker,
+				                        SELECTEDMEASURE (),
+				                        IF (
+				                            HasStartDateMarker,
+				                            FORMAT ( MIN ( '日期'[日期] ), "开始日期:YYYY-MM-DD" ),
+				                            FORMAT ( MAX ( '日期'[日期] ), "结束日期:YYYY-MM-DD" )
+				                        )
+				                    ),
+				                    CurrentPeriodDates
+				                )
 				            )
 				        RETURN
 				            Result
@@ -2472,7 +2535,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR YearToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),
@@ -2519,7 +2585,10 @@ table DWMQHY
 				        VAR ComparisonDates =
 				            DATESBETWEEN ( '日期'[日期], ComparisonStartDate, ComparisonEndDate )
 				        VAR YearToDateValue =
-				            CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            IF (
+				                NOT ISBLANK ( SelectedEndDate ),
+				                CALCULATE ( SELECTEDMEASURE (), CurrentPeriodDates )
+				            )
 				        VAR PreviousYearToDateValue =
 				            IF (
 				                ComparisonStartDate = BLANK () || ComparisonEndDate = BLANK (),

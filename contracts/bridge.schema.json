@@ -5394,7 +5394,7 @@
         "object",
         "null"
       ],
-      "description": "Literal measure-name markers for DWMQHY. Defaults are .D., .开始日期 and .结束日期 when omitted.",
+      "description": "Literal measure-name markers for DWMQHY. No two markers may be equal or contain one another, ignoring case. Defaults are .D., .开始日期 and .结束日期 when omitted.",
       "additionalProperties": false,
       "properties": {
         "period": {

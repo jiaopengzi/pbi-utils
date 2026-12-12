@@ -11,13 +11,16 @@
 已打开的 TimeIntelligence.pbip 绝对或相对路径. 默认取产品资源目录中的手工模板.
 .PARAMETER ClientDirectory
 包含 Microsoft.AnalysisServices.AdomdClient.dll 的 pbi-utils 发布目录.
+.PARAMETER CheckUnit
+对已额外配置默认 Unit 的验证副本, 读取引擎单元格并核对切换单位前后的数值和格式.
 .OUTPUTS
 两页每个期间的实际值、预设值、判定和日期范围. 任一不一致均在输出明细后报告失败.
 #>
 [CmdletBinding()]
 param(
     [string]$Project = (Join-Path $PSScriptRoot '../../src/PbiUtils.Infrastructure/SampleData/Assets/pbip/TimeIntelligence/TimeIntelligence.pbip'),
-    [string]$ClientDirectory = (Join-Path $PSScriptRoot '../../artifacts/build/release/win-x64/without-dotnet')
+    [string]$ClientDirectory = (Join-Path $PSScriptRoot '../../artifacts/build/release/win-x64/without-dotnet'),
+    [switch]$CheckUnit
 )
 $ErrorActionPreference = 'Stop'
 $projectPath = (Resolve-Path -LiteralPath $Project).Path
@@ -66,6 +69,38 @@ function Test-ExpectedNumber($Value, [double]$Expected, [bool]$IsRate) {
     return [double]$Value -eq $Expected
 }
 
+# 按独立预设构造 MDX 列表. 只读校验每个比率和跨万的年累计, 缺项或格式变化均报错.
+function Assert-UnitCells($Oracle) {
+    $items = @($Oracle | Where-Object { $_.id.EndsWith('.%') -or $_.id -eq 'YTD' })
+    $members = $items | ForEach-Object { '[DWMQHY].[DWMQHY].&[' + $_.id.Replace('.%', '%') + ']' }
+    $command = $connection.CreateCommand()
+    try {
+        $command.CommandTimeout = 60
+        $command.CommandText = @"
+SELECT {[Measures].[销售额.D.单位]} ON 0,
+    {[Unit].[Unit].[All], [Unit].[Unit].&[常规], [Unit].[Unit].&[万], [Unit].[Unit].&[万亿], [Unit].[Unit].&[KMB]}
+    * { $($members -join ', ') } ON 1
+FROM [Model]
+WHERE ([日期].[日期].&[2026-11-27T00:00:00])
+CELL PROPERTIES VALUE, FORMATTED_VALUE, FORMAT_STRING
+"@
+        $cells = $command.ExecuteCellSet().Cells
+        $amounts = '175,761.00', '175,761.00', '17.6万', '17.6万', '175.8K'
+        if ($cells.Count -ne $amounts.Count * $items.Count) { throw 'Unit 核验返回的单元格数量异常.' }
+        for ($i = 0; $i -lt $cells.Count; $i++) {
+            $cell = $cells[$i]
+            $entry = $items[$i % $items.Count]
+            $isRate = $entry.id.EndsWith('.%')
+            $expected = [double]$entry.numerator / $entry.denominator
+            $display = if ($isRate) { $expected.ToString('0.0%', [Globalization.CultureInfo]::InvariantCulture) } else { $amounts[[Math]::Floor($i / $items.Count)] }
+            $format = $cell.CellProperties['FORMAT_STRING'].Value
+            if (!(Test-ExpectedNumber $cell.Value $expected $isRate) -or $cell.FormattedValue -cne $display -or ($isRate -and $format -cne '0.0%')) {
+                throw "Unit 单元格 $i ($($entry.id)) 异常: $($cell.Value), $format, $($cell.FormattedValue), 预期 $expected, $display"
+            }
+        }
+    } finally { $command.Dispose() }
+}
+
 try {
     $connection.Open()
     $facts = Read-ModelRow @'
@@ -90,12 +125,53 @@ EVALUATE ROW (
 
     $oracle = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'expected.json') | ConvertFrom-Json
     if ($oracle.Count -ne 51 -or @($oracle.id | Sort-Object -Unique).Count -ne 51) { throw '独立预设必须覆盖 51 个不同的期间.' }
+    if ($CheckUnit) { Assert-UnitCells $oracle }
     $fields = for ($i = 0; $i -lt $oracle.Count; $i++) {
         $period = $oracle[$i].id
         $unitMarker = if ($period.EndsWith('.%', [StringComparison]::Ordinal)) { '' } else { '.单位' }
         '"m{0}", [销售额.{0:D2}.{1}{2}]' -f $i, $period.Replace(']', ']]'), $unitMarker
     }
     $matrixRow = 'ROW (' + ($fields -join ', ') + ')'
+    # 未筛选时按日历末日累计, 日历首周缺少周一时仍须计入首日.
+    $bounds = Read-ModelRow @'
+EVALUATE ROW (
+    "Week", [销售额.10.WTD.单位],
+    "Year", [销售额.47.YTD.单位],
+    "FirstDay", CALCULATE ( [销售额.10.WTD.单位], '日期'[日期] = DATE ( 2025, 1, 1 ) )
+)
+'@
+    if ($bounds[0] -ne 2914 -or $bounds[1] -ne 200020 -or $bounds[2] -ne 1) {
+        throw "未筛选或日历首周累计值异常: $($bounds -join ', ')"
+    }
+    # 互斥筛选和日历之外的日期都应产生空集. 保留每一行以区分空值和漏测.
+    foreach ($emptyFilter in @(
+        "'日期'[日期] = DATE ( 2027, 1, 1 )"
+        "KEEPFILTERS ( '日期'[日期] = DATE ( 2026, 11, 27 ) ), KEEPFILTERS ( '日期'[日期] = DATE ( 2026, 11, 28 ) )"
+    )) {
+        $values = Read-ModelRow "EVALUATE CALCULATETABLE ( $matrixRow, $emptyFilter )"
+        $groups = @(Read-ModelRows @"
+EVALUATE CALCULATETABLE (
+    ADDCOLUMNS (
+        VALUES ( '计算组核验'[计算项] ),
+        "Actual", [实际值],
+        "Start", [开始日期],
+        "End", [结束日期]
+    ),
+    $emptyFilter
+)
+"@)
+        if ($groups.Count -ne $oracle.Count) { throw "空集核验缺少计算项: $emptyFilter" }
+        for ($i = 0; $i -lt $oracle.Count; $i++) {
+            if ($null -ne $values[$i] -and $values[$i] -isnot [DBNull]) {
+                throw "空集下度量值 $($oracle[$i].id) 应为空: $emptyFilter"
+            }
+        }
+        foreach ($group in $groups) {
+            if (($null -ne $group[1] -and $group[1] -isnot [DBNull]) -or [string]$group[2] -or [string]$group[3]) {
+                throw "空集下计算项 $($group[0]) 的值及起止日期应为空: $emptyFilter"
+            }
+        }
+    }
     $slices = @{}
     foreach ($item in '', '实际值', '预设值', '判定', '开始日期', '结束日期') {
         $filter = "'日期'[日期] = DATE ( 2026, 11, 27 )"

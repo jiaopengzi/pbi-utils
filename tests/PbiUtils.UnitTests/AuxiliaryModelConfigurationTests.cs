@@ -123,7 +123,7 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         Assert.Equal(4, persisted.Model.Tables["Unit"].CalculationGroup.CalculationItems.Count);
         Assert.Equal(17, persisted.Model.Tables["Unit"].CalculationGroup.Precedence);
         var amount = persisted.Model.Tables["Unit"].CalculationGroup.CalculationItems["万"];
-        Assert.Contains("\".revenue\"", amount.Expression, StringComparison.Ordinal);
+        Assert.Equal("SELECTEDMEASURE ()", amount.Expression.Trim());
         Assert.Contains("\".revenue\"", amount.FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.True(persisted.Model.DiscourageImplicitMeasures);
         var dwmqhy = persisted.Model.Tables["DWMQHY"];

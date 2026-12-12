@@ -20,6 +20,7 @@ public sealed partial class SampleDataGenerator
     /// <param name="cancellationToken">取消读取或生成; 不将部分 staging 宣布为成功.</param>
     /// <returns>既有维度数和本次新增事实行数.</returns>
     /// <exception cref="SampleDateConflictException">增量日期与已覆盖的下单、入库或目标区间重叠.</exception>
+    /// <exception cref="AppException">历史记录无效或同一事实表内自动编号重复, 不发布本次追加.</exception>
     public SampleGenerationResult AppendIncremental(ISampleTableStorage storage, bool verifyReportGeography = false, CancellationToken cancellationToken = default)
     {
         Begin(cancellationToken);
@@ -27,6 +28,7 @@ public sealed partial class SampleDataGenerator
         var (stores, registrations, productLines) = LoadExistingDimensions(storage, verifyReportGeography);
         var locations = new Dictionary<string, HistoricalOrder>(StringComparer.OrdinalIgnoreCase);
         var (number, coveredFrom, coveredThrough) = ScanExistingOrders(storage, stores, registrations, locations);
+        var inventoryLines = new Dictionary<int, int>();
         foreach (var (row, line) in ReadRows(storage, SampleTables.FileInventory))
         {
             const string file = SampleTables.FileInventory;
@@ -37,7 +39,7 @@ public sealed partial class SampleDataGenerator
             var received = ReadDate(row, 4, file, line);
             if (coveredFrom is null || received < coveredFrom) coveredFrom = received;
             if (coveredThrough is null || received > coveredThrough) coveredThrough = received;
-            _idInventory = Math.Max(_idInventory, ReadAutoId(row, file, line));
+            _idInventory = Math.Max(_idInventory, ReadUniqueAutoId(row, file, line, inventoryLines));
         }
         var hasTargets = storage.Exists(SampleTables.FileSaleTarget);
         LoadOrderItems(storage, locations, productLines, hasTargets);
@@ -113,11 +115,12 @@ public sealed partial class SampleDataGenerator
         return (stores, registrations, productLines);
     }
 
-    /// <summary>核验 T04 的订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期区间和明细关联索引.</summary>
+    /// <summary>核验 T04 的自动编号、订单号、门店、日期及客户资格, 一次扫描同时获得续号、日期区间和明细关联索引.</summary>
     private (int OrderNumber, DateOnly? Min, DateOnly? Max) ScanExistingOrders(ISampleTableStorage storage, Dictionary<string, (Store Store, int Line)> stores,
         Dictionary<string, (DateOnly Date, int Line)> registrations, Dictionary<string, HistoricalOrder> locations)
     {
         const string file = SampleTables.FileOrder;
+        var idLines = new Dictionary<int, int>();
         var orderMax = 0;
         DateOnly? min = null, max = null;
         foreach (var (row, line) in ReadRows(storage, file))
@@ -135,7 +138,7 @@ public sealed partial class SampleDataGenerator
                 throw InvalidField(file, line, 5, "找不到对应客户或客户注册日未早于下单日", "The customer does not exist or registered on or after the order date");
             if (!locations.TryAdd(code, new(store.Code, date, line))) throw DuplicateCode(file, line, locations[code].Line);
             orderMax = Math.Max(orderMax, number);
-            _idOrder = Math.Max(_idOrder, ReadAutoId(row, file, line));
+            _idOrder = Math.Max(_idOrder, ReadUniqueAutoId(row, file, line, idLines));
             if (min is null || date < min) min = date;
             if (max is null || date > max) max = date;
         }
@@ -154,13 +157,7 @@ public sealed partial class SampleDataGenerator
         var idLines = new Dictionary<int, int>();
         foreach (var (row, line) in ReadRows(storage, file))
         {
-            var id = ReadAutoId(row, file, line);
-            if (!idLines.TryAdd(id, line))
-            {
-                var first = idLines[id];
-                throw InvalidField(file, line, 0, $"自动编号 {I(id)} 重复, 首次出现于第 {first} 行",
-                    $"Duplicate row identifier {I(id)}, first seen on row {first}");
-            }
+            var id = ReadUniqueAutoId(row, file, line, idLines);
             if (!locations.TryGetValue(row[1], out var location))
                 throw InvalidField(file, line, 1, "找不到对应的订单主表记录", "The referenced order does not exist in the order header table");
             RequireProduct(productLines, row[2], file, line, 2);
@@ -261,6 +258,22 @@ public sealed partial class SampleDataGenerator
                     : $"{file} 第 {line} 行字段数与表头不一致.", 3);
             yield return (row, line);
         }
+    }
+
+    /// <summary>按正整数核对单张事实表的历史自动编号, 同值的前导零写法视为重复.</summary>
+    /// <param name="row">含自动编号的历史记录.</param>
+    /// <param name="file">当前 CSV 文件名.</param>
+    /// <param name="line">含表头的记录序号.</param>
+    /// <param name="idLines">仅供本表使用的编号与首次出现行号.</param>
+    /// <returns>用于计算下一编号的有效自动编号.</returns>
+    /// <exception cref="AppException">编号无效或重复, 重复时同时指出首次出现行.</exception>
+    private int ReadUniqueAutoId(string[] row, string file, int line, Dictionary<int, int> idLines)
+    {
+        var id = ReadAutoId(row, file, line);
+        if (idLines.TryAdd(id, line)) return id;
+        var first = idLines[id];
+        throw InvalidField(file, line, 0, $"自动编号 {I(id)} 重复, 首次出现于第 {first} 行",
+            $"Duplicate row identifier {I(id)}, first seen on row {first}");
     }
 
     /// <summary>读取历史续号或生成系数所需的正整数自动编号, 无效时给出表和字段位置.</summary>

@@ -19,13 +19,28 @@ export const dwmqhyMarkerFields = [
     { key: "endDate", field: "dwmqhyEndDateMarker" },
 ] as const
 
+/** 按原始标记检查大小写无关的包含关系, 返回所有冲突字段. 空白和非法字符由单字段校验处理. */
+export function conflictingDwmqhyMarkers(markers: DwmqhyMarkers) {
+    return dwmqhyMarkerFields.filter(({ key }) => {
+        const value = markers[key]
+        if (!validUnitMarker(value)) return false
+        const text = value.toUpperCase()
+        return dwmqhyMarkerFields.some(({ key: other }) => {
+            if (other === key || !validUnitMarker(markers[other])) return false
+            const candidate = markers[other].toUpperCase()
+            return text.includes(candidate) || candidate.includes(text)
+        })
+    })
+}
+
 /** 模拟桥接使用与宿主相同的三个必填标记, 拒绝非对象、未知字段和非法文本. */
 export function validDwmqhyMarkers(value: unknown): value is DwmqhyMarkers {
     return (
         typeof value === "object" &&
         value !== null &&
         Object.keys(value).length === dwmqhyMarkerFields.length &&
-        dwmqhyMarkerFields.every(({ key }) => validUnitMarker((value as Partial<DwmqhyMarkers>)[key]))
+        dwmqhyMarkerFields.every(({ key }) => validUnitMarker((value as Partial<DwmqhyMarkers>)[key])) &&
+        conflictingDwmqhyMarkers(value as DwmqhyMarkers).length === 0
     )
 }
 

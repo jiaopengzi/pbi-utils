@@ -26,7 +26,7 @@ public sealed class McpBusinessTests : IDisposable
     /// <summary>创建测试专属父目录.</summary>
     public McpBusinessTests() => Directory.CreateDirectory(root);
 
-    /// <summary>通过真实 stdio 在独占 PBIP 创建 Unit, 再授权覆盖其字面标记, 两次均从落盘定义核验五个表达式.</summary>
+    /// <summary>通过真实 stdio 在独占 PBIP 创建 Unit, 再授权覆盖其字面标记, 两次均从落盘定义核验三个动态格式.</summary>
     [Fact]
     public async Task UnitMarkerFlowsThroughScaffoldAndConfigurationTools()
     {
@@ -35,21 +35,21 @@ public sealed class McpBusinessTests : IDisposable
         var project = created.GetProperty("projectPath").GetString()!;
         var tableFile = Directory.GetFiles(Path.GetDirectoryName(project)!, "Unit.tmdl", SearchOption.AllDirectories).Single();
         var initial = await File.ReadAllTextAsync(tableFile);
-        Assert.Equal(5, initial.Split("\".amount\"", StringSplitOptions.None).Length - 1);
+        Assert.Equal(3, initial.Split("\".amount\"", StringSplitOptions.None).Length - 1);
         var snapshot = await ToolAsync(client, "project_inspect", new { project });
         var baseline = snapshot.GetProperty("baselineId").GetString();
         const string marker = " ~$&*?\"单位 ";
         const string escaped = """SEARCH ( " ~~$&~*~?""单位 ", MeasureName, 1, 0 )""";
         var catalog = await ToolAsync(client, "configuration_catalog", new { unitMarker = marker });
         var unit = catalog.GetProperty("templateQueries").EnumerateArray().Single(item => item.GetProperty("id").GetString() == "Unit");
-        Assert.Equal(5, unit.GetProperty("expression").GetString()!.Split(escaped, StringSplitOptions.None).Length - 1);
+        Assert.Equal(3, unit.GetProperty("expression").GetString()!.Split(escaped, StringSplitOptions.None).Length - 1);
         Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog", new { unitMarker = "  " }));
         var request = new { templateQueries = UnitSelection, unitMarker = marker, allowAuxiliaryReplacement = true };
         var plan = await ToolAsync(client, "configuration_plan", new { project, baseline, request });
         Assert.Equal(initial, await File.ReadAllTextAsync(tableFile));
         await ToolAsync(client, "configuration_apply", new { planId = plan.GetProperty("planId").GetString(), approve = plan.GetProperty("digest").GetString() });
         var replaced = await File.ReadAllTextAsync(tableFile);
-        Assert.Equal(5, replaced.Split(escaped, StringSplitOptions.None).Length - 1);
+        Assert.Equal(3, replaced.Split(escaped, StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
     }
 
@@ -78,6 +78,8 @@ public sealed class McpBusinessTests : IDisposable
         Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyMarkers = new { period = "T", startDate = ".start" } }));
         Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",
             new { dwmqhyMarkers = new { period = "T", startDate = ".start", endDate = "　 " } }));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",
+            new { dwmqhyMarkers = new { period = ".D.", startDate = ".日期", endDate = ".日期结束" } }));
         Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyDate = new { table = "Calendar" } }));
         Assert.Equal("INVALID_OBJECT_NAME", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyDate = new { table = "", column = "Dates" } }));
         Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",

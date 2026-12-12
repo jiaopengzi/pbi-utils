@@ -12,20 +12,24 @@ namespace PbiUtils.UnitTests;
 
 public sealed partial class SampleDataTests
 {
-    /// <summary>复制首条明细并保留相同自动编号. 允许输入带前导零, 重复时诊断两条记录并保留原工程.</summary>
+    /// <summary>复制历史事实编号, 订单主表保留不同的业务编号. 前导零不影响判重, 拒绝后保留原工程.</summary>
     [Theory]
-    [InlineData(true, "1", "zh-cn")]
-    [InlineData(false, "0001", "en-us")]
-    public async Task DuplicateOrderItemAutoIdRejectsAppendBeforePublication(bool report, string duplicateId, string locale)
+    [InlineData(SampleTables.FileInventory, true, "1", "zh-cn")]
+    [InlineData(SampleTables.FileInventory, false, "0001", "en-us")]
+    [InlineData(SampleTables.FileOrder, true, "1", "zh-cn")]
+    [InlineData(SampleTables.FileOrder, false, "0001", "en-us")]
+    [InlineData(SampleTables.FileOrderItem, true, "1", "zh-cn")]
+    [InlineData(SampleTables.FileOrderItem, false, "0001", "en-us")]
+    public async Task DuplicateFactAutoIdRejectsAppendBeforePublication(string file, bool report, string duplicateId, string locale)
     {
-        var root = Root("历史明细重复编号");
+        var root = Root("历史事实重复编号");
         await service.GenerateAsync(root, HistoricalOptions);
         if (!report) Directory.Delete(Path.Combine(root, "pbip"), true);
         var storage = new SampleCsvStorage(Path.Combine(root, "data"));
-        const string file = SampleTables.FileOrderItem;
         var rows = storage.Read(file).ToArray();
         var duplicate = rows[0];
         Assert.Equal("1", duplicate[0]);
+        if (file == SampleTables.FileOrder) duplicate[1] = "OC_9999999";
         duplicate[0] = duplicateId;
         using (var writer = storage.Append(file)) writer.Write(duplicate);
 

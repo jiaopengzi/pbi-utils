@@ -300,6 +300,8 @@ export const hostMessages: Record<string, string> = {
     "DWMQHY 计算组要求模型兼容级别至少为 1500": "The DWMQHY calculation group requires model compatibility level 1500 or later.",
     "DWMQHY 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符":
         "DWMQHY measure name markers cannot be empty or whitespace-only, or contain control characters or line breaks.",
+    "DWMQHY 的数值、开始日期和结束日期标记不能相同或互相包含, 匹配时忽略大小写":
+        "DWMQHY period, start date and end date markers cannot be equal or contain one another. Matching ignores case.",
     "DWMQHY 度量名称匹配标记需要明确选择 DWMQHY 计算组": "Select the DWMQHY calculation group before supplying its measure name markers.",
     "DWMQHY 需要可用的日期列, 请选择日期表和日期列": "DWMQHY requires a date column. Select a date table and date column.",
     "DWMQHY 所选日期表或日期列不存在, 或所选列不是日期类型, 请重新选择":

@@ -28,7 +28,7 @@
 pwsh -NoProfile -File ./tests/TimeIntelligence/Test-PeriodMatrix.ps1
 ```
 
-脚本检查两张表的 730 个日期、每日金额和日期筛选关系，随后将两页共 102 行的实际值、预设值、判定和起止日期逐项与预设清单比对。它还用次日金额和日期范围外的空值检查两页的“失败”判定。核验失败时命令以非零状态退出。
+脚本检查两张表的 730 个日期、每日金额和日期筛选关系，随后将两页共 102 行的实际值、预设值、判定和起止日期逐项与预设清单比对。它还核对未筛选时的周累计和年累计、日历首日的周累计，以及互斥筛选和日历外日期下两页的空值与计算组起止日期。次日金额和日历外的空值用于检查两页的“失败”判定。核验失败时命令以非零状态退出。
 
 ## 验证新生成的副本
 
@@ -43,4 +43,8 @@ pbi-utils sample generate --verify-time-intelligence --output "D:\PowerBI验证"
 ```powershell
 pwsh -NoProfile -File ./tests/TimeIntelligence/Test-PeriodMatrix.ps1 -Project "D:\PowerBI验证\TimeIntelligence\TimeIntelligence.pbip" -ClientDirectory "$env:LOCALAPPDATA\Programs\pbi-utils"
 ```
+
+## 联合核对 Unit 和 DWMQHY
+
+在验证工程的副本中应用默认标记的 `Unit`，保留 `DWMQHY` 绑定的 `日期[日期]`。用 Desktop 打开该副本，在上述命令末尾加上 `-CheckUnit`。脚本用 MDX 读取未选择单位、常规、万、万亿和 KMB 下的引擎单元格，检查 15 个比率的原值、百分比格式串和显示文本，并用年累计 175,761 核对金额显示。可分别用 Unit 90、DWMQHY 60 和 Unit 0、DWMQHY 2147483647 验证两种优先级顺序。
 

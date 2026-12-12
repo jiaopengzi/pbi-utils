@@ -50,6 +50,7 @@ type Message =
     | "OverrideStatus"
     | "QueryGroup"
     | "UnitMarker"
+    | "DwmqhyMarkerConflict"
     | "DwmqhyDateColumn"
     | "CalculationGroupPrecedence"
     | "CalculationGroupPrecedenceNegative"

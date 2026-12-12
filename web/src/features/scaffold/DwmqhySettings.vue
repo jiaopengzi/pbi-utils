@@ -6,19 +6,27 @@
  * Description : 同排显示 DWMQHY 的日期列和度量值标记.
 -->
 <script setup lang="ts">
-import { useId } from "vue"
+import { computed, useId } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
-import { dwmqhyMarkerFields } from "./auxiliaryTables"
+import { conflictingDwmqhyMarkers, dwmqhyMarkerFields } from "./auxiliaryTables"
+import { issue } from "./validationRules"
 import type { DwmqhyDate, DwmqhyMarkers } from "./contracts"
 import DwmqhyDateFields from "./DwmqhyDateFields.vue"
 import type { DwmqhyDateTable } from "./dwmqhyDate"
 import ScaffoldField from "./ScaffoldField.vue"
 
-const props = defineProps<{ dates: readonly DwmqhyDateTable[]; row: number; disabled: boolean; unavailable: boolean }>()
+const props = defineProps<{ dates: readonly DwmqhyDateTable[]; row: number; selected: boolean; disabled: boolean; unavailable: boolean }>()
 const date = defineModel<DwmqhyDate>("date")
 const markers = defineModel<DwmqhyMarkers>("markers", { required: true })
 const { t } = useI18n()
 const prefix = useId()
+// 表单只将焦点移至首个错误, 同时为每个冲突输入关联本行的提示.
+const conflicts = computed(() => (props.selected ? conflictingDwmqhyMarkers(markers.value) : []))
+
+/** 返回当前标记的冲突提示. 未选中或无冲突时保留单字段校验. */
+function markerProblem(field: (typeof dwmqhyMarkerFields)[number]["field"]) {
+    return conflicts.value.some((item) => item.field === field) ? issue("template", field, "DwmqhyMarkerConflict", props.row) : undefined
+}
 
 /** 保留标记原文, 禁用时忽略由旧界面迟到的编辑事件. */
 function setMarker(key: keyof DwmqhyMarkers, value: string): void {
@@ -31,7 +39,7 @@ function setMarker(key: keyof DwmqhyMarkers, value: string): void {
         <div class="dwmqhy-settings__fields">
             <DwmqhyDateFields v-model="date" :dates="dates" :row="row" :disabled="disabled || unavailable" :unavailable="unavailable" />
             <div class="dwmqhy-settings__group dwmqhy-settings__markers" role="group" :aria-label="t('scaffold.dwmqhyMarkersTitle')">
-                <ScaffoldField v-for="{ key, field } in dwmqhyMarkerFields" :key="key" :field="field" :row="row" tag="div">
+                <ScaffoldField v-for="{ key, field } in dwmqhyMarkerFields" :key="key" :field="field" :row="row" :problem="markerProblem(field)" tag="div">
                     <label :for="`${prefix}-${field}`">{{ t(`scaffold.${field}`) }}</label>
                     <el-input
                         :id="`${prefix}-${field}`"
