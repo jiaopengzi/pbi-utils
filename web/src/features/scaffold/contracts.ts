@@ -167,7 +167,11 @@ export interface ScaffoldRequest {
     unitMarker?: string | null
     dwmqhyMarkers?: DwmqhyMarkers | null
     dwmqhyDate?: DwmqhyDate | null
+    calculationGroupPrecedences?: CalculationGroupPrecedences | null
 }
+export type CalculationGroupId = "Unit" | "DWMQHY"
+/** 可选的计算组优先级覆盖, 只随实际选择提交. */
+export type CalculationGroupPrecedences = Partial<Record<CalculationGroupId, number>>
 /** DWMQHY 计算项引用的实际日期表及其日期列. */
 export interface DwmqhyDate {
     table: string
@@ -185,6 +189,7 @@ export interface TemplateQueryDefinition {
     kind: "table" | "query" | "calculationGroup"
     queryGroup: string
     expression: string
+    precedence?: number
 }
 export interface ScaffoldTableResult {
     name: string
@@ -220,7 +225,14 @@ export interface ScaffoldResult {
     isSimulation?: boolean
 }
 export interface ModelConfigurationCatalog {
-    tables: { name: string; columns: { name: string; dataType: string }[]; measures: string[]; isDate: boolean; excludeFromDateSelection?: boolean }[]
+    tables: {
+        name: string
+        columns: { name: string; dataType: string }[]
+        measures: string[]
+        isDate: boolean
+        excludeFromDateSelection?: boolean
+        calculationGroupPrecedence?: number | null
+    }[]
     defaultDateTable: string | null
     defaultDateColumn: string | null
     defaultMeasureTable: string | null

@@ -24,6 +24,7 @@ const {
     context,
     auxiliaryQueries,
     dwmqhyDates,
+    calculationGroupTables,
     draft,
     definitions,
     visited,
@@ -89,7 +90,9 @@ defineExpose({ loadMessage })
                     v-model:unit-marker="draft.unitMarker"
                     v-model:dwmqhy-markers="draft.dwmqhyMarkers"
                     v-model:dwmqhy-date="draft.dwmqhyDate"
+                    v-model:calculation-group-precedences="draft.calculationGroupPrecedences"
                     :dwmqhy-dates="dwmqhyDates"
+                    :calculation-group-tables="calculationGroupTables"
                     :queries="auxiliaryQueries"
                     :disabled="locked || !canWrite"
                 >

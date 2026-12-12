@@ -28,7 +28,7 @@ public static class ScaffoldValidation
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         ProjectName(request.ProjectName);
         ScaffoldTemplateQueries.ValidateSelection(request.TemplateQueries, request.TemplateQueryGroups, request.UnitMarker, request.DwmqhyMarkers,
-            request.DwmqhyDate, allowUnselectedDwmqhyOptions: draft);
+            request.DwmqhyDate, request.CalculationGroupPrecedences, allowUnselectedCalculationGroupOptions: draft);
         TemplateMeasureValidation.Validate(request.Measures);
         request.Sample?.Validate();
         if (request.Calendar is { } calendar) CalendarValidation.Validate(calendar);

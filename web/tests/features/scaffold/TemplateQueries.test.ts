@@ -22,6 +22,7 @@ import { auxiliaryTableIssue, validateScaffoldBase } from "@/features/scaffold/v
 import { defaultDwmqhyMarkers, dwmqhyPreview } from "@/features/scaffold/auxiliaryTables"
 import { dwmqhyDateTables, resolveDwmqhyDate } from "@/features/scaffold/dwmqhyDate"
 import { scaffoldSession } from "@/features/scaffold/session"
+import { parseCalculationGroupPrecedence, resolveCalculationGroupPrecedences } from "@/features/scaffold/calculationGroupPriorities"
 
 const originalWriteText = navigator.clipboard.writeText
 afterEach(() => {
@@ -270,6 +271,15 @@ it("DWMQHY 标记可跨步骤编辑, 已选错误定位到对应字段, 预览�
         await period().setValue(markers.period)
         await start().setValue(markers.startDate)
         await end().setValue(markers.endDate)
+        const precedence = wrapper.get<HTMLInputElement>('[data-calculation-precedence="DWMQHY"] input')
+        expect(precedence.element.value).toBe("60")
+        await precedence.setValue("-")
+        expect(precedence.element.value).toBe("-")
+        expect(precedence.attributes("aria-invalid")).toBe("true")
+        expect(create.attributes("disabled")).toBeDefined()
+        expect(wrapper.get('[data-template-copy="Unit"]').attributes("disabled")).toBeUndefined()
+        await precedence.setValue("17")
+        await wrapper.get('[data-calculation-precedence="Unit"] input').setValue("40")
         await wrapper.get('[data-step="scaffold-measures"]').trigger("click")
         await wrapper.get('[data-step="scaffold-template"]').trigger("click")
         setLocale("en-us")
@@ -282,6 +292,7 @@ it("DWMQHY 标记可跨步骤编辑, 已选错误定位到对应字段, 预览�
         expect(code).toContain('SEARCH ( ".结束日期", MeasureName, 1, 0 )')
         expect(code).toContain('SEARCH ( "Stop", MeasureName, 1, 0 )')
         expect(code).toContain("LASTDATE ( 'Calendar'[C01_Dates] )")
+        expect(code).toContain("\t\tprecedence: 17")
         await wrapper.get('[data-template-copy="DWMQHY"]').trigger("click")
         expect(writeText).toHaveBeenCalledExactlyOnceWith(code)
         await end().setValue("")
@@ -298,6 +309,10 @@ it("DWMQHY 标记可跨步骤编辑, 已选错误定位到对应字段, 预览�
             table: "Calendar",
             column: "C01_Dates",
         })
+        expect(updates.find((item) => item.method === "scaffold.updateDraft" && item.params.section === "base")?.params.value).toHaveProperty(
+            "calculationGroupPrecedences",
+            { DWMQHY: 17 },
+        )
     } finally {
         wrapper.unmount()
         bridge.dispose()
@@ -326,6 +341,9 @@ it("新建模板没有日期列时停用 DWMQHY 并保留其草稿, 其他辅助
         await flushPromises()
         expect(selection().element.disabled).toBe(true)
         expect(selection().element.checked).toBe(false)
+        const priority = wrapper.get<HTMLInputElement>('[data-calculation-precedence="DWMQHY"] input')
+        expect(priority.element.disabled).toBe(true)
+        expect(priority.attributes("aria-disabled")).toBe("true")
         for (const field of ["dwmqhyDateColumn", "dwmqhyPeriodMarker", "dwmqhyStartDateMarker", "dwmqhyEndDateMarker"])
             expect(wrapper.get<HTMLInputElement>(`[data-scaffold-field="${field}"] input`).element.disabled).toBe(true)
         await wrapper.getComponent(DwmqhySettings).getComponent({ name: "ElInput" }).vm.$emit("update:modelValue", "不可写入")
@@ -336,6 +354,8 @@ it("新建模板没有日期列时停用 DWMQHY 并保留其草稿, 其他辅助
         session.details.value = details
         await flushPromises()
         expect(selection().element.checked).toBe(true)
+        expect(priority.element.disabled).toBe(false)
+        expect(priority.attributes("aria-disabled")).toBe("false")
         expect(marker().element.value).toBe("保留标记")
         session.details.value = withoutDates
         await flushPromises()
@@ -365,10 +385,112 @@ it("新建模板没有日期列时停用 DWMQHY 并保留其草稿, 其他辅助
         const base = updates.find((item) => item.params.section === "base")?.params.value
         expect(base).not.toHaveProperty("dwmqhyDate")
         expect(base).not.toHaveProperty("dwmqhyMarkers")
+        expect(base).not.toHaveProperty("calculationGroupPrecedences")
         expect(requests.some((item) => item.method === "scaffold.create")).toBe(true)
     } finally {
         wrapper.unmount()
         bridge.dispose()
+    }
+})
+
+it("计算组保留符号输入边界, 先分配现有或显式优先级再分配默认, 并允许同批交换", () => {
+    expect(["", "-", "+", "1.2", "1e3", "-1", "2147483648"].map(parseCalculationGroupPrecedence)).toEqual(Array(7).fill(undefined))
+    expect(["0", "+90", "2147483647"].map(parseCalculationGroupPrecedence)).toEqual([0, 90, 2147483647])
+    const occupied = [
+        { name: "Other", calculationGroupPrecedence: 90 },
+        { name: "Other2", calculationGroupPrecedence: 60 },
+    ]
+    expect(resolveCalculationGroupPrecedences(templateQueries, ["Unit", "DWMQHY"], {}, occupied)).toEqual({
+        effective: { Unit: 91, DWMQHY: 61 },
+        explicit: {},
+        issues: [],
+    })
+    expect(resolveCalculationGroupPrecedences(templateQueries, ["Unit", "DWMQHY"], { DWMQHY: "91" }, occupied).effective).toEqual({ Unit: 92, DWMQHY: 91 })
+    expect(resolveCalculationGroupPrecedences(templateQueries, ["Unit", "Hour24"], {}, [{ name: "Hour24", calculationGroupPrecedence: 90 }]).effective).toEqual(
+        {
+            Unit: 90,
+        },
+    )
+    const existing = [
+        { name: "unit", calculationGroupPrecedence: 0 },
+        { name: "DWMQHY", calculationGroupPrecedence: 20 },
+    ]
+    expect(resolveCalculationGroupPrecedences(templateQueries, ["Unit", "DWMQHY"], {}, existing).effective).toEqual({ Unit: 0, DWMQHY: 20 })
+    expect(resolveCalculationGroupPrecedences(templateQueries, ["Unit"], { Unit: "20" }, existing).issues).toEqual([
+        { group: "Unit", kind: "collision", owner: "DWMQHY", priority: 20 },
+    ])
+    expect(resolveCalculationGroupPrecedences(templateQueries, ["Unit", "DWMQHY"], { Unit: "20", DWMQHY: "0" }, existing)).toEqual({
+        effective: { Unit: 20, DWMQHY: 0 },
+        explicit: { Unit: 20, DWMQHY: 0 },
+        issues: [],
+    })
+})
+
+it.each(["Unit", "DWMQHY"] as const)("未勾选 %s 时支持步进, 拒绝非法插入并校验草稿", async (id) => {
+    const wrapper = mount(TemplateQueries, {
+        props: { queries: templateQueries, modelValue: [], groups: {}, disabled: false, dwmqhyDates: [{ name: "Calendar", columns: ["Dates"] }] },
+        attachTo: document.body,
+    })
+    try {
+        const field = wrapper.get(`[data-calculation-precedence="${id}"]`)
+        const input = field.get<HTMLInputElement>("input")
+        const copy = wrapper.get(`[data-template-copy="${id}"]`)
+        const controls = field.get(".el-input-number.is-controls-right")
+        const increase = controls.get(".el-input-number__increase")
+        const decrease = controls.get(".el-input-number__decrease")
+        const initial = id === "Unit" ? 90 : 60
+        expect(input.element.value).toBe(String(initial))
+        await increase.trigger("keydown", { key: "Enter" })
+        expect(input.element.value).toBe(String(initial + 1))
+        await input.trigger("keydown", { key: "ArrowDown", code: "ArrowDown" })
+        expect(input.element.value).toBe(String(initial))
+        await input.setValue("0")
+        await decrease.trigger("keydown", { key: "Enter" })
+        expect(input.element.value).toBe("0")
+        await input.setValue("+0017")
+        expect(input.element.value).toBe("+0017")
+        await input.setValue("17")
+        input.element.setSelectionRange(0, 2)
+        const paste = new Event("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(paste, "clipboardData", { value: { getData: () => "90test" } })
+        expect(input.element.dispatchEvent(paste)).toBe(false)
+        expect(input.element.value).toBe("17")
+        expect([input.element.selectionStart, input.element.selectionEnd]).toEqual([0, 2])
+        const insert = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: "t" })
+        expect(input.element.dispatchEvent(insert)).toBe(false)
+        await input.setValue("90test")
+        expect(input.element.value).toBe("17")
+        const hint = field.get('[role="status"]')
+        expect(hint.text()).toContain("正负号只能放在开头")
+        expect(input.attributes("aria-describedby")).toBe(hint.attributes("id"))
+        expect(input.attributes("aria-invalid")).toBeUndefined()
+        expect(copy.attributes("disabled")).toBeUndefined()
+
+        async function expectInvalidDraft(invalid: string, message: string) {
+            await input.setValue(invalid)
+            expect(input.element.value).toBe(invalid)
+            expect(input.attributes("aria-invalid")).toBe("true")
+            expect(copy.attributes("disabled")).toBeDefined()
+            expect(field.get(".scaffold-field__error").text()).toBe(message)
+        }
+        await expectInvalidDraft("-", "请输入优先级整数。")
+        await expectInvalidDraft("-1", "优先级必须大于或等于 0。")
+        await expectInvalidDraft("2147483648", "优先级不能超过 2147483647。")
+        await expectInvalidDraft("", "请输入优先级整数。")
+        await input.setValue("2147483647")
+        expect(input.attributes("aria-invalid")).toBeUndefined()
+        expect(copy.attributes("disabled")).toBeUndefined()
+        await increase.trigger("keydown", { key: "Enter" })
+        expect(input.element.value).toBe("2147483647")
+        await input.trigger("compositionstart")
+        input.element.value = "中文"
+        input.element.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, data: "中文" }))
+        await input.trigger("compositionend")
+        await flushPromises()
+        expect(input.element.value).toBe("2147483647")
+        expect(field.get('[role="status"]').text()).toContain("正负号只能放在开头")
+    } finally {
+        wrapper.unmount()
     }
 })
 

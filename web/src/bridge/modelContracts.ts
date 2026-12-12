@@ -7,6 +7,7 @@
  */
 
 import type {
+    CalculationGroupPrecedences,
     TemplateDetails,
     TemplateMeasureDefinition,
     TemplateMeasureMode,
@@ -26,6 +27,7 @@ export interface ModelConfigurationRequest {
     unitMarker?: string | null
     dwmqhyMarkers?: DwmqhyMarkers | null
     dwmqhyDate?: DwmqhyDate | null
+    calculationGroupPrecedences?: CalculationGroupPrecedences | null
     /** 后台客户端可按完整基线允许覆盖; GUI 的一次确认由宿主持有. */
     allowAuxiliaryReplacement?: boolean
     measures?: TemplateMeasureDefinition[] | null
@@ -304,6 +306,7 @@ export interface ProjectSnapshot {
             description: string | null
             isHidden: boolean
             columns: { name: string; kind: string; dataType: string; isHidden: boolean; description: string | null }[]
+            calculationGroupPrecedence?: number | null
             partitionKinds: string[]
         }[]
         measures: {

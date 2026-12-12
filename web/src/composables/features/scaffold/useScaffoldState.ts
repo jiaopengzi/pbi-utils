@@ -101,6 +101,7 @@ export function useScaffoldState(bridge: BridgeClient) {
     const effectiveTemplateQueries = computed(() =>
         dwmqhyDates.value.length ? selectedTemplateQueries.value : selectedTemplateQueries.value.filter((id) => id !== "DWMQHY"),
     )
+    const calculationGroupTables = computed(() => (previewContext.value ? (details.value?.tables ?? []) : []))
     const targetCreated = computed(() => publishedTargets.value.has(currentTarget.value))
     const validationInput = computed<ScaffoldValidationInput>(() => ({
         template: template.value,
@@ -115,6 +116,8 @@ export function useScaffoldState(bridge: BridgeClient) {
         dwmqhyMarkers: draft.dwmqhyMarkers,
         dwmqhyDate: draft.dwmqhyDate,
         dwmqhyDates: dwmqhyDates.value,
+        calculationGroupPrecedences: draft.calculationGroupPrecedences,
+        calculationGroupTables: calculationGroupTables.value,
         templateQueryDefinitions: templateQueries.value,
     }))
     const baseIssue = computed(() => (result.value?.projectCreated ? undefined : validateScaffoldBase(validationInput.value)))
@@ -205,6 +208,7 @@ export function useScaffoldState(bridge: BridgeClient) {
         previewContext,
         dwmqhyDates,
         effectiveTemplateQueries,
+        calculationGroupTables,
         steps,
         currentStep,
         currentTarget,

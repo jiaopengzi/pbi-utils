@@ -12,6 +12,7 @@ import { mockTemplateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { absent, nameKey, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
 import { validDwmqhyMarkers } from "@/features/scaffold/auxiliaryTables"
 import { validDwmqhyDate } from "@/features/scaffold/dwmqhyDate"
+import { isCalculationGroupId, resolveCalculationGroupPrecedences, validCalculationGroupPrecedences } from "@/features/scaffold/calculationGroupPriorities"
 import { previewProject } from "./preview"
 
 /** 提交前冻结的模拟冲突清单, 供交互预览展示与宿主相同的一次性确认. */
@@ -53,6 +54,9 @@ export class ConfigurationMock {
             columns: table.columns.map((column) => ({ name: column.name, dataType: column.dataType })),
             measures: project.model.measures.filter((measure) => measure.table === table.name).map((measure) => measure.name),
             isDate: table.columns.some((column) => column.dataType === "DateTime"),
+            ...(typeof table.calculationGroupPrecedence === "number"
+                ? { calculationGroupPrecedence: table.calculationGroupPrecedence, excludeFromDateSelection: true }
+                : {}),
         }))
         const date = tables.find((table) => table.isDate)
         const canWrite = !project.connection || ["pbip", "desktop"].includes(project.connection.kind)
@@ -100,6 +104,7 @@ export class ConfigurationMock {
             throw new Error("STALE_CONFIGURATION_SOURCE")
         const project = target === "created" ? this.created! : current
         const request = input.request
+        if (input.section !== "auxiliary" && !absent(request.calculationGroupPrecedences)) throw new Error("VALIDATION_ERROR")
         if (request.allowPeriodRemoval && !request.periods) throw new Error("VALIDATION_ERROR")
         const periodModel = request.periods ? this.periodModel(project.model, request.periods, request.allowPeriodRemoval === true) : undefined
         if (input.section === "auxiliary") {
@@ -179,11 +184,19 @@ export class ConfigurationMock {
             (!absent(request.unitMarker) && (!selected.includes("Unit") || !validUnitMarker(request.unitMarker))) ||
             (!absent(request.dwmqhyMarkers) && (!selected.includes("DWMQHY") || !validDwmqhyMarkers(request.dwmqhyMarkers))) ||
             (!absent(request.dwmqhyDate) && (!selected.includes("DWMQHY") || !validDwmqhyDate(request.dwmqhyDate))) ||
+            (!absent(request.calculationGroupPrecedences) && !validCalculationGroupPrecedences(request.calculationGroupPrecedences, selected)) ||
             Object.entries(groups).some(
                 ([id, group]) => !queries.some((query) => query.id === id && query.kind !== "calculationGroup") || !queryGroupName(group),
             )
         )
             throw new Error("VALIDATION_ERROR")
+        const priorities = resolveCalculationGroupPrecedences(
+            mockTemplateQueries,
+            selected,
+            Object.fromEntries(Object.entries(request.calculationGroupPrecedences ?? {}).map(([id, value]) => [id, String(value)])),
+            project.model.tables,
+        )
+        if (priorities.issues.length) throw new Error("VALIDATION_ERROR")
         const existing = new Set(project.model.existingAuxiliaryIds ?? [])
         const tables = new Map(project.model.tables.map((table) => [table.name.toLowerCase(), table]))
         const conflicts = selected.filter((id) => tables.has(id.toLowerCase()) || existing.has(id))
@@ -192,13 +205,24 @@ export class ConfigurationMock {
             existing.add(query.id)
             const previous = tables.get(query.id.toLowerCase())
             const partition = query.kind === "calculationGroup" ? "CalculationGroupSource" : "MPartitionSource"
+            const precedence = isCalculationGroupId(query.id) ? priorities.effective[query.id] : undefined
             if (previous && (query.kind === "query" || !previous.partitionKinds.includes(partition))) {
                 // 明确跨类型覆盖时移除旧表的模拟元数据与度量值; 未建模的外部依赖仍由真实宿主裁决.
                 project.model.tables = project.model.tables.filter((table) => table !== previous)
                 project.model.measures = project.model.measures.filter((measure) => measure.table.toLowerCase() !== query.id.toLowerCase())
-            } else if (previous) continue
+            } else if (previous) {
+                if (precedence !== undefined) previous.calculationGroupPrecedence = precedence
+                continue
+            }
             if (query.kind !== "query") {
-                project.model.tables.push({ name: query.id, description: null, isHidden: false, columns: [], partitionKinds: [partition] })
+                project.model.tables.push({
+                    name: query.id,
+                    description: null,
+                    isHidden: false,
+                    columns: [],
+                    partitionKinds: [partition],
+                    ...(precedence !== undefined ? { calculationGroupPrecedence: precedence } : {}),
+                })
             }
         }
         project.model.existingAuxiliaryIds = [...existing]

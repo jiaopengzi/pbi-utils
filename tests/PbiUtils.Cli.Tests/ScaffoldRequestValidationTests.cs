@@ -48,6 +48,20 @@ public sealed class ScaffoldRequestValidationTests : IDisposable
     public Task RejectsMissingRequiredRequestFields(string section, string value) =>
         AssertRequestFailureAsync(section, value, "INVALID_ARGUMENT", 2);
 
+    /// <summary>CLI 文件请求在批准检查之前拒绝无效优先级, 完整映射为 null 可省略.</summary>
+    [Theory]
+    [InlineData("{\"Unit\":\"90test\"}", "INVALID_ARGUMENT", 2)]
+    [InlineData("{\"Unit\":\"90\"}", "INVALID_ARGUMENT", 2)]
+    [InlineData("{\"Unit\":null}", "INVALID_ARGUMENT", 2)]
+    [InlineData("{\"Unit\":90.5}", "INVALID_ARGUMENT", 2)]
+    [InlineData("{\"Unit\":2147483648}", "INVALID_ARGUMENT", 2)]
+    [InlineData("{\"Unit\":-1}", "INVALID_SCAFFOLD_REQUEST", 2)]
+    [InlineData("{\"Unit\":true}", "INVALID_ARGUMENT", 2)]
+    [InlineData("{\"Unit\":90,\"Unit\":95}", "INVALID_ARGUMENT", 2)]
+    [InlineData("null", "INVALID_SCAFFOLD_PLAN", 3)]
+    public Task RejectsInvalidPrecedencesBeforeApproval(string value, string code, int exitCode) =>
+        AssertRequestFailureAsync("calculationGroupPrecedences", value, code, exitCode);
+
     /// <summary>省略可选字段和明确 false 能通过读取, 随后仍被无效批准挡住.</summary>
     /// <param name="section">请求字段.</param>
     /// <param name="value">合法的 JSON 值.</param>

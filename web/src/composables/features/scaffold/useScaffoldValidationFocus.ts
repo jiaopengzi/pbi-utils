@@ -89,6 +89,7 @@ export function useScaffoldValidationFocus(state: ScaffoldState) {
             () => state.draft.unitMarker,
             () => state.draft.dwmqhyMarkers,
             () => state.draft.dwmqhyDate,
+            () => state.draft.calculationGroupPrecedences,
         ],
         () => {
             validationIssue.value = undefined

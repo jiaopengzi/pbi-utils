@@ -1905,6 +1905,9 @@
                         },
                         "dwmqhyDate": {
                           "$ref": "#/$defs/dwmqhyDate"
+                        },
+                        "calculationGroupPrecedences": {
+                          "$ref": "#/$defs/calculationGroupPrecedences"
                         }
                       },
                       "required": [
@@ -4355,9 +4358,32 @@
                   },
                   "dwmqhyDate": {
                     "$ref": "#/$defs/dwmqhyDate"
+                  },
+                  "calculationGroupPrecedences": {
+                    "$ref": "#/$defs/calculationGroupPrecedences"
                   }
                 },
                 "allOf": [
+                  {
+                    "if": {
+                      "properties": { "calculationGroupPrecedences": { "type": "object", "required": ["Unit"] } },
+                      "required": ["calculationGroupPrecedences"]
+                    },
+                    "then": {
+                      "properties": { "templateQueries": { "type": "array", "contains": { "const": "Unit" } } },
+                      "required": ["templateQueries"]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": { "calculationGroupPrecedences": { "type": "object", "required": ["DWMQHY"] } },
+                      "required": ["calculationGroupPrecedences"]
+                    },
+                    "then": {
+                      "properties": { "templateQueries": { "type": "array", "contains": { "const": "DWMQHY" } } },
+                      "required": ["templateQueries"]
+                    }
+                  },
                   {
                     "if": {
                       "properties": {
@@ -4511,6 +4537,9 @@
                           "type": "null"
                         },
                         "dwmqhyDate": {
+                          "type": "null"
+                        },
+                        "calculationGroupPrecedences": {
                           "type": "null"
                         }
                       }
@@ -5413,6 +5442,15 @@
         "table",
         "column"
       ]
+    },
+    "calculationGroupPrecedences": {
+      "type": ["object", "null"],
+      "description": "Non-negative calculation group priorities keyed by auxiliary template ID. An omitted value preserves an existing group's priority or allocates an available value starting at 90 for Unit and 60 for DWMQHY.",
+      "additionalProperties": false,
+      "properties": {
+        "Unit": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "DWMQHY": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+      }
     }
   }
 }

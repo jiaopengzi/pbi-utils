@@ -56,6 +56,7 @@ internal static class ScaffoldDraftChanges
         UnitMarker = value.UnitMarker,
         DwmqhyMarkers = value.DwmqhyMarkers,
         DwmqhyDate = value.DwmqhyDate,
+        CalculationGroupPrecedences = value.CalculationGroupPrecedences,
         Sample = request.Sample is { } sample ? sample with { Locale = value.Locale } : null
     };
 

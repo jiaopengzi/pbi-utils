@@ -53,7 +53,7 @@ public sealed class McpBusinessTests : IDisposable
         Assert.DoesNotContain("\".amount\"", replaced, StringComparison.Ordinal);
     }
 
-    /// <summary>只读 MCP 目录按字面标记及日期引用渲染 DWMQHY, 严格拒绝缺键及无效值.</summary>
+    /// <summary>只读 MCP 目录按字面标记、日期及优先级渲染计算组, 严格拒绝缺键及无效值.</summary>
     [Fact]
     public async Task DwmqhyMarkersAreValidatedAndRenderedInMcpCatalog()
     {
@@ -61,10 +61,16 @@ public sealed class McpBusinessTests : IDisposable
         var catalog = await ToolAsync(client, "configuration_catalog", new
         {
             dwmqhyMarkers = new { period = "T?*", startDate = ".start", endDate = ".end" },
-            dwmqhyDate = new { table = "财务'日期", column = "日]期" }
+            dwmqhyDate = new { table = "财务'日期", column = "日]期" },
+            calculationGroupPrecedences = new Dictionary<string, int> { ["Unit"] = 0, ["DWMQHY"] = int.MaxValue }
         });
-        var expression = catalog.GetProperty("templateQueries").EnumerateArray().Single(item => item.GetProperty("id").GetString() == "DWMQHY")
-            .GetProperty("expression").GetString()!;
+        var entries = catalog.GetProperty("templateQueries").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetString()!);
+        var expression = entries["DWMQHY"].GetProperty("expression").GetString()!;
+        Assert.Equal(int.MaxValue, entries["DWMQHY"].GetProperty("precedence").GetInt32());
+        Assert.Contains("\t\tprecedence: 2147483647\n", expression, StringComparison.Ordinal);
+        Assert.Equal(0, entries["Unit"].GetProperty("precedence").GetInt32());
+        Assert.Contains("\t\tprecedence: 0\n", entries["Unit"].GetProperty("expression").GetString(), StringComparison.Ordinal);
+        Assert.False(entries["Hour24"].TryGetProperty("precedence", out _));
         Assert.Contains("""SEARCH ( "T~?~*", SELECTEDMEASURENAME (), 1, 0 )""", expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".start", MeasureName, 1, 0 )""", expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".end", MeasureName, 1, 0 )""", expression, StringComparison.Ordinal);
@@ -74,6 +80,72 @@ public sealed class McpBusinessTests : IDisposable
             new { dwmqhyMarkers = new { period = "T", startDate = ".start", endDate = "　 " } }));
         Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyDate = new { table = "Calendar" } }));
         Assert.Equal("INVALID_OBJECT_NAME", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyDate = new { table = "", column = "Dates" } }));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",
+            new { calculationGroupPrecedences = new Dictionary<string, int> { ["Hour24"] = 3 } }));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",
+            new { calculationGroupPrecedences = new Dictionary<string, int> { ["unit"] = 1 } }));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",
+            new { calculationGroupPrecedences = new Dictionary<string, int> { ["Unit"] = -1 } }));
+        Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog",
+            new { calculationGroupPrecedences = new Dictionary<string, string> { ["Unit"] = "1" } }));
+        Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog",
+            new { calculationGroupPrecedences = new Dictionary<string, double> { ["Unit"] = 1.5 } }));
+        var defaults = await ToolAsync(client, "configuration_catalog", new { calculationGroupPrecedences = (object?)null });
+        var defaultEntries = defaults.GetProperty("templateQueries").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetString()!);
+        Assert.Equal(90, defaultEntries["Unit"].GetProperty("precedence").GetInt32());
+        Assert.Contains("\t\tprecedence: 90\n", defaultEntries["Unit"].GetProperty("expression").GetString(), StringComparison.Ordinal);
+        Assert.Equal(60, defaultEntries["DWMQHY"].GetProperty("precedence").GetInt32());
+        Assert.Contains("\t\tprecedence: 60\n", defaultEntries["DWMQHY"].GetProperty("expression").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>离线 MCP 预览校验非法优先级, 拒绝发生在本地工程或模板计划读取之前.</summary>
+    [Theory]
+    [InlineData("{\"Unit\":\"90test\"}")]
+    [InlineData("{\"Unit\":\"90\"}")]
+    [InlineData("{\"Unit\":null}")]
+    [InlineData("{\"Unit\":90.5}")]
+    [InlineData("{\"Unit\":2147483648}")]
+    [InlineData("{\"Unit\":true}")]
+    [InlineData("{\"Unit\":90,\"Unit\":95}")]
+    public async Task CorePlansRejectInvalidAuxiliaryPrecedenceBeforeFilesystemAccess(string priorities)
+    {
+        await using var runtime = new McpBusinessRuntime(false, root, NullLoggerFactory.Instance);
+        using var invalid = JsonDocument.Parse(priorities);
+        var configuration = new
+        {
+            project = Path.Combine(root, "unavailable.pbip"),
+            baseline = new string('a', 64),
+            request = new { templateQueries = UnitSelection, calculationGroupPrecedences = invalid.RootElement }
+        };
+        var scaffold = new
+        {
+            output = Path.Combine(root, "unavailable-output"),
+            request = new
+            {
+                schemaVersion = 1,
+                templateId = "builtin:blank",
+                templateBaseline = new string('a', 64),
+                projectName = "Validation",
+                locale = "zh-cn",
+                templateQueries = UnitSelection,
+                calculationGroupPrecedences = invalid.RootElement
+            }
+        };
+        await AssertInvalidAsync("configuration_plan", configuration);
+        await AssertInvalidAsync("scaffold_plan", scaffold);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+
+        // 直接调用实际 MCP 分发器, 用户根和两个不存在的路径都限于本用例临时目录.
+        async Task AssertInvalidAsync(string name, object arguments)
+        {
+            var result = await runtime.CallAsync(new()
+            {
+                Name = name,
+                Arguments = JsonSerializer.SerializeToElement(arguments).Deserialize<Dictionary<string, JsonElement>>()
+            }, default);
+            Assert.True(result.IsError);
+            Assert.Equal("INVALID_ARGUMENT", result.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
+        }
     }
 
     /// <summary>通过实际 stdio 核对期间说明、生成项禁止再当基础度量、逐基础度量整组替换和落盘回读.</summary>

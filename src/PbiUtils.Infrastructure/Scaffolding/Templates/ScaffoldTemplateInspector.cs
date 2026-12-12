@@ -104,7 +104,7 @@ public sealed class ScaffoldTemplateInspector(IPbipTemplateCatalog catalog, stri
             var tables = database.Model.Tables.Select(table => new ScaffoldTemplateTable(table.Name,
                 table.Columns.Select(column => new ScaffoldTemplateColumn(column.Name, column.DataType.ToString())).ToArray(),
                 table.Measures.Where(measure => !generatedPeriods.Contains(measure)).Select(measure => measure.Name).ToArray(),
-                table.DataCategory == "Time", TomModelMetadata.ExcludeFromDateSelection(table))).ToArray();
+                table.DataCategory == "Time", TomModelMetadata.ExcludeFromDateSelection(table), table.CalculationGroup?.Precedence)).ToArray();
             var date = database.Model.Tables.FirstOrDefault(table => table.DataCategory == "Time");
             if (date is null && template.Info.Source == "builtin") date = database.Model.Tables.Find("Calendar");
             var key = date?.Columns.FirstOrDefault(column => column.IsKey && column.DataType == TOM.DataType.DateTime)

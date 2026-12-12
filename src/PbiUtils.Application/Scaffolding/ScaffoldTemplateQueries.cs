@@ -4,7 +4,9 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 提供新建和模型配置共用的固定 M 与计算组目录、输入校验和 DAX 变量绑定.
 
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Collections.ObjectModel;
 using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Code.Dax;
@@ -15,11 +17,16 @@ using PbiUtils.Core;
 namespace PbiUtils.Application.Scaffolding;
 
 /// <summary>固定辅助项的名称、Power Query 分组、M 或 TMDL 原文与类型.</summary>
-public sealed record ScaffoldTemplateQuery(string Id, string QueryGroup, string Expression, string Kind);
+public sealed record ScaffoldTemplateQuery(string Id, string QueryGroup, string Expression, string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Precedence = null);
 
 /// <summary>只从编译资源加载版本化目录, 返回不可变集合供预览和创建共用.</summary>
 public static class ScaffoldTemplateQueries
 {
+    private const string UnitGroupHeader = "\tcalculationGroup\n";
+    private const int UnitDefaultPrecedence = 90;
+    private static readonly string UnitDefaultPrecedenceProperty = string.Create(CultureInfo.InvariantCulture, $"\t\tprecedence: {UnitDefaultPrecedence}\n");
+
     /// <summary>固定辅助项目录. DWMQHY 使用示例日期引用, 写入时重新绑定真实模型.</summary>
     public static IReadOnlyList<ScaffoldTemplateQuery> All { get; } = Load();
 
@@ -32,22 +39,31 @@ public static class ScaffoldTemplateQueries
     /// <param name="unitMarker">Unit 字面标记, null 使用默认值.</param>
     /// <param name="dwmqhyMarkers">DWMQHY 的三种字面标记, null 使用默认值.</param>
     /// <param name="dwmqhyDate">DWMQHY 的表名和列名, null 使用实际模型默认日期.</param>
-    /// <param name="allowUnselectedDwmqhyOptions">只有分段草稿或目录预览可以携带未选计算组的专属配置.</param>
+    /// <param name="calculationGroupPrecedences">固定计算组的可选非负优先级, 键按目录精确匹配.</param>
+    /// <param name="allowUnselectedCalculationGroupOptions">只有分段草稿或目录预览可以携带未选计算组的专属配置.</param>
     /// <exception cref="AppException">选择重复、未知, 配置与所选项不匹配, 或值超出约束.</exception>
     public static void ValidateSelection(string[]? selected, IReadOnlyDictionary<string, string>? groups, string? unitMarker,
-        DwmqhyMarkers? dwmqhyMarkers = null, DwmqhyDate? dwmqhyDate = null, bool allowUnselectedDwmqhyOptions = false)
+        DwmqhyMarkers? dwmqhyMarkers = null, DwmqhyDate? dwmqhyDate = null, IReadOnlyDictionary<string, int>? calculationGroupPrecedences = null,
+        bool allowUnselectedCalculationGroupOptions = false)
     {
         if (unitMarker is not null && !IsValidUnitMarker(unitMarker))
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "Unit 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符");
         DwmqhyCalculationGroup.ValidateMarkers(dwmqhyMarkers);
         DwmqhyCalculationGroup.ValidateDate(dwmqhyDate);
-        if (!allowUnselectedDwmqhyOptions && selected?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) != true)
+        if (calculationGroupPrecedences is not null)
+            foreach (var precedence in calculationGroupPrecedences.Values)
+                ValidateCalculationGroupPrecedence(precedence);
+        if (!allowUnselectedCalculationGroupOptions && selected?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) != true)
         {
             if (dwmqhyMarkers is not null)
                 throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 度量名称匹配标记需要明确选择 DWMQHY 计算组");
             if (dwmqhyDate is not null)
                 throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 日期绑定需要明确选择 DWMQHY 计算组");
         }
+        if (calculationGroupPrecedences?.Keys.Any(id =>
+            !All.Any(query => query.Id == id && query.Precedence.HasValue)
+            || !allowUnselectedCalculationGroupOptions && selected?.Contains(id, StringComparer.Ordinal) != true) == true)
+            throw new AppException("INVALID_SCAFFOLD_REQUEST", "计算组优先级只能设置所选的 Unit 或 DWMQHY 计算组");
         if (selected is not null && (selected.Length > All.Count || selected.Distinct(StringComparer.Ordinal).Count() != selected.Length
             || selected.Any(id => !All.Any(query => query.Id == id)))
             || groups is not null && (groups.Count > All.Count || groups.Any(pair =>
@@ -57,27 +73,51 @@ public static class ScaffoldTemplateQueries
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助项或查询分组无效, 请检查选择内容");
     }
 
-    /// <summary>返回辅助项目录及按指定标记和日期引用展开的计算组 TMDL.</summary>
+    /// <summary>核验显式或从现有模型保留的优先级符合计算引擎的有效范围.</summary>
+    /// <param name="precedence">已经通过 Int32 解析的优先级. 0 是有效值.</param>
+    /// <exception cref="AppException">引擎不接受负优先级.</exception>
+    public static void ValidateCalculationGroupPrecedence(int precedence)
+    {
+        if (precedence < 0)
+            throw new AppException("INVALID_SCAFFOLD_REQUEST", "计算组优先级必须大于或等于 0", 2);
+    }
+
+    /// <summary>返回辅助项目录及按优先级、标记和日期引用展开的计算组 TMDL.</summary>
     /// <param name="unitMarker">Unit 字面标记, null 使用原始目录.</param>
     /// <param name="dwmqhyMarkers">DWMQHY 的三种字面标记, null 使用原始目录.</param>
     /// <param name="dwmqhyDate">预览要使用的日期表名和列名, 不要求实际连接.</param>
+    /// <param name="calculationGroupPrecedences">各计算组要显示的显式优先级, 未提供时使用目录默认值.</param>
     /// <returns>保持原顺序的目录, 按需生成具有指定配置的计算组定义.</returns>
     /// <exception cref="AppException">标记或日期名称违反共享选择约束.</exception>
     public static IReadOnlyList<ScaffoldTemplateQuery> PreviewCatalog(string? unitMarker, DwmqhyMarkers? dwmqhyMarkers = null,
-        DwmqhyDate? dwmqhyDate = null)
+        DwmqhyDate? dwmqhyDate = null, IReadOnlyDictionary<string, int>? calculationGroupPrecedences = null)
     {
-        if (unitMarker is null && dwmqhyMarkers is null && dwmqhyDate is null) return All;
-        ValidateSelection(null, null, unitMarker, dwmqhyMarkers, dwmqhyDate, allowUnselectedDwmqhyOptions: true);
-        return All.Select(query => query.Id switch
+        if (unitMarker is null && dwmqhyMarkers is null && dwmqhyDate is null && calculationGroupPrecedences is not { Count: > 0 }) return All;
+        ValidateSelection(null, null, unitMarker, dwmqhyMarkers, dwmqhyDate, calculationGroupPrecedences,
+            allowUnselectedCalculationGroupOptions: true);
+        return All.Select(Expand).ToArray();
+
+        ScaffoldTemplateQuery Expand(ScaffoldTemplateQuery query)
         {
-            "Unit" when unitMarker is not null => query with { Expression = BindUnitMarker(query.Expression, unitMarker) },
-            DwmqhyCalculationGroup.Id when dwmqhyMarkers is not null || dwmqhyDate is not null => query with
+            var precedence = calculationGroupPrecedences?.TryGetValue(query.Id, out var explicitValue) == true
+                ? explicitValue : query.Precedence;
+            return query.Id switch
             {
-                Expression = DwmqhyCalculationGroup.CreateTmdl(dwmqhyDate?.Table ?? DwmqhyCalculationGroup.DefaultDateTable,
-                    dwmqhyDate?.Column ?? DwmqhyCalculationGroup.DefaultDateColumn, markers: dwmqhyMarkers)
-            },
-            _ => query
-        }).ToArray();
+                "Unit" when unitMarker is not null || precedence != query.Precedence => query with
+                {
+                    Precedence = precedence,
+                    Expression = BindUnitMarker(query.Expression.Replace(UnitDefaultPrecedenceProperty,
+                        string.Create(CultureInfo.InvariantCulture, $"\t\tprecedence: {precedence}\n"), StringComparison.Ordinal), unitMarker)
+                },
+                DwmqhyCalculationGroup.Id when dwmqhyMarkers is not null || dwmqhyDate is not null || precedence != query.Precedence => query with
+                {
+                    Precedence = precedence,
+                    Expression = DwmqhyCalculationGroup.CreateTmdl(dwmqhyDate?.Table ?? DwmqhyCalculationGroup.DefaultDateTable,
+                        dwmqhyDate?.Column ?? DwmqhyCalculationGroup.DefaultDateColumn, precedence: precedence!.Value, markers: dwmqhyMarkers)
+                },
+                _ => query
+            };
+        }
     }
 
     /// <summary>仅替换固定模板内的 Unit 搜索调用, 先转义 SEARCH 的通配符再编码 DAX 文本; 百分比检测保留原文.</summary>
@@ -120,8 +160,11 @@ public static class ScaffoldTemplateQueries
         using var unit = typeof(ScaffoldTemplateQueries).Assembly.GetManifestResourceStream("PbiUtils.Scaffolding.Unit.tmdl")
             ?? throw new InvalidOperationException("Unit 计算组模板缺失");
         using var reader = new StreamReader(unit);
-        queries.Add(new("Unit", "", TmdlFormatter.Format(reader.ReadToEnd()), "calculationGroup"));
-        queries.Add(new(DwmqhyCalculationGroup.Id, "", DwmqhyCalculationGroup.CreateTmdl(), "calculationGroup"));
+        var definition = TmdlFormatter.Format(reader.ReadToEnd()).ReplaceLineEndings("\n");
+        var group = definition.IndexOf(UnitGroupHeader, StringComparison.Ordinal);
+        if (group < 0) throw new InvalidOperationException("Unit 计算组模板结构无效");
+        queries.Add(new("Unit", "", definition.Insert(group + UnitGroupHeader.Length, UnitDefaultPrecedenceProperty), "calculationGroup", UnitDefaultPrecedence));
+        queries.Add(new(DwmqhyCalculationGroup.Id, "", DwmqhyCalculationGroup.CreateTmdl(), "calculationGroup", DwmqhyCalculationGroup.DefaultPrecedence));
         return queries.AsReadOnly();
     }
 }

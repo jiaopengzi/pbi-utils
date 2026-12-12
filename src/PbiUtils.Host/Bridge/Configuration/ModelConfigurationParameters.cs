@@ -58,7 +58,8 @@ internal static class ModelConfigurationParameters
             return;
         }
         if (request.TemplateQueries is not null || request.TemplateQueryGroups is not null || request.AllowAuxiliaryReplacement
-            || request.UnitMarker is not null || request.DwmqhyMarkers is not null || request.DwmqhyDate is not null) throw Invalid();
+            || request.UnitMarker is not null || request.DwmqhyMarkers is not null || request.DwmqhyDate is not null
+            || request.CalculationGroupPrecedences is not null) throw Invalid();
         if (input.Section == "measures" && (request.Measures is null || request.Sample is not null || request.Calendar is not null || request.Periods is not null || request.Udfs is not null)
             || input.Section == "sample" && (request.Sample is null || request.Measures is not null || request.Calendar is not null || request.Periods is not null || request.Udfs is not null)
             || input.Section == "calendar" && (request.Calendar is null && request.Periods is null || request.Measures is not null || request.Sample is not null || request.Udfs is not null)

@@ -120,6 +120,24 @@ try {
             ($markerTool.inputSchema.'$defs'.dwmqhyDate.required -join ',') -cne 'table,column') {
             throw "MCP 参数契约缺少 DWMQHY 标记或日期定义: $markerToolName"
         }
+        $precedenceSchema = $markerTool.inputSchema.'$defs'.calculationGroupPrecedences
+        if (!$precedenceSchema -or $precedenceSchema.additionalProperties -ne $false -or
+            $precedenceSchema.properties.Unit.minimum -ne 0 -or
+            $precedenceSchema.properties.DWMQHY.minimum -ne 0 -or
+            $precedenceSchema.properties.DWMQHY.maximum -ne [int]::MaxValue) {
+            throw "MCP 桌面参数契约缺少计算组优先级定义: $markerToolName"
+        }
+    }
+    foreach ($coreToolName in @('configuration_catalog', 'configuration_plan', 'scaffold_plan', 'scaffold_create')) {
+        $coreProperties = @($tools.tools | Where-Object name -CEQ $coreToolName)[0].inputSchema.properties
+        if ($coreToolName -cne 'configuration_catalog') { $coreProperties = $coreProperties.request.properties }
+        $precedenceSchema = $coreProperties.calculationGroupPrecedences
+        if (!$precedenceSchema -or $precedenceSchema.additionalProperties -ne $false -or
+            ($precedenceSchema.properties.Keys -join ',') -cne 'Unit,DWMQHY' -or
+            $precedenceSchema.properties.Unit.type -cne 'integer' -or $precedenceSchema.properties.DWMQHY.type -cne 'integer' -or
+            $precedenceSchema.properties.Unit.minimum -ne 0 -or $precedenceSchema.properties.DWMQHY.minimum -ne 0) {
+            throw "MCP 业务参数契约缺少计算组优先级定义: $coreToolName"
+        }
     }
     if ($names -contains 'desktop_documentation_refresh') { throw 'MCP 发布包仍公开已移除的文档在线更新工具' }
     $edit = @($tools.tools | Where-Object name -CEQ 'desktop_model_edit')[0]
@@ -160,11 +178,13 @@ try {
     $catalog = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'configuration_catalog'; arguments = @{} }
     $unit = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
     if ($catalog.isError -or $unit.Count -ne 1 -or $unit[0].kind -cne 'calculationGroup' -or $unit[0].expression -notmatch 'calculationItem KMB' -or
+        $unit[0].precedence -ne 90 -or $unit[0].expression -notmatch '(?m)^\t\tprecedence: 90\r?$' -or
         !$unit[0].expression.Contains('".单位"', [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录缺少默认使用 .单位 的计算组模板'
     }
     $dwmqhy = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'DWMQHY')
     if ($dwmqhy.Count -ne 1 -or $dwmqhy[0].kind -cne 'calculationGroup' -or $dwmqhy[0].queryGroup -cne '' -or
+        $dwmqhy[0].precedence -ne 60 -or $dwmqhy[0].expression -notmatch '(?m)^\t\tprecedence: 60\r?$' -or
         [regex]::Matches($dwmqhy[0].expression, '(?m)^\t\tcalculationItem ').Count -ne 51 -or
         $dwmqhy[0].expression -notmatch [regex]::Escape("'Calendar'[Dates]") -or
         $dwmqhy[0].expression.Split('".D."', [StringSplitOptions]::None).Count -ne 67 -or
@@ -183,20 +203,40 @@ try {
             unitMarker = '金额*?'
             dwmqhyMarkers = @{ period = '.数*?~"值.'; startDate = '.起*'; endDate = '.止?' }
             dwmqhyDate = @{ table = "财务'日期"; column = '日期键' }
+            calculationGroupPrecedences = @{ Unit = 18; DWMQHY = 72 }
         }
     }
     $customUnit = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
-    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 6) {
-        throw 'MCP 发布目录未按字面标记预览全部 Unit 表达式'
+    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 6 -or
+        $customUnit[0].precedence -ne 18 -or $customUnit[0].expression -notmatch '(?m)^\t\tprecedence: 18\r?$') {
+        throw 'MCP 发布目录未按字面标记和优先级预览 Unit'
     }
     $customDwmqhy = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'DWMQHY')
     if ($customDwmqhy.Count -ne 1 -or
+        $customDwmqhy[0].precedence -ne 72 -or $customDwmqhy[0].expression -notmatch '(?m)^\t\tprecedence: 72\r?$' -or
         $customDwmqhy[0].expression.Split('".数~*~?~~""值."', [StringSplitOptions]::None).Count -ne 67 -or
         $customDwmqhy[0].expression.Split('".起~*"', [StringSplitOptions]::None).Count -ne 52 -or
         $customDwmqhy[0].expression.Split('".止~?"', [StringSplitOptions]::None).Count -ne 52 -or
         !$customDwmqhy[0].expression.Contains("'财务''日期'[日期键]", [StringComparison]::Ordinal) -or
         $customDwmqhy[0].expression.Contains("'Calendar'[Dates]", [StringComparison]::Ordinal)) {
-        throw 'MCP 发布目录未按所选日期列和标记预览 DWMQHY'
+        throw 'MCP 发布目录未按所选日期列、标记和优先级预览 DWMQHY'
+    }
+    $invalidPrecedences = @(
+        @{ label = '含字母的文本'; value = '90test'; code = 'INVALID_ARGUMENT' }
+        @{ label = '数字字符串'; value = '90'; code = 'INVALID_ARGUMENT' }
+        @{ label = '小数'; value = 90.5; code = 'INVALID_ARGUMENT' }
+        @{ label = '超出整数范围'; value = 2147483648L; code = 'INVALID_ARGUMENT' }
+        @{ label = '负整数'; value = -1; code = 'INVALID_SCAFFOLD_REQUEST' }
+    )
+    foreach ($invalid in $invalidPrecedences) {
+        $rejectedPrecedence = Invoke-McpSmoke 'tools/call' @{
+            _meta = $meta
+            name = 'configuration_catalog'
+            arguments = @{ calculationGroupPrecedences = @{ Unit = $invalid.value } }
+        }
+        if (!$rejectedPrecedence.isError -or $rejectedPrecedence.structuredContent.error.code -cne $invalid.code) {
+            throw "MCP 发布包未拒绝非法计算组优先级: $($invalid.label)"
+        }
     }
     if ($format.isError -or $format.structuredContent.text -cne 'SUM ( Sales[Amount] )') { throw 'MCP 正式业务调用失败' }
     $server = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'server_info'; arguments = @{} }

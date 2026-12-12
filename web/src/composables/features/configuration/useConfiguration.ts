@@ -92,6 +92,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
     const formLocked = computed(() => busy.value || childBusy.value || props.externalLocked === true)
     const locked = computed(() => formLocked.value || dialog.value)
     const dwmqhyDates = computed(() => dwmqhyDateTables(hasCurrentContext() ? context.value?.details : undefined, undefined, draft.value.templateQueries))
+    const calculationGroupTables = computed(() => (hasCurrentContext() ? (context.value?.details.tables ?? []) : []))
     /** 恢复入口负责相同错误, 独立错误附上恢复动作, 避免替换提示时丢失任一事实. */
     const visibleError = computed(() => {
         const message = hostText(error.value)
@@ -113,7 +114,12 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             (operation !== "periods" || canApplyPeriods(draft.value.periods, context.value?.project.model.periodMeasures ?? [])) &&
             (operation !== "auxiliary" ||
                 (hasCurrentContext() &&
-                    !auxiliaryTableIssue({ ...draft.value, templateQueryDefinitions: auxiliaryQueries.value, dwmqhyDates: dwmqhyDates.value }))) &&
+                    !auxiliaryTableIssue({
+                        ...draft.value,
+                        templateQueryDefinitions: auxiliaryQueries.value,
+                        dwmqhyDates: dwmqhyDates.value,
+                        calculationGroupTables: calculationGroupTables.value,
+                    }))) &&
             (operation !== "measures" || canApplyMeasureMode(context.value)) &&
             (operation !== "udfs" || udfCanSubmit === true) &&
             (operation !== "sample" || context.value?.canGenerateSample === true)
@@ -325,9 +331,15 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             const currentDates = operation === "auxiliary" ? dwmqhyDateTables(current.details, undefined, draft.value.templateQueries) : []
             const auxiliaryIssue =
                 operation === "auxiliary"
-                    ? auxiliaryTableIssue({ ...draft.value, templateQueryDefinitions: auxiliaryQueries.value, dwmqhyDates: currentDates })
+                    ? auxiliaryTableIssue({
+                          ...draft.value,
+                          templateQueryDefinitions: auxiliaryQueries.value,
+                          dwmqhyDates: currentDates,
+                          calculationGroupTables: current.details.tables,
+                      })
                     : undefined
-            if (operation === "auxiliary" && !auxiliaryIssue) Object.assign(request, auxiliaryTableRequest(auxiliaryQueries.value, draft.value, currentDates))
+            if (operation === "auxiliary" && !auxiliaryIssue)
+                Object.assign(request, auxiliaryTableRequest(auxiliaryQueries.value, draft.value, currentDates, current.details.tables))
             const problem = periodBaseChanged
                 ? fieldIssue("calendar", "periodBaseMeasures", "PeriodBaseGenerated")
                 : (auxiliaryIssue ??
@@ -517,6 +529,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
         context,
         auxiliaryQueries,
         dwmqhyDates,
+        calculationGroupTables,
         draft,
         definitions,
         visited,

@@ -74,6 +74,7 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
         Assert.Equal(["Hour24", "MQHY", "RefreshTime", "Unit"], database.Model.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
         var unit = database.Model.Tables["Unit"];
         Assert.True(database.Model.DiscourageImplicitMeasures);
+        Assert.Equal(90, unit.CalculationGroup.Precedence);
         Assert.Same(unit.Columns["Ordinal"], unit.Columns["Unit"].SortByColumn);
         Assert.True(unit.Columns["Ordinal"].IsHidden);
         Assert.IsType<TOM.CalculationGroupSource>(Assert.Single(unit.Partitions).Source);

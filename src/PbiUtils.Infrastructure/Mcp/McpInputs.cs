@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : MCP 核心工具的精确输入契约, 缺必填或未知字段由统一边界拒绝.
 
+using System.Text.Json.Serialization;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Application.Udf;
@@ -20,8 +21,9 @@ internal sealed record EmptyInput;
 internal sealed record UpdateCheckInput(string? Source = null, bool Automatic = false);
 /// <summary>可选固定来源, 缺省按已保存设置返回发布页地址.</summary>
 internal sealed record UpdateReleasePageInput(string? Source = null);
-/// <summary>配置目录可接收与新建及模型应用相同的名称标记及日期引用.</summary>
-internal sealed record ConfigurationCatalogInput(string? UnitMarker = null, DwmqhyMarkers? DwmqhyMarkers = null, DwmqhyDate? DwmqhyDate = null);
+/// <summary>配置目录可接收与新建及模型应用相同的名称标记、日期引用和计算组优先级.</summary>
+internal sealed record ConfigurationCatalogInput(string? UnitMarker = null, DwmqhyMarkers? DwmqhyMarkers = null, DwmqhyDate? DwmqhyDate = null,
+    [property: JsonNumberHandling(JsonNumberHandling.Strict)] Dictionary<string, int>? CalculationGroupPrecedences = null);
 /// <summary>具体本机 PBIP 入口.</summary>
 internal sealed record ProjectInput(string Project);
 /// <summary>本地格式化的原始文本. 工具名确定语言, 共享操作核验文本预算.</summary>

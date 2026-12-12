@@ -24,7 +24,8 @@ public sealed record ColumnInfo(string Name, string Kind, string DataType, bool 
 /// <summary>表结构, 分区只返回类型, 不暴露连接信息.</summary>
 public sealed record TableInfo(string Name, string? Description, bool IsHidden, IReadOnlyList<ColumnInfo> Columns, IReadOnlyList<string> PartitionKinds,
     ScaffoldCalendarCapability? CalendarCapability = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ExcludeFromDateSelection = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ExcludeFromDateSelection = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CalculationGroupPrecedence = null);
 /// <summary>DAX UDF 完整定义.</summary>
 public sealed record FunctionInfo(string Name, string Expression, string? Description);
 /// <summary>原始关系两端及 TOM 枚举名称, 保留端点顺序以解释基数和筛选方向.</summary>

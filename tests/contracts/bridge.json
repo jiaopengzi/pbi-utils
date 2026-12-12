@@ -371,7 +371,8 @@
           "startDate": ".From",
           "endDate": ".To"
         },
-        "dwmqhyDate": { "table": "Calendar", "column": "Dates" }
+        "dwmqhyDate": { "table": "Calendar", "column": "Dates" },
+        "calculationGroupPrecedences": { "Unit": 20, "DWMQHY": 70 }
       }
     },
     "error": {
@@ -515,7 +516,8 @@
           "startDate": ".起始",
           "endDate": ".截止"
         },
-        "dwmqhyDate": { "table": "财务日期", "column": "日期键" }
+        "dwmqhyDate": { "table": "财务日期", "column": "日期键" },
+        "calculationGroupPrecedences": { "Unit": 20, "DWMQHY": 70 }
       }
     },
     "error": {

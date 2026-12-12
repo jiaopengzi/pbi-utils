@@ -110,10 +110,10 @@ public sealed class AuxiliaryTableOverwriteTests
     {
         using var database = Database(1500);
         var model = database.Model;
-        model.Tables.Add(new TOM.Table { Name = "Result", CalculationGroup = new TOM.CalculationGroup { Precedence = 0 } });
+        model.Tables.Add(new TOM.Table { Name = "Result", CalculationGroup = new TOM.CalculationGroup { Precedence = 90 } });
         ScaffoldTemplateQueryWriter.Apply(model, ["Unit"], false, allowOverwrite: false);
         var unit = model.Tables["Unit"];
-        Assert.Equal(1, unit.CalculationGroup.Precedence);
+        Assert.Equal(91, unit.CalculationGroup.Precedence);
         Assert.Contains("Result1", unit.CalculationGroup.CalculationItems["万"].Expression, StringComparison.Ordinal);
         Assert.True(model.DiscourageImplicitMeasures);
         Assert.Empty(model.QueryGroups);
@@ -233,6 +233,95 @@ public sealed class AuxiliaryTableOverwriteTests
         Assert.False(flags["隐藏日期"]);
         Assert.True(flags["自动日期"]);
         Assert.True(flags["计算组"]);
+        Assert.Equal(0, ModelSnapshotMapper.Map(database).Tables.Single(table => table.Name == "计算组").CalculationGroupPrecedence);
+    }
+
+    /// <summary>先保留整批显式优先级和未选计算组, 随后为没有显式或原值的计算组分配空闲默认值.</summary>
+    [Fact]
+    public void NewDefaultPrecedenceSkipsExplicitAndUnselectedGroups()
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "Calendar", "Dates");
+        model.Tables.Add(new TOM.Table { Name = "业务组", CalculationGroup = new TOM.CalculationGroup { Precedence = 61 } });
+        ScaffoldTemplateQueryWriter.Apply(model, ["DWMQHY", "Unit"], false,
+            calculationGroupPrecedences: new Dictionary<string, int> { ["Unit"] = 60 });
+
+        Assert.Equal(60, model.Tables["Unit"].CalculationGroup.Precedence);
+        Assert.Equal(61, model.Tables["业务组"].CalculationGroup.Precedence);
+        Assert.Equal(62, model.Tables["DWMQHY"].CalculationGroup.Precedence);
+    }
+
+    /// <summary>碰撞时整批拒绝, 冲突对象包括未选计算组、无显式值的已选旧组和同批显式值.</summary>
+    [Theory]
+    [InlineData("outside")]
+    [InlineData("retained")]
+    [InlineData("explicit")]
+    public void PrecedenceConflictLeavesEntireBatchUnchanged(string conflict)
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "Calendar", "Dates");
+        model.Tables.Add(new TOM.Table { Name = "业务组", CalculationGroup = new TOM.CalculationGroup { Precedence = 17 } });
+        ScaffoldTemplateQueryWriter.Apply(model, ["Unit"], false);
+        Dictionary<string, int> input = conflict switch
+        {
+            "outside" => new() { ["Unit"] = 17 },
+            "retained" => new() { ["DWMQHY"] = 90 },
+            _ => new() { ["Unit"] = 3, ["DWMQHY"] = 3 }
+        };
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => ScaffoldTemplateQueryWriter.Apply(model, ["TypeDetails", "DWMQHY", "Unit"], false,
+            allowOverwrite: true, calculationGroupPrecedences: input));
+        Assert.Equal("CONFIGURATION_AUXILIARY_CONFLICT", error.Code);
+        Assert.Contains("计算组优先级", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+    }
+
+    /// <summary>两个计算组可在同一次候选模型提交中交换最终优先级, 复用原对象和计算项.</summary>
+    [Fact]
+    public void PrecedenceSupportsNonnegativeInt32AndSwapsExistingGroups()
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        AddDateTable(model, "Calendar", "Dates");
+        ScaffoldTemplateQueryWriter.Apply(model, ["Unit", "DWMQHY"], false,
+            calculationGroupPrecedences: new Dictionary<string, int> { ["Unit"] = 0, ["DWMQHY"] = int.MaxValue });
+        var unit = model.Tables["Unit"].CalculationGroup;
+        var dwmqhy = model.Tables["DWMQHY"].CalculationGroup;
+        Assert.Equal(0, unit.Precedence);
+        Assert.Equal(int.MaxValue, dwmqhy.Precedence);
+        var ac = dwmqhy.CalculationItems["AC"];
+
+        ScaffoldTemplateQueryWriter.Apply(model, ["Unit", "DWMQHY"], false, allowOverwrite: true,
+            calculationGroupPrecedences: new Dictionary<string, int> { ["Unit"] = int.MaxValue, ["DWMQHY"] = 0 });
+        Assert.Same(unit, model.Tables["Unit"].CalculationGroup);
+        Assert.Same(ac, dwmqhy.CalculationItems["AC"]);
+        Assert.Equal(int.MaxValue, unit.Precedence);
+        Assert.Equal(0, dwmqhy.Precedence);
+    }
+
+    /// <summary>明确提交的负数和离线无效的原值都不能进入整批候选. 可明确设置 0 修复原值.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NegativePrecedenceIsRejectedBeforeMutation(bool fromExisting)
+    {
+        using var database = Database(1606);
+        var model = database.Model;
+        ScaffoldTemplateQueryWriter.Apply(model, ["Unit"], false);
+        if (fromExisting) model.Tables["Unit"].CalculationGroup.Precedence = -1;
+        var requested = fromExisting ? null : new Dictionary<string, int> { ["Unit"] = -1 };
+        var before = TOM.JsonSerializer.SerializeDatabase(database);
+        var error = Assert.Throws<AppException>(() => ScaffoldTemplateQueryWriter.Apply(model, ["TypeDetails", "Unit"], false,
+            allowOverwrite: true, calculationGroupPrecedences: requested));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", error.Code);
+        Assert.Equal("计算组优先级必须大于或等于 0", error.Message);
+        Assert.Equal(before, TOM.JsonSerializer.SerializeDatabase(database));
+
+        ScaffoldTemplateQueryWriter.Apply(model, ["Unit"], false, allowOverwrite: true,
+            calculationGroupPrecedences: new Dictionary<string, int> { ["Unit"] = 0 });
+        Assert.Equal(0, model.Tables["Unit"].CalculationGroup.Precedence);
     }
 
     /// <summary>构造测试使用的已标记日期键或普通事实日期列.</summary>

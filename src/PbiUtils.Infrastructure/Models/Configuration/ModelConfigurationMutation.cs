@@ -47,7 +47,7 @@ internal static class ModelConfigurationMutation
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             ScaffoldTemplateQueryWriter.Apply(model, selected, builtin: false, groups: request.TemplateQueryGroups,
                 allowOverwrite: request.AllowAuxiliaryReplacement, unitMarker: request.UnitMarker, dwmqhyMarkers: request.DwmqhyMarkers,
-                dwmqhyDate: request.DwmqhyDate);
+                dwmqhyDate: request.DwmqhyDate, calculationGroupPrecedences: request.CalculationGroupPrecedences);
             ModelConfigurationOwnership.RemoveReplacedAuxiliaryRoles(model, priorTables);
             token.ThrowIfCancellationRequested();
             return [];

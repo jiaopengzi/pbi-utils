@@ -37,6 +37,7 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
         templateQueries,
         dwmqhyDates,
         effectiveTemplateQueries,
+        calculationGroupTables,
         result,
         plan,
         publishedTargets,
@@ -57,10 +58,11 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
             return
         }
         // 使用已校验的目录与选择冻结辅助项, 在异步准备期间不重新纳入迟到的日期字段.
-        const { unitMarker, dwmqhyMarkers, dwmqhyDate, ...auxiliary } = auxiliaryTableRequest(
+        const { unitMarker, dwmqhyMarkers, dwmqhyDate, calculationGroupPrecedences, ...auxiliary } = auxiliaryTableRequest(
             templateQueries.value,
             { ...draft, templateQueries: effectiveTemplateQueries.value },
             dwmqhyDates.value,
+            calculationGroupTables.value,
         )
         clearIssue()
         await run("create", async () => {
@@ -85,6 +87,7 @@ export function useScaffoldCreation(state: ScaffoldState, operations: ScaffoldOp
                     ...(unitMarker !== undefined ? { unitMarker } : {}),
                     ...(dwmqhyMarkers !== undefined ? { dwmqhyMarkers } : {}),
                     ...(dwmqhyDate !== undefined ? { dwmqhyDate } : {}),
+                    ...(calculationGroupPrecedences !== undefined ? { calculationGroupPrecedences } : {}),
                 },
                 {
                     ...sections,

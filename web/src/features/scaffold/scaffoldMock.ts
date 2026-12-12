@@ -15,6 +15,7 @@ import { mockTemplateQueries as templateQueries } from "./mockTemplateQueries"
 import { absent, validUnitMarker } from "./validationRules"
 import { validDwmqhyMarkers } from "./auxiliaryTables"
 import { validDwmqhyDate } from "./dwmqhyDate"
+import { validCalculationGroupPrecedences } from "./calculationGroupPriorities"
 import brandSvg from "../../../public/branding/logo.svg?raw"
 
 /** 用名称、文本、说明和数据分类构建独立的浏览器模拟默认行. */
@@ -128,16 +129,18 @@ export class ScaffoldMock {
             const section = String(params.section),
                 value = copy(params.value)
             if (section === "base") {
-                const { unitMarker, dwmqhyMarkers, dwmqhyDate } = value as Partial<ScaffoldRequest>
+                const { unitMarker, dwmqhyMarkers, dwmqhyDate, calculationGroupPrecedences } = value as Partial<ScaffoldRequest>
                 if (
                     (!absent(unitMarker) && !validUnitMarker(unitMarker)) ||
                     (!absent(dwmqhyMarkers) && !validDwmqhyMarkers(dwmqhyMarkers)) ||
-                    (!absent(dwmqhyDate) && !validDwmqhyDate(dwmqhyDate))
+                    (!absent(dwmqhyDate) && !validDwmqhyDate(dwmqhyDate)) ||
+                    (!absent(calculationGroupPrecedences) && !validCalculationGroupPrecedences(calculationGroupPrecedences))
                 )
                     throw new Error("INVALID_SCAFFOLD_REQUEST")
                 delete this.draft.value.unitMarker
                 delete this.draft.value.dwmqhyMarkers
                 delete this.draft.value.dwmqhyDate
+                delete this.draft.value.calculationGroupPrecedences
                 Object.assign(this.draft.value, value)
             } else if (section === "measure") {
                 const item = value as { index: number; item: TemplateMeasureDefinition | null }
@@ -166,6 +169,13 @@ export class ScaffoldMock {
             if (!request.templateQueries?.includes("DWMQHY")) {
                 delete request.dwmqhyMarkers
                 delete request.dwmqhyDate
+            }
+            if (request.calculationGroupPrecedences) {
+                const priorities = Object.fromEntries(
+                    Object.entries(request.calculationGroupPrecedences).filter(([id]) => request.templateQueries?.includes(id)),
+                )
+                if (Object.keys(priorities).length) request.calculationGroupPrecedences = priorities
+                else delete request.calculationGroupPrecedences
             }
             this.plan = {
                 id: crypto.randomUUID(),

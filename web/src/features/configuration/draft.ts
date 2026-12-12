@@ -11,6 +11,7 @@ import type { ModelConfigurationRequest } from "@/bridge/client"
 import { defaultOptions } from "@/features/sample/presentation"
 import { effectiveFields, recommendedFields } from "../scaffold/calendarFields"
 import { defaultDwmqhyMarkers, defaultUnitMarker } from "../scaffold/auxiliaryTables"
+import type { CalculationGroupPrecedenceDraft } from "../scaffold/calculationGroupPriorities"
 import type {
     DwmqhyDate,
     DwmqhyMarkers,
@@ -29,6 +30,7 @@ export interface ConfigurationDraft {
     unitMarker: string
     dwmqhyMarkers: DwmqhyMarkers
     dwmqhyDate?: DwmqhyDate
+    calculationGroupPrecedences: CalculationGroupPrecedenceDraft
     /** 目标完整基线变化时撤销旧的辅助表选择. */
     auxiliaryBaselineId?: string
     measuresEnabled: boolean
@@ -70,6 +72,7 @@ export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft 
         templateQueryGroups: {},
         unitMarker: defaultUnitMarker,
         dwmqhyMarkers: { ...defaultDwmqhyMarkers },
+        calculationGroupPrecedences: {},
 
         measuresEnabled: false,
         measuresMode: "tmdl" as TemplateMeasureMode,

@@ -17,6 +17,7 @@ function editableSections(draft: ConfigurationDraft) {
             unitMarker: draft.unitMarker,
             dwmqhyMarkers: draft.dwmqhyMarkers,
             dwmqhyDate: draft.dwmqhyDate,
+            calculationGroupPrecedences: draft.calculationGroupPrecedences,
         },
         measures: { mode: draft.measuresMode, measures: draft.measures },
         sample: draft.sample,

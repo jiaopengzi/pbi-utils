@@ -16,12 +16,12 @@ namespace PbiUtils.Infrastructure.Scaffolding.Templates;
 
 internal static class AuxiliaryTableTemplate
 {
-    /// <summary>构造并解析所选计算组, 复用既有优先级或为整个批次预留新优先级.</summary>
+    /// <summary>构造并解析绑定了本轮优先级的计算组定义.</summary>
     /// <param name="model">尚未写入本批辅助项的权威模型.</param>
     /// <param name="query">所选计算组的固定目录定义.</param>
     /// <param name="conflictCode">与当前业务入口一致的冲突代码.</param>
     /// <param name="unitMarker">Unit 的可选字面匹配标记.</param>
-    /// <param name="priorities">实际和本批暂定的计算组优先级.</param>
+    /// <param name="priority">整批核验后给此组分配的最终优先级.</param>
     /// <param name="selected">本批准备替换的全部辅助项名称.</param>
     /// <param name="calendarTable">新建流程明确生成的日期表名.</param>
     /// <param name="dwmqhyMarkers">DWMQHY 的可选字面匹配标记.</param>
@@ -29,7 +29,7 @@ internal static class AuxiliaryTableTemplate
     /// <returns>已绑定日期列或字面标记的计算组表.</returns>
     /// <exception cref="AppException">模型级别不足或无法确定可用的日期列.</exception>
     internal static TOM.Table CreateCalculationGroup(TOM.Model model, ScaffoldTemplateQuery query, string conflictCode,
-        string? unitMarker, HashSet<int> priorities, string[] selected, string? calendarTable, DwmqhyMarkers? dwmqhyMarkers,
+        string? unitMarker, int priority, string[] selected, string? calendarTable, DwmqhyMarkers? dwmqhyMarkers,
         DwmqhyDate? dwmqhyDate)
     {
         if (model.Database.CompatibilityLevel < 1500)
@@ -37,10 +37,6 @@ internal static class AuxiliaryTableTemplate
         var isDwmqhy = query.Id == DwmqhyCalculationGroup.Id;
         var names = model.Tables.Select(item => item.Name).Concat(selected).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var expression = query.Expression;
-        var existing = model.Tables.Find(query.Id)?.CalculationGroup;
-        var priority = existing?.Precedence ?? (isDwmqhy ? DwmqhyCalculationGroup.DefaultPrecedence : 0);
-        if (existing is null)
-            while (!priorities.Add(priority)) priority++;
         if (isDwmqhy)
         {
             var date = ResolveDateColumn(model, selected, calendarTable, dwmqhyDate, conflictCode);
@@ -151,7 +147,8 @@ internal static class AuxiliaryTableTemplate
         }
         if (source.CalculationGroup is null) return;
         if (target.Partitions.Count == 0) target.Partitions.Add(source.Partitions[0].Clone());
-        var items = target.CalculationGroup!.CalculationItems;
+        target.CalculationGroup!.Precedence = source.CalculationGroup.Precedence;
+        var items = target.CalculationGroup.CalculationItems;
         foreach (var obsolete in items.Where(item => !source.CalculationGroup.CalculationItems.ContainsName(item.Name)).ToArray()) items.Remove(obsolete);
         foreach (var original in source.CalculationGroup.CalculationItems)
         {

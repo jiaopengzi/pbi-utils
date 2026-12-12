@@ -72,6 +72,6 @@ public static class ModelSnapshotMapper
         return new(table.Name, table.Description, table.IsHidden,
             columns.Select(column => new ColumnInfo(column.Name, column.Type.ToString(), column.DataType.ToString(), column.IsHidden, column.Description)).ToArray(),
             table.Partitions.Select(partition => partition.Source?.GetType().Name ?? "unknown").ToArray(), calendar,
-            TomModelMetadata.ExcludeFromDateSelection(table));
+            TomModelMetadata.ExcludeFromDateSelection(table), table.CalculationGroup?.Precedence);
     }
 }

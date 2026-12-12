@@ -97,6 +97,7 @@
 
 - **模板度量值**可用于统一报表标题、说明和刷新时间。将一条模板的值类型设为“文本”，填 `零售销售分析`，或选择“DAX”，写入已有模型可识别的表达式。检查名称、显示文件夹和描述后点击“写入模板度量值”。TMDL 模式将文本写入度量值，Config 模式从工程的 `pbi-utils/config.json` 读取文本。调整 Config 的文本后在 Desktop 刷新配置表，修改公式后在 pbi-utils 重新读取配置并应用。
 - **辅助表**位于“模型 → 表格模型”。可勾选并预览 `Hour24`、`MQHY`、`RefreshTime`、`TypeDetails` 及计算组 `Unit`、`DWMQHY`，再点击“应用所选辅助表”。`Unit` 默认按名称中的 `.单位` 为度量值提供常规、万、万亿和 KMB 的显示选择。覆盖已有同名对象前，请核对确认窗口中的范围及报表引用。
+- `Unit` 和 `DWMQHY` 可分别设置「优先级」，取值范围为 `0` 到 `2147483647` 的整数。同一模型中的计算组必须使用不同的优先级。TMDL 预览、复制和写入均使用该值。已有计算组默认显示模型中的值，新计算组从 `Unit` 的 `90` 和 `DWMQHY` 的 `60` 起选用可用值。 [Microsoft 计算组说明](https://learn.microsoft.com/en-us/analysis-services/tabular-models/calculation-groups#precedence) [TOM 属性](https://learn.microsoft.com/en-us/dotnet/api/microsoft.analysisservices.tabular.calculationgroup.precedence?view=analysisservices-dotnet)
 - **DWMQHY** 在一张计算组表内提供 51 个计算项，以及周期、比较类型、累计方式和说明字段。「日期列」下拉以 `表[列]` 显示日期型字段，可以搜索表名或列名，默认选中可用的 `Calendar[Dates]`。新建工程没有可用日期列时，先启用日期表生成即可配置 DWMQHY。三个度量值名称标记也可编辑，默认用 `.D.` 计算数值，用 `.开始日期` 和 `.结束日期` 显示日期范围。TMDL 预览、复制和应用均使用所选日期列及标记。应用后在 Power BI Desktop 刷新并保存，再将 `DWMQHY[DWMQHY]` 放进切片器或矩阵。
 - **删除所选表**前会检查保留对象的模型依赖。确认窗口会说明要处理的关系和表。执行前还要在 Desktop 核对报表视觉对象中的引用。
 

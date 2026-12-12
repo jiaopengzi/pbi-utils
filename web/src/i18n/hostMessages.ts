@@ -11,6 +11,8 @@ export const calendarRefreshWarning = "日期表数据尚未刷新；请在 Powe
 export const savedStageWarningPrefix = "当前 PBIP 文件已保存。临时目录尚未清理: "
 
 export const hostMessages: Record<string, string> = {
+    "计算组优先级只能设置所选的 Unit 或 DWMQHY 计算组": "You can set precedence only for the selected Unit or DWMQHY calculation groups.",
+    "计算组优先级必须大于或等于 0": "Calculation group precedence must be 0 or greater.",
     "项目未创建. 无法写入创建记录, 请检查文件占用和权限": "The project was not created. The creation record could not be written. Check locks and permissions.",
     "项目未创建. 输出已被占用, 请选择新的项目目录": "The project was not created. Choose a different output directory.",
     "项目未创建. 无法移动项目目录, 请检查目标冲突、占用和权限":

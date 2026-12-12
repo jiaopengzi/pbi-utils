@@ -65,7 +65,7 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
         });
     }
 
-    /// <summary>未选计算组的日期及标记只保留在草稿, 后续选中时冻结并回读实际生成表达式.</summary>
+    /// <summary>未选计算组的选项只保留在草稿, 后续选中时冻结日期、标记和优先级并回读实际定义.</summary>
     [Fact]
     public async Task DwmqhyMarkersRemainInDraftUntilSelectedAndSurviveTmdlRoundTrip()
     {
@@ -81,12 +81,14 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
                 projectName = "queries",
                 locale = "zh-cn",
                 dwmqhyMarkers = new { period = ".period", startDate = ".from", endDate = ".to" },
-                dwmqhyDate = new { table = "财务日期", column = "Dates" }
+                dwmqhyDate = new { table = "财务日期", column = "Dates" },
+                calculationGroupPrecedences = new { Unit = 90, DWMQHY = 87 }
             }
         });
         var unselected = await CallAsync("scaffold.preview", identity);
         Assert.False(unselected.GetProperty("request").TryGetProperty("dwmqhyMarkers", out _));
         Assert.False(unselected.GetProperty("request").TryGetProperty("dwmqhyDate", out _));
+        Assert.False(unselected.GetProperty("request").TryGetProperty("calculationGroupPrecedences", out _));
         identity = await CallAsync("scaffold.updateDraft", new
         {
             draftId = identity.GetProperty("draftId").GetString(),
@@ -103,16 +105,73 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
         var date = plan.GetProperty("request").GetProperty("dwmqhyDate");
         Assert.Equal("财务日期", date.GetProperty("table").GetString());
         Assert.Equal("Dates", date.GetProperty("column").GetString());
+        var priorities = plan.GetProperty("request").GetProperty("calculationGroupPrecedences");
+        Assert.Equal(87, priorities.GetProperty("DWMQHY").GetInt32());
+        Assert.False(priorities.TryGetProperty("Unit", out _));
         Assert.True((await CreateAsync(identity, plan)).GetProperty("verified").GetBoolean());
         var output = plan.GetProperty("outputPath").GetString()!;
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(
             Directory.GetDirectories(output, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
-        var items = database.Model.Tables["DWMQHY"].CalculationGroup.CalculationItems;
+        var group = database.Model.Tables["DWMQHY"].CalculationGroup;
+        Assert.Equal(87, group.Precedence);
+        var items = group.CalculationItems;
         Assert.Contains("""SEARCH ( ".period", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".from", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".to", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".period", SELECTEDMEASURENAME (), 1, 0 )""", items["DOD%"].FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.Contains("'财务日期'[Dates]", items["AC"].Expression, StringComparison.Ordinal);
+    }
+
+    /// <summary>非法优先级不更新基础段 revision 或废弃原冻结计划, 保留实际写入的有效值.</summary>
+    [Fact]
+    public async Task InvalidAuxiliaryPrecedencePreservesDraftAndFrozenPlan()
+    {
+        var template = await catalog!.GetAsync("builtin:blank", default);
+        var identity = await UpdateAsync(await StartAsync(), UnitSelection);
+        using var valid = JsonDocument.Parse("""{"Unit":95}""");
+        identity = await ChangePrecedenceAsync(valid.RootElement);
+        var plan = await CallAsync("scaffold.preview", identity);
+
+        string[] invalidMaps =
+        [
+            """{"Unit":"90test"}""", """{"Unit":"90"}""", """{"Unit":null}""",
+            """{"Unit":90.5}""", """{"Unit":2147483648}""", """{"Unit":true}"""
+        ];
+        foreach (var map in invalidMaps)
+        {
+            using var invalid = JsonDocument.Parse(map);
+            Assert.Equal("VALIDATION_ERROR", (await Assert.ThrowsAsync<AppException>(() => ChangePrecedenceAsync(invalid.RootElement))).Code);
+        }
+        using var duplicate = JsonDocument.Parse("""{"Unit":90,"Unit":94}""");
+        await Assert.ThrowsAsync<JsonException>(() => ChangePrecedenceAsync(duplicate.RootElement));
+        using var wrongKey = JsonDocument.Parse("""{"unit":90}""");
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", (await Assert.ThrowsAsync<AppException>(() => ChangePrecedenceAsync(wrongKey.RootElement))).Code);
+        using var negative = JsonDocument.Parse("""{"Unit":-1}""");
+        var range = await Assert.ThrowsAsync<AppException>(() => ChangePrecedenceAsync(negative.RootElement));
+        Assert.Equal("INVALID_SCAFFOLD_REQUEST", range.Code);
+        Assert.Equal("计算组优先级必须大于或等于 0", range.Message);
+
+        Assert.True((await CreateAsync(identity, plan)).GetProperty("verified").GetBoolean());
+        var output = plan.GetProperty("outputPath").GetString()!;
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(
+            Directory.GetDirectories(output, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
+        Assert.Equal(95, database.Model.Tables["Unit"].CalculationGroup.Precedence);
+
+        // 使用同一个已观察修订验证各次拒绝, 成功创建继续消费原计划.
+        Task<JsonElement> ChangePrecedenceAsync(JsonElement value) => CallAsync("scaffold.updateDraft", new
+        {
+            draftId = identity.GetProperty("draftId").GetString(),
+            revision = identity.GetProperty("revision").GetInt32(),
+            section = "base",
+            value = new
+            {
+                templateId = template.Info.Id,
+                templateBaseline = template.Info.Baseline,
+                projectName = "queries",
+                locale = "zh-cn",
+                calculationGroupPrecedences = value
+            }
+        });
     }
 
     /// <summary>替换基础步骤时省略旧标记会恢复模板默认值, 不会从上次预览继承.</summary>

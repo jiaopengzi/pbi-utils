@@ -74,6 +74,7 @@ const {
     template,
     previewContext,
     dwmqhyDates,
+    calculationGroupTables,
     steps,
     currentStep,
     baseIssue,
@@ -246,7 +247,9 @@ onBeforeUnmount(() => {
                         v-model:unit-marker="draft.unitMarker"
                         v-model:dwmqhy-markers="draft.dwmqhyMarkers"
                         v-model:dwmqhy-date="draft.dwmqhyDate"
+                        v-model:calculation-group-precedences="draft.calculationGroupPrecedences"
                         :dwmqhy-dates="dwmqhyDates"
+                        :calculation-group-tables="calculationGroupTables"
                         :dwmqhy-unavailable="dwmqhyDates.length === 0"
                         :queries="templateQueries"
                         :disabled="locked"

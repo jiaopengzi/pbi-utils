@@ -5,6 +5,7 @@
 // Description : 定义脚手架受限请求 DTO 和严格解析, 不持有草稿或宿主目录授权.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Host.Bridge.Protocol;
 using PbiUtils.Application.Scaffolding;
@@ -21,7 +22,8 @@ namespace PbiUtils.Host.Bridge.Scaffolding;
 internal static class ScaffoldBridgeParameters
 {
     internal sealed record BaseInput(string TemplateId, string TemplateBaseline, string ProjectName, string Locale, bool GitInitialize = false,
-        string? UnitMarker = null, DwmqhyMarkers? DwmqhyMarkers = null, DwmqhyDate? DwmqhyDate = null);
+        string? UnitMarker = null, DwmqhyMarkers? DwmqhyMarkers = null, DwmqhyDate? DwmqhyDate = null,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] Dictionary<string, int>? CalculationGroupPrecedences = null);
     internal sealed record DraftInput(string Section, JsonElement Value, string? DraftId = null, int? Revision = null);
     internal sealed record PreviewInput(string DraftId, int Revision, JsonElement ProjectOnlyMeasureIndexes = default)
     {

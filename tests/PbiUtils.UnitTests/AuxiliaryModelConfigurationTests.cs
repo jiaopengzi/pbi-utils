@@ -62,7 +62,7 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         var groups = new Dictionary<string, string>(StringComparer.Ordinal) { ["TypeDetails"] = "My group", ["Hour24"] = "" };
         var markers = new DwmqhyMarkers(".period", ".start", ".end");
         var request = new ModelConfigurationRequest(TemplateQueries: selected, TemplateQueryGroups: groups, UnitMarker: ".revenue",
-            DwmqhyMarkers: markers, DwmqhyDate: new("财务日历", "日期键"));
+            DwmqhyMarkers: markers, DwmqhyDate: new("财务日历", "日期键"), CalculationGroupPrecedences: new() { ["Unit"] = 17, ["DWMQHY"] = 42 });
         var unapproved = await compiler.PrepareAsync(request, baseline, default);
         var refusal = await Assert.ThrowsAsync<AppException>(() => edits.EditConfigurationAndSaveAsync(unapproved, default));
         Assert.Equal("CONFIGURATION_AUXILIARY_REPLACEMENT_APPROVAL_REQUIRED", refusal.Code);
@@ -85,6 +85,12 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
             DwmqhyDate = new("财务日历", "另一个日期键")
         }, baseline, default);
         Assert.NotEqual(changedDate.Value, prepared.Value);
+        var changedPrecedence = await compiler.PrepareAsync(request with
+        {
+            AllowAuxiliaryReplacement = true,
+            CalculationGroupPrecedences = new() { ["Unit"] = 17, ["DWMQHY"] = 43 }
+        }, baseline, default);
+        Assert.NotEqual(changedPrecedence.Value, prepared.Value);
         groups["TypeDetails"] = "Changed after preparation";
         selected[0] = "Changed after preparation";
         var denyPlan = await compiler.PrepareAsync(prepared.Configuration!.Request, baseline, default);
@@ -115,12 +121,14 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
             persisted.Model.Expressions["TypeDetails"].Expression.ReplaceLineEndings("\n"));
         Assert.Null(Assert.Single(persisted.Model.Tables["Hour24"].Partitions).QueryGroup);
         Assert.Equal(4, persisted.Model.Tables["Unit"].CalculationGroup.CalculationItems.Count);
+        Assert.Equal(17, persisted.Model.Tables["Unit"].CalculationGroup.Precedence);
         var amount = persisted.Model.Tables["Unit"].CalculationGroup.CalculationItems["万"];
         Assert.Contains("\".revenue\"", amount.Expression, StringComparison.Ordinal);
         Assert.Contains("\".revenue\"", amount.FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.True(persisted.Model.DiscourageImplicitMeasures);
         var dwmqhy = persisted.Model.Tables["DWMQHY"];
         Assert.Equal(51, dwmqhy.CalculationGroup.CalculationItems.Count);
+        Assert.Equal(42, dwmqhy.CalculationGroup.Precedence);
         Assert.Contains("'财务日历'[日期键]", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".period", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
         Assert.Contains("""SEARCH ( ".start", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
@@ -296,7 +304,11 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
             new(TemplateQueries: ["Unit"], DwmqhyMarkers: new(".period", ".start", ".end")),
             new(DwmqhyMarkers: new(".period", ".start", ".end")),
             new(TemplateQueries: ["Unit"], DwmqhyDate: new("Calendar", "Dates")),
-            new(DwmqhyDate: new("Calendar", "Dates"))
+            new(DwmqhyDate: new("Calendar", "Dates")),
+            new(TemplateQueries: ["Unit"], CalculationGroupPrecedences: new() { ["DWMQHY"] = 60 }),
+            new(TemplateQueries: ["Hour24"], CalculationGroupPrecedences: new() { ["Hour24"] = 0 }),
+            new(TemplateQueries: ["Unit"], CalculationGroupPrecedences: new() { ["unit"] = 0 }),
+            new(CalculationGroupPrecedences: new() { ["Unit"] = 0 })
         ];
         foreach (var request in invalid)
             Assert.Equal("INVALID_SCAFFOLD_REQUEST", Assert.Throws<AppException>(() => ModelConfigurationValidation.Validate(request)).Code);

@@ -76,6 +76,7 @@ export function useScaffoldOperations(state: ScaffoldState, emitBusy: (value: bo
             () => state.draft.unitMarker,
             () => state.draft.dwmqhyMarkers,
             () => state.draft.dwmqhyDate,
+            () => state.draft.calculationGroupPrecedences,
         ],
         invalidate,
         { deep: true, flush: "sync" },

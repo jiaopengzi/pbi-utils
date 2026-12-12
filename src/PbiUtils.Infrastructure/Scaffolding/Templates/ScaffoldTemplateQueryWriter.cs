@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 在新建工程和连接模型中写入固定辅助项, 校验覆写授权和保留既有对象引用.
 
+using System.Globalization;
 using System.Text.Json;
 using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
@@ -28,19 +29,19 @@ internal static class ScaffoldTemplateQueryWriter
     /// <param name="calendarTable">新建流程明确选中的日期表, null 时从实际模型识别.</param>
     /// <param name="dwmqhyMarkers">DWMQHY 在度量值名称中匹配的三种字面标记.</param>
     /// <param name="dwmqhyDate">DWMQHY 显式选择的日期表与日期列.</param>
+    /// <param name="calculationGroupPrecedences">固定计算组显式优先级, 缺键保留原值或按目录分配.</param>
     /// <exception cref="AppException">输入无效、缺少确认或不能完整保留原对象引用.</exception>
     internal static void Apply(TOM.Model model, string[]? selected, bool builtin, IReadOnlyDictionary<string, string>? groups = null,
         bool? allowOverwrite = null, string? unitMarker = null, string? calendarTable = null, DwmqhyMarkers? dwmqhyMarkers = null,
-        DwmqhyDate? dwmqhyDate = null)
+        DwmqhyDate? dwmqhyDate = null, IReadOnlyDictionary<string, int>? calculationGroupPrecedences = null)
     {
-        ScaffoldTemplateQueries.ValidateSelection(selected, groups, unitMarker, dwmqhyMarkers, dwmqhyDate);
+        ScaffoldTemplateQueries.ValidateSelection(selected, groups, unitMarker, dwmqhyMarkers, dwmqhyDate, calculationGroupPrecedences);
         if (selected is not { Length: > 0 }) return;
         var queries = ScaffoldTemplateQueries.All.Where(query => selected.Contains(query.Id, StringComparer.Ordinal)).ToArray();
         var tables = ScaffoldSampleModel.CloneAuxiliaries([.. queries.Where(query => query.Kind == "table").Select(query => query.Id)]);
-        var priorities = model.Tables.Where(table => table.CalculationGroup is not null)
-            .Select(table => table.CalculationGroup.Precedence).ToHashSet();
         var collisions = new List<string>();
         var conflictCode = allowOverwrite.HasValue ? "CONFIGURATION_AUXILIARY_CONFLICT" : "SCAFFOLD_OBJECT_CONFLICT";
+        var priorities = ResolvePrecedences(model, queries, calculationGroupPrecedences, conflictCode);
         foreach (var query in queries)
         {
             var target = model.Tables.Find(query.Id);
@@ -52,7 +53,7 @@ internal static class ScaffoldTemplateQueryWriter
                 !(builtin && query.Kind != "calculationGroup" && expression.Kind == TOM.ExpressionKind.M)))
                 throw new AppException(conflictCode, $"{query.Id} 与模板现有表或查询同名", 2);
             if (query.Kind == "calculationGroup")
-                tables.Add(query.Id, AuxiliaryTableTemplate.CreateCalculationGroup(model, query, conflictCode, unitMarker, priorities,
+                tables.Add(query.Id, AuxiliaryTableTemplate.CreateCalculationGroup(model, query, conflictCode, unitMarker, priorities[query.Id],
                     selected, calendarTable, dwmqhyMarkers, dwmqhyDate));
             if (target is not null || expression is not null && !builtin) collisions.Add(query.Id);
         }
@@ -110,6 +111,48 @@ internal static class ScaffoldTemplateQueryWriter
             if (model.Annotations.Find("PBI_QueryOrder") is { } annotation) annotation.Value = queryOrder;
             else model.Annotations.Add(new TOM.Annotation { Name = "PBI_QueryOrder", Value = queryOrder });
         }
+    }
+
+    /// <summary>先保留未选项与所有明确的最终优先级, 再依目录顺序为新增、未指定计算组分配空闲值.</summary>
+    /// <param name="model">未改动的权威模型, 读取全部现有计算组优先级.</param>
+    /// <param name="queries">本批经校验选择的全部辅助项, 顺序与目录相同.</param>
+    /// <param name="requested">显式优先级, 未提供的现有计算组保留满足引擎约束的原值.</param>
+    /// <param name="conflictCode">当前入口的冲突代码.</param>
+    /// <returns>本批计算组的唯一最终优先级, 可包含两个现有计算组之间的交换.</returns>
+    /// <exception cref="AppException">现有选中组仍为负优先级或最终优先级与另一个组相同.</exception>
+    private static Dictionary<string, int> ResolvePrecedences(TOM.Model model, ScaffoldTemplateQuery[] queries,
+        IReadOnlyDictionary<string, int>? requested, string conflictCode)
+    {
+        var groups = queries.Where(query => query.Precedence.HasValue).ToArray();
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (groups.Length == 0) return result;
+
+        var selected = queries.Select(query => query.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var owners = new Dictionary<int, string>();
+        foreach (var table in model.Tables)
+            if (table.CalculationGroup is { } group && !selected.Contains(table.Name))
+                owners.TryAdd(group.Precedence, table.Name);
+
+        foreach (var query in groups)
+        {
+            var precedence = requested?.TryGetValue(query.Id, out var explicitValue) == true
+                ? explicitValue : model.Tables.Find(query.Id)?.CalculationGroup?.Precedence;
+            if (precedence is not { } value) continue;
+            ScaffoldTemplateQueries.ValidateCalculationGroupPrecedence(value);
+            if (owners.TryGetValue(value, out var owner))
+                throw new AppException(conflictCode, string.Create(CultureInfo.InvariantCulture,
+                    $"计算组优先级 {value} 同时用于 {query.Id} 和 {owner}, 请设置不同的优先级"), 2);
+            owners.Add(value, query.Id);
+            result.Add(query.Id, value);
+        }
+        foreach (var query in groups)
+        {
+            if (result.ContainsKey(query.Id)) continue;
+            var value = query.Precedence!.Value;
+            while (!owners.TryAdd(value, query.Id)) value++;
+            result.Add(query.Id, value);
+        }
+        return result;
     }
 
     /// <summary>新增时复用完整模板, 覆写时保留原表、列及分区引用. 只对新建表签发完整生成归属.</summary>

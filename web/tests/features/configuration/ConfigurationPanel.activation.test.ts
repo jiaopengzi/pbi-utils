@@ -223,9 +223,21 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     expect(button.attributes("disabled")).toBeDefined()
     await dwmqhyEnd.setValue(".截至")
     expect(button.attributes("disabled")).toBeUndefined()
+    const unitPriority = wrapper.get<HTMLInputElement>('[data-calculation-precedence="Unit"] input')
+    const periodPriority = wrapper.get<HTMLInputElement>('[data-calculation-precedence="DWMQHY"] input')
+    expect([unitPriority.element.value, periodPriority.element.value]).toEqual(["90", "60"])
+    await unitPriority.setValue("100")
+    await periodPriority.setValue("100")
+    expect(button.attributes("disabled")).toBeDefined()
+    expect(periodPriority.attributes("aria-invalid")).toBe("true")
+    expect(wrapper.get('[data-template-copy="DWMQHY"]').attributes("disabled")).toBeDefined()
+    expect(wrapper.get('[data-template-copy="Unit"]').attributes("disabled")).toBeDefined()
+    await periodPriority.setValue("30")
+    expect(button.attributes("disabled")).toBeUndefined()
     await wrapper.get('button[aria-expanded][aria-label*="Unit"]').trigger("click")
     const preview = wrapper.get('[data-lang="tmdl"] .cm-content')
     expect(preview.get(".pbi-code-keyword").text()).toBe("table")
+    expect(preview.text()).toContain("precedence: 100")
     expect(preview.findAll(".pbi-code-dax.pbi-code-function").map((token) => token.text())).toContain("SELECTEDMEASURE")
     expect(preview.attributes("aria-readonly")).toBe("true")
     await button.trigger("click")
@@ -242,6 +254,7 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
             unitMarker: ' 量"级 ',
             dwmqhyMarkers: { period: ".D.", startDate: ".开始日期", endDate: ".截至" },
             dwmqhyDate: { table: "Dates", column: "Date" },
+            calculationGroupPrecedences: { Unit: 100, DWMQHY: 30 },
             measures: null,
             calendar: null,
             periods: null,
@@ -260,6 +273,7 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     expect(applications[1]!.request).not.toHaveProperty("unitMarker")
     expect(applications[1]!.request).not.toHaveProperty("dwmqhyMarkers")
     expect(applications[1]!.request).not.toHaveProperty("dwmqhyDate")
+    expect(applications[1]!.request).not.toHaveProperty("calculationGroupPrecedences")
     expect(dwmqhyEnd.element.value).toBe(".截至")
 })
 

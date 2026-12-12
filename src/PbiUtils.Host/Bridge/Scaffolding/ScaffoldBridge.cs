@@ -227,7 +227,8 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
             if (input.Section != "base" || input.Revision is not null) throw Stale();
             var value = Read<BaseInput>(input.Value);
             candidate = new(1, value.TemplateId, value.TemplateBaseline, value.ProjectName, value.Locale, null, null, null, null, null,
-                value.GitInitialize, UnitMarker: value.UnitMarker, DwmqhyMarkers: value.DwmqhyMarkers, DwmqhyDate: value.DwmqhyDate);
+                value.GitInitialize, UnitMarker: value.UnitMarker, DwmqhyMarkers: value.DwmqhyMarkers, DwmqhyDate: value.DwmqhyDate,
+                CalculationGroupPrecedences: value.CalculationGroupPrecedences);
         }
         else
         {
@@ -262,10 +263,16 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
     private ScaffoldRequest CurrentWrite(string id, int version)
     {
         var request = Current(id, version);
-        return (request.DwmqhyMarkers is not null || request.DwmqhyDate is not null)
-            && request.TemplateQueries?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) != true
-            ? request with { DwmqhyMarkers = null, DwmqhyDate = null }
-            : request;
+        if ((request.DwmqhyMarkers is not null || request.DwmqhyDate is not null)
+            && request.TemplateQueries?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) != true)
+            request = request with { DwmqhyMarkers = null, DwmqhyDate = null };
+        if (request.CalculationGroupPrecedences is { } priorities)
+        {
+            var selectedPriorities = priorities.Where(pair => request.TemplateQueries?.Contains(pair.Key, StringComparer.Ordinal) == true)
+                .ToDictionary(StringComparer.Ordinal);
+            request = request with { CalculationGroupPrecedences = selectedPriorities.Count > 0 ? selectedPriorities : null };
+        }
+        return request;
     }
     /// <summary>输出只从系统选择结果和共享校验后的项目名派生.</summary>
     private string Output(ScaffoldRequest request)

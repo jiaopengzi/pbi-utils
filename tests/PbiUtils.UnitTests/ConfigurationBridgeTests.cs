@@ -30,6 +30,7 @@ public sealed class ConfigurationBridgeTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string[] AuxiliarySelection = ["Hour24", "TypeDetails"];
+    private static readonly string[] UnitSelection = ["Unit"];
 
     /// <summary>同一当前目标刷新保持身份, 来源变化会撤销旧身份.</summary>
     [Fact]
@@ -134,6 +135,61 @@ public sealed class ConfigurationBridgeTests
         Assert.Equal(expectedCode, error.Code);
         Assert.Equal(mcp ? 0 : 1, confirmations);
         Assert.False(edits.HasPendingChanges);
+    }
+
+    /// <summary>当前模型桥接在覆盖确认和暂存之前拒绝无效优先级及重复键.</summary>
+    [Theory]
+    [InlineData("{\"Unit\":\"90test\"}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":\"90\"}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":null}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":90.5}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":2147483648}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":true}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":90,\"Unit\":95}", "VALIDATION_ERROR")]
+    [InlineData("{\"Unit\":-1}", "INVALID_SCAFFOLD_REQUEST")]
+    public async Task InvalidAuxiliaryPrecedenceIsRejectedBeforeConfirmationOrWrite(string priorities, string code)
+    {
+        var original = Snapshot("model://auxiliary", "auxiliary");
+        var snapshot = original with { Model = original.Model with { ExistingAuxiliaryIds = ["Unit"] } };
+        var reader = new Reader();
+        using var workspace = new ChangeWorkspace();
+        using var edits = new ModelEditService(reader, workspace);
+        using var compiler = new ModelConfigurationCompiler();
+        var confirmations = 0;
+        using var bridge = new ModelConfigurationBridge(reader, workspace, compiler, confirmAuxiliaryReplacement: (_, _) =>
+        {
+            confirmations++;
+            return Task.FromResult(true);
+        });
+        var context = await bridge.ContextAsync("current", snapshot, default);
+        using var invalid = JsonDocument.Parse(priorities);
+        var input = JsonSerializer.SerializeToElement(new
+        {
+            context.TargetId,
+            snapshot.BaselineId,
+            section = "auxiliary",
+            request = new { templateQueries = UnitSelection, calculationGroupPrecedences = invalid.RootElement }
+        }, Json);
+        var commitStarted = false;
+        var error = await Assert.ThrowsAsync<AppException>(() => bridge.ApplyAsync(input, snapshot, edits, default,
+            committing: () => commitStarted = true));
+        Assert.Equal(code, error.Code);
+        Assert.Equal(0, confirmations);
+        Assert.False(commitStarted);
+        Assert.False(edits.HasPendingChanges);
+        Assert.Equal(snapshot.BaselineId, (await bridge.ContextAsync("current", snapshot, default)).Project.BaselineId);
+    }
+
+    /// <summary>完整优先级映射的明确 null 表示未提供覆写, 仍接受选中的计算组.</summary>
+    [Fact]
+    public void NullAuxiliaryPrecedenceMapIsAccepted()
+    {
+        using var request = JsonDocument.Parse("""
+            {"targetId":"x","baselineId":"b","section":"auxiliary","request":{"templateQueries":["Unit"],"calculationGroupPrecedences":null}}
+            """);
+        var input = ModelConfigurationParameters.Parse(request.RootElement);
+        ModelConfigurationParameters.ValidateSection(input);
+        Assert.Null(input.Request.CalculationGroupPrecedences);
     }
 
     /// <summary>只读模型可读目录信息, 但后端直接请求也不能修改.</summary>

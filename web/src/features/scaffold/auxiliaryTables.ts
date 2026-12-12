@@ -9,6 +9,7 @@ import type { DwmqhyDate, DwmqhyMarkers, TemplateQueryDefinition } from "./contr
 import type { ConfigurationDraft } from "../configuration/draft"
 import { resolveDwmqhyDate, type DwmqhyDateTable } from "./dwmqhyDate"
 import { validUnitMarker } from "./validationRules"
+import { resolveCalculationGroupPrecedences, type CalculationGroupPriorityTable } from "./calculationGroupPriorities"
 
 export const defaultUnitMarker = ".单位"
 export const defaultDwmqhyMarkers: Readonly<DwmqhyMarkers> = { period: ".D.", startDate: ".开始日期", endDate: ".结束日期" }
@@ -54,18 +55,21 @@ export function dwmqhyPreview(template: string, markers: DwmqhyMarkers, date: Dw
     )
 }
 
-/** 冻结所选 ID、M 项的有效分组和计算组的原始标记. 保留显式空分组, 未选项不携带专属参数. */
+/** 冻结所选 ID、M 分组和计算组参数. 保留显式空分组, 未选项不携带专属参数. */
 export function auxiliaryTableRequest(
     queries: TemplateQueryDefinition[],
-    draft: Pick<ConfigurationDraft, "templateQueries" | "templateQueryGroups" | "unitMarker" | "dwmqhyMarkers" | "dwmqhyDate">,
+    draft: Pick<ConfigurationDraft, "templateQueries" | "templateQueryGroups" | "unitMarker" | "dwmqhyMarkers" | "dwmqhyDate" | "calculationGroupPrecedences">,
     dates: readonly DwmqhyDateTable[],
+    tables: readonly CalculationGroupPriorityTable[],
 ) {
     const { templateQueries: selected, templateQueryGroups: groups, unitMarker, dwmqhyMarkers } = draft
     const date = selected.includes("DWMQHY") ? resolveDwmqhyDate(dates, draft.dwmqhyDate) : undefined
+    const { explicit } = resolveCalculationGroupPrecedences(queries, selected, draft.calculationGroupPrecedences, tables)
     return {
         ...(selected.includes("Unit") ? { unitMarker } : {}),
         ...(selected.includes("DWMQHY") ? { dwmqhyMarkers: { ...dwmqhyMarkers } } : {}),
         ...(date?.table && date.column ? { dwmqhyDate: date } : {}),
+        ...(Object.keys(explicit).length ? { calculationGroupPrecedences: explicit } : {}),
         templateQueries: [...selected],
         templateQueryGroups: Object.fromEntries(
             queries

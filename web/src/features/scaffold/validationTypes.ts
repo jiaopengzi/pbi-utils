@@ -8,6 +8,7 @@
 import type { SampleDataOptions } from "@/bridge/client"
 import type { dwmqhyMarkerFields } from "./auxiliaryTables"
 import type { DwmqhyDateTable } from "./dwmqhyDate"
+import type { CalculationGroupPrecedenceDraft, CalculationGroupPriorityTable } from "./calculationGroupPriorities"
 import type {
     DwmqhyDate,
     DwmqhyMarkers,
@@ -22,7 +23,15 @@ import type {
 } from "./contracts"
 
 export interface ScaffoldValidationFields {
-    template: "templateId" | "projectName" | "output" | "templateQueryGroups" | "unitMarker" | "dwmqhyDateColumn" | (typeof dwmqhyMarkerFields)[number]["field"]
+    template:
+        | "templateId"
+        | "projectName"
+        | "output"
+        | "templateQueryGroups"
+        | "unitMarker"
+        | "dwmqhyDateColumn"
+        | "calculationGroupPrecedence"
+        | (typeof dwmqhyMarkerFields)[number]["field"]
     sample: "productCount" | "storeCount" | "inventoryCycle" | "startDate" | "endDate" | "seed"
     measures: "measures" | "name" | "value" | "dataCategory" | "description" | "displayFolder"
     calendar:
@@ -67,5 +76,7 @@ export interface ScaffoldValidationInput {
     dwmqhyMarkers?: DwmqhyMarkers
     dwmqhyDate?: DwmqhyDate
     dwmqhyDates?: readonly DwmqhyDateTable[]
+    calculationGroupPrecedences?: CalculationGroupPrecedenceDraft
+    calculationGroupTables?: readonly CalculationGroupPriorityTable[]
     templateQueryDefinitions?: TemplateQueryDefinition[]
 }

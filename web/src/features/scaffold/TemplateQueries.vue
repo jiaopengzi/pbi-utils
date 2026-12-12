@@ -13,31 +13,68 @@ import UiDisclosure from "@/ui/UiDisclosure.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import CodeEditor from "../code/CodeEditor.vue"
 import ScaffoldField from "./ScaffoldField.vue"
-import type { DwmqhyDate, DwmqhyMarkers, TemplateQueryDefinition } from "./contracts"
+import type { CalculationGroupId, DwmqhyDate, DwmqhyMarkers, TemplateQueryDefinition } from "./contracts"
 import { auxiliaryTableIssue } from "./validation"
 import { validUnitMarker } from "./validationRules"
 import { defaultDwmqhyMarkers, defaultUnitMarker, dwmqhyPreview, unitPreview, validDwmqhyMarkers } from "./auxiliaryTables"
 import { resolveDwmqhyDate, type DwmqhyDateTable } from "./dwmqhyDate"
 import DwmqhySettings from "./DwmqhySettings.vue"
+import CalculationGroupPrecedenceInput from "./CalculationGroupPrecedenceInput.vue"
 import { scaffoldValidationKey } from "./validationContext"
+import {
+    bindCalculationGroupPrecedence,
+    calculationGroupPrecedenceError,
+    isCalculationGroupId,
+    parseCalculationGroupPrecedence,
+    resolveCalculationGroupPrecedences,
+    type CalculationGroupPrecedenceDraft,
+    type CalculationGroupPriorityTable,
+} from "./calculationGroupPriorities"
+import { issue as fieldIssue } from "./validationRules"
 
 /** 目录只读, 各入口保存选择和分组及标记草稿; disabled 阻止选择、编辑、展开和复制. */
 const props = withDefaults(
-    defineProps<{ queries: TemplateQueryDefinition[]; disabled: boolean; dwmqhyDates?: readonly DwmqhyDateTable[]; dwmqhyUnavailable?: boolean }>(),
-    { dwmqhyDates: () => [] },
+    defineProps<{
+        queries: TemplateQueryDefinition[]
+        disabled: boolean
+        dwmqhyDates?: readonly DwmqhyDateTable[]
+        dwmqhyUnavailable?: boolean
+        calculationGroupTables?: readonly CalculationGroupPriorityTable[]
+    }>(),
+    { dwmqhyDates: () => [], calculationGroupTables: () => [] },
 )
 const selected = defineModel<string[]>({ required: true })
 const groups = defineModel<Record<string, string>>("groups", { required: true })
 const unitMarker = defineModel<string>("unitMarker", { default: defaultUnitMarker })
 const dwmqhyMarkers = defineModel<DwmqhyMarkers>("dwmqhyMarkers", { default: () => ({ ...defaultDwmqhyMarkers }) })
 const dwmqhyDate = defineModel<DwmqhyDate>("dwmqhyDate")
+const calculationGroupPrecedences = defineModel<CalculationGroupPrecedenceDraft>("calculationGroupPrecedences", { default: () => ({}) })
 const { t } = useI18n()
 const { showFeedback } = useFeedback()
 const previews = ref(new Set<string>())
+const rejectedPrecedences = ref<Partial<Record<CalculationGroupId, boolean>>>({})
 const prefix = useId()
 let disposed = false
 const availableQueries = computed(() => props.queries.filter(({ id }) => isAvailable(id)))
 const activeSelection = computed(() => selected.value.filter(isAvailable))
+const priorityPreviews = computed(() => ({ Unit: resolvePreviewPriorities("Unit"), DWMQHY: resolvePreviewPriorities("DWMQHY") }))
+
+/** 未选择的计算组用本轮选集加自身预览, 与实际选择后分配的优先级一致. */
+function resolvePreviewPriorities(id: CalculationGroupId) {
+    return resolveCalculationGroupPrecedences(
+        props.queries,
+        activeSelection.value.includes(id) ? activeSelection.value : [...activeSelection.value, id],
+        calculationGroupPrecedences.value,
+        props.calculationGroupTables,
+    )
+}
+
+/** 仅本计算组优先级错误使其预览失效; 同批冲突的两项均无法预览最终优先级. */
+function previewPrecedence(id: CalculationGroupId): number | undefined {
+    const resolution = priorityPreviews.value[id]
+    if (resolution.issues.some((item) => item.group === id || (item.kind === "collision" && item.owner === id))) return undefined
+    return resolution.effective[id]
+}
 
 /** 新建工程缺少日期列时保留 DWMQHY 的草稿, 该项不参与当前选择. */
 function isAvailable(id: string): boolean {
@@ -53,6 +90,8 @@ const issue = computed(() =>
         dwmqhyMarkers: dwmqhyMarkers.value,
         dwmqhyDate: dwmqhyDate.value,
         dwmqhyDates: props.dwmqhyDates,
+        calculationGroupPrecedences: calculationGroupPrecedences.value,
+        calculationGroupTables: props.calculationGroupTables,
         templateQueryDefinitions: props.queries,
     }),
 )
@@ -62,13 +101,17 @@ const selectedCount = computed(() => availableQueries.value.filter((query) => se
 const allSelected = computed(() => availableQueries.value.length > 0 && selectedCount.value === availableQueries.value.length)
 const unitCode = computed(() => {
     const query = props.queries.find((item) => item.id === "Unit")
-    return query && validUnitMarker(unitMarker.value) ? unitPreview(query.expression, unitMarker.value) : undefined
+    const precedence = previewPrecedence("Unit")
+    return query && precedence !== undefined && validUnitMarker(unitMarker.value)
+        ? unitPreview(bindCalculationGroupPrecedence(query.expression, precedence), unitMarker.value)
+        : undefined
 })
 const dwmqhyCode = computed(() => {
     const query = props.queries.find((item) => item.id === "DWMQHY")
     const date = resolveDwmqhyDate(props.dwmqhyDates, dwmqhyDate.value)
-    return query && date.table && date.column && validDwmqhyMarkers(dwmqhyMarkers.value)
-        ? dwmqhyPreview(query.expression, dwmqhyMarkers.value, date)
+    const precedence = previewPrecedence("DWMQHY")
+    return query && precedence !== undefined && date.table && date.column && validDwmqhyMarkers(dwmqhyMarkers.value)
+        ? dwmqhyPreview(bindCalculationGroupPrecedence(query.expression, precedence), dwmqhyMarkers.value, date)
         : undefined
 })
 
@@ -82,6 +125,33 @@ function previewCode(query: TemplateQueryDefinition): string | undefined {
 /** 保存用户输入的原始标记, 不改选中状态; 锁定期间拒绝迟到的输入事件. */
 function setUnitMarker(value: string): void {
     if (!props.disabled) unitMarker.value = value
+}
+
+/** 空值或未完成的符号输入保留原文; 没有草稿时显示本次实际有效优先级. */
+function precedenceText(id: string): string {
+    if (!isCalculationGroupId(id)) return ""
+    return calculationGroupPrecedences.value[id] ?? String(priorityPreviews.value[id].effective[id] ?? "")
+}
+
+/** 对已编辑的字段立即提示完整整数约束, 未选组的错误不阻挡提交其他辅助项. */
+function precedenceProblem(id: string, row: number) {
+    if (!isAvailable(id) || !isCalculationGroupId(id)) return undefined
+    const raw = calculationGroupPrecedences.value[id]
+    const message = raw === undefined ? undefined : calculationGroupPrecedenceError(raw)
+    return message ? fieldIssue("template", "calculationGroupPrecedence", message, row) : undefined
+}
+
+/** 在合法原值保留时提示本次编辑已拒绝, 并沿用范围错误的字段提示处理未完成文本. */
+function reportRejectedPrecedence(id: string): void {
+    if (isCalculationGroupId(id) && parseCalculationGroupPrecedence(precedenceText(id)) !== undefined) rejectedPrecedences.value[id] = true
+}
+
+/** 保存原始文本, 未选项的优先级草稿只供预览; 锁定或不可用时拒绝迟到事件. */
+function setPrecedence(id: string, value: string): void {
+    if (!props.disabled && isAvailable(id) && isCalculationGroupId(id)) {
+        rejectedPrecedences.value[id] = false
+        calculationGroupPrecedences.value = { ...calculationGroupPrecedences.value, [id]: value }
+    }
 }
 
 /** 全选当前可用项, 保留暂时禁用项已有的选择意图. 清除时取消全部选择. */
@@ -221,6 +291,35 @@ onBeforeUnmount(() => {
                 </ScaffoldField>
                 <span v-if="query.id === 'DWMQHY'" class="muted template-query-summary">{{ t("scaffold.queryDWMQHY") }}</span>
                 <span class="template-query-spacer" />
+                <ScaffoldField
+                    v-if="query.kind === 'calculationGroup' && isCalculationGroupId(query.id)"
+                    class="template-query-precedence"
+                    :data-calculation-precedence="query.id"
+                    field="calculationGroupPrecedence"
+                    :row="index + 1"
+                    :problem="precedenceProblem(query.id, index + 1)"
+                    tag="div"
+                >
+                    <label :for="`${prefix}-${query.id}-precedence`">{{ t("scaffold.calculationGroupPrecedence") }}</label>
+                    <CalculationGroupPrecedenceInput
+                        :id="`${prefix}-${query.id}-precedence`"
+                        :aria-label="t('scaffold.calculationGroupPrecedenceFor', { name: query.id })"
+                        :aria-describedby="rejectedPrecedences[query.id] && isAvailable(query.id) ? `${prefix}-${query.id}-precedence-hint` : undefined"
+                        :model-value="precedenceText(query.id)"
+                        :disabled="disabled || !isAvailable(query.id)"
+                        :class="{ 'operation-lock': disabled && isAvailable(query.id) }"
+                        @update:model-value="setPrecedence(query.id, $event)"
+                        @rejected-edit="reportRejectedPrecedence(query.id)"
+                    />
+                    <span
+                        v-if="rejectedPrecedences[query.id] && isAvailable(query.id)"
+                        :id="`${prefix}-${query.id}-precedence-hint`"
+                        class="template-query-precedence-hint"
+                        role="status"
+                    >
+                        {{ t("scaffold.calculationGroupPrecedenceRejected") }}
+                    </span>
+                </ScaffoldField>
                 <el-button
                     :disabled="disabled || previewCode(query) === undefined"
                     :class="{ 'operation-lock': disabled && isAvailable(query.id) }"
@@ -301,6 +400,24 @@ onBeforeUnmount(() => {
 }
 .template-query-spacer {
     flex: 1;
+}
+.template-query-precedence {
+    display: grid;
+    grid-template-columns: auto minmax(9rem, 10rem);
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    :deep(.el-input-number) {
+        width: 100%;
+    }
+    :deep(.scaffold-field__error) {
+        grid-column: 1 / -1;
+    }
+}
+.template-query-precedence-hint {
+    grid-column: 1 / -1;
+    color: var(--el-color-danger);
+    font-size: var(--el-font-size-small);
 }
 .template-query-group {
     display: grid;

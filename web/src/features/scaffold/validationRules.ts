@@ -51,6 +51,10 @@ type Message =
     | "QueryGroup"
     | "UnitMarker"
     | "DwmqhyDateColumn"
+    | "CalculationGroupPrecedence"
+    | "CalculationGroupPrecedenceNegative"
+    | "CalculationGroupPrecedenceOverflow"
+    | "CalculationGroupPrecedenceCollision"
 export const controls = /\p{Cc}/u
 // 与 .NET Char.IsWhiteSpace 对齐, 不把 JavaScript 额外 trim 的 BOM 当成宿主禁止的空白.
 const whiteSpace = /^\p{White_Space}*$/u
