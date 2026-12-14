@@ -42,6 +42,7 @@ export const previewProject: ProjectSnapshot = {
             {
                 table: "销售",
                 name: "销售额",
+                isCalculationGroupBase: true,
                 expression: "\nSUM ( '销售'[金额] )",
                 description: "模拟指标，未读取真实文件",
                 formatString: "0.00",

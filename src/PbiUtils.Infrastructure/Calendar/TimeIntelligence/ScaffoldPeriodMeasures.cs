@@ -23,7 +23,7 @@ internal static class ScaffoldPeriodMeasures
 {
     private const string OriginSection = "TimeIntelligence";
     private const int CurrentOriginSchemaVersion = 4;
-    private sealed record StoredOrigin(int SchemaVersion, string BaseMeasure, string TemplateId, string? UnitMarker = null, bool EnableUnitMarker = false);
+    private sealed record StoredOrigin(int SchemaVersion, string BaseMeasure, string TemplateId, string? UnitMarker = null, bool EnableUnitMarker = false, string? NamingBase = null);
     /// <summary>经完整指纹和命名核验的输出角色, 供模型选项回读使用.</summary>
     internal sealed record OwnedPeriod(TOM.Measure Measure, string BaseMeasure, string TemplateId, string FolderLeaf);
 
@@ -159,6 +159,15 @@ internal static class ScaffoldPeriodMeasures
         return target;
     }
 
+    /// <summary>已核验的期间输出随基础度量更新绑定, 保留原公开名称和目录所用的命名依据.</summary>
+    internal static void RebindBase(OwnedPeriod period, string next)
+    {
+        var annotations = period.Measure.Annotations;
+        var origin = ModelConfigurationOwnership.ReadSection(annotations, OriginSection)!.Deserialize<StoredOrigin>()!;
+        ModelConfigurationOwnership.SetSection(annotations, OriginSection, JsonSerializer.SerializeToNode(
+            origin with { BaseMeasure = next, NamingBase = origin.NamingBase ?? origin.BaseMeasure }));
+    }
+
     /// <summary>依实际对象独立读取有效期间归属, 失效对象不阻止其他基础度量的回显.</summary>
     /// <param name="model">当前完整只读模型.</param>
     /// <returns>通过名称、角色及完整定义指纹核验的期间角色, 即使原基础度量已删除也保留输出.</returns>
@@ -180,13 +189,14 @@ internal static class ScaffoldPeriodMeasures
         try
         {
             ModelConfigurationOwnership.Require(measure, measure.Annotations);
+            var namingBase = origin.NamingBase ?? origin.BaseMeasure;
             var folderLeaf = (string.IsNullOrEmpty(origin.TemplateId) ? null : origin.SchemaVersion switch
             {
-                1 => ScaffoldTimeIntelligence.PreviousGeneratedName(origin.TemplateId, origin.BaseMeasure, origin.UnitMarker) == measure.Name ? origin.BaseMeasure : null,
-                2 or 3 => ScaffoldTimeIntelligence.VerifiedPreviousFolderLeaf(measure.Name, origin.TemplateId, origin.BaseMeasure,
+                1 => ScaffoldTimeIntelligence.PreviousGeneratedName(origin.TemplateId, namingBase, origin.UnitMarker) == measure.Name ? namingBase : null,
+                2 or 3 => ScaffoldTimeIntelligence.VerifiedPreviousFolderLeaf(measure.Name, origin.TemplateId, namingBase,
                     origin.UnitMarker, origin.EnableUnitMarker, unitBeforeOrdinal: origin.SchemaVersion == 2),
                 CurrentOriginSchemaVersion when origin.UnitMarker is null && !origin.EnableUnitMarker
-                    => ScaffoldTimeIntelligence.VerifiedFolderLeaf(measure.Name, origin.TemplateId, origin.BaseMeasure),
+                    => ScaffoldTimeIntelligence.VerifiedFolderLeaf(measure.Name, origin.TemplateId, namingBase),
                 _ => null
             }) ?? throw new AppException("CONFIGURATION_OWNERSHIP_INVALID", "时间智能生成归属无效或版本未知, 未修改模型", 3);
             return new OwnedPeriod(measure, origin.BaseMeasure, origin.TemplateId, folderLeaf);

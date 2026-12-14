@@ -8,6 +8,7 @@ using PbiUtils.Application.Code.PowerQuery;
 using PbiUtils.Application;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Core;
+using PbiUtils.Infrastructure.Models;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
@@ -61,40 +62,7 @@ internal static class CalendarColumnRename
         var references = new CalendarColumnRenameReferences(model, table, renames);
         references.RequireLinguistic(token);
         var changes = new List<(string Before, string After, Action<string> Set)>();
-        foreach (var candidate in model.Tables)
-        {
-            foreach (var column in candidate.Columns.OfType<TOM.CalculatedColumn>()) Add(column.Expression, value => column.Expression = value);
-            foreach (var column in candidate.Columns.OfType<TOM.CalculatedTableColumn>()) Add(column.SourceColumn, value => column.SourceColumn = value);
-            foreach (var partition in candidate.Partitions)
-                if (partition.Source is TOM.CalculatedPartitionSource source) Add(source.Expression, value => source.Expression = value);
-            foreach (var set in candidate.Sets) Add(set.Expression, value => set.Expression = value);
-            if (candidate.DefaultDetailRowsDefinition is { } rows) Add(rows.Expression, value => rows.Expression = value);
-            foreach (var measure in candidate.Measures)
-            {
-                Add(measure.Expression, value => measure.Expression = value);
-                if (measure.DetailRowsDefinition is { } detail) Add(detail.Expression, value => detail.Expression = value);
-                if (measure.FormatStringDefinition is { } format) Add(format.Expression, value => format.Expression = value);
-                if (measure.KPI is { } kpi)
-                {
-                    Add(kpi.TargetExpression, value => kpi.TargetExpression = value);
-                    Add(kpi.StatusExpression, value => kpi.StatusExpression = value);
-                    Add(kpi.TrendExpression, value => kpi.TrendExpression = value);
-                }
-            }
-            if (candidate.CalculationGroup is not { } group) continue;
-            foreach (var item in group.CalculationItems)
-            {
-                Add(item.Expression, value => item.Expression = value);
-                if (item.FormatStringDefinition is { } format) Add(format.Expression, value => format.Expression = value);
-            }
-            foreach (var selection in new[] { group.NoSelectionExpression, group.MultipleOrEmptySelectionExpression }.OfType<TOM.CalculationGroupExpression>())
-            {
-                Add(selection.Expression, value => selection.Expression = value);
-                if (selection.FormatStringDefinition is { } format) Add(format.Expression, value => format.Expression = value);
-            }
-        }
-        foreach (var function in model.Functions) Add(function.Expression, value => function.Expression = value);
-        foreach (var permission in model.Roles.SelectMany(role => role.TablePermissions)) Add(permission.FilterExpression, value => permission.FilterExpression = value);
+        ModelDaxExpressions.Visit(model, Add);
         references.RequireKnownExpressions(changes.Select(value => value.Before), token);
         var columns = renames.Select(pair => (Value: table.Columns[pair.Key], Name: pair.Value)).ToArray();
         // 只延续变更前仍完整有效的生成对象; 人工修改对象可以同步引用, 不能因此获得新的生成归属.

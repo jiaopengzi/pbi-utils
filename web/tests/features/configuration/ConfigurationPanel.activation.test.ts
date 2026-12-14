@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 /** 以宿主边界替身提供目标和只读目录, 字段、锁及提交校验均运行真实组件. */
-async function harness(operation: ConfigurationOperation = "measures", state = "editable", cached = true) {
+async function harness(operation: ConfigurationOperation = "measures", state = "editable", cached = true, prepare?: (context: ConfigurationContext) => void) {
     vi.useFakeTimers()
     const context: ConfigurationContext = {
         targetId: "activation-target",
@@ -55,6 +55,7 @@ async function harness(operation: ConfigurationOperation = "measures", state = "
         isCreatedTarget: false,
         isSimulation: true,
     }
+    prepare?.(context)
     const applications: Methods["configuration.apply"]["params"][] = []
     const request = vi.fn((method: string, params: unknown) => {
         let result: unknown
@@ -200,13 +201,180 @@ it("模型四段草稿在同目标刷新、页面重挂、换目标再切回时�
     expect(draft.udfs[0]).toMatchObject({ functions: ["Saved.Function"] })
 })
 
+it("已有辅助表和命名查询按目录回显, 两组按实际标记独立选中数值项, 同基线保留手动取消", async () => {
+    const { wrapper, button, applications, context } = await harness("auxiliary", "editable", false, ({ project }) => {
+        const model = project.model
+        model.existingAuxiliaryIds = ["RefreshTime", "TypeDetails", "Unit", "DWMQHY", "Unknown"]
+        model.tables.push({ name: "mqhy", description: null, columns: [], partitionKinds: [], isHidden: false })
+        model.auxiliarySettings = {
+            templateQueryGroups: { MQHY: "", TypeDetails: "说明" },
+            unitMarker: ".Scale",
+            dwmqhyMarkers: { period: ".P.", startDate: ".Start", endDate: ".End" },
+            dwmqhyDate: { table: "Dates", column: "Date" },
+        }
+        const amount = model.measures.find(({ name }) => name === "销售额")!
+        model.measures.push(
+            { ...amount, name: "金额.Scale.P." },
+            { ...amount, name: "订单.Scale" },
+            { ...amount, name: "目标.p." },
+            { ...amount, name: "文本.Scale.P.", isCalculationGroupBase: false },
+            { ...amount, name: "工具提示.指标", displayFolder: "期间提示", isCalculationGroupBase: false },
+        )
+    })
+    const checked = (id: string) => wrapper.get<HTMLInputElement>('[data-template-query="' + id + '"] input').element.checked
+    expect(checked("Hour24")).toBe(false)
+    for (const id of ["MQHY", "RefreshTime", "TypeDetails", "Unit", "DWMQHY"]) expect(checked(id)).toBe(true)
+    expect(wrapper.get<HTMLInputElement>('[data-template-group="MQHY"] input').element.value).toBe("")
+    expect(wrapper.get<HTMLInputElement>('[data-template-group="TypeDetails"] input').element.value).toBe("说明")
+    expect(wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyFolder"] input').element.value).toBe("期间提示")
+    const values = (id: string) =>
+        wrapper
+            .get('[data-calculation-bases="' + id + '"]')
+            .getComponent({ name: "ElSelect" })
+            .props("modelValue")
+    expect(values("Unit")).toEqual(["金额.Scale.P.", "订单.Scale"])
+    expect(values("DWMQHY")).toEqual(["金额.Scale.P."])
+    expect(applications).toHaveLength(0)
+    await wrapper.get('[data-template-query="Unit"] input').setValue(false)
+    await wrapper.setProps({ active: false })
+    await wrapper.setProps({ active: true })
+    await flushPromises()
+    expect(checked("Unit")).toBe(false)
+    await button.trigger("click")
+    await flushPromises()
+    expect(applications[0]?.request.templateQueries).toEqual(["MQHY", "RefreshTime", "TypeDetails", "DWMQHY"])
+    expect(applications[0]?.request).not.toHaveProperty("unitMarker")
+    context.project.baselineId = "reread"
+    context.project.model.existingAuxiliaryIds = ["Unit"]
+    context.project.model.measures = context.project.model.measures.filter(({ name }) => name !== "订单.Scale")
+    await wrapper.setProps({ project: structuredClone(context.project) })
+    await flushPromises()
+    expect(checked("Unit")).toBe(true)
+    expect(values("Unit")).toEqual(["金额.Scale.P."])
+    expect(checked("DWMQHY")).toBe(false)
+    expect(wrapper.find(".tooltip-names").exists()).toBe(false)
+})
+
+it("计算组仅回显完整的点分隔标记, 跳过同前缀业务词, 继续寻找后续完整标记", async () => {
+    const { wrapper } = await harness("auxiliary", "editable", false, ({ project }) => {
+        const model = project.model
+        model.existingAuxiliaryIds = ["Unit", "DWMQHY"]
+        model.auxiliarySettings = {
+            templateQueryGroups: {},
+            unitMarker: ".单位",
+            dwmqhyMarkers: { period: ".D", startDate: ".开始日期", endDate: ".结束日期" },
+        }
+        const amount = model.measures.find(({ name }) => name === "销售额")!
+        for (const name of [
+            "产品数量.单位.D",
+            "产品数量.单位.Data",
+            "产品数量.单位成本.D",
+            "产品.Data.d.数量",
+            "产品.D1",
+            "产品.D.",
+            "产品数量.单位.D.其他内容",
+            "产品数量.D.单位.其他内容",
+            "产品数量.单位.d",
+        ])
+            model.measures.push({ ...amount, name })
+    })
+    const values = (id: string) =>
+        wrapper
+            .get('[data-calculation-bases="' + id + '"]')
+            .getComponent({ name: "ElSelect" })
+            .props("modelValue")
+    expect(values("Unit")).toEqual(["产品数量.单位.D", "产品数量.单位.Data", "产品数量.单位.D.其他内容", "产品数量.D.单位.其他内容", "产品数量.单位.d"])
+    expect(values("DWMQHY")).toEqual(["产品数量.单位.D", "产品数量.单位成本.D", "产品.D.", "产品数量.单位.D.其他内容", "产品数量.D.单位.其他内容"])
+})
+
+it.each(["Unit", "DWMQHY"] as const)("手动改名后按 %s 逐组核对, 采用名称或恢复公式均需主动应用且不沿用旧基线确认", async (group) => {
+    const unit = group === "Unit"
+    const detected = unit ? ".单位变更" : ".D1D."
+    const configured = unit ? ".单位" : ".D2D."
+    const measure = unit ? "毛利.单位变更.D2D." : "毛利.单位.D1D."
+    const { wrapper, button, applications, context } = await harness("auxiliary", "editable", false, ({ project }) => {
+        const model = project.model
+        model.existingAuxiliaryIds = ["Unit", "DWMQHY"]
+        model.measures.push({ ...model.measures.find(({ name }) => name === "销售额")!, name: measure })
+        model.auxiliarySettings = {
+            templateQueryGroups: {},
+            unitMarker: ".单位",
+            dwmqhyMarkers: { period: ".D2D.", startDate: ".开始日期", endDate: ".结束日期" },
+            dwmqhyDate: { table: "Dates", column: "Date" },
+            markerDifferences: [{ group, marker: detected, measures: [measure] }],
+        }
+    })
+    const alert = wrapper.get('[data-marker-review="' + group + '"]')
+    const selection = wrapper.get('[data-calculation-bases="' + group + '"]').getComponent({ name: "ElSelect" })
+    const field = wrapper.get<HTMLInputElement>('[data-scaffold-field="' + (unit ? "unitMarker" : "dwmqhyPeriodMarker") + '"] input')
+    expect(alert.text()).toContain(measure)
+    expect(alert.text()).toContain(configured)
+    expect(field.element.value).toBe(configured)
+    expect(button.attributes("disabled")).toBeDefined()
+    expect(selection.props("modelValue")).toEqual([])
+    await alert
+        .findAll("button")
+        .find((item) => item.text() === "采用 " + detected)!
+        .trigger("click")
+    expect(field.element.value).toBe(detected)
+    expect(selection.props("modelValue")).toEqual([measure])
+    expect(button.attributes("disabled")).toBeUndefined()
+    expect(applications).toHaveLength(0)
+    await field.setValue(".手写.")
+    expect(button.attributes("disabled")).toBeDefined()
+    await alert
+        .findAll("button")
+        .find((item) => item.text().includes("按公式"))!
+        .trigger("click")
+    expect(field.element.value).toBe(configured)
+    await button.trigger("click")
+    await flushPromises()
+    expect(applications[0]?.request.reconcileMarkerGroups).toEqual([group])
+    expect(applications[0]?.request.calculationGroupBaseMeasures?.[group]).toEqual([measure])
+    context.project.baselineId = "fresh"
+    await wrapper.setProps({ project: structuredClone(context.project) })
+    await flushPromises()
+    expect(button.attributes("disabled")).toBeDefined()
+    expect(selection.props("modelValue")).toEqual([])
+    await wrapper.get('[data-template-query="' + group + '"] input').setValue(false)
+    expect(button.attributes("disabled")).toBeUndefined()
+})
+
 it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖授权交给宿主", async () => {
     const { wrapper, applications, button, context } = await harness("auxiliary")
     expect(button.attributes("disabled")).toBeDefined()
+    const picker = (id: string) => wrapper.get('[data-calculation-bases="' + id + '"]').getComponent({ name: "ElSelect" })
+    expect(picker("Unit").props("disabled")).toBe(true)
+    expect(wrapper.find(".tooltip-names").exists()).toBe(false)
     await wrapper.get('[data-template-group="Hour24"] input').setValue("  ")
     await wrapper.get("[data-template-select-all] input").setValue(true)
     expect(button.attributes("disabled")).toBeDefined()
     await wrapper.get('[data-template-group="Hour24"] input').setValue("")
+    expect(picker("Unit").props("disabled")).toBe(false)
+    for (const id of ["Unit", "DWMQHY"]) {
+        const toolbar = wrapper.get('[data-template-query="' + id + '"]').element.closest(".template-query-toolbar")!
+        const marker = id === "Unit" ? "unitMarker" : "dwmqhyPeriodMarker"
+        expect(toolbar.querySelector('[data-scaffold-field="' + marker + '"] label')?.textContent).toBe("度量值名称标记")
+        expect(toolbar.nextElementSibling?.getAttribute("data-calculation-bases")).toBe(id)
+        expect(picker(id).props("maxCollapseTags")).toBe(6)
+    }
+    expect(wrapper.get(".dwmqhy-settings").find(".tooltip-names").exists()).toBe(true)
+    await picker("Unit").vm.$emit("update:modelValue", ["销售额"])
+    expect(picker("DWMQHY").props("modelValue")).toEqual([])
+    await picker("DWMQHY").vm.$emit("update:modelValue", ["不可用"])
+    expect(picker("DWMQHY").props("modelValue")).toEqual([])
+    await picker("DWMQHY").vm.$emit("update:modelValue", ["销售额"])
+    expect(wrapper.findAll(".tooltip-names .el-tag").map((item) => item.text())).toEqual([
+        "工具提示.指标",
+        "工具提示.开始日期",
+        "工具提示.结束日期",
+        "工具提示.指标说明",
+    ])
+    const folder = wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyFolder"] input')
+    expect(folder.element.value).toBe("DWMQHY")
+    await folder.setValue(" ")
+    expect(folder.attributes("aria-invalid")).toBe("true")
+    await folder.setValue("期间提示")
     const marker = wrapper.get('[data-scaffold-field="unitMarker"] input')
     expect((marker.element as HTMLInputElement).value).toBe(".单位")
     await marker.setValue("   ")
@@ -222,6 +390,8 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     await dwmqhyEnd.setValue("")
     expect(button.attributes("disabled")).toBeDefined()
     await dwmqhyEnd.setValue(".d.")
+    expect(dwmqhyEnd.attributes("aria-invalid")).toBeUndefined()
+    await dwmqhyEnd.setValue(".D")
     expect(button.attributes("disabled")).toBeDefined()
     expect(dwmqhyEnd.attributes("aria-invalid")).toBe("true")
     expect(wrapper.get('[data-scaffold-field="dwmqhyPeriodMarker"] input').attributes("aria-invalid")).toBe("true")
@@ -258,9 +428,11 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
             templateQueries: ["Hour24", "MQHY", "RefreshTime", "TypeDetails", "Unit", "DWMQHY"],
             templateQueryGroups: { Hour24: "", MQHY: "model", RefreshTime: "model", TypeDetails: "config" },
             unitMarker: ' 量"级 ',
-            dwmqhyMarkers: { period: ".D.", startDate: ".开始日期", endDate: ".截至" },
+            dwmqhyMarkers: { period: ".D", startDate: ".开始日期", endDate: ".截至" },
             dwmqhyDate: { table: "Dates", column: "Date" },
             calculationGroupPrecedences: { Unit: 100, DWMQHY: 30 },
+            calculationGroupBaseMeasures: { Unit: ["销售额"], DWMQHY: ["销售额"] },
+            dwmqhyFolder: "期间提示",
             measures: null,
             calendar: null,
             periods: null,
@@ -280,6 +452,9 @@ it("辅助表沿当前目标和基线独立提交所选 ID 与 M 分组, 覆盖�
     expect(applications[1]!.request).not.toHaveProperty("dwmqhyMarkers")
     expect(applications[1]!.request).not.toHaveProperty("dwmqhyDate")
     expect(applications[1]!.request).not.toHaveProperty("calculationGroupPrecedences")
+    expect(applications[1]!.request).not.toHaveProperty("calculationGroupBaseMeasures")
+    expect(applications[1]!.request).not.toHaveProperty("dwmqhyFolder")
+    expect(wrapper.find(".tooltip-names").exists()).toBe(false)
     expect(dwmqhyEnd.element.value).toBe(".截至")
 })
 

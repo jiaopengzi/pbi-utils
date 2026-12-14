@@ -7,8 +7,8 @@
 using PbiUtils.Application.Code.Dax;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using PbiUtils.Application;
+using PbiUtils.Infrastructure.Models;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 using PbiUtils.Infrastructure.Models.Configuration;
@@ -16,7 +16,7 @@ using PbiUtils.Infrastructure.Models.Configuration;
 namespace PbiUtils.Infrastructure.Calendar;
 
 /// <summary>只使用完整模型和显式更名表消歧, 不将词法成功当作引擎语义验证.</summary>
-internal sealed partial class CalendarColumnRenameReferences(TOM.Model model, TOM.Table table, IReadOnlyDictionary<string, string> renames)
+internal sealed class CalendarColumnRenameReferences(TOM.Model model, TOM.Table table, IReadOnlyDictionary<string, string> renames)
 {
     private static readonly string[] localColumnFunctions = ["ADDCOLUMNS", "SELECTCOLUMNS", "ROW", "DATATABLE", "SUMMARIZE", "SUMMARIZECOLUMNS", "GROUPBY", "SUBSTITUTEWITHINDEX"];
     private readonly HashSet<string> ambiguousNames = model.Tables.Where(value => value != table).SelectMany(value => value.Columns).Select(value => value.Name)
@@ -38,20 +38,16 @@ internal sealed partial class CalendarColumnRenameReferences(TOM.Model model, TO
             // 物理模型没有同名列不代表未限定词元来自日期表; 虚拟表可声明自己的列, 无完整绑定证明时保持原公式.
             localColumns = calls.Overlaps(localColumnFunctions);
         }
-        var index = 0;
-        return ReferenceTokens().Replace(expression, match =>
+        return ModelDaxExpressions.ReplaceReferences(expression, references, (qualifier, member) =>
         {
-            token.ThrowIfCancellationRequested();
-            if (!match.Value.StartsWith('[')) return match.Value;
-            var (Table, Name) = references[index++];
-            if (!renames.TryGetValue(Name, out var name)) return match.Value;
-            if (Table is { } qualifier)
+            if (!renames.TryGetValue(member, out var name)) return null;
+            if (qualifier is not null)
             {
-                if (!qualifier.Equals(table.Name, StringComparison.OrdinalIgnoreCase)) return match.Value;
+                if (!qualifier.Equals(table.Name, StringComparison.OrdinalIgnoreCase)) return null;
             }
-            else if (localColumns || ambiguousNames.Contains(Name)) throw CalendarColumnRename.Blocked();
-            return DaxIdentifiers.Member(name);
-        });
+            else if (localColumns || ambiguousNames.Contains(member)) throw CalendarColumnRename.Blocked();
+            return name;
+        }, token);
     }
 
     /// <summary>完整 SDK 定义中需要改写的表达式都必须有明确 setter, 未知扩展不静默遗留悬空引用.</summary>
@@ -122,8 +118,4 @@ internal sealed partial class CalendarColumnRenameReferences(TOM.Model model, TO
 
     /// <summary>仅接受真实 JSON 字符串, 其他形状由调用方显式处理.</summary>
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
-
-    /// <summary>最长匹配字符串、完整标识符与注释, 方括号引用的顺序与共享词法器一致.</summary>
-    [GeneratedRegex("""//[^\r\n]*|--[^\r\n]*|/\*[\s\S]*?\*/|"(?:[^"]|"")*"|'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]""", RegexOptions.CultureInvariant)]
-    private static partial Regex ReferenceTokens();
 }

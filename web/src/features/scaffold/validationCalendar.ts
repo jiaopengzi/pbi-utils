@@ -157,9 +157,11 @@ export function periodsIssue(
  */
 function periodBaseParts(name: string): { stem: string; hasUnit: boolean; hasPercent: boolean } {
     const withoutPercentMarker = name.replaceAll(percentMarker, "")
+    // 只剥离完整单位段, 与宿主生成名称时保留的业务文本一致.
+    const stem = withoutPercentMarker.replaceAll(/\.单位(?=\.|$)/gu, "")
     return {
-        stem: withoutPercentMarker.replaceAll(defaultUnitMarker, ""),
-        hasUnit: withoutPercentMarker.includes(defaultUnitMarker),
+        stem,
+        hasUnit: stem !== withoutPercentMarker,
         hasPercent: withoutPercentMarker !== name,
     }
 }

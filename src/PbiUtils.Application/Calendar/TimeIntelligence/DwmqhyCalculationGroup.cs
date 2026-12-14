@@ -42,7 +42,19 @@ public static class DwmqhyCalculationGroup
         )
         """;
     private const string OrdinalReference = "'DWMQHY'[Ordinal]";
-    private static readonly DwmqhyMarkers DefaultMarkers = new(".D.", ".开始日期", ".结束日期");
+    public static DwmqhyMarkers DefaultMarkers { get; } = new(".D", ".开始日期", ".结束日期");
+
+    /// <summary>默认工具提示与计算项共享固定名称, 日期角色不随用户标记改名.</summary>
+    public static IReadOnlyDictionary<string, string> Tooltips { get; } = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["工具提示.指标"] = "SELECTEDVALUE ( 'DWMQHY'[DWMQHY] )",
+            ["工具提示.开始日期"] = DaxLiterals.Text("开始日期"),
+            ["工具提示.结束日期"] = DaxLiterals.Text("结束日期"),
+            ["工具提示.指标说明"] = "SELECTEDVALUE ( 'DWMQHY'[说明] )"
+        });
+
+    private static readonly string TooltipNames = "{ " + string.Join(", ", Tooltips.Keys.Select(DaxLiterals.Text)) + " }";
 
     /// <summary>绑定日期角色、优先级和名称标记, 生成可预览并可加载到候选模型的完整 TMDL.</summary>
     /// <param name="dateTable">预览默认或已经校验存在的目标日期表名称.</param>
@@ -57,15 +69,20 @@ public static class DwmqhyCalculationGroup
     {
         ValidateMarkers(markers);
         markers ??= DefaultMarkers;
-        var periodMarker = DaxLiterals.SearchPattern(markers.Period);
+        var periodMarker = DaxLiterals.Text(markers.Period);
         var markerBindings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [PeriodMarkerToken] = periodMarker,
-            [StartDateMarkerToken] = DaxLiterals.SearchPattern(markers.StartDate),
-            [EndDateMarkerToken] = DaxLiterals.SearchPattern(markers.EndDate)
+            [StartDateMarkerToken] = DaxLiterals.Text(markers.StartDate),
+            [EndDateMarkerToken] = DaxLiterals.Text(markers.EndDate)
         };
         var percentFormat = $"""
-            IF ( SEARCH ( {periodMarker}, SELECTEDMEASURENAME (), 1, 0 ) > 0, "0.0%", SELECTEDMEASUREFORMATSTRING () )
+            IF (
+                NOT ( SELECTEDMEASURENAME () IN {TooltipNames} )
+                    && {DaxLiterals.MeasureMarkerSearch(markers.Period, "SELECTEDMEASURENAME ()")} > 0,
+                "0.0%",
+                SELECTEDMEASUREFORMATSTRING ()
+            )
             """;
         var dateTableReference = CalendarTemplates.TableReference(dateTable);
         var dateReference = dateTableReference + CalendarTemplates.ColumnReference(dateColumn);
@@ -79,7 +96,7 @@ public static class DwmqhyCalculationGroup
             var itemId = definition.Template.Id;
             var kind = ComparisonType(itemId);
             var displayName = kind == 3 ? itemId[..^2] + "%" : itemId;
-            var body = ItemBody(definition.Expression, kind is 0 or 1);
+            var body = ItemBody(definition.Expression, kind is 0 or 1, markers);
             var bound = ScaffoldTimeIntelligence.BindExpression(body, dateTableReference, dateReference, MeasureExpression, reserved, markerBindings);
             tmdl.Append(CultureInfo.InvariantCulture, $"\n\t\tcalculationItem '{displayName}' =\n");
             AppendExpression(tmdl, bound, "\t\t\t\t");
@@ -117,7 +134,7 @@ public static class DwmqhyCalculationGroup
         return tmdl.ToString();
     }
 
-    /// <summary>按 SEARCH 的大小写无关匹配检查三个单行标记, 避免某个角色被另一角色永久遮蔽.</summary>
+    /// <summary>按 FIND 的区分大小写匹配检查三个单行标记, 避免某个角色被另一角色永久遮蔽.</summary>
     /// <param name="markers">null 使用固定默认值, 非空对象要求三个有效值.</param>
     /// <exception cref="AppException">任一标记无效, 或任意两个标记相同或互相包含.</exception>
     internal static void ValidateMarkers(DwmqhyMarkers? markers)
@@ -127,10 +144,10 @@ public static class DwmqhyCalculationGroup
             && DaxLiterals.IsValidSearchPattern(markers.StartDate) && DaxLiterals.IsValidSearchPattern(markers.EndDate)))
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 度量名称匹配标记不能为空、纯空白或包含控制字符和换行符");
         if (Overlaps(markers.Period, markers.StartDate) || Overlaps(markers.Period, markers.EndDate) || Overlaps(markers.StartDate, markers.EndDate))
-            throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 的数值、开始日期和结束日期标记不能相同或互相包含, 匹配时忽略大小写", 2);
+            throw new AppException("INVALID_SCAFFOLD_REQUEST", "DWMQHY 的数值、开始日期和结束日期标记不能相同或互相包含, 匹配时区分大小写", 2);
 
         static bool Overlaps(string left, string right) =>
-            left.Contains(right, StringComparison.OrdinalIgnoreCase) || right.Contains(left, StringComparison.OrdinalIgnoreCase);
+            left.Contains(right, StringComparison.Ordinal) || right.Contains(left, StringComparison.Ordinal);
     }
 
     /// <summary>仅检查可选日期绑定的两个模型对象名称, 实际列类型由写入端校验.</summary>
@@ -146,18 +163,28 @@ public static class DwmqhyCalculationGroup
     /// <summary>按配置的度量名称标记选择期间计算或日期标签, 两者复用同一个日期筛选.</summary>
     /// <param name="template">基础值、对比值、差值或比率的共享 DAX.</param>
     /// <param name="hasDateLabel">当前项具有确定的单点或期间范围, 可显示起止日期.</param>
+    /// <param name="markers">根据标记形状选择匹配边界, 字面量留到占位符绑定时才写入.</param>
     /// <returns>包含标记判断及基础度量占位符的受信模板.</returns>
-    private static string ItemBody(string template, bool hasDateLabel)
+    private static string ItemBody(string template, bool hasDateLabel, DwmqhyMarkers markers)
     {
         // IF 允许同一计算项保留数值度量的类型, 仅在选择起止日期度量时返回文字.
         var expression = hasDateLabel ? template.Replace("{{MEASURE}}", DateLabelExpression, StringComparison.Ordinal) : template;
         var selection = hasDateLabel ? "HasPeriodMarker || HasStartDateMarker || HasEndDateMarker" : "HasPeriodMarker";
         var fallback = hasDateLabel ? MeasureExpression : "IF ( HasStartDateMarker || HasEndDateMarker, BLANK (), SELECTEDMEASURE () )";
         return $"""
-            VAR MeasureName = SELECTEDMEASURENAME ()
-            VAR HasPeriodMarker = SEARCH ( {PeriodMarkerToken}, MeasureName, 1, 0 ) > 0
-            VAR HasStartDateMarker = SEARCH ( {StartDateMarkerToken}, MeasureName, 1, 0 ) > 0
-            VAR HasEndDateMarker = SEARCH ( {EndDateMarkerToken}, MeasureName, 1, 0 ) > 0
+            VAR MeasureName =
+                IF (
+                    SELECTEDMEASURENAME () IN {TooltipNames},
+                    "",
+                    SELECTEDMEASURENAME ()
+                )
+            VAR HasPeriodMarker = {DaxLiterals.MeasureMarkerSearch(markers.Period, "MeasureName", PeriodMarkerToken)} > 0
+            VAR HasStartDateMarker =
+                SELECTEDMEASURENAME () = "工具提示.开始日期"
+                    || {DaxLiterals.MeasureMarkerSearch(markers.StartDate, "MeasureName", StartDateMarkerToken)} > 0
+            VAR HasEndDateMarker =
+                SELECTEDMEASURENAME () = "工具提示.结束日期"
+                    || {DaxLiterals.MeasureMarkerSearch(markers.EndDate, "MeasureName", EndDateMarkerToken)} > 0
             VAR AppliesPeriod = {selection}
             VAR PeriodValue =
                 IF (

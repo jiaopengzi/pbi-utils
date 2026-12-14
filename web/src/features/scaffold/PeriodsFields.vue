@@ -10,6 +10,7 @@ import { computed } from "vue"
 import UiSelectOptionLabel from "@/ui/UiSelectOptionLabel.vue"
 import UiSearchSelect from "@/ui/UiSearchSelect.vue"
 import { generatedPeriodNameKeys, ownedPeriodIds, periodsByBase, samePeriodSelection, selectedBasePeriods } from "@/features/configuration/periodSelections"
+import BaseMeasureSelect from "./BaseMeasureSelect.vue"
 import ScaffoldField from "./ScaffoldField.vue"
 import { calendarColumnOutputName, calendarDateColumn, selectedCalendarFields } from "./calendarFields"
 import { nameKey } from "./validationRules"
@@ -197,38 +198,13 @@ function groupLabel(group: string): string {
             <!-- 普通容器不把标题和留白的点击转发给第一个已选标签的移除按钮. -->
             <ScaffoldField field="periodBaseMeasures" tag="div" class="scaffold-period-bases">
                 <span>{{ t("scaffold.baseMeasures") }}</span>
-                <UiSearchSelect
+                <BaseMeasureSelect
                     :model-value="periods.baseMeasures"
-                    @update:model-value="changeBaseMeasures"
-                    :aria-label="t('scaffold.baseMeasures')"
-                    :placeholder="t('scaffold.baseMeasuresPlaceholder')"
-                    :class="{ 'operation-lock': disabled && periodsEnabled }"
+                    :base-measures="baseMeasures"
                     :disabled="disabled || !periodsEnabled"
-                    multiple
-                    fit-input-width
-                    collapse-tags
-                    collapse-tags-tooltip
-                    :max-collapse-tags="4"
-                    :tag-tooltip="{ popperStyle: { maxWidth: 'calc(100vw - 32px)', maxHeight: '40vh', overflowY: 'auto' } }"
-                >
-                    <template #label="{ label, value }">
-                        <span class="scaffold-base-measure-selection">
-                            <span :title="label">{{ label }}</span>
-                            <span v-if="ownedByBase.has(nameKey(value))" class="scaffold-base-measure-count">
-                                {{ t("scaffold.periodGeneratedCount", { count: ownedByBase.get(nameKey(value))?.length ?? 0 }) }}
-                            </span>
-                        </span>
-                    </template>
-                    <el-option v-for="{ name, count } in baseMeasures" :key="name" :label="name" :value="name">
-                        <span class="scaffold-base-measure-option" :title="name">
-                            <UiSelectOptionLabel :text="name" />
-                            <el-tag v-if="count" size="small" type="info" effect="plain">
-                                {{ t("scaffold.periodGeneratedCount", { count }) }}
-                            </el-tag>
-                        </span>
-                    </el-option>
-                </UiSearchSelect></ScaffoldField
-            >
+                    :locked="disabled && periodsEnabled"
+                    @update:model-value="changeBaseMeasures"
+            /></ScaffoldField>
         </div>
         <ScaffoldField field="periodTemplates" tag="div" error-first>
             <p v-if="independent && periods.baseMeasures.length !== 1" class="muted">
@@ -298,21 +274,5 @@ function groupLabel(group: string): string {
     display: grid;
     gap: 6px;
     min-width: 0;
-}
-.scaffold-base-measure-selection,
-.scaffold-base-measure-option {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    > span:first-child {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-}
-.scaffold-base-measure-count {
-    flex-shrink: 0;
-    color: var(--el-text-color-secondary);
 }
 </style>

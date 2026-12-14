@@ -11,7 +11,7 @@ table Unit
 					VAR MeasureName =
 					    SELECTEDMEASURENAME ()
 					VAR HasUnit =
-					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+					    FIND ( ".单位" & ".", MeasureName & ".", 1, 0 ) > 0
 					VAR HasPercent =
 					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0
 					VAR SelectedMeasure =
@@ -36,7 +36,7 @@ table Unit
 					VAR MeasureName =
 					    SELECTEDMEASURENAME ()
 					VAR HasUnit =
-					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+					    FIND ( ".单位" & ".", MeasureName & ".", 1, 0 ) > 0
 					VAR HasPercent =
 					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0
 					VAR SelectedMeasure =
@@ -64,7 +64,7 @@ table Unit
 					VAR MeasureName =
 					    SELECTEDMEASURENAME ()
 					VAR HasUnit =
-					    SEARCH ( ".单位", MeasureName, 1, 0 ) > 0
+					    FIND ( ".单位" & ".", MeasureName & ".", 1, 0 ) > 0
 					VAR HasPercent =
 					    SEARCH ( ".%", MeasureName, 1, 0 ) > 0
 					VAR SelectedMeasure =

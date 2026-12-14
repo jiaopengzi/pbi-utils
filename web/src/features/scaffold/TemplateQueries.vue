@@ -16,7 +16,15 @@ import ScaffoldField from "./ScaffoldField.vue"
 import type { CalculationGroupId, DwmqhyDate, DwmqhyMarkers, TemplateQueryDefinition } from "./contracts"
 import { auxiliaryTableIssue } from "./validation"
 import { validUnitMarker } from "./validationRules"
-import { defaultDwmqhyMarkers, defaultUnitMarker, dwmqhyPreview, unitPreview, validDwmqhyMarkers } from "./auxiliaryTables"
+import {
+    tooltipMeasures,
+    defaultDwmqhyMarkers,
+    defaultUnitMarker,
+    dwmqhyMarkerProblem,
+    dwmqhyPreview,
+    unitPreview,
+    validDwmqhyMarkers,
+} from "./auxiliaryTables"
 import { resolveDwmqhyDate, type DwmqhyDateTable } from "./dwmqhyDate"
 import DwmqhySettings from "./DwmqhySettings.vue"
 import CalculationGroupPrecedenceInput from "./CalculationGroupPrecedenceInput.vue"
@@ -37,6 +45,7 @@ const props = withDefaults(
     defineProps<{
         queries: TemplateQueryDefinition[]
         disabled: boolean
+        dwmqhyFolder?: string
         dwmqhyDates?: readonly DwmqhyDateTable[]
         dwmqhyUnavailable?: boolean
         calculationGroupTables?: readonly CalculationGroupPriorityTable[]
@@ -88,6 +97,7 @@ const issue = computed(() =>
         templateQueryGroups: groups.value,
         unitMarker: unitMarker.value,
         dwmqhyMarkers: dwmqhyMarkers.value,
+        dwmqhyFolder: props.dwmqhyFolder,
         dwmqhyDate: dwmqhyDate.value,
         dwmqhyDates: props.dwmqhyDates,
         calculationGroupPrecedences: calculationGroupPrecedences.value,
@@ -122,9 +132,11 @@ function previewCode(query: TemplateQueryDefinition): string | undefined {
     return query.id === "DWMQHY" ? dwmqhyCode.value : query.expression
 }
 
-/** 保存用户输入的原始标记, 不改选中状态; 锁定期间拒绝迟到的输入事件. */
-function setUnitMarker(value: string): void {
-    if (!props.disabled) unitMarker.value = value
+/** 两个入口共用名称标记输入. 仅更新对应组的原始值, 锁定或缺少日期时拒绝迟到事件. */
+function setMeasureMarker(id: string, value: string): void {
+    if (props.disabled || !isAvailable(id)) return
+    if (id === "Unit") unitMarker.value = value
+    else if (id === "DWMQHY") dwmqhyMarkers.value = { ...dwmqhyMarkers.value, period: value }
 }
 
 /** 空值或未完成的符号输入保留原文; 没有草稿时显示本次实际有效优先级. */
@@ -232,6 +244,7 @@ onBeforeUnmount(() => {
         <template #summary>
             {{ t("scaffold.queryTitle") }}
             <span class="muted">{{ t("scaffold.helperSelection", { count: selectedCount }) }}</span>
+            <slot name="review-status" />
             <span v-if="issue" class="template-query-issue">{{ t("scaffold.helperFixErrors") }}</span>
         </template>
         <p class="muted">{{ t("scaffold.queryHint") }}</p>
@@ -249,7 +262,7 @@ onBeforeUnmount(() => {
             <slot name="actions" />
         </div>
         <article v-for="(query, index) in queries" :key="query.id" class="template-query">
-            <div class="template-query-toolbar">
+            <div class="template-query-toolbar" :class="{ 'calculation-toolbar': isCalculationGroupId(query.id) }">
                 <el-checkbox
                     :data-template-query="query.id"
                     :model-value="activeSelection.includes(query.id)"
@@ -278,19 +291,34 @@ onBeforeUnmount(() => {
                         @update:model-value="setGroup(query.id, $event)"
                     />
                 </ScaffoldField>
-                <ScaffoldField v-else-if="query.id === 'Unit'" class="template-query-group" field="unitMarker" :row="index + 1" tag="div">
-                    <label :for="`${prefix}-unit-marker`">{{ t("scaffold.unitMarker") }}</label>
-                    <el-input
-                        :id="`${prefix}-unit-marker`"
-                        :model-value="unitMarker"
-                        :placeholder="t('scaffold.measureMarkerPlaceholder')"
-                        :disabled="disabled"
-                        :class="{ 'operation-lock': disabled }"
-                        @update:model-value="setUnitMarker"
-                    />
-                </ScaffoldField>
-                <span v-if="query.id === 'DWMQHY'" class="muted template-query-summary">{{ t("scaffold.queryDWMQHY") }}</span>
-                <span class="template-query-spacer" />
+                <template v-else-if="isCalculationGroupId(query.id)">
+                    <span class="muted template-query-summary">{{ t(query.id === "Unit" ? "scaffold.unitSummary" : "scaffold.queryDWMQHY") }}</span>
+                    <ScaffoldField
+                        class="template-query-group calculation-marker"
+                        :field="query.id === 'Unit' ? 'unitMarker' : 'dwmqhyPeriodMarker'"
+                        :row="index + 1"
+                        :problem="
+                            query.id === 'DWMQHY'
+                                ? dwmqhyMarkerProblem(dwmqhyMarkers, 'dwmqhyPeriodMarker', index + 1, activeSelection.includes(query.id))
+                                : undefined
+                        "
+                        tag="div"
+                    >
+                        <label :for="prefix + '-' + query.id + '-marker'">{{
+                            t(query.id === "Unit" ? "scaffold.unitMarker" : "scaffold.dwmqhyPeriodMarker")
+                        }}</label>
+                        <el-input
+                            :id="prefix + '-' + query.id + '-marker'"
+                            :model-value="query.id === 'Unit' ? unitMarker : dwmqhyMarkers.period"
+                            :aria-label="query.id + ' ' + t('scaffold.unitMarker')"
+                            :placeholder="t('scaffold.measureMarkerPlaceholder')"
+                            :disabled="disabled || !isAvailable(query.id)"
+                            :class="{ 'operation-lock': disabled && isAvailable(query.id) }"
+                            @update:model-value="setMeasureMarker(query.id, $event)"
+                        />
+                    </ScaffoldField>
+                </template>
+                <span v-if="!isCalculationGroupId(query.id)" class="template-query-spacer" />
                 <ScaffoldField
                     v-if="query.kind === 'calculationGroup' && isCalculationGroupId(query.id)"
                     class="template-query-precedence"
@@ -338,6 +366,8 @@ onBeforeUnmount(() => {
                     ><UiIcon name="copy" monochrome />{{ t("model.copy") }}</el-button
                 >
             </div>
+            <slot v-if="isCalculationGroupId(query.id)" name="bases" :group="query.id" :selected="activeSelection.includes(query.id)" />
+            <slot v-if="isCalculationGroupId(query.id) && activeSelection.includes(query.id)" name="marker-review" :group="query.id" />
             <DwmqhySettings
                 v-if="query.id === 'DWMQHY'"
                 v-model:date="dwmqhyDate"
@@ -347,7 +377,11 @@ onBeforeUnmount(() => {
                 :row="index + 1"
                 :disabled="disabled"
                 :unavailable="dwmqhyUnavailable === true"
-            />
+            >
+                <slot name="tooltips" :row="index + 1">
+                    <p class="muted template-tooltip-list">{{ t("scaffold.tooltipMeasures") }} · DWMQHY · {{ tooltipMeasures.join("、") }}</p>
+                </slot>
+            </DwmqhySettings>
             <p v-else class="muted">{{ t(`scaffold.query${query.id}`) }}</p>
             <div :id="`${prefix}-${query.id}`" v-show="previews.has(query.id)">
                 <CodeEditor
@@ -379,6 +413,7 @@ onBeforeUnmount(() => {
     color: var(--el-color-danger);
 }
 .template-query {
+    --calculation-label-width: 100px;
     min-width: 0;
     padding-block: 12px;
     border-top: 1px solid var(--el-border-color-lighter);
@@ -404,7 +439,7 @@ onBeforeUnmount(() => {
 }
 .template-query-precedence {
     display: grid;
-    grid-template-columns: auto minmax(9rem, 10rem);
+    grid-template-columns: auto 6.5rem;
     align-items: center;
     gap: 8px;
     min-width: 0;
@@ -433,7 +468,22 @@ onBeforeUnmount(() => {
         grid-column: 1 / -1;
     }
 }
-.template-query-summary {
-    font-size: var(--el-font-size-small);
+.calculation-toolbar {
+    .el-checkbox {
+        flex: 0 0 var(--calculation-label-width);
+    }
+    .template-query-summary {
+        flex: 1;
+        font-size: var(--el-font-size-small);
+    }
+    .calculation-marker {
+        width: auto;
+        grid-template-columns: auto minmax(0, 208px);
+        margin-right: 12px;
+    }
+}
+.template-query .template-tooltip-list {
+    grid-column: 1 / -1;
+    margin: 0;
 }
 </style>

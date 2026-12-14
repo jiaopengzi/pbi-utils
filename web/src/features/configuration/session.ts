@@ -13,6 +13,9 @@ function editableSections(draft: ConfigurationDraft) {
     return {
         auxiliary: {
             tables: draft.templateQueries,
+            bases: draft.calculationGroupBaseMeasures,
+            markerDecisions: draft.markerDecisions,
+            folder: draft.dwmqhyFolder,
             groups: draft.templateQueryGroups,
             unitMarker: draft.unitMarker,
             dwmqhyMarkers: draft.dwmqhyMarkers,

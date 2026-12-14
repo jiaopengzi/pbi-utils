@@ -64,17 +64,32 @@ public sealed class ScaffoldPeriodTests
             Assert.Contains("VAR SelectedEndDate1", item.Expression);
             Assert.Contains("VAR PeriodValue1", item.Expression);
             Assert.Contains("VAR Result1", item.Expression);
-            Assert.Contains("""SEARCH ( ".D.", MeasureName, 1, 0 )""", item.Expression);
-            Assert.Contains("""SEARCH ( ".开始日期", MeasureName, 1, 0 )""", item.Expression);
-            Assert.Contains("""SEARCH ( ".结束日期", MeasureName, 1, 0 )""", item.Expression);
+            Assert.Contains("""FIND ( ".D" & ".", MeasureName & ".", 1, 0 )""", item.Expression);
+            Assert.Contains("""FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 )""", item.Expression);
+            Assert.Contains("""FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 )""", item.Expression);
         });
         Assert.Equal(15, items.Count(item => item.FormatStringDefinition is not null));
         Assert.Contains("0.0%", items[3].FormatStringDefinition.Expression);
-        Assert.Contains("""SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 )""", items[3].FormatStringDefinition.Expression);
+        Assert.Contains("""FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 )""", items[3].FormatStringDefinition.Expression);
         Assert.Contains("SELECTEDMEASUREFORMATSTRING", items[3].FormatStringDefinition.Expression);
         Assert.DoesNotContain("FORMAT (", items[3].Expression);
         Assert.Contains("开始日期:YYYY-MM-DD", items[10].Expression);
         Assert.Contains("结束日期:YYYY-MM-DD", items[10].Expression);
+    }
+
+    /// <summary>短期间标记同时约束计算值与比率格式, 模型同名表触发变量避让时仍绑定正确.</summary>
+    [Fact]
+    public void MatchPeriodSegmentsInCalculationAndFormat()
+    {
+        var markers = DwmqhyCalculationGroup.DefaultMarkers;
+        Assert.Equal(".D", markers.Period);
+        var explicitMarker = DwmqhyCalculationGroup.CreateTmdl(markers: markers with { Period = ".D." });
+        Assert.Contains("""FIND ( ".D.", MeasureName, 1, 0 )""", explicitMarker);
+        var preview = DwmqhyCalculationGroup.CreateTmdl(markers: markers);
+        Assert.Contains("""FIND ( ".D" & ".", MeasureName & ".", 1, 0 )""", preview);
+        Assert.Contains("""FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 )""", preview);
+        var bound = DwmqhyCalculationGroup.CreateTmdl(tableNames: new HashSet<string> { "MeasureName" }, markers: markers);
+        Assert.DoesNotContain("""FIND ( ".D" & ".", MeasureName & ".", 1, 0 )""", bound);
     }
 
     /// <summary>预览与实际编译共享字面匹配, 特殊字符和业务名中的占位符保持原文.</summary>
@@ -85,18 +100,18 @@ public sealed class ScaffoldPeriodTests
         var catalog = ScaffoldTemplateQueries.PreviewCatalog(null, markers);
         var preview = catalog.Single(query => query.Id == "DWMQHY").Expression;
         Assert.Equal(DwmqhyCalculationGroup.CreateTmdl(markers: markers), preview);
-        Assert.Contains("""SEARCH ( " ~~~*~?""{{DATE}} ", MeasureName, 1, 0 )""", preview);
-        Assert.Contains("""SEARCH ( " ~~~*~?""{{DATE}} ", SELECTEDMEASURENAME (), 1, 0 )""", preview);
-        Assert.Contains("""SEARCH ( "{{END_DATE_MARKER}}", MeasureName, 1, 0 )""", preview);
-        Assert.Contains("""SEARCH ( "_结束日期", MeasureName, 1, 0 )""", preview);
+        Assert.Contains("""FIND ( " ~*?""{{DATE}} ", MeasureName, 1, 0 )""", preview);
+        Assert.Contains("""FIND ( " ~*?""{{DATE}} ", SELECTEDMEASURENAME (), 1, 0 )""", preview);
+        Assert.Contains("""FIND ( "{{END_DATE_MARKER}}", MeasureName, 1, 0 )""", preview);
+        Assert.Contains("""FIND ( "_结束日期", MeasureName, 1, 0 )""", preview);
         Assert.Equal(ScaffoldTemplateQueries.All.Single(query => query.Id == "Unit"), catalog.Single(query => query.Id == "Unit"));
     }
 
-    /// <summary>三个角色的任意一对都不能因大小写、相同或包含而遮蔽. 校验预览与最终生成入口.</summary>
+    /// <summary>三个角色的任意一对都不能因相同或包含而遮蔽. 校验预览与最终生成入口.</summary>
     [Theory]
     [InlineData(".D.", ".日期", ".日期结束")]
-    [InlineData(".D.", ".d.", ".end")]
-    [InlineData("StopNow", ".start", "STOP")]
+    [InlineData(".D.", ".D.", ".end")]
+    [InlineData("StopNow", ".start", "Stop")]
     [InlineData("?", "Start?", "*")]
     public void RejectsOverlappingMarkers(string period, string start, string end)
     {
@@ -128,6 +143,7 @@ public sealed class ScaffoldPeriodTests
     [InlineData("Margin.Amount.%", "Margin.Amount", "Margin.Amount.00.AC.%", "Margin.Amount.03.DOD.%")]
     [InlineData("Margin.%.单位.%", "Margin", "Margin.00.AC.%", "Margin.03.DOD.%")]
     [InlineData("Margin.%.单位.FY", "Margin.FY", "Margin.FY.00.AC.%", "Margin.FY.03.DOD.%")]
+    [InlineData("Sales.单位成本", "Sales.单位成本", "Sales.单位成本.00.AC", "Sales.单位成本.03.DOD.%")]
     [InlineData("Sales.单位.FY.单位", "Sales.FY", "Sales.FY.00.AC.单位", "Sales.FY.03.DOD.%")]
     public void KeepsOneMarkerAndTheOriginalDaxBinding(string basis, string folder, string ordinary, string percent)
     {

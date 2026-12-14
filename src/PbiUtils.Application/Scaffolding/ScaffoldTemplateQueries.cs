@@ -120,15 +120,15 @@ public static class ScaffoldTemplateQueries
         }
     }
 
-    /// <summary>仅替换固定模板内的 Unit 搜索调用, 先转义 SEARCH 的通配符再编码 DAX 文本; 百分比检测保留原文.</summary>
+    /// <summary>仅替换固定模板内的 Unit 搜索调用, FIND 按原始大小写和字面字符匹配; 百分比检测保留原文.</summary>
     /// <param name="template">内置 TMDL 或其中单条 DAX, 只替换固定搜索调用.</param>
     /// <param name="marker">已核验的字面文本, null 使用原文.</param>
     /// <returns>绑定标记的模板原文.</returns>
     private static string BindUnitMarker(string template, string? marker)
     {
         if (marker is null) return template;
-        var literal = DaxLiterals.SearchPattern(marker);
-        return template.Replace("""SEARCH ( ".单位", MeasureName, 1, 0 )""", $"SEARCH ( {literal}, MeasureName, 1, 0 )", StringComparison.Ordinal);
+        return template.Replace(DaxLiterals.MeasureMarkerSearch(".单位", "MeasureName"),
+            DaxLiterals.MeasureMarkerSearch(marker, "MeasureName"), StringComparison.Ordinal);
     }
 
     /// <summary>针对真实模型表名绑定内置计算项的变量, 按产品生成规则返回 Long 格式的 DAX.</summary>

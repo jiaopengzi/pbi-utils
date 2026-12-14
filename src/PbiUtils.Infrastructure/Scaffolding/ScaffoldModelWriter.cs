@@ -151,6 +151,8 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
                 else generatedAssets.Add(asset.RelativePath);
             }
         }
+        if (request.TemplateQueries?.Contains("DWMQHY", StringComparer.Ordinal) == true)
+            CalculationGroupMeasures.WriteTooltips(model, allowOverwrite: false);
         progress?.Report(new(80, "scaffold.preparing"));
         var pageRows = PageConfiguration(template, reportDirectory, staging);
         foreach (var (tableName, role) in roles)

@@ -37,11 +37,27 @@ public static class ModelConfigurationValidation
                 || request.MeasureConfigurationRevision is not null || request.UnitMarker is not null && !selected.Contains("Unit", StringComparer.Ordinal)
                 || request.TemplateQueryGroups?.Keys.Any(key => !selected.Contains(key, StringComparer.Ordinal)) == true)
                 throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助表请求只能包含本次选中的辅助表和分组");
+            if (request.CalculationGroupBaseMeasures is { } bases)
+                foreach (var (group, names) in bases)
+                {
+                    if (group is not ("Unit" or "DWMQHY") || !selected.Contains(group, StringComparer.Ordinal)
+                        || names is not { Length: > 0 and <= 128 } || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
+                        throw new AppException("INVALID_SCAFFOLD_REQUEST", "请为已选计算组指定不重复的基础度量值");
+                    foreach (var name in names) ModelNames.Validate(name);
+                }
+            if (request.ReconcileMarkerGroups is { } confirmed && (confirmed.Length is < 1 or > 2
+                || confirmed.Distinct(StringComparer.Ordinal).Count() != confirmed.Length
+                || confirmed.Any(id => id is not ("Unit" or "DWMQHY") || request.CalculationGroupBaseMeasures?.ContainsKey(id) != true)))
+                throw new AppException("INVALID_SCAFFOLD_REQUEST", "仅可核对本次已选基础度量的计算组标记");
+            if (request.DwmqhyFolder is { } folder && (!selected.Contains("DWMQHY", StringComparer.Ordinal)
+                || string.IsNullOrWhiteSpace(folder) || folder.Length > 200 || folder.Any(char.IsControl)))
+                throw new AppException("INVALID_SCAFFOLD_REQUEST", "请选择 DWMQHY 并填写有效的工具提示显示文件夹");
             ScaffoldTemplateQueries.ValidateSelection(selected, request.TemplateQueryGroups, request.UnitMarker, request.DwmqhyMarkers,
                 request.DwmqhyDate, request.CalculationGroupPrecedences);
         }
         else if (request.AllowAuxiliaryReplacement || request.TemplateQueryGroups is not null || request.UnitMarker is not null
-            || request.DwmqhyMarkers is not null || request.DwmqhyDate is not null || request.CalculationGroupPrecedences is not null)
+            || request.DwmqhyMarkers is not null || request.DwmqhyDate is not null || request.CalculationGroupPrecedences is not null
+            || request.CalculationGroupBaseMeasures is not null || request.ReconcileMarkerGroups is not null || request.DwmqhyFolder is not null)
             throw new AppException("INVALID_SCAFFOLD_REQUEST", "辅助表分组和替换确认需要明确选择辅助表");
         TemplateMeasureValidation.ValidateMode(request.MeasuresMode);
         TemplateMeasureValidation.Validate(request.Measures);

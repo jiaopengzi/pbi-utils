@@ -10,6 +10,47 @@ namespace PbiUtils.Application.Code.Dax;
 
 public static partial class DaxFormatter
 {
+    /// <summary>从固定计算组模板读取针对 MeasureName 的 FIND 或 SEARCH 字面参数, 按实际函数还原转义.</summary>
+    /// <param name="expression">计算项或动态格式表达式. 不扫描注释和字符串中的伪调用.</param>
+    /// <returns>按出现顺序返回标记. 语法不完整或转义无法往返时返回空集合.</returns>
+    public static IReadOnlyList<string> MeasureNamePatterns(string? expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression)) return [];
+        try
+        {
+            var tokens = Lex(expression, default).Where(token => token.Kind is not (Kind.Comment or Kind.LineComment)).ToArray();
+            var markers = new List<string>();
+            for (var i = 0; i + 9 < tokens.Length; i++)
+            {
+                var search = tokens[i].Text.Equals("SEARCH", StringComparison.OrdinalIgnoreCase);
+                if ((!search && !tokens[i].Text.Equals("FIND", StringComparison.OrdinalIgnoreCase)) || tokens[i + 1].Text != "("
+                    || tokens[i + 2].Kind != Kind.Literal || !tokens[i + 2].Text.StartsWith('"')) continue;
+                // 仅接受成对补点的完整搜索调用, 也可读取 Desktop 中直接搜索字面量的公式.
+                var bounded = tokens[i + 3].Text == "&" && tokens[i + 4].Text == "\".\"";
+                var name = i + (bounded ? 6 : 4);
+                var tail = name + (bounded ? 3 : 1);
+                if (tail + 4 >= tokens.Length || tokens[name - 1].Text != ","
+                    || !tokens[name].Text.StartsWith("MeasureName", StringComparison.OrdinalIgnoreCase)
+                    || tokens[name].Text.AsSpan("MeasureName".Length).ContainsAnyExceptInRange('0', '9')
+                    || bounded && (tokens[name + 1].Text != "&" || tokens[name + 2].Text != "\".\"")
+                    || tokens[tail].Text != "," || tokens[tail + 1].Text != "1" || tokens[tail + 2].Text != ","
+                    || tokens[tail + 3].Text != "0" || tokens[tail + 4].Text != ")") continue;
+                var literal = tokens[i + 2].Text;
+                var marker = literal[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
+                // FIND 只解释 DAX 字符串引号. 已有模型中的 SEARCH 还需要解码通配符转义.
+                if (search)
+                {
+                    marker = marker.Replace("~*", "*", StringComparison.Ordinal).Replace("~?", "?", StringComparison.Ordinal).Replace("~~", "~", StringComparison.Ordinal);
+                    if (DaxLiterals.SearchPattern(marker) != literal) return [];
+                }
+                if (!DaxLiterals.IsValidSearchPattern(marker)) return [];
+                markers.Add(marker);
+            }
+            return markers;
+        }
+        catch (AppException) { return []; }
+    }
+
     /// <summary>判断 DAX 中的表标识符或该表与指定计算项文本是否共同出现. 跳过字符串内的表名、注释和函数调用.</summary>
     /// <param name="expression">待保留对象的完整表达式.</param>
     /// <param name="table">已核实的模型表名.</param>

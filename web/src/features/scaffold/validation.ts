@@ -41,6 +41,7 @@ type AuxiliaryValidationInput = Pick<
     | "templateQueryDefinitions"
     | "unitMarker"
     | "dwmqhyMarkers"
+    | "dwmqhyFolder"
     | "dwmqhyDate"
     | "dwmqhyDates"
     | "calculationGroupPrecedences"
@@ -65,6 +66,8 @@ export function auxiliaryTableIssue(input: AuxiliaryValidationInput): Extract<Sc
                 return issue("template", "calculationGroupPrecedence", "CalculationGroupPrecedenceCollision", index + 1, priorityIssue)
             if (query.id === "Unit" && !validUnitMarker(input.unitMarker ?? defaultUnitMarker)) return issue("template", "unitMarker", "UnitMarker", index + 1)
             if (query.id === "DWMQHY") {
+                if (input.dwmqhyFolder !== undefined && (blank(input.dwmqhyFolder) || !queryGroupName(input.dwmqhyFolder)))
+                    return issue("template", "dwmqhyFolder", "Name", index + 1)
                 const markers = input.dwmqhyMarkers ?? defaultDwmqhyMarkers
                 const invalid = dwmqhyMarkerFields.find(({ key }) => !validUnitMarker(markers[key]))
                 if (invalid) return issue("template", invalid.field, "UnitMarker", index + 1)

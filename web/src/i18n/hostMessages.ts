@@ -11,6 +11,13 @@ export const calendarRefreshWarning = "日期表数据尚未刷新；请在 Powe
 export const savedStageWarningPrefix = "当前 PBIP 文件已保存。临时目录尚未清理: "
 
 export const hostMessages: Record<string, string> = {
+    请为已选计算组指定不重复的基础度量值: "Choose unique base measures for selected calculation groups.",
+    "请选择 DWMQHY 并填写有效的工具提示显示文件夹": "Select DWMQHY and enter a valid tooltip display folder.",
+    "请选择可核实的数值型基础度量值, 排除期间输出和待替换表中的度量值": "Choose verified numeric measures outside generated periods and tables being replaced.",
+    基础度量值打标后与已有名称冲突: "The tagged measure name conflicts with an existing name.",
+    "无法安全同步基础度量值引用, 请先处理依赖后重试": "Resolve ambiguous dependencies before renaming the base measures.",
+    需要确认覆写已有工具提示度量值: "Confirm overwriting the existing tooltip measures.",
+    工具提示度量值与已有模型对象冲突: "A tooltip measure conflicts with an existing model object.",
     "计算组优先级只能设置所选的 Unit 或 DWMQHY 计算组": "You can set precedence only for the selected Unit or DWMQHY calculation groups.",
     "计算组优先级必须大于或等于 0": "Calculation group precedence must be 0 or greater.",
     "项目未创建. 无法写入创建记录, 请检查文件占用和权限": "The project was not created. The creation record could not be written. Check locks and permissions.",

@@ -21,9 +21,33 @@ public static class DaxLiterals
     internal static bool IsValidSearchPattern(string? value) => !string.IsNullOrWhiteSpace(value)
         && !value.Any(character => char.IsControl(character) || character is '\u2028' or '\u2029');
 
-    /// <summary>将已校验的原始字面标记编码为 DAX SEARCH 的文本参数.</summary>
+    /// <summary>核验模型中已有 SEARCH 调用的通配符转义.</summary>
     /// <param name="value">须逐字匹配的原始标记.</param>
     /// <returns>已转义通配符和 DAX 文本引号的单个字符串常量.</returns>
     internal static string SearchPattern(string value) => Text(value.Replace("~", "~~", StringComparison.Ordinal)
         .Replace("*", "~*", StringComparison.Ordinal).Replace("?", "~?", StringComparison.Ordinal));
+
+    /// <summary>仅左侧带点、右侧无点的标记需要补齐右边界. 显式尾点和其他字面标记保持原样.</summary>
+    private static bool NeedsMarkerBoundary(string marker) => marker.StartsWith('.') && !marker.EndsWith('.');
+
+    /// <summary>判断名称中是否已有完整标记, 包括首个同前缀业务词之后的有效标记.</summary>
+    /// <param name="name">度量值原名.</param>
+    /// <param name="marker">已验证的非空名称标记.</param>
+    /// <returns>按生成的 FIND 规则区分大小写, 点分段须到下一点或名称末尾.</returns>
+    public static bool HasMeasureMarker(string name, string marker) => NeedsMarkerBoundary(marker)
+        ? name.EndsWith(marker, StringComparison.Ordinal) || name.Contains(marker + ".", StringComparison.Ordinal)
+        : name.Contains(marker, StringComparison.Ordinal);
+
+    /// <summary>在 FIND 两侧同时补点以匹配完整段, 保留原始字面量供模型回读.</summary>
+    /// <param name="marker">已验证的标记原文.</param>
+    /// <param name="name">受信任的度量名称变量或函数.</param>
+    /// <param name="token">可选的模板占位符, 在变量避让后才绑定已转义文本.</param>
+    /// <returns>返回 FIND 表达式, 未找到时值为零.</returns>
+    internal static string MeasureMarkerSearch(string marker, string name, string? token = null)
+    {
+        var literal = token ?? Text(marker);
+        return NeedsMarkerBoundary(marker)
+            ? $"""FIND ( {literal} & ".", {name} & ".", 1, 0 )"""
+            : $"FIND ( {literal}, {name}, 1, 0 )";
+    }
 }

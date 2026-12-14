@@ -12,6 +12,7 @@ using PbiUtils.Core;
 using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Projects;
+using PbiUtils.Infrastructure.Scaffolding.Templates;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
@@ -48,6 +49,14 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
                 Source = new TOM.CalculatedPartitionSource { Expression = "CALENDAR ( DATE ( 2025, 1, 1 ), DATE ( 2025, 12, 31 ) )" }
             });
             initial.Model.Tables.Add(calendar);
+            var sales = initial.Model.Tables["销售"];
+            sales.Measures.Add(new TOM.Measure { Name = "产品数量", Expression = "CALCULATE ( COUNTROWS ( '销售' ), '销售' )" });
+            sales.Measures.Add(new TOM.Measure { Name = "文本结果", Expression = """CALCULATE ( "文字", COUNTROWS ( '销售' ) > 0 )""" });
+            sales.Measures.Add(new TOM.Measure { Name = "文字", Expression = """ "文本" """ });
+            sales.Measures.Add(new TOM.Measure { Name = "订单.revenue", Expression = "COUNTROWS ( '销售' )" });
+            sales.Measures.Add(new TOM.Measure { Name = "算术", Expression = "[销售额] + [订单.revenue] * 2" });
+            sales.Measures.Add(new TOM.Measure { Name = "标签", Expression = """SUM ( '销售'[数量] ) & "元" """ });
+            sales.Measures.Add(new TOM.Measure { Name = "合计", Expression = """[销售额] + '销售'[订单.revenue] // [销售额]""" });
             await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(initial));
         }
         var reader = new ProjectReader();
@@ -60,8 +69,15 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         edits.Select(baseline);
         var selected = ScaffoldTemplateQueries.All.Select(query => query.Id).ToArray();
         var groups = new Dictionary<string, string>(StringComparer.Ordinal) { ["TypeDetails"] = "My group", ["Hour24"] = "" };
+        Assert.True(baseline.Model.Measures.Single(item => item.Name == "销售额").IsCalculationGroupBase);
+        Assert.True(baseline.Model.Measures.Single(item => item.Name == "产品数量").IsCalculationGroupBase);
+        Assert.False(baseline.Model.Measures.Single(item => item.Name == "文本结果").IsCalculationGroupBase);
+        Assert.False(baseline.Model.Measures.Single(item => item.Name == "文字").IsCalculationGroupBase);
+        Assert.False(baseline.Model.Measures.Single(item => item.Name == "标签").IsCalculationGroupBase);
+        Assert.True(baseline.Model.Measures.Single(item => item.Name == "算术").IsCalculationGroupBase);
         var markers = new DwmqhyMarkers(".period", ".start", ".end");
         var request = new ModelConfigurationRequest(TemplateQueries: selected, TemplateQueryGroups: groups, UnitMarker: ".revenue",
+            CalculationGroupBaseMeasures: new() { ["Unit"] = ["销售额", "订单.revenue"], ["DWMQHY"] = ["销售额", "订单.revenue"] },
             DwmqhyMarkers: markers, DwmqhyDate: new("财务日历", "日期键"), CalculationGroupPrecedences: new() { ["Unit"] = 17, ["DWMQHY"] = 42 });
         var unapproved = await compiler.PrepareAsync(request, baseline, default);
         var refusal = await Assert.ThrowsAsync<AppException>(() => edits.EditConfigurationAndSaveAsync(unapproved, default));
@@ -110,6 +126,13 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         Assert.False(saved.HasPendingChanges);
         var actual = await reader.ReadAsync(entry, default);
         Assert.Equal(saved.BaselineId, actual.BaselineId);
+        var settings = actual.Model.AuxiliarySettings;
+        Assert.NotNull(settings);
+        Assert.Equal(".revenue", settings.UnitMarker);
+        Assert.Equal(markers, settings.DwmqhyMarkers);
+        Assert.Equal(request.DwmqhyDate, settings.DwmqhyDate);
+        Assert.Equal("My group", settings.TemplateQueryGroups["TypeDetails"]);
+        Assert.Equal("", settings.TemplateQueryGroups["Hour24"]);
         Assert.Equal(ScaffoldTemplateQueries.All.Select(item => item.Id), actual.Model.ExistingAuxiliaryIds);
 
         using var persisted = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
@@ -126,13 +149,23 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         Assert.Equal("SELECTEDMEASURE ()", amount.Expression.Trim());
         Assert.Contains("\".revenue\"", amount.FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.True(persisted.Model.DiscourageImplicitMeasures);
+        var salesMeasures = persisted.Model.Tables["销售"].Measures;
+        Assert.Equal("1", salesMeasures["销售额.revenue.period"].Expression);
+        Assert.Equal("[销售额.revenue.period] + '销售'[订单.revenue.period] // [销售额]", salesMeasures["合计"].Expression);
+        var tips = persisted.Model.Tables["Measure"].Measures;
+        Assert.Equal(4, tips.Count);
+        Assert.All(tips, tip => Assert.Equal("DWMQHY", tip.DisplayFolder));
+        Assert.Equal("SELECTEDVALUE ( 'DWMQHY'[DWMQHY] )", tips["工具提示.指标"].Expression.Trim());
+        Assert.Equal("SELECTEDVALUE ( 'DWMQHY'[说明] )", tips["工具提示.指标说明"].Expression.Trim());
+        Assert.Equal("\"开始日期\"", tips["工具提示.开始日期"].Expression.Trim());
+        Assert.Equal("\"结束日期\"", tips["工具提示.结束日期"].Expression.Trim());
         var dwmqhy = persisted.Model.Tables["DWMQHY"];
         Assert.Equal(51, dwmqhy.CalculationGroup.CalculationItems.Count);
         Assert.Equal(42, dwmqhy.CalculationGroup.Precedence);
         Assert.Contains("'财务日历'[日期键]", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".period", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".start", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".end", MeasureName, 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".period" & ".", MeasureName & ".", 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".start" & ".", MeasureName & ".", 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".end" & ".", MeasureName & ".", 1, 0 )""", dwmqhy.CalculationGroup.CalculationItems["YTD"].Expression, StringComparison.Ordinal);
         Assert.Same(dwmqhy.Columns["期间排序"], dwmqhy.Columns["期间"].SortByColumn);
         Assert.Null(persisted.Model.Tables.Find("G03_P60_DWMQHY_Dim"));
 
@@ -146,6 +179,52 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         using var regrouped = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
         Assert.Equal("Business", Assert.Single(regrouped.Model.Tables["Hour24"].Partitions).QueryGroup.Folder);
         Assert.Equal("sample-helper", ModelConfigurationOwnership.ReadRoles(regrouped.Model).Roles["Hour24"]);
+
+        // 回读后的第二次操作应使用当前模型的旧标记. 任一新名称冲突时所有名称和引用均保持不变.
+        var tagged = regrouped.Model.Tables["销售"].Measures;
+        // 标记仅改大小写时对象仍是同一个, 不应与自身冲突. 同时验证已绑定的 DAX 引用.
+        var lower = new TOM.Measure { Name = "大小写.revenue.period", Expression = "1" };
+        tagged.Add(lower);
+        var reference = new TOM.Measure { Name = "大小写引用", Expression = "[大小写.revenue.period]" };
+        tagged.Add(reference);
+        CalculationGroupMeasures.Tag(regrouped.Model, request with
+        {
+            CalculationGroupBaseMeasures = new() { ["DWMQHY"] = [lower.Name] },
+            DwmqhyMarkers = new(".Period", ".start", ".end")
+        }, default);
+        Assert.Equal("大小写.revenue.Period", lower.Name);
+        Assert.Equal("[大小写.revenue.Period]", reference.Expression);
+        var update = request with
+        {
+            UnitMarker = ".数量.",
+            DwmqhyMarkers = new(".P.", ".start", ".end"),
+            CalculationGroupBaseMeasures = new()
+            {
+                ["Unit"] = ["销售额.revenue.period", "订单.revenue.period"],
+                ["DWMQHY"] = ["销售额.revenue.period", "订单.revenue.period"]
+            }
+        };
+        var conflict = new TOM.Measure { Name = "订单.数量.P.", Expression = "2" };
+        tagged.Add(conflict);
+        var failure = Assert.Throws<AppException>(() => CalculationGroupMeasures.Tag(regrouped.Model, update, default));
+        Assert.Equal("CONFIGURATION_AUXILIARY_CONFLICT", failure.Code);
+        Assert.True(tagged.ContainsName("销售额.revenue.period"));
+        Assert.Equal(salesMeasures["合计"].Expression, tagged["合计"].Expression);
+        tagged.Remove(conflict);
+        CalculationGroupMeasures.Tag(regrouped.Model, update, default);
+        Assert.True(tagged.ContainsName("销售额.数量.P."));
+        Assert.True(tagged.ContainsName("订单.数量.P."));
+        var changed = new TOM.Measure { Name = "价格.revenue.manual", Expression = "1" };
+        tagged.Add(changed);
+        var reconcile = request with { CalculationGroupBaseMeasures = new() { ["DWMQHY"] = [changed.Name] } };
+        Assert.Throws<AppException>(() => CalculationGroupMeasures.Tag(regrouped.Model, reconcile, default));
+        Assert.Equal("价格.revenue.manual", changed.Name);
+        reconcile = reconcile with { ReconcileMarkerGroups = ["DWMQHY"] };
+        CalculationGroupMeasures.Tag(regrouped.Model, reconcile with { DwmqhyMarkers = new(".manual", ".start", ".end") }, default);
+        Assert.Equal("价格.revenue.manual", changed.Name);
+        CalculationGroupMeasures.Tag(regrouped.Model, reconcile, default);
+        Assert.Equal("价格.revenue.period", changed.Name);
+        Assert.Equal("[销售额.数量.P.] + '销售'[订单.数量.P.] // [销售额]", tagged["合计"].Expression);
     }
 
     /// <summary>整表替换覆盖不兼容的普通 Unit 表. 外部关系或度量依赖旧列时整批拒绝, 原文件保持完整.</summary>
@@ -292,12 +371,57 @@ public sealed class AuxiliaryModelConfigurationTests : IDisposable
         Assert.False(edits.HasPendingChanges);
     }
 
+    /// <summary>非法基础选择或改名冲突整批回滚, 不同大小写的业务原文应保留并追加所选标记.</summary>
+    [Fact]
+    public async Task AuxiliaryTaggingRejectsTextAmbiguityAndConflictsBeforeSaving()
+    {
+        var entry = PbipFixture.Create(root);
+        var path = Path.Combine(root, "model", "model.bim");
+        using (var database = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(path)))
+        {
+            var measures = database.Model.Tables["销售"].Measures;
+            measures.Add(new TOM.Measure { Name = "标题", Expression = """FORMAT ( [销售额], "0" )""" });
+            measures.Add(new TOM.Measure { Name = "销售额.Unit", Expression = "2" });
+            measures.Add(new TOM.Measure { Name = "数量", Expression = "3" });
+            measures.Add(new TOM.Measure { Name = "局部", Expression = """SUMX ( ROW ( "数量", 1 ), [数量] )""" });
+            await File.WriteAllTextAsync(path, TOM.JsonSerializer.SerializeDatabase(database));
+        }
+        var before = await File.ReadAllBytesAsync(path);
+        var reader = new ProjectReader();
+        var baseline = await reader.ReadAsync(entry, default);
+        using var compiler = new ModelConfigurationCompiler();
+        using var workspace = new ChangeWorkspace(Path.Combine(root, "user"));
+        using var edits = new ModelEditService(reader, workspace);
+        edits.Select(baseline);
+        foreach (var name in new[] { "标题", "销售额", "不存在", "数量" })
+        {
+            var pending = await compiler.PrepareAsync(Select(name), baseline, default);
+            var error = await Assert.ThrowsAsync<AppException>(() => edits.EditConfigurationAndSaveAsync(pending, default));
+            Assert.Equal("CONFIGURATION_AUXILIARY_CONFLICT", error.Code);
+            Assert.Equal(before, await File.ReadAllBytesAsync(path));
+        }
+        var plan = await compiler.PrepareAsync(Select("销售额.Unit"), baseline, default);
+        var saved = await edits.EditConfigurationAndSaveAsync(plan, default);
+        Assert.DoesNotContain(saved.Model.Measures, item => item.Name == "销售额.Unit");
+        Assert.Contains(saved.Model.Measures, item => item.Name == "销售额.Unit.unit");
+        Assert.DoesNotContain(saved.Model.Measures, item => item.Name.StartsWith("工具提示.", StringComparison.Ordinal));
+
+        static ModelConfigurationRequest Select(string name) => new(TemplateQueries: ["Unit"], UnitMarker: ".unit",
+            CalculationGroupBaseMeasures: new() { ["Unit"] = [name] });
+    }
+
     /// <summary>拒绝空选、未知或重复 ID、给未选项分组、越段请求及无选择的覆盖权限.</summary>
     [Fact]
     public void InvalidOrCrossSectionSelectionsAreRejectedBeforePreparation()
     {
         ModelConfigurationRequest[] invalid =
         [
+            new(TemplateQueries: ["Unit"], CalculationGroupBaseMeasures: new() { ["DWMQHY"] = ["销售"] }),
+            new(TemplateQueries: ["Unit"], CalculationGroupBaseMeasures: new() { ["Unit"] = ["AB", "ab"] }),
+            new(TemplateQueries: ["Unit"], ReconcileMarkerGroups: ["Unit"]),
+            new(TemplateQueries: ["Unit"], CalculationGroupBaseMeasures: new() { ["Unit"] = ["销售"] }, ReconcileMarkerGroups: ["DWMQHY"]),
+            new(TemplateQueries: ["Unit"], DwmqhyFolder: "工具提示"),
+            new(TemplateQueries: ["DWMQHY"], DwmqhyFolder: " "),
             new(TemplateQueries: []), new(TemplateQueries: ["Other"]), new(TemplateQueries: ["Unit", "Unit"]),
             new(TemplateQueries: ["Hour24"], TemplateQueryGroups: new() { ["TypeDetails"] = "unselected" }),
             new(TemplateQueries: ["Hour24"], Measures: []), new(AllowAuxiliaryReplacement: true),

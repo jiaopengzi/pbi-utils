@@ -4,13 +4,19 @@ table DWMQHY
 
 		calculationItem 'AC' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -41,13 +47,19 @@ table DWMQHY
 
 		calculationItem 'PD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -80,13 +92,19 @@ table DWMQHY
 
 		calculationItem 'ΔPD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -115,13 +133,19 @@ table DWMQHY
 
 		calculationItem 'DOD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -150,20 +174,27 @@ table DWMQHY
 			ordinal: 3
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PY' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -196,13 +227,19 @@ table DWMQHY
 
 		calculationItem 'ΔPY' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -231,13 +268,19 @@ table DWMQHY
 
 		calculationItem 'YOY%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -266,20 +309,27 @@ table DWMQHY
 			ordinal: 6
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PW' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -312,13 +362,19 @@ table DWMQHY
 
 		calculationItem 'ΔPW' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -347,13 +403,19 @@ table DWMQHY
 
 		calculationItem 'WOW%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -382,20 +444,27 @@ table DWMQHY
 			ordinal: 9
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'WTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -436,13 +505,19 @@ table DWMQHY
 
 		calculationItem 'PWTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -487,13 +562,19 @@ table DWMQHY
 
 		calculationItem 'ΔPWTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -539,13 +620,19 @@ table DWMQHY
 
 		calculationItem 'ΔPWTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -595,20 +682,27 @@ table DWMQHY
 			ordinal: 13
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PYWTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -666,13 +760,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYWTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -731,13 +831,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYWTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -800,20 +906,27 @@ table DWMQHY
 			ordinal: 16
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PM' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -846,13 +959,19 @@ table DWMQHY
 
 		calculationItem 'ΔPM' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -881,13 +1000,19 @@ table DWMQHY
 
 		calculationItem 'MOM%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -916,20 +1041,27 @@ table DWMQHY
 			ordinal: 19
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'MTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -967,13 +1099,19 @@ table DWMQHY
 
 		calculationItem 'PMTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1021,13 +1159,19 @@ table DWMQHY
 
 		calculationItem 'ΔPMTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1076,13 +1220,19 @@ table DWMQHY
 
 		calculationItem 'ΔPMTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1135,20 +1285,27 @@ table DWMQHY
 			ordinal: 23
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PYMTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1196,13 +1353,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYMTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1251,13 +1414,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYMTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1310,20 +1479,27 @@ table DWMQHY
 			ordinal: 26
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PQ' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1360,13 +1536,19 @@ table DWMQHY
 
 		calculationItem 'ΔPQ' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1395,13 +1577,19 @@ table DWMQHY
 
 		calculationItem 'QOQ%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1434,20 +1622,27 @@ table DWMQHY
 			ordinal: 29
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'QTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1485,13 +1680,19 @@ table DWMQHY
 
 		calculationItem 'PQTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1541,13 +1742,19 @@ table DWMQHY
 
 		calculationItem 'ΔPQTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1598,13 +1805,19 @@ table DWMQHY
 
 		calculationItem 'ΔPQTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1659,20 +1872,27 @@ table DWMQHY
 			ordinal: 33
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PYQTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1722,13 +1942,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYQTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1779,13 +2005,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYQTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1840,20 +2072,27 @@ table DWMQHY
 			ordinal: 36
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PH' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -1886,13 +2125,19 @@ table DWMQHY
 
 		calculationItem 'ΔPH' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1921,13 +2166,19 @@ table DWMQHY
 
 		calculationItem 'HOH%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -1960,20 +2211,27 @@ table DWMQHY
 			ordinal: 39
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'HTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -2017,13 +2275,19 @@ table DWMQHY
 
 		calculationItem 'PHTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -2082,13 +2346,19 @@ table DWMQHY
 
 		calculationItem 'ΔPHTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -2148,13 +2418,19 @@ table DWMQHY
 
 		calculationItem 'ΔPHTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -2218,20 +2494,27 @@ table DWMQHY
 			ordinal: 43
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'PYHTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -2284,13 +2567,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYHTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -2344,13 +2633,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYHTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -2408,20 +2703,27 @@ table DWMQHY
 			ordinal: 46
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)
 
 		calculationItem 'YTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -2459,13 +2761,19 @@ table DWMQHY
 
 		calculationItem 'PYTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker || HasStartDateMarker || HasEndDateMarker
 				VAR PeriodValue =
 				    IF (
@@ -2508,13 +2816,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYTD' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -2558,13 +2872,19 @@ table DWMQHY
 
 		calculationItem 'ΔPYTD%' =
 				VAR MeasureName =
-				    SELECTEDMEASURENAME ()
+				    IF (
+				        SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" },
+				        "",
+				        SELECTEDMEASURENAME ()
+				    )
 				VAR HasPeriodMarker =
-				    SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
+				    FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasStartDateMarker =
-				    SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.开始日期"
+				        || FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR HasEndDateMarker =
-				    SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+				    SELECTEDMEASURENAME () = "工具提示.结束日期"
+				        || FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 				VAR AppliesPeriod = HasPeriodMarker
 				VAR PeriodValue =
 				    IF (
@@ -2612,7 +2932,8 @@ table DWMQHY
 			ordinal: 50
 			formatStringDefinition =
 				IF (
-				    SEARCH ( ".D.", SELECTEDMEASURENAME (), 1, 0 ) > 0,
+				    NOT ( SELECTEDMEASURENAME () IN { "工具提示.指标", "工具提示.开始日期", "工具提示.结束日期", "工具提示.指标说明" } )
+				        && FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 				    "0.0%",
 				    SELECTEDMEASUREFORMATSTRING ()
 				)

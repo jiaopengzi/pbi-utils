@@ -129,7 +129,7 @@ internal sealed record McpDesktopRead(string Section = "summary", int Offset = 0
     private static JsonObject Summary(JsonElement snapshot)
     {
         var output = Copy(snapshot, SnapshotKeys);
-        output["model"] = Copy(snapshot.GetProperty("model"), ["name", "compatibilityLevel", "culture", "relationshipCount", "roleCount", "existingAuxiliaryIds"]);
+        output["model"] = Copy(snapshot.GetProperty("model"), ["name", "compatibilityLevel", "culture", "relationshipCount", "roleCount", "existingAuxiliaryIds", "auxiliarySettings"]);
         output["projection"] = "summary";
         output["readSections"] = JsonSerializer.SerializeToNode(Sections.Where(section => section != "configuration"));
         return output;

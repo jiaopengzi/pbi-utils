@@ -1449,7 +1449,7 @@ table 事实
 		displayFolder: 时间智能\销售额
 		lineageTag: e98638d5-5d38-47cd-bf1d-e273e1b5e344
 
-	/// 由 DWMQHY 的 .D. 标记触发期间计算。
+	/// 由 DWMQHY 的 .D 标记触发期间计算。
 	measure '销售额.D.单位' =
 
 			[销售额]

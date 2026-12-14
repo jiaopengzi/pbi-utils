@@ -517,6 +517,9 @@
           "endDate": ".截止"
         },
         "dwmqhyDate": { "table": "财务日期", "column": "日期键" },
+        "calculationGroupBaseMeasures": { "Unit": ["销售额"], "DWMQHY": ["销售额", "订单数"] },
+        "dwmqhyFolder": "DWMQHY",
+        "reconcileMarkerGroups": ["DWMQHY"],
         "calculationGroupPrecedences": { "Unit": 20, "DWMQHY": 70 }
       }
     },

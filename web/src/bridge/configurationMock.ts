@@ -10,9 +10,10 @@ import type { ScaffoldPeriodOptions, ScaffoldResult, TemplateMeasureDefinition }
 import { deselectedPeriodNames, generatedPeriodNameKeys } from "@/features/configuration/periodSelections"
 import { mockTemplateQueries } from "@/features/scaffold/mockTemplateQueries"
 import { absent, nameKey, queryGroupName, validUnitMarker } from "@/features/scaffold/validationRules"
-import { validDwmqhyMarkers } from "@/features/scaffold/auxiliaryTables"
+import { defaultDwmqhyMarkers, defaultUnitMarker, tooltipMeasures, validDwmqhyMarkers } from "@/features/scaffold/auxiliaryTables"
 import { validDwmqhyDate } from "@/features/scaffold/dwmqhyDate"
 import { isCalculationGroupId, resolveCalculationGroupPrecedences, validCalculationGroupPrecedences } from "@/features/scaffold/calculationGroupPriorities"
+import { mockCalculationGroupName } from "./mockCalculationGroupName"
 import { previewProject } from "./preview"
 
 /** 提交前冻结的模拟冲突清单, 供交互预览展示与宿主相同的一次性确认. */
@@ -104,7 +105,14 @@ export class ConfigurationMock {
             throw new Error("STALE_CONFIGURATION_SOURCE")
         const project = target === "created" ? this.created! : current
         const request = input.request
-        if (input.section !== "auxiliary" && !absent(request.calculationGroupPrecedences)) throw new Error("VALIDATION_ERROR")
+        if (
+            input.section !== "auxiliary" &&
+            (!absent(request.calculationGroupPrecedences) ||
+                !absent(request.calculationGroupBaseMeasures) ||
+                !absent(request.reconcileMarkerGroups) ||
+                !absent(request.dwmqhyFolder))
+        )
+            throw new Error("VALIDATION_ERROR")
         if (request.allowPeriodRemoval && !request.periods) throw new Error("VALIDATION_ERROR")
         const periodModel = request.periods ? this.periodModel(project.model, request.periods, request.allowPeriodRemoval === true) : undefined
         if (input.section === "auxiliary") {
@@ -200,6 +208,51 @@ export class ConfigurationMock {
         const existing = new Set(project.model.existingAuxiliaryIds ?? [])
         const tables = new Map(project.model.tables.map((table) => [table.name.toLowerCase(), table]))
         const conflicts = selected.filter((id) => tables.has(id.toLowerCase()) || existing.has(id))
+        const tips = selected.includes("DWMQHY") ? tooltipMeasures : []
+        if (!absent(request.dwmqhyFolder) && (!tips.length || !request.dwmqhyFolder.trim() || !queryGroupName(request.dwmqhyFolder)))
+            throw new Error("VALIDATION_ERROR")
+        const measures = project.model.measures
+        const byName = new Map(measures.map((item) => [nameKey(item.name), item]))
+        for (const name of tips) if (byName.has(nameKey(name))) conflicts.push(name)
+        const changes = new Map<string, string>()
+        const bases = request.calculationGroupBaseMeasures ?? {}
+        if (Object.keys(bases).some((key) => !isCalculationGroupId(key) || !selected.includes(key))) throw new Error("VALIDATION_ERROR")
+        const priorSettings = project.model.auxiliarySettings
+        const confirmedGroups = new Set(request.reconcileMarkerGroups ?? [])
+        if (
+            request.reconcileMarkerGroups &&
+            (!confirmedGroups.size ||
+                confirmedGroups.size !== request.reconcileMarkerGroups.length ||
+                request.reconcileMarkerGroups.some((id) => !isCalculationGroupId(id) || !bases[id]?.length))
+        )
+            throw new Error("VALIDATION_ERROR")
+        const differences = priorSettings?.markerDifferences ?? []
+        const units = new Set(bases.Unit?.map(nameKey))
+        const periods = new Set(bases.DWMQHY?.map(nameKey))
+        for (const key of new Set([...units, ...periods])) {
+            const item = byName.get(key)
+            if (!item?.isCalculationGroupBase || selected.includes(item.table)) throw new Error("VALIDATION_ERROR")
+            let oldUnit = priorSettings?.unitMarker
+            let oldPeriod = priorSettings?.dwmqhyMarkers?.period
+            for (const diff of differences) {
+                if (!diff.measures.includes(item.name)) continue
+                if ((diff.group === "Unit" ? units : periods).has(key) && !confirmedGroups.has(diff.group)) throw new Error("CONFIGURATION_AUXILIARY_CONFLICT")
+                if (diff.group === "Unit") oldUnit = diff.marker
+                else oldPeriod = diff.marker
+            }
+            changes.set(
+                item.name,
+                mockCalculationGroupName(
+                    item.name,
+                    oldUnit,
+                    oldPeriod,
+                    units.has(key) ? (request.unitMarker ?? defaultUnitMarker) : undefined,
+                    periods.has(key) ? (request.dwmqhyMarkers ?? defaultDwmqhyMarkers).period : undefined,
+                ),
+            )
+        }
+        const finalNames = measures.map(({ name }) => nameKey(changes.get(name) ?? name))
+        if (new Set(finalNames).size !== measures.length || finalNames.some((name) => name.length > 200)) throw new Error("CONFIGURATION_AUXILIARY_CONFLICT")
         if (conflicts.length && !confirmed) throw new MockAuxiliaryCollision(conflicts)
         for (const query of queries) {
             existing.add(query.id)
@@ -225,6 +278,43 @@ export class ConfigurationMock {
                 })
             }
         }
+        for (const [name, next] of changes) byName.get(nameKey(name))!.name = next
+        const expressions = ["SELECTEDVALUE ( 'DWMQHY'[DWMQHY] )", '"开始日期"', '"结束日期"', "SELECTEDVALUE ( 'DWMQHY'[说明] )"]
+        for (const [index, name] of tips.entries()) {
+            const old = byName.get(nameKey(name))
+            const fields = {
+                displayFolder: request.dwmqhyFolder ?? "DWMQHY",
+                expression: "\n" + expressions[index],
+                isHidden: false,
+                isCalculationGroupBase: false,
+            }
+            if (old) Object.assign(old, fields)
+            else {
+                if (!tables.has("measure") && !project.model.tables.some((table) => table.name === "Measure"))
+                    project.model.tables.push({ name: "Measure", description: null, isHidden: false, columns: [], partitionKinds: ["MPartitionSource"] })
+                project.model.measures.push({ name, table: "Measure", description: null, formatString: null, ...fields })
+            }
+        }
+        project.model.auxiliarySettings ??= { templateQueryGroups: {} }
+        const settings = project.model.auxiliarySettings
+        for (const query of queries) {
+            if (query.kind !== "calculationGroup") settings.templateQueryGroups[query.id] = request.templateQueryGroups?.[query.id] ?? query.queryGroup
+        }
+        if (selected.includes("Unit")) settings.unitMarker = request.unitMarker ?? defaultUnitMarker
+        if (selected.includes("DWMQHY")) {
+            settings.dwmqhyMarkers = { ...(request.dwmqhyMarkers ?? defaultDwmqhyMarkers) }
+            settings.dwmqhyDate = request.dwmqhyDate
+        }
+        if (differences.length)
+            settings.markerDifferences = differences
+                .map((item) => ({
+                    group: item.group,
+                    marker: item.marker,
+                    measures: item.measures
+                        .filter((name) => !confirmedGroups.has(item.group) || !(item.group === "Unit" ? units : periods).has(nameKey(name)))
+                        .map((name) => changes.get(name) ?? name),
+                }))
+                .filter((item) => item.measures.length)
         project.model.existingAuxiliaryIds = [...existing]
     }
 

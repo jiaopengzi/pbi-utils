@@ -13,6 +13,7 @@ import { effectiveFields, recommendedFields } from "../scaffold/calendarFields"
 import { defaultDwmqhyMarkers, defaultUnitMarker } from "../scaffold/auxiliaryTables"
 import type { CalculationGroupPrecedenceDraft } from "../scaffold/calculationGroupPriorities"
 import type {
+    CalculationGroupId,
     DwmqhyDate,
     DwmqhyMarkers,
     ScaffoldCalendarOptions,
@@ -31,7 +32,11 @@ export interface ConfigurationDraft {
     dwmqhyMarkers: DwmqhyMarkers
     dwmqhyDate?: DwmqhyDate
     calculationGroupPrecedences: CalculationGroupPrecedenceDraft
-    /** 目标完整基线变化时撤销旧的辅助表选择. */
+    calculationGroupBaseMeasures: Record<CalculationGroupId, string[]>
+    /** 当前基线已明确选择的目标标记. 输入再次变化时重新核对. */
+    markerDecisions: Partial<Record<CalculationGroupId, string>>
+    dwmqhyFolder: string
+    /** 记录已回填的模型基线, 同一基线下保留用户手动勾选和取消. */
     auxiliaryBaselineId?: string
     measuresEnabled: boolean
     measuresMode: TemplateMeasureMode
@@ -73,6 +78,9 @@ export function createConfigurationDraft(locale: AppLocale): ConfigurationDraft 
         unitMarker: defaultUnitMarker,
         dwmqhyMarkers: { ...defaultDwmqhyMarkers },
         calculationGroupPrecedences: {},
+        calculationGroupBaseMeasures: { Unit: [], DWMQHY: [] },
+        markerDecisions: {},
+        dwmqhyFolder: "DWMQHY",
 
         measuresEnabled: false,
         measuresMode: "tmdl" as TemplateMeasureMode,

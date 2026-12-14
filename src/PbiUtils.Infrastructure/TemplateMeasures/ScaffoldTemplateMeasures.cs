@@ -25,13 +25,7 @@ internal static class ScaffoldTemplateMeasures
         IEnumerable<string>? reservedTableNames = null)
     {
         if (definitions is null) return;
-        var table = model.Tables.Find("Measure");
-        if (table is null)
-        {
-            table = new TOM.Table { Name = "Measure" };
-            table.Partitions.Add(new TOM.Partition { Name = "Measure", Mode = TOM.ModeType.Import, Source = new TOM.MPartitionSource { Expression = "#table({}, {})" } });
-            model.Tables.Add(table);
-        }
+        var table = EnsureMeasureTable(model);
         var configName = configTable ?? TemplateMeasureConfigurationStorage.DefaultTable;
         var tableNames = mode == "config" ? model.Tables.Select(table => table.Name).Concat(reservedTableNames ?? [])
             .Append(configName).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
@@ -65,5 +59,18 @@ internal static class ScaffoldTemplateMeasures
             }
             ModelConfigurationOwnership.Mark(measure, measure.Annotations);
         }
+    }
+
+    /// <summary>为模板和计算组工具提示复用或创建标准度量值表, 不触发刷新.</summary>
+    internal static TOM.Table EnsureMeasureTable(TOM.Model model)
+    {
+        var table = model.Tables.Find("Measure");
+        if (table is null)
+        {
+            table = new TOM.Table { Name = "Measure" };
+            table.Partitions.Add(new TOM.Partition { Name = "Measure", Mode = TOM.ModeType.Import, Source = new TOM.MPartitionSource { Expression = "#table({}, {})" } });
+            model.Tables.Add(table);
+        }
+        return table;
     }
 }

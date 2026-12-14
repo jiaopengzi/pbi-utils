@@ -8,6 +8,7 @@
 
 import type {
     CalculationGroupPrecedences,
+    CalculationGroupId,
     TemplateDetails,
     TemplateMeasureDefinition,
     TemplateMeasureMode,
@@ -27,6 +28,9 @@ export interface ModelConfigurationRequest {
     unitMarker?: string | null
     dwmqhyMarkers?: DwmqhyMarkers | null
     dwmqhyDate?: DwmqhyDate | null
+    calculationGroupBaseMeasures?: Partial<Record<CalculationGroupId, string[]>> | null
+    reconcileMarkerGroups?: CalculationGroupId[] | null
+    dwmqhyFolder?: string | null
     calculationGroupPrecedences?: CalculationGroupPrecedences | null
     /** 后台客户端可按完整基线允许覆盖; GUI 的一次确认由宿主持有. */
     allowAuxiliaryReplacement?: boolean
@@ -313,6 +317,7 @@ export interface ProjectSnapshot {
             table: string
             name: string
             expression: string
+            isCalculationGroupBase?: boolean
             dataCategory?: string | null
             description: string | null
             formatString: string | null
@@ -326,6 +331,14 @@ export interface ProjectSnapshot {
         templateMeasureConfiguration?: { mode: TemplateMeasureMode; measures: TemplateMeasureDefinition[] } | null
         /** 宿主核验的同名表和命名表达式, 只保留固定目录 ID. */
         existingAuxiliaryIds?: string[] | null
+        /** 当前模型中可识别的辅助项参数, 分组为空字符串时保留根目录. */
+        auxiliarySettings?: {
+            templateQueryGroups: Record<string, string>
+            markerDifferences?: { group: CalculationGroupId; marker: string; measures: string[] }[]
+            unitMarker?: string | null
+            dwmqhyMarkers?: DwmqhyMarkers | null
+            dwmqhyDate?: DwmqhyDate | null
+        } | null
         /** 受限连接未提供详情时计数为 null, 与已知空集合区分. */
         relationshipCount: number | null
         roleCount: number | null

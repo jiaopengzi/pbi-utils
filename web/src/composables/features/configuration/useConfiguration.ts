@@ -11,6 +11,7 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import { useOperationMessage } from "@/composables/ui/useFeedback"
 import { useMessageNotices } from "@/composables/ui/useMessageNotices"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, requiresModelVerification } from "@/bridge/modelAccess"
+import { pendingMarkerReview } from "@/features/configuration/auxiliarySelection"
 import { configurationRequest, sectionEnabled, type ConfigurationOperation, type ConfigurationSection } from "@/features/configuration/draft"
 import { sameConfigurationTarget, saveStateKey } from "@/features/configuration/context"
 import { canApplyPeriods, deselectedPeriodNames } from "@/features/configuration/periodSelections"
@@ -114,6 +115,7 @@ export function useConfiguration(props: ConfigurationProps, emit: ConfigurationE
             (operation !== "periods" || canApplyPeriods(draft.value.periods, context.value?.project.model.periodMeasures ?? [])) &&
             (operation !== "auxiliary" ||
                 (hasCurrentContext() &&
+                    !pendingMarkerReview(draft.value, context.value?.project.model) &&
                     !auxiliaryTableIssue({
                         ...draft.value,
                         templateQueryDefinitions: auxiliaryQueries.value,

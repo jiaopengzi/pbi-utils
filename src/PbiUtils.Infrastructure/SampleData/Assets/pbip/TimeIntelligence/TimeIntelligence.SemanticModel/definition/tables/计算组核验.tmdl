@@ -2,7 +2,7 @@
 table 计算组核验
 	lineageTag: 605f2f79-dbd1-4468-bbd4-88c9056cd2de
 
-	/// 将当前行的计算项应用于带 .D. 标记的销售额。
+	/// 将当前行的计算项应用于带 .D 标记的销售额。
 	measure 实际值 =
 
 			VAR SelectedItem =

@@ -9,6 +9,7 @@ using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Application;
 using PbiUtils.Infrastructure.Calendar;
+using PbiUtils.Infrastructure.Scaffolding.Templates;
 using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 using PbiUtils.Infrastructure.TemplateMeasures;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -26,8 +27,10 @@ public static class ModelSnapshotMapper
     {
         var m = db.Model;
         var templates = TemplateMeasureConfigurationStorage.Display(m);
-        var measures = m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description, v.FormatString, v.DisplayFolder, v.IsHidden, v.DataCategory))).ToArray();
         var ownedPeriods = ScaffoldPeriodMeasures.ReadOwned(m);
+        var eligible = CalculationGroupMeasures.NumericBases(m, [.. ownedPeriods.Select(item => item.Measure)]);
+        var measures = m.Tables.SelectMany(t => t.Measures.Select(v => new MeasureInfo(t.Name, v.Name, v.Expression, v.Description,
+            v.FormatString, v.DisplayFolder, v.IsHidden, v.DataCategory, eligible.Contains(v)))).ToArray();
         var measureNames = measures.ToLookup(item => item.Name, item => item.Name, StringComparer.OrdinalIgnoreCase);
         return new ModelInfo(displayName ?? db.Name, db.CompatibilityLevel, m.Culture,
             m.Tables.Select(MapTable).ToArray(),
@@ -37,6 +40,7 @@ public static class ModelSnapshotMapper
             ScaffoldTemplateQueries.All.Where(item => m.Tables.ContainsName(item.Id) || m.Expressions.ContainsName(item.Id))
                 .Select(item => item.Id).ToArray())
         {
+            AuxiliarySettings = AuxiliarySettingsReader.Read(m, eligible),
             Relationships = [.. m.Relationships.Cast<TOM.SingleColumnRelationship>().Select(link => new RelationshipInfo(
                 link.Name, link.FromTable.Name, link.FromColumn.Name, link.ToTable.Name, link.ToColumn.Name,
                 link.IsActive, link.FromCardinality.ToString(), link.ToCardinality.ToString(),

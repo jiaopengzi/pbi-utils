@@ -199,7 +199,7 @@ it("Unit 标记只在选中时校验, 错误可定位, 新建冻结原始值并�
         await wrapper.get('[data-template-query="Unit"] input').setValue(true)
         await wrapper.get('button[aria-label*="Unit"][aria-expanded]').trigger("click")
         const code = String(wrapper.getComponent(CodeEditor).props("modelValue"))
-        expect(code.split('SEARCH ( " ~~$&~*~?""单位 ", MeasureName, 1, 0 )')).toHaveLength(4)
+        expect(code.split('FIND ( " ~$&*?""单位 ", MeasureName, 1, 0 )')).toHaveLength(4)
         expect(code.split('SEARCH ( ".%", MeasureName, 1, 0 )')).toHaveLength(4)
         await wrapper.get('[data-template-copy="Unit"]').trigger("click")
         expect(writeText).toHaveBeenCalledExactlyOnceWith(code)
@@ -233,7 +233,7 @@ it("DWMQHY 标记可跨步骤编辑, 已选错误定位到对应字段, 预览�
         const start = () => wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyStartDateMarker"] input')
         const end = () => wrapper.get<HTMLInputElement>('[data-scaffold-field="dwmqhyEndDateMarker"] input')
         const create = wrapper.findAll("button").find((item) => item.text() === "创建项目")!
-        expect([period().element.value, start().element.value, end().element.value]).toEqual([".D.", ".开始日期", ".结束日期"])
+        expect([period().element.value, start().element.value, end().element.value]).toEqual([".D", ".开始日期", ".结束日期"])
         const dateColumn = wrapper.getComponent(DwmqhyDateFields).getComponent({ name: "ElSelect" })
         expect(dateColumn.props("filterable")).toBe(true)
         expect(dateColumn.props("modelValue")).toBe(JSON.stringify(["Calendar", "Dates"]))
@@ -303,12 +303,12 @@ it("DWMQHY 标记可跨步骤编辑, 已选错误定位到对应字段, 预览�
         setLocale("en-us")
         await flushPromises()
         expect([period().element.value, start().element.value, end().element.value]).toEqual(Object.values(markers))
-        expect(wrapper.get(`label[for="${end().attributes("id")}"]`).text()).toBe("End date")
+        expect(wrapper.get(`label[for="${end().attributes("id")}"]`).text()).toBe("End date marker")
         await wrapper.get('button[aria-label*="DWMQHY"][aria-expanded]').trigger("click")
         const code = String(wrapper.getComponent(CodeEditor).props("modelValue"))
-        expect(code.split('" ~~$&~*~?""期间 "')).toHaveLength(3)
-        expect(code).toContain('SEARCH ( ".结束日期", MeasureName, 1, 0 )')
-        expect(code).toContain('SEARCH ( "Stop", MeasureName, 1, 0 )')
+        expect(code.split('" ~$&*?""期间 "')).toHaveLength(3)
+        expect(code).toContain('FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 )')
+        expect(code).toContain('FIND ( "Stop", MeasureName, 1, 0 )')
         expect(code).toContain("LASTDATE ( 'Calendar'[C01_Dates] )")
         expect(code).toContain("\t\tprecedence: 17")
         await wrapper.get('[data-template-copy="DWMQHY"]').trigger("click")
@@ -364,7 +364,10 @@ it("新建模板没有日期列时停用 DWMQHY 并保留其草稿, 其他辅助
         expect(priority.attributes("aria-disabled")).toBe("true")
         for (const field of ["dwmqhyDateColumn", "dwmqhyPeriodMarker", "dwmqhyStartDateMarker", "dwmqhyEndDateMarker"])
             expect(wrapper.get<HTMLInputElement>(`[data-scaffold-field="${field}"] input`).element.disabled).toBe(true)
+        const lockedMarkers = { ...session.draft.dwmqhyMarkers }
+        await wrapper.get('[data-scaffold-field="dwmqhyPeriodMarker"]').getComponent({ name: "ElInput" }).vm.$emit("update:modelValue", "不可写入")
         await wrapper.getComponent(DwmqhySettings).getComponent({ name: "ElInput" }).vm.$emit("update:modelValue", "不可写入")
+        expect(session.draft.dwmqhyMarkers).toEqual(lockedMarkers)
         expect(session.draft.dwmqhyMarkers.period).toBe("保留标记")
         expect(session.draft.dwmqhyDate).toEqual({ table: "Calendar", column: "C01_Dates" })
         expect(wrapper.get('[data-template-copy="DWMQHY"]').attributes("disabled")).toBeDefined()
@@ -549,15 +552,25 @@ it("DWMQHY 仅列出合格日期列, 生成编号字段覆盖原目录, 过期�
     expect(resolveDwmqhyDate(generated)).toEqual({ table: "", column: "" })
 })
 
+it("DWMQHY 的数值与百分比预览均匹配完整的 .D 段, 起止标记保持各自的边界", () => {
+    const template = templateQueries.find(({ id }) => id === "DWMQHY")!.expression
+    const code = dwmqhyPreview(template, { period: ".D", startDate: ".Start.", endDate: ".End" }, { table: "Calendar", column: "Dates" })
+    expect(code).toContain('FIND ( ".D" & ".", MeasureName & ".", 1, 0 )')
+    expect(code).toContain('FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 )')
+    const explicit = dwmqhyPreview(template, { ...defaultDwmqhyMarkers, period: ".D." }, { table: "Calendar", column: "Dates" })
+    expect(explicit).toContain('FIND ( ".D.", MeasureName, 1, 0 )')
+    expect(explicit).toContain('FIND ( ".D.", SELECTEDMEASURENAME (), 1, 0 )')
+    expect(code).toContain('FIND ( ".Start.", MeasureName, 1, 0 )')
+    expect(code).toContain('FIND ( ".End" & ".", MeasureName & ".", 1, 0 )')
+})
+
 it("DWMQHY 只转义固定日期引用和标记, 表级筛选一起换绑且不误改字符串", () => {
     const code = dwmqhyPreview(
-        `SEARCH ( ".D.", MeasureName, 1, 0 ) + LASTDATE ( 'Calendar'[Dates] ) + ALL ( 'Calendar' ) + "'Calendar'[Dates]"`,
+        `FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) + LASTDATE ( 'Calendar'[Dates] ) + ALL ( 'Calendar' ) + "'Calendar'[Dates]"`,
         { ...defaultDwmqhyMarkers, period: "'Calendar'[Dates]" },
         { table: "Date's table", column: "Today]" },
     )
-    expect(code).toBe(
-        `SEARCH ( "'Calendar'[Dates]", MeasureName, 1, 0 ) + LASTDATE ( 'Date''s table'[Today]]] ) + ALL ( 'Date''s table' ) + "'Calendar'[Dates]"`,
-    )
+    expect(code).toBe(`FIND ( "'Calendar'[Dates]", MeasureName, 1, 0 ) + LASTDATE ( 'Date''s table'[Today]]] ) + ALL ( 'Date''s table' ) + "'Calendar'[Dates]"`)
 })
 
 it("复制失败使用统一错误反馈, 不清空可手动选取的只读原文", async () => {
@@ -699,7 +712,7 @@ it("展开后全选、部分选择及清除共享同一目录顺序, 计算组�
         expect(surface.findAll(".pbi-code-dax.pbi-code-function").map((token) => token.text())).toContain("SELECTEDMEASURE")
         await wrapper.get('[data-scaffold-field="unitMarker"] input').setValue('量"&<标记>')
         expect(editor.get(".cm-content").element).toBe(surface.element)
-        expect(editor.props("modelValue")).toContain('SEARCH ( "量""&<标记>", MeasureName')
+        expect(editor.props("modelValue")).toContain('FIND ( "量""&<标记>", MeasureName')
         expect(surface.findAll(".pbi-code-dax.pbi-code-string").map((token) => token.text())).toContain('"量""&<标记>"')
         await wrapper.get('[data-template-copy="Unit"]').trigger("click")
         expect(writeText).toHaveBeenCalledExactlyOnceWith(editor.props("modelValue"))

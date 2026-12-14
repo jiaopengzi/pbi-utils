@@ -33,17 +33,15 @@ table DWMQHY
 \t\tprecedence: ${defaultCalculationGroupPrecedences.DWMQHY}
 \t\tcalculationItem AC =
 \t\t\t\tVAR MeasureName = SELECTEDMEASURENAME ()
-\t\t\t\tVAR HasPeriodMarker = SEARCH ( ".D.", MeasureName, 1, 0 ) > 0
-\t\t\t\tVAR HasStartDateMarker = SEARCH ( ".开始日期", MeasureName, 1, 0 ) > 0
-\t\t\t\tVAR HasEndDateMarker = SEARCH ( ".结束日期", MeasureName, 1, 0 ) > 0
+\t\t\t\tVAR HasPeriodMarker = FIND ( ".D" & ".", MeasureName & ".", 1, 0 ) > 0
+\t\t\t\tVAR HasStartDateMarker = FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 ) > 0
+\t\t\t\tVAR HasEndDateMarker = FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 ) > 0
 \t\t\t\tVAR SelectedEndDate = LASTDATE ( 'Calendar'[Dates] )
 \t\t\t\tRETURN CALCULATE ( SELECTEDMEASURE (), ALL ( 'Calendar' ), SelectedEndDate )
 \t\tcalculationItem 'DOD%' = SELECTEDMEASURE ()
 \t\t\tformatStringDefinition =
 \t\t\t\tIF (
-\t\t\t\t    SEARCH (
-\t\t\t\t        ".D.", SELECTEDMEASURENAME (), 1, 0
-\t\t\t\t    ) > 0,
+\t\t\t\t    FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 ) > 0,
 \t\t\t\t    "0.0%",
 \t\t\t\t    SELECTEDMEASUREFORMATSTRING ()
 \t\t\t\t)

@@ -30,6 +30,7 @@ export interface ScaffoldValidationFields {
         | "templateQueryGroups"
         | "unitMarker"
         | "dwmqhyDateColumn"
+        | "dwmqhyFolder"
         | "calculationGroupPrecedence"
         | (typeof dwmqhyMarkerFields)[number]["field"]
     sample: "productCount" | "storeCount" | "inventoryCycle" | "startDate" | "endDate" | "seed"
@@ -73,6 +74,7 @@ export interface ScaffoldValidationInput {
     templateQueries?: string[] | null
     templateQueryGroups?: Record<string, string> | null
     unitMarker?: string
+    dwmqhyFolder?: string
     dwmqhyMarkers?: DwmqhyMarkers
     dwmqhyDate?: DwmqhyDate
     dwmqhyDates?: readonly DwmqhyDateTable[]

@@ -18,7 +18,8 @@ namespace PbiUtils.Application.Models;
 /// <summary>已读取文件的相对路径和内容指纹, 不含缓存或凭据.</summary>
 public sealed record ProjectFile(string Path, string Sha256);
 /// <summary>度量值完整表达式与展示属性.</summary>
-public sealed record MeasureInfo(string Table, string Name, string Expression, string? Description, string? FormatString, string? DisplayFolder, bool IsHidden, string? DataCategory = null);
+public sealed record MeasureInfo(string Table, string Name, string Expression, string? Description, string? FormatString, string? DisplayFolder, bool IsHidden, string? DataCategory = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsCalculationGroupBase = false);
 /// <summary>列的实际类型与显示属性.</summary>
 public sealed record ColumnInfo(string Name, string Kind, string DataType, bool IsHidden, string? Description);
 /// <summary>表结构, 分区只返回类型, 不暴露连接信息.</summary>
@@ -38,12 +39,27 @@ public sealed record TablePermissionInfo(string Table, string? FilterExpression,
     IReadOnlyList<ColumnPermissionInfo> ColumnPermissions);
 /// <summary>模型角色定义和显式权限, 不收集成员身份或推断最终用户的有效权限.</summary>
 public sealed record RoleInfo(string Name, string? Description, string ModelPermission, IReadOnlyList<TablePermissionInfo> TablePermissions);
+/// <summary>数值度量名称的疑似外部变更, 只作用户核对依据, 不授予改名权限.</summary>
+public sealed record CalculationMarkerDifference(string Group, string Marker, IReadOnlyList<string> Measures);
+
+/// <summary>从现有辅助对象读出的分组和计算组参数. 未识别的模板参数留空, 不作为覆盖授权.</summary>
+public sealed record AuxiliarySettings(IReadOnlyDictionary<string, string> TemplateQueryGroups, string? UnitMarker,
+    DwmqhyMarkers? DwmqhyMarkers, DwmqhyDate? DwmqhyDate)
+{
+    /// <summary>按计算组和实际后缀分组的差异, 与当前公式中的标记分开展示.</summary>
+    public IReadOnlyList<CalculationMarkerDifference> MarkerDifferences { get; init; } = [];
+}
+
 /// <summary>模型元数据快照; 辅助表占用仅列出与固定目录同名的表和命名表达式, 不暴露查询或连接正文.</summary>
 public sealed record ModelInfo(string Name, int CompatibilityLevel, string Culture, IReadOnlyList<TableInfo> Tables,
     IReadOnlyList<MeasureInfo> Measures, IReadOnlyList<FunctionInfo> Functions, int? RelationshipCount, int? RoleCount,
     ScaffoldPeriodOptions? Periods = null, TemplateMeasureConfiguration? TemplateMeasureConfiguration = null,
     IReadOnlyList<string>? ExistingAuxiliaryIds = null)
 {
+    /// <summary>当前模型中可核实的辅助表配置, 不返回分区及计算项源码.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AuxiliarySettings? AuxiliarySettings { get; init; }
+
     /// <summary>只读关系明细. 架构来源未提供时集合为空且对应计数为 null.</summary>
     public IReadOnlyList<RelationshipInfo> Relationships { get; init; } = [];
 

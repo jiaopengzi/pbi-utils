@@ -19,19 +19,19 @@
       "files": [
         {
           "sha256": "CFC21F5E8BD655AE997EEC916138B707B1D290B83272C02A95C9F821B8C87310",
-          "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/runtime/LICENSE.TXT",
+          "source": "https://raw.githubusercontent.com/dotnet/dotnet/70751fcf866e05a69b085a8d9e233b5da81aef80/src/runtime/LICENSE.TXT",
           "path": "licenses/source/dotnet-apphost-MIT.txt"
         },
         {
-          "sha256": "66F1D4E44973185519BB4AA8A9718EB22FC7AF2CC532E3AE9CFC4C127EE7FC54",
-          "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/runtime/THIRD-PARTY-NOTICES.TXT",
+          "sha256": "3F444EBE8821CD7F1ED6C574AC29FFF8C5B13424DA97F9B72894812B5C390D46",
+          "source": "https://raw.githubusercontent.com/dotnet/dotnet/70751fcf866e05a69b085a8d9e233b5da81aef80/src/runtime/THIRD-PARTY-NOTICES.TXT",
           "path": "licenses/source/dotnet-apphost-NOTICES.txt"
         }
       ],
-      "version": "10.0.15",
+      "version": "10.0.16",
       "name": "Microsoft.NETCore.App.Host.win-x64 apphost",
       "scope": "Core",
-      "source": "https://www.nuget.org/packages/Microsoft.NETCore.App.Host.win-x64/10.0.15"
+      "source": "https://www.nuget.org/packages/Microsoft.NETCore.App.Host.win-x64/10.0.16"
     },
     {
       "license": "ISC AND MIT",
@@ -582,12 +582,12 @@
       "declaredLicense": "MIT",
       "license": "MIT AND LicenseRef-Microsoft-DotNet-Library (coreclr.dll and Microsoft.DiaSymReader.Native.amd64.dll)",
       "ecosystem": "nuget",
-      "version": "10.0.15",
+      "version": "10.0.16",
       "name": "Microsoft.NETCore.App.Runtime.win-x64",
       "files": [
         {
           "sha256": "7F6839A61CE892B79C6549E2DC5A81FDBD240A0B260F8881216B45B7FDA8B45D",
-          "source": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip (SHA-512 330DDD2665B43CD2E428216A0D8EA1AC7BB19B5434FDC530E62010DC3B52823A620BF95489D628E1ED6F5122401793EE4887CCA4A019122361A1231497F632EE; LICENSE.txt)",
+          "source": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip (SHA-512 0F6F74B00A3A610520F722AE54EF00FDD5039DF797EAE23F42ED705A0D7D156759CA4AEDBF888F5039D60D75E9A547E330E03E3F73A567A06C519FB09237C282; LICENSE.txt)",
           "path": "licenses/source/dotnet-library.txt"
         }
       ]
@@ -596,22 +596,22 @@
       "declaredLicense": "MIT",
       "license": "MIT AND LicenseRef-Microsoft-DotNet-Library AND LicenseRef-Microsoft-Windows-SDK",
       "ecosystem": "nuget",
-      "version": "10.0.15",
+      "version": "10.0.16",
       "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
       "files": [
         {
           "sha256": "D23DBA2FEE20C6B59D8F7088EE9ED372459C952A319B7CA90F3EEC370CC76EB9",
-          "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/wpf/THIRD-PARTY-NOTICES.TXT",
+          "source": "https://raw.githubusercontent.com/dotnet/dotnet/70751fcf866e05a69b085a8d9e233b5da81aef80/src/wpf/THIRD-PARTY-NOTICES.TXT",
           "path": "licenses/source/WindowsDesktop-WPF-NOTICES.txt"
         },
         {
           "sha256": "5A412B38EFAE0B162DC0893B319023F4CD14A8985A0F9F9AE01AC052B37A36EB",
-          "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/winforms/THIRD-PARTY-NOTICES.TXT",
+          "source": "https://raw.githubusercontent.com/dotnet/dotnet/70751fcf866e05a69b085a8d9e233b5da81aef80/src/winforms/THIRD-PARTY-NOTICES.TXT",
           "path": "licenses/source/WindowsDesktop-WinForms-NOTICES.txt"
         },
         {
           "sha256": "7F6839A61CE892B79C6549E2DC5A81FDBD240A0B260F8881216B45B7FDA8B45D",
-          "source": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip (SHA-512 330DDD2665B43CD2E428216A0D8EA1AC7BB19B5434FDC530E62010DC3B52823A620BF95489D628E1ED6F5122401793EE4887CCA4A019122361A1231497F632EE; LICENSE.txt)",
+          "source": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip (SHA-512 0F6F74B00A3A610520F722AE54EF00FDD5039DF797EAE23F42ED705A0D7D156759CA4AEDBF888F5039D60D75E9A547E330E03E3F73A567A06C519FB09237C282; LICENSE.txt)",
           "path": "licenses/source/dotnet-library.txt"
         },
         {

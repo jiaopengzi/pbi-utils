@@ -6,11 +6,16 @@
  * Description : 当前模型配置呈现器, 按宿主目标隔离草稿并在保存后回读, 不使用创建接口.
 -->
 <script setup lang="ts">
-import { useTemplateRef } from "vue"
+import { computed, useTemplateRef } from "vue"
 import type { ProjectSnapshot } from "@/bridge/client"
 import UiDialog from "@/ui/UiDialog.vue"
 import UiIcon from "@/ui/UiIcon.vue"
 import UiPanel from "@/ui/UiPanel.vue"
+import ScaffoldField from "../scaffold/ScaffoldField.vue"
+import BaseMeasureSelect from "../scaffold/BaseMeasureSelect.vue"
+import { auxiliaryBases, pendingMarkerReview, reviewMarker } from "./auxiliarySelection"
+import CalculationMarkerReview from "./CalculationMarkerReview.vue"
+import { tooltipMeasures } from "../scaffold/auxiliaryTables"
 import TemplateQueries from "../scaffold/TemplateQueries.vue"
 import CalendarRelationshipWarning from "./CalendarRelationshipWarning.vue"
 import ConfigurationRecovery from "./ConfigurationRecovery.vue"
@@ -48,6 +53,8 @@ const {
     childBusy,
     dialog,
 } = useConfiguration(props, emit, root)
+/** 候选仅来自当前宿主核验的数值型基础度量, 排除本轮待替换表. */
+const numericBases = computed(() => (context.value ? auxiliaryBases(context.value.project.model, draft.value.templateQueries) : []))
 defineExpose({ loadMessage })
 </script>
 <template>
@@ -92,11 +99,59 @@ defineExpose({ loadMessage })
                     v-model:dwmqhy-date="draft.dwmqhyDate"
                     v-model:calculation-group-precedences="draft.calculationGroupPrecedences"
                     :dwmqhy-dates="dwmqhyDates"
+                    :dwmqhy-folder="draft.dwmqhyFolder"
                     :calculation-group-tables="calculationGroupTables"
                     :queries="auxiliaryQueries"
                     :disabled="locked || !canWrite"
                 >
-                    <template #hint><p class="muted">{{ t("configuration.auxiliaryApplyHint") }}</p></template>
+                    <template #hint><p class="muted">{{ t("configuration.auxiliaryApplyHint") }} {{ t("scaffold.tagBaseHint") }}</p></template>
+                    <template #review-status>
+                        <el-tag v-if="pendingMarkerReview(draft, context?.project.model)" type="warning">{{ t("configuration.markerReview") }}</el-tag>
+                    </template>
+                    <template #marker-review="{ group }">
+                        <CalculationMarkerReview
+                            v-if="context?.project.model.auxiliarySettings?.markerDifferences?.some((item) => item.group === group)"
+                            :group="group"
+                            :settings="context.project.model.auxiliarySettings"
+                            :disabled="locked || !canWrite"
+                            :value="group === 'Unit' ? draft.unitMarker : draft.dwmqhyMarkers.period"
+                            :decision="draft.markerDecisions[group]"
+                            @choose="!locked && canWrite && context && reviewMarker(draft, context.project.model, group, $event)"
+                        />
+                    </template>
+                    <template #bases="{ group, selected }">
+                        <div class="calculation-bases" :data-calculation-bases="group">
+                            <span>{{ t("scaffold.baseMeasures") }}</span>
+                            <BaseMeasureSelect
+                                v-model="draft.calculationGroupBaseMeasures[group]"
+                                :base-measures="numericBases"
+                                :max-collapse-tags="6"
+                                :label="group + ' ' + t('scaffold.baseMeasures')"
+                                :disabled="locked || !canWrite || !selected"
+                                :locked="locked && canWrite && selected"
+                            />
+                        </div>
+                    </template>
+                    <template #tooltips="{ row }">
+                        <div class="calculation-tooltips">
+                            <ScaffoldField field="dwmqhyFolder" :row="row">
+                                {{ t("scaffold.tooltipFolder") }}
+                                <el-input
+                                    v-model="draft.dwmqhyFolder"
+                                    :disabled="locked || !canWrite"
+                                    :class="{ 'operation-lock': locked && canWrite }"
+                                    maxlength="200"
+                                    :placeholder="t('model.folderPlaceholder')"
+                                />
+                            </ScaffoldField>
+                            <div>
+                                <span>{{ t("scaffold.tooltipMeasures") }}</span>
+                                <div class="tooltip-names">
+                                    <el-tag v-for="name in tooltipMeasures" :key="name" type="info" effect="plain">{{ name }}</el-tag>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                     <template #actions>
                         <el-button
                             type="primary"
@@ -158,3 +213,38 @@ defineExpose({ loadMessage })
         >
     </section>
 </template>
+
+<style scoped lang="scss">
+.calculation-bases {
+    display: grid;
+    grid-template-columns: var(--calculation-label-width) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    margin-block: 8px;
+    min-width: 0;
+    :deep(.el-select) {
+        min-width: 0;
+    }
+}
+.calculation-tooltips {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    > :last-child {
+        grid-column: span 2;
+    }
+    > * {
+        display: grid;
+        gap: 4px;
+        align-content: start;
+        font-size: var(--el-font-size-small);
+    }
+}
+.tooltip-names {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    min-height: 32px;
+    gap: 6px;
+}
+</style>

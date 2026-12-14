@@ -39,7 +39,7 @@ public sealed class McpBusinessTests : IDisposable
         var snapshot = await ToolAsync(client, "project_inspect", new { project });
         var baseline = snapshot.GetProperty("baselineId").GetString();
         const string marker = " ~$&*?\"单位 ";
-        const string escaped = """SEARCH ( " ~~$&~*~?""单位 ", MeasureName, 1, 0 )""";
+        const string escaped = """FIND ( " ~$&*?""单位 ", MeasureName, 1, 0 )""";
         var catalog = await ToolAsync(client, "configuration_catalog", new { unitMarker = marker });
         var unit = catalog.GetProperty("templateQueries").EnumerateArray().Single(item => item.GetProperty("id").GetString() == "Unit");
         Assert.Equal(3, unit.GetProperty("expression").GetString()!.Split(escaped, StringSplitOptions.None).Length - 1);
@@ -71,9 +71,9 @@ public sealed class McpBusinessTests : IDisposable
         Assert.Equal(0, entries["Unit"].GetProperty("precedence").GetInt32());
         Assert.Contains("\t\tprecedence: 0\n", entries["Unit"].GetProperty("expression").GetString(), StringComparison.Ordinal);
         Assert.False(entries["Hour24"].TryGetProperty("precedence", out _));
-        Assert.Contains("""SEARCH ( "T~?~*", SELECTEDMEASURENAME (), 1, 0 )""", expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".start", MeasureName, 1, 0 )""", expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".end", MeasureName, 1, 0 )""", expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( "T?*", SELECTEDMEASURENAME (), 1, 0 )""", expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".start" & ".", MeasureName & ".", 1, 0 )""", expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".end" & ".", MeasureName & ".", 1, 0 )""", expression, StringComparison.Ordinal);
         Assert.Contains("'财务''日期'[日]]期]", expression, StringComparison.Ordinal);
         Assert.Equal("INVALID_ARGUMENT", await ToolErrorAsync(client, "configuration_catalog", new { dwmqhyMarkers = new { period = "T", startDate = ".start" } }));
         Assert.Equal("INVALID_SCAFFOLD_REQUEST", await ToolErrorAsync(client, "configuration_catalog",

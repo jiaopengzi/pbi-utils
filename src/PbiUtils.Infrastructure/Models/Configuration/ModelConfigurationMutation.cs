@@ -45,9 +45,12 @@ internal static class ModelConfigurationMutation
             // 仅记录实际存在且获准整表覆盖的目标, 不按模板 ID 认领同名新表的旧角色.
             var priorTables = selected.Where(id => request.AllowAuxiliaryReplacement && model.Tables.ContainsName(id))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            CalculationGroupMeasures.Tag(model, request, token);
             ScaffoldTemplateQueryWriter.Apply(model, selected, builtin: false, groups: request.TemplateQueryGroups,
                 allowOverwrite: request.AllowAuxiliaryReplacement, unitMarker: request.UnitMarker, dwmqhyMarkers: request.DwmqhyMarkers,
                 dwmqhyDate: request.DwmqhyDate, calculationGroupPrecedences: request.CalculationGroupPrecedences);
+            if (selected.Contains("DWMQHY", StringComparer.Ordinal))
+                CalculationGroupMeasures.WriteTooltips(model, request.AllowAuxiliaryReplacement, request.DwmqhyFolder);
             ModelConfigurationOwnership.RemoveReplacedAuxiliaryRoles(model, priorTables);
             token.ThrowIfCancellationRequested();
             return [];

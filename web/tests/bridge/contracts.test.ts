@@ -99,11 +99,14 @@ it("模拟宿主按原请求展示同名项, 取消保留基线, 确认后仅完
         expect(created.project.model.tables.filter((table) => table.name === "Unit")).toHaveLength(1)
         expect(created.project.model.tables.filter((table) => table.name === "DWMQHY")).toHaveLength(1)
         expect(created.project.model.tables.some((table) => table.name === "TypeDetails")).toBe(false)
+        expect(created.project.model.measures.filter((item) => item.displayFolder === "DWMQHY")).toHaveLength(4)
         params.baselineId = created.project.baselineId
+        params.request.calculationGroupBaseMeasures = { Unit: ["销售额"], DWMQHY: ["销售额"] }
+        params.request.dwmqhyFolder = "期间提示"
         let id = ""
         bridge.onDialog((dialog) => {
             expect(dialog.titleKey).toBe("configuration.auxiliaryReplaceTitle")
-            expect(dialog.messageArgs?.names).toBe("Unit, DWMQHY, TypeDetails")
+            expect(dialog.messageArgs?.names).toBe("Unit, DWMQHY, TypeDetails, 工具提示.指标, 工具提示.开始日期, 工具提示.结束日期, 工具提示.指标说明")
             id = dialog.id
         })
         const cancelled = bridge.request("configuration.apply", params)
@@ -117,6 +120,27 @@ it("模拟宿主按原请求展示同名项, 取消保留基线, 确认后仅完
         expect(applied.project.model.tables.filter((table) => table.name === "Unit")).toHaveLength(1)
         expect(applied.project.model.tables.filter((table) => table.name === "DWMQHY")).toHaveLength(1)
         expect(applied.project.baselineId).not.toBe(created.project.baselineId)
+        expect(applied.project.model.measures.filter((item) => item.displayFolder === "期间提示")).toHaveLength(4)
+        expect(applied.project.model.measures.some((item) => item.name === "销售额.单位.D")).toBe(true)
+        let previous = applied
+        let name = "销售额.单位.D"
+        // 每轮必须使用上一轮的基线和真实回读名称, 以验证标记变更和重复应用.
+        async function reapply(unit: string, period: string, expected: string) {
+            params.baselineId = previous.project.baselineId
+            params.request.unitMarker = unit
+            params.request.dwmqhyMarkers = { period, startDate: ".开始日期", endDate: ".结束日期" }
+            params.request.calculationGroupBaseMeasures = { Unit: [name], DWMQHY: [name] }
+            const pending = bridge.request("configuration.apply", params)
+            await bridge.request("ui.dialogRespond", { dialogId: id, action: "confirm", values: {} }).promise
+            previous = await pending.promise
+            expect(previous.project.model.measures.filter((item) => item.name.startsWith("销售额")).map((item) => item.name)).toEqual([expected])
+            name = expected
+        }
+        await reapply(".单位变更", ".D.", "销售额.单位变更.D.")
+        await reapply(".单位变更", ".D.", "销售额.单位变更.D.")
+        await reapply(".U.", ".P.", "销售额.U.P.")
+        await reapply(".单位", ".D.", "销售额.单位.D.")
+        await reapply(".单位", ".D", "销售额.单位.D")
     } finally {
         bridge.dispose()
     }

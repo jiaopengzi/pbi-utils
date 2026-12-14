@@ -161,16 +161,18 @@ public static partial class ScaffoldTimeIntelligence
         while (stem.Length > 0)
         {
             var length = stem.EndsWith(DefaultUnitMarker, StringComparison.OrdinalIgnoreCase) ? DefaultUnitMarker.Length : 0;
-            if (configured is not null && configured.Length > length && stem.EndsWith(configured, StringComparison.OrdinalIgnoreCase))
+            if (configured is not null && configured.Length > length && stem.EndsWith(configured, StringComparison.Ordinal))
                 length = configured.Length;
             if (length == 0) break;
             existingUnit = stem[^length..];
             stem = stem[..^length];
         }
-        if (stem.Contains(DefaultUnitMarker, StringComparison.Ordinal))
+        // 末尾单位已在上面提取. 中间只移除完整的 .单位 段, 保留 .单位成本 等业务名称.
+        for (var index = stem.IndexOf(DefaultUnitMarker + ".", StringComparison.Ordinal); index >= 0;
+            index = stem.IndexOf(DefaultUnitMarker + ".", index, StringComparison.Ordinal))
         {
             existingUnit = DefaultUnitMarker;
-            stem = stem.Replace(DefaultUnitMarker, "", StringComparison.Ordinal);
+            stem = stem.Remove(index, DefaultUnitMarker.Length);
         }
         return (ModelNames.Validate(stem), existingUnit, isPercent);
     }

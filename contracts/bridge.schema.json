@@ -4361,6 +4361,29 @@
                   },
                   "calculationGroupPrecedences": {
                     "$ref": "#/$defs/calculationGroupPrecedences"
+                  },
+                  "calculationGroupBaseMeasures": {
+                    "description": "Replace known markers or append missing markers to selected numeric measures. Only keys for selected groups are allowed.",
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "Unit": { "type": "array", "minItems": 1, "maxItems": 128, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                      "DWMQHY": { "type": "array", "minItems": 1, "maxItems": 128, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
+                    }
+                  },
+                  "reconcileMarkerGroups": {
+                    "description": "Confirm replacing the observed suffixes in auxiliarySettings.markerDifferences for selected base measures of these groups only.",
+                    "type": ["array", "null"],
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "uniqueItems": true,
+                    "items": { "enum": ["Unit", "DWMQHY"] }
+                  },
+                  "dwmqhyFolder": {
+                    "type": ["string", "null"],
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Display folder for the four DWMQHY tooltip measures. Defaults to DWMQHY."
                   }
                 },
                 "allOf": [
@@ -4378,6 +4401,36 @@
                     "if": {
                       "properties": { "calculationGroupPrecedences": { "type": "object", "required": ["DWMQHY"] } },
                       "required": ["calculationGroupPrecedences"]
+                    },
+                    "then": {
+                      "properties": { "templateQueries": { "type": "array", "contains": { "const": "DWMQHY" } } },
+                      "required": ["templateQueries"]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": { "calculationGroupBaseMeasures": { "type": "object", "required": ["Unit"] } },
+                      "required": ["calculationGroupBaseMeasures"]
+                    },
+                    "then": {
+                      "properties": { "templateQueries": { "type": "array", "contains": { "const": "Unit" } } },
+                      "required": ["templateQueries"]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": { "calculationGroupBaseMeasures": { "type": "object", "required": ["DWMQHY"] } },
+                      "required": ["calculationGroupBaseMeasures"]
+                    },
+                    "then": {
+                      "properties": { "templateQueries": { "type": "array", "contains": { "const": "DWMQHY" } } },
+                      "required": ["templateQueries"]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": { "dwmqhyFolder": { "type": "string" } },
+                      "required": ["dwmqhyFolder"]
                     },
                     "then": {
                       "properties": { "templateQueries": { "type": "array", "contains": { "const": "DWMQHY" } } },
@@ -4539,6 +4592,9 @@
                         "dwmqhyDate": {
                           "type": "null"
                         },
+                        "calculationGroupBaseMeasures": { "type": "null" },
+                        "dwmqhyFolder": { "type": "null" },
+                        "reconcileMarkerGroups": { "type": "null" },
                         "calculationGroupPrecedences": {
                           "type": "null"
                         }
@@ -5385,7 +5441,7 @@
         "string",
         "null"
       ],
-      "description": "Literal text matched in measure names by Unit. Defaults to .单位 when omitted.",
+      "description": "Case-sensitive measure-name marker for Unit. Defaults to .单位 when omitted.",
       "minLength": 1,
       "pattern": "^(?![\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]+(?![\\s\\S])"
     },
@@ -5394,7 +5450,7 @@
         "object",
         "null"
       ],
-      "description": "Literal measure-name markers for DWMQHY. No two markers may be equal or contain one another, ignoring case. Defaults are .D., .开始日期 and .结束日期 when omitted.",
+      "description": "Case-sensitive measure-name markers for DWMQHY. No two markers may be equal or contain one another. Defaults are .D, .开始日期 and .结束日期 when omitted.",
       "additionalProperties": false,
       "properties": {
         "period": {

@@ -24,7 +24,10 @@ public sealed record ModelConfigurationRequest(TemplateMeasureDefinition[]? Meas
     bool AllowPeriodRemoval = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DwmqhyMarkers? DwmqhyMarkers = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DwmqhyDate? DwmqhyDate = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonNumberHandling(JsonNumberHandling.Strict)]
-    Dictionary<string, int>? CalculationGroupPrecedences = null);
+    Dictionary<string, int>? CalculationGroupPrecedences = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string[]>? CalculationGroupBaseMeasures = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DwmqhyFolder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? ReconcileMarkerGroups = null);
 
 /// <summary>资产只来自受信编译器的私有目录, 路径不得通过网页参数构造.</summary>
 public sealed record ModelConfigurationAsset(string RelativePath, string? SourceFile, string? BeforeHash, string? AfterHash, long Bytes);

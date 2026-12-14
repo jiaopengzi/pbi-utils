@@ -22,6 +22,8 @@ using PbiUtils.Application.Calendar;
 using PbiUtils.Application.Models.Configuration;
 using PbiUtils.Infrastructure.Models.Configuration;
 
+using PbiUtils.Application.Calendar.TimeIntelligence;
+
 namespace PbiUtils.Host.Bridge.Configuration;
 
 /// <summary>写入和恢复持有会话 projectGate; 预览经独立只读队列读取受信目标, 不在填写期间持锁.</summary>
@@ -290,7 +292,9 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
         var request = input.Request with { AllowCompatibilityUpgrade = false, AllowCalendarReplacement = false, AllowAuxiliaryReplacement = false };
         if (request.TemplateQueries is { Length: > 0 } selected)
         {
-            var conflicts = selected.Intersect(snapshot.Model.ExistingAuxiliaryIds ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
+            var conflicts = selected.Intersect(snapshot.Model.ExistingAuxiliaryIds ?? [], StringComparer.OrdinalIgnoreCase)
+                .Concat(snapshot.Model.Measures.Where(measure => selected.Contains("DWMQHY", StringComparer.Ordinal)
+                    && DwmqhyCalculationGroup.Tooltips.ContainsKey(measure.Name)).Select(measure => measure.Name)).ToArray();
             if (conflicts.Length > 0)
             {
                 if (silentMcp && !input.Request.AllowAuxiliaryReplacement)

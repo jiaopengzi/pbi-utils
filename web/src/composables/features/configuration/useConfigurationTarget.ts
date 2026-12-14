@@ -9,6 +9,7 @@ import { computed, ref, shallowRef } from "vue"
 import type { BridgeClient, ConfigurationContext, Methods, ProjectSnapshot } from "@/bridge/client"
 import { hasPendingModelUpdate } from "@/bridge/modelAccess"
 import { useI18n } from "@/composables/i18n/useI18n"
+import { bindAuxiliaryTables } from "@/features/configuration/auxiliarySelection"
 import { saveStateKey } from "@/features/configuration/context"
 import {
     bindModelCalendar,
@@ -106,10 +107,8 @@ export function useConfigurationTarget(props: { bridge: BridgeClient; project: P
         const remember = bindRecoveryDraft(props.bridge, value.project, saved, replaceMeasures ? "measures" : applied)
         bindModelCalendar(saved, value.details, applied === "calendar")
         const periodBaseRemoved = bindPeriods(saved, value.project.model.periodMeasures ?? [], initial || applied === "periods")
-        if (saved.auxiliaryBaselineId !== value.project.baselineId) {
-            saved.templateQueries = []
-            saved.auxiliaryBaselineId = value.project.baselineId
-        }
+        if (saved.auxiliaryBaselineId !== value.project.baselineId || (applied === "auxiliary" && value.noChanges))
+            bindAuxiliaryTables(saved, value.project, auxiliaryQueries.value)
         bindTemplateMeasureDraft(saved, value, defaults.value, replaceMeasures, submittedMode)
         saved.measuresEnabled = true
         saved.calendarEnabled = true

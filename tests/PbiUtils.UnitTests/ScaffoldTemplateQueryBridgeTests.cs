@@ -56,7 +56,7 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
         Assert.True((await CreateAsync(identity, plan)).GetProperty("verified").GetBoolean());
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Directory.GetDirectories(output, "*.SemanticModel", SearchOption.AllDirectories).Single() + "/definition");
         var items = database.Model.Tables["Unit"].CalculationGroup.CalculationItems;
-        const string search = """SEARCH ( " ~*~?~~""金额 ", MeasureName, 1, 0 )""";
+        const string search = """FIND ( " *?~""金额 ", MeasureName, 1, 0 )""";
         Assert.All(items, item => Assert.Equal("SELECTEDMEASURE ()", item.Expression.Trim()));
         Assert.All(new[] { items["万"], items["万亿"], items["KMB"] }, item =>
         {
@@ -115,10 +115,10 @@ public sealed class ScaffoldTemplateQueryBridgeTests : IAsyncLifetime
         var group = database.Model.Tables["DWMQHY"].CalculationGroup;
         Assert.Equal(87, group.Precedence);
         var items = group.CalculationItems;
-        Assert.Contains("""SEARCH ( ".period", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".from", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".to", MeasureName, 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
-        Assert.Contains("""SEARCH ( ".period", SELECTEDMEASURENAME (), 1, 0 )""", items["DOD%"].FormatStringDefinition.Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".period" & ".", MeasureName & ".", 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".from" & ".", MeasureName & ".", 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".to" & ".", MeasureName & ".", 1, 0 )""", items["AC"].Expression, StringComparison.Ordinal);
+        Assert.Contains("""FIND ( ".period" & ".", SELECTEDMEASURENAME () & ".", 1, 0 )""", items["DOD%"].FormatStringDefinition.Expression, StringComparison.Ordinal);
         Assert.Contains("'财务日期'[Dates]", items["AC"].Expression, StringComparison.Ordinal);
     }
 

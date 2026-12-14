@@ -25,7 +25,7 @@ internal static class ScaffoldTemplateQueryWriter
     /// <param name="builtin">新建流程已验证内置模板身份.</param>
     /// <param name="groups">M 项可选分组映射, 缺键沿用目录, 空串移除分组.</param>
     /// <param name="allowOverwrite">关联模型请求的独立覆写确认. 新建流程使用 null 保留原模板保护.</param>
-    /// <param name="unitMarker">Unit 在度量名称中搜索的字面子串, 缺省使用模板标记.</param>
+    /// <param name="unitMarker">Unit 在度量名称中匹配的标记, 缺省使用模板标记.</param>
     /// <param name="calendarTable">新建流程明确选中的日期表, null 时从实际模型识别.</param>
     /// <param name="dwmqhyMarkers">DWMQHY 在度量值名称中匹配的三种字面标记.</param>
     /// <param name="dwmqhyDate">DWMQHY 显式选择的日期表与日期列.</param>
