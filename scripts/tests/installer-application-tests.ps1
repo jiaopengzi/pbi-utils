@@ -78,7 +78,7 @@ function Invoke-EntryOptions([string]$Entry, [string]$Options, [string]$Operatio
 <# .SYNOPSIS 创建带完整 hash 清单的隔离产品载荷, 参数为名称、数字版本、额外文件、部署模式、可选缺失许可路径及发布标签, 返回根目录, I/O 失败抛错. #>
 function New-Payload([string]$Name, [string]$Version, [string]$Extra = 'old.dll', [string]$DeploymentMode = 'framework-dependent', [string]$OmitLicense = '', [string]$ReleaseTag = "v$Version") {
     $directory = Join-Path $sandbox $Name
-    $null = New-Item -ItemType Directory -Path (Join-Path $directory 'app/web/branding'), (Join-Path $directory 'maintenance') -Force
+    $null = New-Item -ItemType Directory -Path (Join-Path $directory 'app/web/branding') -Force
     [IO.File]::WriteAllText((Join-Path $directory 'app/web/branding/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
     foreach ($name in @('pbi-utils', 'PbiUtils.Host', 'PbiUtils.Desktop')) {
         foreach ($suffix in @('exe', 'dll', 'deps.json', 'runtimeconfig.json')) { [IO.File]::WriteAllText((Join-Path $directory "app/$name.$suffix"), "$Version $name $suffix") }
@@ -91,7 +91,6 @@ function New-Payload([string]$Name, [string]$Version, [string]$Extra = 'old.dll'
     $extraPath = Join-Path $directory "app/$Extra"
     $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($extraPath))
     [IO.File]::WriteAllText($extraPath, $Version)
-    foreach ($name in @('Install-Application.ps1', 'Installation.psm1', 'InstallationPayload.psm1', 'InstallationShell.psm1', 'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1')) { [IO.File]::WriteAllText((Join-Path $directory "maintenance/$name"), $Version) }
     [IO.File]::WriteAllText((Join-Path $directory 'uninstall.exe'), $Version)
     $files = @(Get-ChildItem -LiteralPath (Join-Path $directory 'app') -Recurse -File | ForEach-Object {
         @{ file = $_.FullName.Substring((Join-Path $directory 'app').Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
@@ -168,21 +167,31 @@ Export-ModuleMember -Function Invoke-PbiApplicationInstallation
     Write-Output 'PASS installer Windows PowerShell entry options'
 }
 
-<# .SYNOPSIS 启动两份随机目录中的同名测试客户端, 核对提示、静默拒绝、授权关闭和副本隔离, 最后仅释放夹具进程. #>
-function Test-RunningClients {
+<# .SYNOPSIS 编译指定路径的测试客户端供进程占用与安装互斥测试共用, 检查同名副本隔离和协作关闭, 失败抛错. #>
+function Test-RunningClients([string]$Fixture) {
     $module = Get-Module -All InstallationShell | Select-Object -First 1
     $children = New-Object 'Collections.Generic.List[Diagnostics.Process]'
     $target = Join-Path $sandbox 'process-test'
     try {
         # 夹具仅在收到本进程的协作关闭事件后返回 73, 区分正常退出和被强制终止.
         $source = Join-Path $sandbox 'MaintenanceClient.cs'
-        $fixture = Join-Path $sandbox 'MaintenanceClient.exe'
         @'
 using System;
 using System.Diagnostics;
 using System.Threading;
 internal static class MaintenanceClient {
-    private static int Main() {
+    // 参数为安装互斥锁名称时, 由独立进程持锁直到收到释放事件. 超时或抢锁失败均返回非零.
+    private static int Main(string[] args) {
+        if (args.Length == 1) {
+            using (var mutex = new Mutex(false, args[0]))
+            using (var release = EventWaitHandle.OpenExisting(args[0] + "-release")) {
+                if (!mutex.WaitOne(0)) return 2;
+                try {
+                    Console.WriteLine("ready");
+                    return release.WaitOne(TimeSpan.FromSeconds(20)) ? 0 : 1;
+                } finally { mutex.ReleaseMutex(); }
+            }
+        }
         using (var close = new EventWaitHandle(false, EventResetMode.AutoReset,
             @"Global\pbi-utils-close-" + Process.GetCurrentProcess().Id)) {
             Console.WriteLine("ready");
@@ -230,7 +239,8 @@ try {
     # 原生入口总由同一个系统解释器执行, 无需随两个安装事务宿主重复.
     if ($Scenario -in @('All', 'EntryOptions')) { Test-EntryOptions }
     if ($Scenario -eq 'EntryOptions') { return }
-    Test-RunningClients
+    $fixture = Join-Path $sandbox 'MaintenanceClient.exe'
+    Test-RunningClients $fixture
     Write-Output 'PASS installer close confirmation and process ownership'
     $bundled = New-Payload 'payload-bundled' '1.0.0' -DeploymentMode 'self-contained'
     $manifest = Join-Path $sandbox 'cleanup-manifest.json'
@@ -313,6 +323,8 @@ try {
     Assert $environment.Leased '注册与快捷方式更新前, 产品入口必须始终被禁止打开'
     $statePath = Join-Path $destination 'maintenance/installation-state.json'
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+    Assert (@(Get-ChildItem -LiteralPath (Join-Path $destination 'maintenance') -Force).Count -eq 1 -and
+        !@($state.files | Where-Object { $_.file -like 'maintenance/*' }).Count) '仅保留安装身份, 不登记临时维护文件'
     Assert ($state.productId -ceq 'pbi-utils-desktop' -and $state.version -ceq 'v1.0.0') '必须记录当前安装身份及完整正式版标签'
     foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         Assert ([IO.File]::ReadAllText((Join-Path $destination "app/$license")) -ceq "1.0.0 license fixture $license") '安装后许可原文必须可从应用目录读取'
@@ -321,6 +333,12 @@ try {
     [IO.File]::WriteAllText((Join-Path $destination 'personal.txt'), 'preserve unknown user file')
     # 模拟已经分发的安装身份, 后续升级应读取原数字版本并写入新包的完整标签.
     $state.version = '1.0.0'
+    # 只有旧清单登记的脚本可移除, 相邻用户文件必须保留.
+    $priorScript = Join-Path $destination 'maintenance/Installation.psm1'
+    $personal = Join-Path $destination 'maintenance/personal.ps1'
+    [IO.File]::WriteAllText($priorScript, 'owned')
+    [IO.File]::WriteAllText($personal, 'private')
+    $state.files += @{ file = 'maintenance/Installation.psm1'; sha256 = (Get-FileHash -LiteralPath $priorScript).Hash }
     $state | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $statePath -Encoding UTF8
     $environment.DeleteCount = 0; $environment.ExpectedDeletes = @($state.files).Count + 1
     $environment.NewPayloadFile = Join-Path $destination 'app/new.dll'
@@ -329,6 +347,7 @@ try {
     Assert ($environment.DeleteCount -eq $environment.ExpectedDeletes) '升级必须在写新版前移除所有旧自有文件, 包括同名文件和安装状态'
     Assert ($environment.EntryChecks -eq 3 * $environment.ExpectedDeletes) '整个旧文件移除阶段的三个产品入口必须锁定或不存在'
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+    Assert (![IO.File]::Exists($priorScript) -and [IO.File]::ReadAllText($personal) -ceq 'private') '升级只应移除已登记的维护脚本'
     Assert ($state.version -ceq 'v1.1.0-rc3') '升级后安装身份必须精确记录预发布标签及轮次'
     $environment.ExpectedDeletes = 0; $environment.NewPayloadFile = ''; $environment.EntryRoot = ''
     [IO.File]::WriteAllText((Join-Path $destination 'app/PbiUtils.Host.dll'), 'damaged own product file')
@@ -404,6 +423,11 @@ try {
     finally { [IO.File]::WriteAllBytes($statePath, $stateBytes) }
 
     $linked = New-Payload 'payload-link' '2.0.0'
+    $null = [IO.Directory]::CreateDirectory((Join-Path $linked 'maintenance'))
+    $stray = Join-Path $linked 'maintenance/Installation.psm1'
+    [IO.File]::WriteAllText($stray, 'not part of the app')
+    Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $linked -InstallRoot $destination -Adapters $adapters } '范围外文件'
+    [IO.File]::Delete($stray)
     $link = Join-Path $linked 'maintenance/link'
     $null = New-Item -ItemType Junction -Path $link -Target $unknown
     try { Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $linked -InstallRoot $destination -Adapters $adapters } '链接|重解析' }
@@ -418,21 +442,24 @@ try {
     finally { [IO.Directory]::Delete($danglingRoot) }
 
     $mutexName = Get-PbiInstallationMutexName $destination $adapters.UserId
-    $ready = Join-Path $sandbox 'mutex-ready'
-    $release = Join-Path $sandbox 'mutex-release'
-    $childCode = '$m=New-Object Threading.Mutex($false,''{0}''); $null=$m.WaitOne(); [IO.File]::WriteAllText(''{1}'',''ready''); $s=[Diagnostics.Stopwatch]::StartNew(); while(![IO.File]::Exists(''{2}'') -and $s.Elapsed.TotalSeconds -lt 20){{Start-Sleep -Milliseconds 50}}; $m.ReleaseMutex(); $m.Dispose()' -f $mutexName.Replace("'", "''"), $ready.Replace("'", "''"), $release.Replace("'", "''")
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($childCode))
-    $child = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -WindowStyle Hidden -PassThru
+    # 直接复用已编译的隔离进程, 在持有真实互斥锁后才发就绪信号, 不依赖第二个脚本宿主启动或文件轮询.
+    $start = [Diagnostics.ProcessStartInfo]::new($fixture, $mutexName)
+    $start.CreateNoWindow = $true
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $release = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::AutoReset, "$mutexName-release")
     try {
-        $watch = [Diagnostics.Stopwatch]::StartNew()
-        while (!(Test-Path -LiteralPath $ready) -and !$child.HasExited -and $watch.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 50 }
-        Assert (Test-Path -LiteralPath $ready) '隔离互斥锁进程必须启动'
-        Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $third -InstallRoot $destination -Adapters $adapters } '另一安装|稍后重试'
-    } finally {
-        [IO.File]::WriteAllText($release, 'release')
-        if (!$child.WaitForExit(5000)) { throw '隔离互斥锁进程未按时排空' }
-        $child.Dispose()
-    }
+        $child = [Diagnostics.Process]::Start($start)
+        try {
+            $ready = $child.StandardOutput.ReadLineAsync()
+            Assert ($ready.Wait(5000) -and $ready.Result -ceq 'ready') '隔离进程必须成功持有安装互斥锁'
+            Reject { Invoke-PbiApplicationInstallation -Operation Install -PayloadRoot $third -InstallRoot $destination -Adapters $adapters } '另一安装|稍后重试'
+        } finally {
+            $null = $release.Set()
+            try { Assert ($child.WaitForExit(5000) -and $child.ExitCode -eq 0) '隔离互斥锁进程未正常排空' }
+            finally { $child.Dispose() }
+        }
+    } finally { $release.Dispose() }
 
     $environment.Fail = $true
     Reject { Invoke-PbiApplicationInstallation -Operation Uninstall -InstallRoot $destination -Adapters $adapters } 'injected shell failure'
@@ -444,7 +471,7 @@ try {
     $environment.DeleteFailAfter = 0
     Assert ((Snapshot $destination) -ceq $before -and $environment.Shell -ceq $shellBefore) '已删除部分旧文件后的失败必须重建文件并恢复系统适配'
     $null = Invoke-PbiApplicationInstallation -Operation Uninstall -InstallRoot $destination -Adapters $adapters
-    Assert (@(Get-ChildItem -LiteralPath $destination -Recurse -File).Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $destination 'personal.txt'))) '卸载只移除自有文件并保留未知文件'
+    Assert (@(Get-ChildItem -LiteralPath $destination -Recurse -File).Count -eq 2 -and [IO.File]::ReadAllText($personal) -ceq 'private' -and (Test-Path -LiteralPath (Join-Path $destination 'personal.txt'))) '卸载只移除自有文件并保留未知文件'
     Assert ($environment.DataRemovalCount -eq 3) '默认交互式卸载不能调用用户数据清理'
     Write-Output 'PASS installer application transactions, upgrades, rollback, ownership and leases'
 }

@@ -5,6 +5,7 @@
 // Description : 从随包目录提供离线查询和网站导出.
 
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using PbiUtils.Application.Documentation;
 using PbiUtils.Core;
@@ -15,7 +16,7 @@ namespace PbiUtils.Infrastructure.Documentation;
 /// <summary>桌面、CLI 与 MCP 共用的文档服务; 查询和导出使用同一份程序集资源.</summary>
 public sealed class DocumentationService
 {
-    private const string Resource = "PbiUtils.Documentation/catalog.json";
+    private const string Resource = "PbiUtils.Documentation/catalog.json.br";
     private static readonly Lazy<DocSnapshot> Seed = new(LoadBundled);
     private readonly Lazy<DocSnapshot> catalog = Seed;
     internal static DocSnapshot Bundled => Seed.Value;
@@ -35,18 +36,21 @@ public sealed class DocumentationService
         return DocumentationWebsite.ExportAsync(catalog.Value, outputPath, allowOverwrite, beginCommit, confirmOverwrite, token);
     }
 
-    /// <summary>读取并验证随包目录的程序集资源; 文件缺失或内容无效时报告错误.</summary>
+    /// <summary>按需解压并验证随包目录, 资源缺失、损坏或内容无效时报告目录错误.</summary>
     private static DocSnapshot LoadBundled()
     {
         using var input = typeof(DocumentationService).Assembly.GetManifestResourceStream(Resource) ?? throw Invalid();
         try
         {
-            var snapshot = JsonSerializer.Deserialize<DocSnapshot>(input, JsonSerializerOptions.Web);
+            using var json = new BrotliStream(input, CompressionMode.Decompress);
+            var snapshot = JsonSerializer.Deserialize<DocSnapshot>(json, JsonSerializerOptions.Web);
             Validate(snapshot);
             if (snapshot!.ReviewedVersion != snapshot.Version) throw Invalid();
             return snapshot;
         }
         catch (JsonException) { throw Invalid(); }
+        catch (InvalidDataException) { throw Invalid(); }
+        catch (InvalidOperationException) { throw Invalid(); }
     }
 
     /// <summary>核实审阅后的目录字段、唯一成员及链接标识; 内容无效时报告错误.</summary>

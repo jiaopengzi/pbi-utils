@@ -179,17 +179,19 @@ try {
     $unit = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
     if ($catalog.isError -or $unit.Count -ne 1 -or $unit[0].kind -cne 'calculationGroup' -or $unit[0].expression -notmatch 'calculationItem KMB' -or
         $unit[0].precedence -ne 90 -or $unit[0].expression -notmatch '(?m)^\t\tprecedence: 90\r?$' -or
-        !$unit[0].expression.Contains('".单位"', [StringComparison]::Ordinal)) {
+        $unit[0].expression.Split('FIND ( ".单位" & ".", MeasureName & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 4) {
         throw 'MCP 发布目录缺少默认使用 .单位 的计算组模板'
     }
+    # 51 个计算项和 15 个动态格式均使用大小写敏感的 FIND. 默认 .D 必须匹配完整分段.
     $dwmqhy = @($catalog.structuredContent.templateQueries | Where-Object id -CEQ 'DWMQHY')
     if ($dwmqhy.Count -ne 1 -or $dwmqhy[0].kind -cne 'calculationGroup' -or $dwmqhy[0].queryGroup -cne '' -or
         $dwmqhy[0].precedence -ne 60 -or $dwmqhy[0].expression -notmatch '(?m)^\t\tprecedence: 60\r?$' -or
         [regex]::Matches($dwmqhy[0].expression, '(?m)^\t\tcalculationItem ').Count -ne 51 -or
         $dwmqhy[0].expression -notmatch [regex]::Escape("'Calendar'[Dates]") -or
-        $dwmqhy[0].expression.Split('".D."', [StringSplitOptions]::None).Count -ne 67 -or
-        $dwmqhy[0].expression.Split('".开始日期"', [StringSplitOptions]::None).Count -ne 52 -or
-        $dwmqhy[0].expression.Split('".结束日期"', [StringSplitOptions]::None).Count -ne 52) {
+        $dwmqhy[0].expression.Split('FIND ( ".D" & ".", MeasureName & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 52 -or
+        $dwmqhy[0].expression.Split('FIND ( ".D" & ".", SELECTEDMEASURENAME () & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 16 -or
+        $dwmqhy[0].expression.Split('FIND ( ".开始日期" & ".", MeasureName & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 52 -or
+        $dwmqhy[0].expression.Split('FIND ( ".结束日期" & ".", MeasureName & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 52) {
         throw 'MCP 发布目录缺少完整的 DWMQHY 单表计算组预览'
     }
     $formattedUnit = Invoke-McpSmoke 'tools/call' @{ _meta = $meta; name = 'format_tmdl'; arguments = @{ text = $unit[0].expression } }
@@ -207,8 +209,8 @@ try {
         }
     }
     $customUnit = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'Unit')
-    # 四个单位计算项均保留原值, 仅三个动态格式使用自定义标记.
-    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('"金额~*~?"', [StringSplitOptions]::None).Count -ne 4 -or
+    # 四个单位计算项均保留原值, 仅三个动态格式使用自定义标记. FIND 中 * 和 ? 按字面匹配.
+    if ($customCatalog.isError -or $customUnit.Count -ne 1 -or $customUnit[0].expression.Split('FIND ( "金额*?", MeasureName, 1, 0 )', [StringSplitOptions]::None).Count -ne 4 -or
         [regex]::Matches($customUnit[0].expression, '(?m)^\t\tcalculationItem \S+ = SELECTEDMEASURE \(\)\r?$').Count -ne 4 -or
         $customUnit[0].precedence -ne 18 -or $customUnit[0].expression -notmatch '(?m)^\t\tprecedence: 18\r?$') {
         throw 'MCP 发布目录未按字面标记和优先级预览 Unit'
@@ -216,9 +218,10 @@ try {
     $customDwmqhy = @($customCatalog.structuredContent.templateQueries | Where-Object id -CEQ 'DWMQHY')
     if ($customDwmqhy.Count -ne 1 -or
         $customDwmqhy[0].precedence -ne 72 -or $customDwmqhy[0].expression -notmatch '(?m)^\t\tprecedence: 72\r?$' -or
-        $customDwmqhy[0].expression.Split('".数~*~?~~""值."', [StringSplitOptions]::None).Count -ne 67 -or
-        $customDwmqhy[0].expression.Split('".起~*"', [StringSplitOptions]::None).Count -ne 52 -or
-        $customDwmqhy[0].expression.Split('".止~?"', [StringSplitOptions]::None).Count -ne 52 -or
+        $customDwmqhy[0].expression.Split('FIND ( ".数*?~""值.", MeasureName, 1, 0 )', [StringSplitOptions]::None).Count -ne 52 -or
+        $customDwmqhy[0].expression.Split('FIND ( ".数*?~""值.", SELECTEDMEASURENAME (), 1, 0 )', [StringSplitOptions]::None).Count -ne 16 -or
+        $customDwmqhy[0].expression.Split('FIND ( ".起*" & ".", MeasureName & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 52 -or
+        $customDwmqhy[0].expression.Split('FIND ( ".止?" & ".", MeasureName & ".", 1, 0 )', [StringSplitOptions]::None).Count -ne 52 -or
         !$customDwmqhy[0].expression.Contains("'财务''日期'[日期键]", [StringComparison]::Ordinal) -or
         $customDwmqhy[0].expression.Contains("'Calendar'[Dates]", [StringComparison]::Ordinal)) {
         throw 'MCP 发布目录未按所选日期列、标记和优先级预览 DWMQHY'

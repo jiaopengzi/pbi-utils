@@ -11,6 +11,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- win-x64 发布由 SDK 将原生加载器放入根目录, 不再通过 WebView2 的 Content 复制第二份. -->
+    <WebView2NeverCopyLoaderDllToOutputDirectory Condition="'$(RuntimeIdentifier)' == 'win-x64'">true</WebView2NeverCopyLoaderDllToOutputDirectory>
     <ApplicationIcon>../../web/public/branding/logo.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

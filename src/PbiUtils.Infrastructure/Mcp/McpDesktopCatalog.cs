@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 将现有桌面业务契约映射为固定 MCP 工具, 区分读取与需要启动写权限的副作用.
 
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using PbiUtils.Infrastructure.Execution;
@@ -39,12 +40,13 @@ public static class McpDesktopCatalog
     /// <summary>查询固定方法; 未声明方法不能经 IPC 执行.</summary>
     public static bool TryGet(string method, out McpDesktopOperation operation) => Operations.TryGetValue(method, out operation!);
 
-    /// <summary>从编译嵌入的权威机器契约读取结构, 缺少声明时启动失败而非放宽参数.</summary>
+    /// <summary>解压编译嵌入的权威机器契约, 资源损坏或缺少声明时启动失败.</summary>
     private static Dictionary<string, McpDesktopOperation> Load()
     {
-        using var stream = typeof(McpDesktopCatalog).Assembly.GetManifestResourceStream("PbiUtils.Mcp.DesktopBridgeSchema")
+        using var stream = typeof(McpDesktopCatalog).Assembly.GetManifestResourceStream("PbiUtils.Mcp.DesktopBridgeSchema.br")
             ?? throw new InvalidOperationException("MCP desktop contract missing");
-        using var document = JsonDocument.Parse(stream);
+        using var json = new BrotliStream(stream, CompressionMode.Decompress);
+        using var document = JsonDocument.Parse(json);
         var schemas = document.RootElement.GetProperty("allOf").EnumerateArray().ToDictionary(
             rule => rule.GetProperty("if").GetProperty("properties").GetProperty("method").GetProperty("const").GetString()!,
             rule => rule.GetProperty("then").GetProperty("properties").GetProperty("params").Clone(), StringComparer.Ordinal);

@@ -34,11 +34,12 @@
 
 - `release` 执行完整 Release/All 门禁 (逻辑处理器充足时并行, 不足时通道逐个执行), 在等待测试期间从本轮已写清单的私有 staging 预先生成 NSIS 安装包, 全部通过且发布目录交付后再交付安装包, 失败或取消时丢弃未交付安装包; `package` 只使用同版本已验证 Release/All 产物. 两者默认 without-dotnet, 可选择 with-dotnet, 本地动作不签名、运行安装器或上传. 输出位于 `artifacts/release/win-x64/<模式>`.
 - package 在独立副本中按当前许可来源重新生成许可与清单, 保持原构建目录不变. `release` 的本轮 staging 中根许可文档、来源清单及清单原文与仓库一致时沿用同轮生成的许可, 否则同样完整刷新. 向导在同一许可页展示项目及第三方许可全文. 实际依赖或资源身份变化需重新构建; 不用旧许可掩盖缺失或 hash 不一致. 许可维护入口为 `licenses/README.md`.
-- 安装器面向当前用户, 默认 `%LOCALAPPDATA%\Programs\pbi-utils`, 通过 HKCU 安装登记回填已有目录, 并提供目录选择页. 路径必须通过本机绝对路径、链接、目录占用和安装身份校验; 默认目录不是唯一允许目录. 程序在安装根的 `app/`, 维护载荷独立存放.
+- 安装器面向当前用户, 默认 `%LOCALAPPDATA%\Programs\pbi-utils`, 通过 HKCU 安装登记回填已有目录, 并提供目录选择页. 路径必须通过本机绝对路径、链接、目录占用和安装身份校验; 默认目录不是唯一允许目录. 程序在安装根的 `app/`, 安装身份仅写入 `maintenance/installation-state.json`. 维护脚本和轻量版独有的前置检测脚本分别释放至 NSIS 临时目录, 卸载器自带维护脚本和清理清单. 旧安装中已登记的维护文件仍由原清单核验和清理.
 - 安装/升级/同版本修复先核验归属、占用及完整备份, 再移除旧清单全部自有文件并写入新文件; 拒绝降级, 失败恢复本轮更改. 未知文件、用户修改的同名快捷方式/外部工具登记不能覆盖. 不强杀产品、MCP、Host 或 Power BI 进程.
 - 卸载核对两处快捷方式归属并保留共享运行时, 默认保留应用用户数据. 交互式卸载可明确勾选删除当前 Windows 用户的 `.pbi-utils` 整个目录, 包括 `runtime`. 清理期间以同用户内核互斥锁阻止新应用会话打开运行协调文件, 核验已有租约占用、回执、文件和链接后按原句柄删除. 首次删除前发现待核验回执时保留整个数据根, 继续卸载程序, 向导单独说明结果并以 11 退出. 其他清理失败仍按维护事务恢复程序并报告错误. 安装目录选择与应用用户数据根独立, 静默卸载保留用户数据.
-- 许可页向前离开后, NSIS 显示进度动画并在后台检查前置运行时. 首次检查通过时自动进入目录页, 缺失或检测失败时留在运行环境页. 从目录页后退直接返回许可页, 完整载荷解压前独立复检. without-dotnet 检查匹配的 x64 .NET Desktop Runtime, 两种模式均检查 Evergreen WebView2. 缺失时可显式安装、复检或打开固定微软页面; 实际签名、hash、版本和退出状态须核验. 微软安装程序启动后等待退出和复检, 不强行中断.
-- 静默安装先要求 `/ACCEPTMICROSOFTTERMS=1`, 只检查已有运行时, 缺失返回前置条件错误, 不隐式下载. 系统目录登记无权限时非交互明确失败. 不将静默安装当作绕过许可或系统授权的入口.
+- `with-dotnet` 许可页后直接进入目录页, 不编入运行环境页、后台任务、检测脚本或安装前复检.
+- `without-dotnet` 许可页后显示运行环境页, 在后台检查 x64 .NET Desktop Runtime 和 Evergreen WebView2. 首次检查通过时自动进入目录页, 缺失或检测失败时留在运行环境页. 从目录页后退直接返回许可页, 完整载荷解压前独立复检. 缺失时可显式安装、复检或打开固定微软页面; 实际签名、hash、版本和退出状态须核验. 微软安装程序启动后等待退出和复检, 不强行中断.
+- 静默安装先要求 `/ACCEPTMICROSOFTTERMS=1`, 仅 `without-dotnet` 检查已有运行时, 缺失返回前置条件错误, 不隐式下载. 系统目录登记无权限时非交互明确失败. 不将静默安装当作绕过许可或系统授权的入口.
 - 开发外部工具 `pbi-utils-dev.pbitool.json` 与安装入口 `pbi-utils.pbitool.json` 独立. `verifyAndBuild -Scope All` 成功交付后更新开发登记, `registerExternalTool` 可从已有桌面产物独立登记, `cleanExternalTool` 仅移除当前仓库拥有的开发登记. 安装器事务维护安装登记, 仅登记 helper 按需提权. 外部工具传入 `--server`/`--database`, GUI 必须核实本机会话、回环引擎及数据库后连接, 不因参数存在自动修改模型.
 
 ### 维护轻量包的运行时基线
@@ -46,7 +47,7 @@
 - 在准备发版时核对开发验收机的运行时. 用 x64 `dotnet --list-runtimes` 确认目标系列的 `Microsoft.NETCore.App` 和 `Microsoft.WindowsDesktop.App`, 用 Evergreen WebView2 的 EdgeUpdate 客户端登记 `pv` 确认 WebView2 Runtime 版本.
 - 审阅并提交根目录 `global.json` 中 `pbiUtils.installerRuntimeVersions` 的两项最低版本. 同一提交在本地和 CI 上使用相同下限. `sdk` 字段独立管理构建 SDK. 文件支持行与块注释, 生成给 NSIS 的清单仍为标准 JSON.
 - .NET 基线必须与应用框架系列相同且达到发布产物要求. 打包从微软官方发布元数据查找该 x64 Desktop Runtime 的下载地址及 SHA-512. 用户已有同系列且达到下限的共享框架时直接通过.
-- WebView2 使用微软 Evergreen 安装程序, 安装后用同一下限复检. 如果 Evergreen 更新受组织策略控制, 由管理员部署满足基线的版本. with-dotnet 仍使用随包运行时并检查 Evergreen 是否安装.
+- WebView2 使用微软 Evergreen 安装程序, 安装后用同一下限复检. 如果 Evergreen 更新受组织策略控制, 由管理员部署满足基线的版本. 两种模式的桌面界面均依赖系统 WebView2, `with-dotnet` 不检测或补装 WebView2.
 
 ## 软件更新
 

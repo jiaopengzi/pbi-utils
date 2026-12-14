@@ -164,6 +164,7 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
     foreach ($maintenanceFile in @('Install-Application.ps1', 'Installation.psm1', 'Ensure-Prerequisites.ps1', 'Prerequisites.psm1', 'Prerequisite-Worker.ps1', 'InstallationPayload.psm1', 'InstallationShell.psm1', 'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1')) {
         Set-Content -LiteralPath (Join-Path $sandbox "scripts/installer/$maintenanceFile") -Value '# synthetic maintenance; never executed'
     }
+    Set-Content -LiteralPath (Join-Path $sandbox 'scripts/installer/unrelated.ps1') -Value '# not for distribution'
     Set-Content -LiteralPath (Join-Path $sandbox 'scripts/installer/installer.nsi') -Value '; synthetic NSIS input; never compiled'
     [IO.File]::WriteAllText((Join-Path $sandbox 'version'), "v1.2.3-rc4`n")
     Set-Content -LiteralPath (Join-Path $sandbox 'global.json') -Value '{"sdk":{"version":"10.0.403"}}'
@@ -190,7 +191,22 @@ Export-ModuleMember -Function Export-PbiInstallerPrerequisites
             if ($script:PackageTest.CompileFailure) { Stop-Pbi 47 '模拟 makensis 编译失败' }
             $payloadArgument = @($Arguments | Where-Object { $_.StartsWith('/DPBI_PAYLOAD=', [StringComparison]::Ordinal) })
             if ($payloadArgument.Count -ne 1) { throw '必须传递唯一载荷目录' }
-            $appRoot = Join-Path $payloadArgument[0].Substring('/DPBI_PAYLOAD='.Length) 'app'
+            $installRoot = $payloadArgument[0].Substring('/DPBI_PAYLOAD='.Length)
+            $appRoot = Join-Path $installRoot 'app'
+            if (@(Get-ChildItem -LiteralPath $installRoot -Force | Where-Object Name -cne 'app').Count) { throw '临时维护文件不得进入安装载荷' }
+            foreach ($group in @('BOOTSTRAP', 'MAINTENANCE')) {
+                $prefix = "/DPBI_$group="
+                $folder = @($Arguments | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+                if ($folder.Count -ne 1) { throw "缺少独立的 NSIS 临时脚本目录: $group" }
+                $names = @(Get-ChildItem -LiteralPath $folder[0].Substring($prefix.Length) -Force -File | Select-Object -ExpandProperty Name)
+                $expected = if ($group -eq 'BOOTSTRAP') {
+                    @('Ensure-Prerequisites.ps1', 'Prerequisite-Worker.ps1', 'Prerequisites.psm1', 'prerequisites.json')
+                } else {
+                    @('Install-Application.ps1', 'Installation.psm1', 'InstallationPayload.psm1', 'InstallationShell.psm1',
+                        'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1')
+                }
+                if (Compare-Object $expected $names -CaseSensitive) { throw "NSIS 临时脚本内容不匹配: $group" }
+            }
             if (Test-Path -LiteralPath (Join-Path $appRoot 'licenses/inputs')) { throw '安装包载荷不应包含开发许可输入文件' }
             # 生产入口已经执行真实载荷及许可校验; 此处仅读取实际编译文件, 不重复扫描或模拟许可生成行为.
             if ($script:PackageTest.Scenario -like 'LicenseRefresh*' -or $script:PackageTest.Scenario -ceq 'DeferredPackage') {

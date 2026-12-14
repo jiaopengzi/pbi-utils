@@ -3,16 +3,17 @@
 ; Author      : jiaopengzi
 ; Blog        : https://jiaopengzi.com
 ; Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-; Description : 当前用户 NSIS 安装向导, 检查运行环境并调用文件事务维护脚本, 不依赖产品 .NET 启动.
+; Description : 当前用户 NSIS 安装向导, 仅轻量版检查运行环境, 两种模式均调用文件事务维护脚本.
 
 Unicode true
 !if "${NSIS_VERSION}" != "v${PBI_NSIS_VERSION}"
     !error "NSIS version differs from its bundled COPYING; review the license catalog before packaging."
 !endif
-!if "${PBI_PACKAGE_DEPLOYMENT}" != "self-contained"
-    !if "${PBI_PACKAGE_DEPLOYMENT}" != "framework-dependent"
-        !error "Installer deployment mode must match the verified payload."
-    !endif
+; 由已校验的应用清单决定是否编入运行环境页、后台任务和安装前复检.
+!if "${PBI_PACKAGE_DEPLOYMENT}" == "framework-dependent"
+    !define PBI_CHECK_PREREQUISITES
+!else if "${PBI_PACKAGE_DEPLOYMENT}" != "self-contained"
+    !error "Installer deployment mode must match the verified payload."
 !endif
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -47,8 +48,9 @@ Var DesktopShortcutCheckbox
 Var StartMenuShortcutCheckbox
 Var RemoveUserDataCheckbox
 Var RemoveUserData
-Var PrerequisiteStatus
 Var RegistrationNonInteractive
+!ifdef PBI_CHECK_PREREQUISITES
+Var PrerequisiteStatus
 Var PrerequisiteDotnetStatus
 Var PrerequisiteWebviewStatus
 Var PrerequisiteInstallButton
@@ -70,13 +72,16 @@ Var JobRoot
 !define PBI_STATUS_MISSING 9A5B00
 !define PBI_STATUS_FAILED B42318
 !define PBI_STATUS_NEUTRAL 515A6B
+!endif
 !define MUI_ICON "${PBI_ICON}"
 !define MUI_UNICON "${PBI_ICON}"
 ; 安装欢迎页、安装完成页和卸载完成页共用 550×1054 BMP, 由 MUI2 适配控件尺寸.
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\assets\logo_w550_h1054.bmp"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\assets\logo_w550_h1054.bmp"
 !define MUI_ABORTWARNING
+!ifdef PBI_CHECK_PREREQUISITES
 !define MUI_CUSTOMFUNCTION_ABORT OnAbortCheck
+!endif
 !define MUI_WELCOMEPAGE_TEXT "$(WelcomeDescription)"
 !insertmacro MUI_PAGE_WELCOME
 ; 同页显示项目 MIT 与随包第三方许可全文, 用户勾选后可继续.
@@ -86,9 +91,13 @@ Var JobRoot
 !define MUI_LICENSEPAGE_CHECKBOX
 !define MUI_LICENSEPAGE_CHECKBOX_TEXT "$(LicenseAccept)"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW LicensePageShow
+!ifdef PBI_CHECK_PREREQUISITES
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE LicensePageLeave
+!endif
 !insertmacro MUI_PAGE_LICENSE "${PBI_LICENSE_TEXT}"
+!ifdef PBI_CHECK_PREREQUISITES
 Page custom PrerequisitePageCreate PrerequisitePageLeave
+!endif
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom ShortcutOptionsCreate ShortcutOptionsLeave
 !insertmacro MUI_PAGE_INSTFILES
@@ -157,8 +166,7 @@ LangString UninstallPageFailed ${LANG_SIMPCHINESE} "无法显示卸载选项，�
 LangString UninstallPageFailed ${LANG_ENGLISH} "The uninstall options could not be displayed. Please run the uninstaller again."
 LangString PlatformRequired ${LANG_SIMPCHINESE} "此安装包需要 64 位 Windows 和系统 Windows PowerShell."
 LangString PlatformRequired ${LANG_ENGLISH} "This package requires 64-bit Windows and Windows PowerShell."
-LangString Preparing ${LANG_SIMPCHINESE} "正在检查 .NET 桌面运行时和 WebView2; 缺少时将从微软下载并安装, 可能需要管理员确认."
-LangString Preparing ${LANG_ENGLISH} "Checking .NET Desktop Runtime and WebView2. Missing prerequisites will be downloaded from Microsoft and may request administrator approval."
+!ifdef PBI_CHECK_PREREQUISITES
 LangString PrerequisiteTitle ${LANG_SIMPCHINESE} "运行环境"
 LangString PrerequisiteTitle ${LANG_ENGLISH} "Prerequisites"
 LangString PrerequisiteSubtitle ${LANG_SIMPCHINESE} "安装前请检查所需运行环境。"
@@ -205,14 +213,17 @@ LangString PrerequisiteDotnet ${LANG_SIMPCHINESE} ".NET Desktop Runtime 官方�
 LangString PrerequisiteDotnet ${LANG_ENGLISH} ".NET Desktop Runtime download"
 LangString PrerequisiteWebview ${LANG_SIMPCHINESE} "WebView2 官方下载"
 LangString PrerequisiteWebview ${LANG_ENGLISH} "WebView2 download"
+!endif
 LangString Installing ${LANG_SIMPCHINESE} "正在安装程序文件、快捷方式和 Power BI 外部工具；登记时可能请求管理员权限..."
 LangString Installing ${LANG_ENGLISH} "Installing files, shortcuts and the Power BI external tool. Administrator permission may be requested for registration..."
 LangString Failed ${LANG_SIMPCHINESE} "安装未完成. 请查看上方详情; 如提示程序占用, 请正常关闭本软件及其 MCP 连接后重试."
 LangString Failed ${LANG_ENGLISH} "Installation did not complete. Review the details above; if files are in use, close pbi-utils and its MCP connections normally, then retry."
 LangString UninstallFailed ${LANG_SIMPCHINESE} "卸载未完成，请查看上方详情。若仅用户数据清理受阻，可以取消勾选数据清理后重新卸载。"
 LangString UninstallFailed ${LANG_ENGLISH} "Uninstall did not complete. Review the details above. If data cleanup was blocked, you can run uninstall again and keep your user data."
+!ifdef PBI_CHECK_PREREQUISITES
 LangString RestartRequired ${LANG_SIMPCHINESE} "运行环境安装需要重启 Windows. 请重启后使用 pbi-utils."
 LangString RestartRequired ${LANG_ENGLISH} "A prerequisite requires a Windows restart. Restart before using pbi-utils."
+!endif
 
 ; 初始化系统自带的 64 位 PowerShell, 不要求终端安装开发工具.
 Function .onInit
@@ -243,26 +254,27 @@ Function .onInit
         MessageBox MB_ICONSTOP "$(PlatformRequired)" /SD IDOK
         SetErrorLevel 3
         Abort
-    ; 引导文件在固实归档中排在应用载荷前, 仅用于只读检查.
     InitPluginsDir
+!ifdef PBI_CHECK_PREREQUISITES
+    ; 引导文件在固实归档中排在应用载荷前, 供环境复检和用户主动安装缺失组件.
     SetOutPath "$PLUGINSDIR\bootstrap"
-    File /oname=Ensure-Prerequisites.ps1 "${PBI_PAYLOAD}\maintenance\Ensure-Prerequisites.ps1"
-    File /oname=Prerequisite-Worker.ps1 "${PBI_PAYLOAD}\maintenance\Prerequisite-Worker.ps1"
-    File /oname=Prerequisites.psm1 "${PBI_PAYLOAD}\maintenance\Prerequisites.psm1"
-    File /oname=prerequisites.json "${PBI_PAYLOAD}\maintenance\prerequisites.json"
+    File "${PBI_BOOTSTRAP}\*"
     StrCpy $WorkRunning 0
     StrCpy $PrerequisiteAutoAdvance 0
     StrCpy $JobCount 0
+!endif
     StrCpy $RequiresReboot 0
     StrCpy $CreateDesktopShortcut ${BST_CHECKED}
     StrCpy $CreateStartMenuShortcut ${BST_CHECKED}
 FunctionEnd
 
+!ifdef PBI_CHECK_PREREQUISITES
 ; 仅调用随包引导文件的只读检查, 返回码留在 $0 供实际安装阶段判定.
 Function CheckPrerequisites
     nsExec::ExecToLog '"$PowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\bootstrap\Ensure-Prerequisites.ps1" -ManifestPath "$PLUGINSDIR\bootstrap\prerequisites.json" -CheckOnly'
     Pop $0
 FunctionEnd
+!endif
 
 ; MUI 显示许可页时隐藏上下提示, 将其占用空间交给正文. 按当前字体和 DPI 的实际控件位置计算.
 ; 无参数和返回值. 若未能取得控件边界, 正文保持模板尺寸.
@@ -286,6 +298,7 @@ Function LicensePageShow
     System::Store "L"
 FunctionEnd
 
+!ifdef PBI_CHECK_PREREQUISITES
 ; 许可页向前离开时安排一次新的后台检查, 从目录页后退时不重复进入检查页.
 Function LicensePageLeave
     StrCpy $PrerequisiteAutoAdvance 1
@@ -567,6 +580,7 @@ Function PrerequisiteOnBack
         Abort
     ${EndIf}
 FunctionEnd
+!endif
 
 ; 显示两个默认选中的快捷方式选项, 从本轮状态恢复回退选择; 控件创建失败时终止安装并返回 4.
 Function ShortcutOptionsCreate
@@ -641,6 +655,7 @@ FunctionEnd
 !macroend
 
 Section "pbi-utils" Main
+!ifdef PBI_CHECK_PREREQUISITES
     ; 静默和交互路径均在释放应用载荷前独立复检, 不自动安装依赖.
     Call CheckPrerequisites
     ${If} $0 != 0
@@ -651,12 +666,16 @@ Section "pbi-utils" Main
         SetErrorLevel $0
         Abort
     ${EndIf}
+!endif
+    ; 维护入口独立于可安装载荷, 同一套脚本也由卸载器内嵌.
+    SetOutPath "$PLUGINSDIR\maintenance"
+    File "${PBI_MAINTENANCE}\*"
     SetOutPath "$PLUGINSDIR\payload"
     File /r "${PBI_PAYLOAD}\*"
     ; 卸载器先生成在 staging, 跟随程序文件一起由维护事务交付.
     WriteUninstaller "$PLUGINSDIR\payload\uninstall.exe"
     DetailPrint "$(Installing)"
-    !insertmacro RunMaintenance '-File "$PLUGINSDIR\payload\maintenance\Install-Application.ps1" -Operation Install -PayloadRoot "$PLUGINSDIR\payload" -InstallRoot "$INSTDIR" -CreateDesktopShortcut $CreateDesktopShortcut -CreateStartMenuShortcut $CreateStartMenuShortcut'
+    !insertmacro RunMaintenance '-File "$PLUGINSDIR\maintenance\Install-Application.ps1" -Operation Install -PayloadRoot "$PLUGINSDIR\payload" -InstallRoot "$INSTDIR" -CreateDesktopShortcut $CreateDesktopShortcut -CreateStartMenuShortcut $CreateStartMenuShortcut'
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "$(Failed)" /SD IDOK
         ${If} $0 == "error"
@@ -666,11 +685,13 @@ Section "pbi-utils" Main
         SetErrorLevel $0
         Abort
     ${EndIf}
+!ifdef PBI_CHECK_PREREQUISITES
     ${If} $RequiresReboot == 1
         SetRebootFlag true
         SetErrorLevel 3010
         MessageBox MB_ICONINFORMATION "$(RestartRequired)" /SD IDOK
     ${EndIf}
+!endif
 SectionEnd
 
 ; 用户在完成页显式选择后启动 GUI; 需要重启时不抢先启动.
@@ -746,9 +767,7 @@ Section "Uninstall"
     ; 维护代码和应用清单由卸载器自身释放, 不以提升后的权限导入安装目录中的脚本.
     InitPluginsDir
     SetOutPath "$PLUGINSDIR\maintenance"
-    File "${PBI_PAYLOAD}\maintenance\*.psm1"
-    File "${PBI_PAYLOAD}\maintenance\Install-Application.ps1"
-    File "${PBI_PAYLOAD}\maintenance\ExternalTool-Worker.ps1"
+    File "${PBI_MAINTENANCE}\*"
     File /oname=cleanup-manifest.json "${PBI_PAYLOAD}\app\manifest.json"
     SetOutPath "$SYSDIR"
     !insertmacro RunMaintenance '-File "$PLUGINSDIR\maintenance\Install-Application.ps1" -Operation Uninstall -InstallRoot "$INSTDIR" -RemoveUserData $RemoveUserData'

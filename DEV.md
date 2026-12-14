@@ -14,6 +14,8 @@
 
 在 Windows x64 上使用 Git 和 PowerShell 7，在仓库根目录运行下面的命令。开发机需要 [global.json](global.json) 绑定的精确 .NET SDK，以及 [web/package.json](web/package.json) 指定的 Node.js 和 pnpm。桌面预览需要 Microsoft Edge WebView2 Evergreen Runtime，真实模型验收还需要 Power BI Desktop。生成安装器时准备 NSIS，并确保 `makensis` 可用。
 
+Infrastructure 编译时通过 PowerShell 7 将桥接契约和离线文档原文无损压缩到当前 `obj` 中间目录，应用从程序集按需解压。桌面 win-x64 发布只保留应用根目录的 `WebView2Loader.dll`。安装向导在临时目录运行维护脚本，安装目录的 `maintenance` 只写入 `installation-state.json`。
+
 ```powershell
 pwsh -NoProfile -File ./run.ps1 -List
 pwsh -NoProfile -File ./run.ps1 -Choice setupAll -Scope All -NonInteractive
@@ -108,7 +110,7 @@ pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode without-do
 .\run.ps1 -Choice package -DotNetMode without-dotnet
 ```
 
-两种动作均把安装器及校验文件写入 `artifacts/release/win-x64/<模式>`。`without-dotnet` 需要目标机安装匹配的 x64 .NET Desktop Runtime，`with-dotnet` 随包提供 .NET，两种模式都需要 Evergreen WebView2。安装器的运行时下限从 [global.json](global.json) 读取。本地打包的交付物是安装器，实际安装及远端分发由独立入口执行。
+两种动作均把安装器及校验文件写入 `artifacts/release/win-x64/<模式>`。仅 `without-dotnet` 编入运行环境页和检测脚本，按 [global.json](global.json) 的下限检查 x64 .NET Desktop Runtime 和 Evergreen WebView2，并在安装前复检。`with-dotnet` 随包提供 .NET，许可页后直接进入目录页，交互和静默安装均跳过运行环境检测。两种模式的桌面界面都依赖系统 WebView2。本地打包的交付物是安装器，实际安装及远端分发由独立入口执行。
 
 远端发布前，在 [CHANGELOG.md](CHANGELOG.md) 顶部填写本次变更，运行 `git savetag --prepare` 生成 [version](version)，再审阅两份文件。提交发布准备后，`git savetag --dry-run` 可在干净工作区核对 HEAD 与发布标签。实际执行 `git savetag` 会创建注释标签并推送，随后由 [发布工作流](.github/workflows/build.yaml)构建并向 GitHub、Gitee 分发。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
 

@@ -56,7 +56,7 @@ function ConvertTo-PbiInstallReleaseVersion($ReleaseTag) {
     return $version
 }
 
-<# .SYNOPSIS 读取并验证两种 .NET 部署模式的 Release All 载荷、许可声明及维护文件, 参数为解包根目录, 返回数字版本、发布标签和精确相对文件映射; 清单、许可或文件无效抛错. #>
+<# .SYNOPSIS 读取并验证两种 .NET 部署模式的 Release All 应用载荷、许可声明及卸载器, 参数为解包根目录, 返回数字版本、发布标签和精确相对文件映射; 清单、许可或文件无效抛错. #>
 function Read-PbiInstallPayload([string]$PayloadRoot) {
     $root = Resolve-PbiInstallPath $PayloadRoot
     $actualFiles = @(Get-PbiInstallFiles $root)
@@ -89,8 +89,7 @@ function Read-PbiInstallPayload([string]$PayloadRoot) {
         if ($relative.StartsWith('app/', [StringComparison]::Ordinal)) {
             $appRelative = $relative.Substring(4)
             if ($appRelative -cne 'manifest.json' -and !$expected.ContainsKey($appRelative)) { throw '安装载荷文件集合与清单不一致' }
-        } elseif (!$relative.StartsWith('maintenance/', [StringComparison]::Ordinal) -and $relative -cne 'uninstall.exe') { throw '安装载荷包含范围外文件' }
-        if ($relative -ieq 'maintenance/installation-state.json') { throw '安装载荷不得携带既有安装身份' }
+        } elseif ($relative -cne 'uninstall.exe') { throw '安装载荷包含范围外文件' }
         $files[$relative] = if ($relative -ceq 'app/manifest.json') { $manifestHash } else { Get-PbiInstallHash $file.FullName }
     }
     foreach ($entry in @('pbi-utils', 'PbiUtils.Host', 'PbiUtils.Desktop')) {
@@ -98,7 +97,7 @@ function Read-PbiInstallPayload([string]$PayloadRoot) {
             if (!$files.ContainsKey("app/$entry.$suffix")) { throw '安装载荷产品入口缺失' }
         }
     }
-    foreach ($required in @('app/web/index.html', 'app/web/branding/logo.svg', 'app/LICENSE', 'app/THIRD-PARTY-NOTICES.txt', 'app/licenses/manifest.json', 'maintenance/Install-Application.ps1', 'maintenance/Installation.psm1', 'maintenance/InstallationPayload.psm1', 'maintenance/InstallationShell.psm1', 'maintenance/ExternalToolRegistration.psm1', 'maintenance/ExternalToolDescriptor.psm1', 'maintenance/ExternalToolFiles.psm1', 'maintenance/ExternalTool-Worker.ps1', 'uninstall.exe')) {
+    foreach ($required in @('app/web/index.html', 'app/web/branding/logo.svg', 'app/LICENSE', 'app/THIRD-PARTY-NOTICES.txt', 'app/licenses/manifest.json', 'uninstall.exe')) {
         if (!$files.ContainsKey($required)) { throw "安装载荷必需文件缺失: $required" }
     }
     return @{ Root = $root; Version = $version.ToString(); ReleaseTag = $releaseTag; Files = $files }
@@ -121,6 +120,7 @@ function Read-PbiInstallationState([string]$InstallRoot, [string]$UserId, [strin
         ![string]::Equals($state.installRoot, $InstallRoot, [StringComparison]::OrdinalIgnoreCase) -or $null -eq $version) { throw '当前目录的产品安装身份无效' }
     $files = @{}; $declared = @{}
     $repair = $RepairVersion -and [Version]$RepairVersion -eq $version
+    # 旧清单中的维护脚本仍按自有文件核验和清理, 新载荷仅登记 app 和卸载器.
     foreach ($item in $state.files) {
         $path = Join-PbiOwnedInstallPath $InstallRoot $item.file
         if ((!$item.file.StartsWith('app/', [StringComparison]::Ordinal) -and !$item.file.StartsWith('maintenance/', [StringComparison]::Ordinal) -and $item.file -cne 'uninstall.exe') -or
@@ -131,7 +131,7 @@ function Read-PbiInstallationState([string]$InstallRoot, [string]$UserId, [strin
         if (!$repair -and $actualHash -cne $item.sha256.ToUpperInvariant()) { throw "已安装文件已改变或缺失, 请使用同版本安装包修复: $($item.file)" }
         if ($actualHash) { $files[$item.file] = $actualHash }
     }
-    foreach ($required in @('app/pbi-utils.exe', 'app/PbiUtils.Host.exe', 'app/PbiUtils.Desktop.exe', 'app/manifest.json', 'maintenance/Install-Application.ps1', 'maintenance/Installation.psm1', 'uninstall.exe')) {
+    foreach ($required in @('app/pbi-utils.exe', 'app/PbiUtils.Host.exe', 'app/PbiUtils.Desktop.exe', 'app/manifest.json', 'uninstall.exe')) {
         if (!$declared.ContainsKey($required)) { throw '安装身份必需文件缺失' }
     }
     $files['maintenance/installation-state.json'] = Get-PbiInstallHash $statePath

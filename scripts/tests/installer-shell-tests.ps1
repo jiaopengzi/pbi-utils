@@ -77,7 +77,6 @@ function New-Payload([string]$Directory) {
     $app = Join-Path $payload 'app'
     $null = [IO.Directory]::CreateDirectory((Join-Path $app 'web/branding'))
     [IO.File]::WriteAllText((Join-Path $app 'web/branding/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
-    $null = [IO.Directory]::CreateDirectory((Join-Path $payload 'maintenance'))
     foreach ($entry in @('pbi-utils', 'PbiUtils.Host', 'PbiUtils.Desktop')) {
         foreach ($suffix in @('exe', 'dll', 'deps.json', 'runtimeconfig.json')) { [IO.File]::WriteAllText((Join-Path $app "$entry.$suffix"), 'isolated payload') }
     }
@@ -86,7 +85,6 @@ function New-Payload([string]$Directory) {
     foreach ($license in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses/manifest.json')) {
         [IO.File]::WriteAllText((Join-Path $app $license), "isolated license $license")
     }
-    foreach ($name in @('Install-Application.ps1', 'Installation.psm1', 'InstallationPayload.psm1', 'InstallationShell.psm1', 'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1')) { [IO.File]::WriteAllText((Join-Path $payload "maintenance/$name"), 'isolated maintenance') }
     [IO.File]::WriteAllText((Join-Path $payload 'uninstall.exe'), 'isolated uninstaller')
     $files = @(Get-ChildItem -LiteralPath $app -Recurse -File | ForEach-Object {
         @{ file = $_.FullName.Substring($app.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }

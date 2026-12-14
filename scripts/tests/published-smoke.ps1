@@ -29,13 +29,17 @@ Import-Module (Join-Path $root 'scripts/PublishArtifacts.psm1') -Force
 . (Join-Path $PSScriptRoot 'PublishedRuntimeSmoke.ps1')
 
 <#
-.SYNOPSIS 校验 Release 的语言资源、开发文件与离线许可.
+.SYNOPSIS 校验 Release 的 WebView2 加载器、语言资源、开发文件与离线许可.
 .PARAMETER PublishRoot 已通过完整文件集合及哈希核验的发布目录.
 .PARAMETER Manifest 已核验的发布清单.
 .OUTPUTS 无; 资源缺失、残留冗余文件或许可错误时抛错.
 #>
 function Assert-PbiReleaseSmokePayload([string]$PublishRoot, $Manifest) {
     $files = $Manifest.files.file
+    if ($Manifest.scope -ceq 'All') {
+        $loaders = @($files | Where-Object { [IO.Path]::GetFileName($_) -ieq 'WebView2Loader.dll' })
+        if ($loaders.Count -ne 1 -or $loaders[0] -cne 'WebView2Loader.dll') { throw '桌面发布必须只保留根目录的 x64 WebView2 加载器' }
+    }
     $supportedCulture = '(?:en|en-US|zh-Hans|zh-Hant)'
     foreach ($file in $files) {
         if ($file -match '\.pdb$|^Microsoft\.Web\.WebView2\.[^/]+\.xml$') { throw "Release 载荷残留开发文件: $file" }

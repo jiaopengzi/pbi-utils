@@ -109,8 +109,9 @@ if ($null -eq $pending) {
         catch { Stop-Pbi 3 '另一任务正在生成此模式安装包, 请稍后重试' }
         $payload = Join-Path $stage 'payload'
         $app = Join-Path $payload 'app'
-        $maintenance = Join-Path $payload 'maintenance'
-        $null = New-Item -ItemType Directory -Path $app, $maintenance -Force
+        $maintenance = Join-Path $stage 'maintenance'
+        $bootstrap = Join-Path $stage 'bootstrap'
+        $null = New-Item -ItemType Directory -Path $app, $maintenance, $bootstrap -Force
         foreach ($file in Get-PbiPublishFiles $source) {
             $target = Join-Path $app ([IO.Path]::GetRelativePath($source, $file.FullName))
             $null = New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($target)) -Force
@@ -182,17 +183,20 @@ if ($null -eq $pending) {
             $null = Assert-PbiPublishedArtifacts $app
             $null = Assert-PbiLicenseBundle -PublishRoot $app
         }
-        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'installer') -File) {
-            if ($file.Extension -notin @('.ps1', '.psm1')) { continue }
-            Assert-PbiPublishPath $file.FullName
-            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $maintenance $file.Name)
-        }
-        foreach ($required in @('Install-Application.ps1', 'Installation.psm1', 'InstallationPayload.psm1', 'InstallationShell.psm1', 'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1', 'Ensure-Prerequisites.ps1', 'Prerequisites.psm1', 'Prerequisite-Worker.ps1')) {
-            if (!(Test-Path -LiteralPath (Join-Path $maintenance $required) -PathType Leaf)) { Stop-Pbi 3 "安装维护文件缺失: $required" }
+        # 只打包两个入口真实使用的脚本. 两组均由 NSIS 临时释放, 不进入应用安装清单.
+        $maintenanceFiles = @('Install-Application.ps1', 'Installation.psm1', 'InstallationPayload.psm1', 'InstallationShell.psm1',
+            'ExternalToolRegistration.psm1', 'ExternalToolDescriptor.psm1', 'ExternalToolFiles.psm1', 'ExternalTool-Worker.ps1')
+        $bootstrapFiles = @('Ensure-Prerequisites.ps1', 'Prerequisites.psm1', 'Prerequisite-Worker.ps1')
+        foreach ($scriptName in $maintenanceFiles + $bootstrapFiles) {
+            $sourceFile = Join-Path $PSScriptRoot "installer/$scriptName"
+            Assert-PbiPublishPath $sourceFile
+            if (!(Test-Path -LiteralPath $sourceFile -PathType Leaf)) { Stop-Pbi 3 "安装维护文件缺失: $scriptName" }
+            $folder = if ($scriptName -in $bootstrapFiles) { $bootstrap } else { $maintenance }
+            Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $folder $scriptName)
         }
         # 许可刷新之后的维护脚本准备也计入载荷阶段.
         $packagePhaseEnds.Add('payload-license', $packageStopwatch.Elapsed)
-        $prerequisitesPath = Join-Path $maintenance 'prerequisites.json'
+        $prerequisitesPath = Join-Path $bootstrap 'prerequisites.json'
         $prerequisiteArguments = @{ RepositoryRoot = $repository; PublishRoot = $app; OutputPath = $prerequisitesPath }
         # release 在门禁开始时已后台预取官方元数据; 预取失败时按原流程在线读取并报告真实网络错误.
         if ($packageContext.ContainsKey('MetadataPrefetch')) {
@@ -209,7 +213,7 @@ if ($null -eq $pending) {
         $nsisLicenses = @($licenseManifest.components | Where-Object { $_.ecosystem -ceq 'resource' -and $_.name -ceq 'NSIS-COPYING' })
         if ($nsisLicenses.Count -ne 1 -or $nsisLicenses[0].version -notmatch '^\d+\.\d+(?:\.\d+)?$') { throw '安装器缺少精确版本的 NSIS 分发许可' }
         # 编译器版本与 COPYING 对应, 安装许可的接受范围来自已验证的实际载荷模式.
-        $arguments = @('/V3', '/WX', '/INPUTCHARSET', 'UTF8', "/DPBI_NSIS_VERSION=$($nsisLicenses[0].version)", "/DPBI_PACKAGE_DEPLOYMENT=$($snapshotManifest.deploymentMode)", "/DPBI_PAYLOAD=$payload", "/DPBI_LICENSE_TEXT=$installerLicense", "/DPBI_OUTFILE=$installer", "/DPBI_RELEASE_TAG=$releaseTag", "/DPBI_FILE_VERSION=$fileVersion", "/DPBI_ICON=$(Join-Path $repository 'web/public/branding/logo.ico')", (Join-Path $PSScriptRoot 'installer/installer.nsi'))
+        $arguments = @('/V3', '/WX', '/INPUTCHARSET', 'UTF8', "/DPBI_NSIS_VERSION=$($nsisLicenses[0].version)", "/DPBI_PACKAGE_DEPLOYMENT=$($snapshotManifest.deploymentMode)", "/DPBI_PAYLOAD=$payload", "/DPBI_MAINTENANCE=$maintenance", "/DPBI_BOOTSTRAP=$bootstrap", "/DPBI_LICENSE_TEXT=$installerLicense", "/DPBI_OUTFILE=$installer", "/DPBI_RELEASE_TAG=$releaseTag", "/DPBI_FILE_VERSION=$fileVersion", "/DPBI_ICON=$(Join-Path $repository 'web/public/branding/logo.ico')", (Join-Path $PSScriptRoot 'installer/installer.nsi'))
         $packagePhaseEnds.Add('nsis-inputs', $packageStopwatch.Elapsed)
         Invoke-PbiNative makensis $arguments
         $packagePhaseEnds.Add('nsis-compile', $packageStopwatch.Elapsed)

@@ -8,10 +8,22 @@
 
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
-  <ItemGroup><EmbeddedResource Include="../../contracts/bridge.schema.json" LogicalName="PbiUtils.Mcp.DesktopBridgeSchema" /></ItemGroup>
+  <!-- 按实际编译目录隔离测试、发布及 RID, 只有生成后的资源进入程序集. -->
+  <Target Name="CompressEmbeddedJson"
+          Inputs="../../contracts/bridge.schema.json;Documentation/catalog.json;../../scripts/CompressEmbeddedJson.ps1"
+          Outputs="$(IntermediateOutputPath)resources/bridge.schema.json.br;$(IntermediateOutputPath)resources/catalog.json.br">
+    <Exec Command="pwsh -NoProfile -NonInteractive -File &quot;../../scripts/CompressEmbeddedJson.ps1&quot; -OutputDirectory &quot;$(IntermediateOutputPath)resources&quot;" />
+  </Target>
+  <Target Name="IncludeCompressedJson" BeforeTargets="AssignTargetPaths" DependsOnTargets="CompressEmbeddedJson">
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)resources/bridge.schema.json.br" LogicalName="PbiUtils.Mcp.DesktopBridgeSchema.br" />
+      <EmbeddedResource Include="$(IntermediateOutputPath)resources/catalog.json.br" LogicalName="PbiUtils.Documentation/catalog.json.br" />
+      <FileWrites Include="$(IntermediateOutputPath)resources/*.br" />
+    </ItemGroup>
+  </Target>
   <ItemGroup><InternalsVisibleTo Include="PbiUtils.UnitTests" /><InternalsVisibleTo Include="PbiUtils.Cli.Tests" /><InternalsVisibleTo Include="PbiUtils.Desktop.Tests" /></ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Documentation/catalog.json;Documentation/reader.css;Documentation/filter.js" LogicalName="PbiUtils.Documentation/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Documentation/reader.css;Documentation/filter.js" LogicalName="PbiUtils.Documentation/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup><PackageReference Include="ModelContextProtocol.Core" /></ItemGroup>
   <ItemGroup>

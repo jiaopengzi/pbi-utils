@@ -17,7 +17,7 @@
 ## 二、下载与安装
 
 1. 在发布页选择 Windows x64 安装包。名为 `pbi-utils-<发布标签>-win-x64-without-dotnet.zip` 的附件是轻量安装包。解压后运行其中的 `-setup.exe`。
-2. 阅读并接受许可。向导会检查匹配版本的 x64 .NET Desktop Runtime 和 Microsoft Edge WebView2 Evergreen Runtime。若向导提示缺少组件，按提示安装后继续。安装运行环境或登记 Power BI 外部工具时，Windows 可能请求管理员授权。
+2. 阅读并接受许可。`without-dotnet` 会检查 x64 .NET Desktop Runtime 和 Microsoft Edge WebView2 Evergreen Runtime，缺少组件时可按提示安装。`with-dotnet` 自带 .NET，直接进入安装目录选择页，跳过运行环境检测。使用桌面界面仍需系统已安装 WebView2。安装运行环境或登记 Power BI 外部工具时，Windows 可能请求管理员授权。
 3. 安装完成后从开始菜单或已创建的桌面快捷方式打开 pbi-utils。要从 Power BI Desktop 的“外部工具”启动，请在安装后重新打开 Power BI Desktop。
 
 练习打开报表前，请先安装 Power BI Desktop。仅使用“格式”和离线“文档”时，直接启动 pbi-utils 即可。
