@@ -7,13 +7,16 @@
 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, useId, watch } from "vue"
-/** 标题与宽度由调用方声明. fullscreen 切换同一弹窗布局, beforeClose 可先退出子视图, 调用 done 才关闭.
+import UiIcon from "./UiIcon.vue"
+/** promptIcon 仅供文字提示使用, 保持编辑器、表单和全屏预览的原有布局.
+ * 标题与宽度由调用方声明. fullscreen 切换同一弹窗布局, beforeClose 可先退出子视图, 调用 done 才关闭.
  * scrollResetKey 为可选精确内容身份, 仅启用方在打开或身份变化时回到正文起点.
  * header-actions 插槽在保留标题语义和原生关闭按钮的前提下, 为当前弹窗提供右侧操作.
  */
 const props = defineProps<{
     modelValue: boolean
     title: string
+    promptIcon?: string
     busy?: boolean
     width?: string
     fullscreen?: boolean
@@ -63,6 +66,7 @@ onBeforeUnmount(() => {
         :header-class="$slots['header-actions'] ? 'ui-dialog-action-header' : undefined"
         :body-class="scrollResetKey === undefined ? undefined : scrollBodyClass"
         class="feature-dialog"
+        :class="{ 'prompt-dialog': promptIcon }"
         append-to-body
         align-center
         :show-close="!busy"
@@ -72,7 +76,8 @@ onBeforeUnmount(() => {
         @opened="opened"
         @closed="emit('closed')"
     >
-        <template v-if="$slots['header-actions']" #header="{ titleId, titleClass }">
+        <template v-if="promptIcon || $slots['header-actions']" #header="{ titleId, titleClass }">
+            <span v-if="promptIcon" class="prompt-symbol" aria-hidden="true"><UiIcon :name="promptIcon" monochrome /></span>
             <span :id="titleId" :class="titleClass" role="heading" aria-level="2">{{ title }}</span>
             <slot name="header-actions" />
         </template>
@@ -82,6 +87,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss">
+@use "./prompt-dialog";
+
 // 带标题操作时让关闭按钮参与同一行布局, 四周沿用弹窗内边距.
 .feature-dialog .ui-dialog-action-header {
     display: flex;

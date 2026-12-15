@@ -183,7 +183,7 @@ export class MockTransport implements Transport {
             }
         } catch (cause) {
             if (this.showDialogs && cause instanceof MockAuxiliaryCollision && !this.dialog) {
-                this.prompt(scaffoldRequest, "confirm", "configuration.auxiliaryReplace", {}, ["confirm"], { names: cause.names.join(", ") })
+                this.prompt(scaffoldRequest, "confirm", "configuration.auxiliaryReplace", { names: cause.names }, ["confirm"], {})
                 return
             }
             this.send({

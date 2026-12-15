@@ -28,9 +28,9 @@ useMessageNotices("model-udf-lint", () => [
     </div>
     <p>{{ t("model.udfLintNotice") }}</p>
 
-    <UiDialog v-model="dialog" :title="t('model.udfLintTitle')" :busy="busy">
+    <UiDialog prompt-icon="square-function" v-model="dialog" :title="t('model.udfLintTitle')" :busy="busy">
         <p>{{ t("model.udfLintSummary", { count: result?.unused.length ?? 0, total: result?.totalCount ?? 0 }) }}</p>
-        <ul>
+        <ul v-if="result?.unused.length" class="prompt-items prompt-items--long">
             <li v-for="name in result?.unused ?? []" :key="name">{{ name }}</li>
         </ul>
 

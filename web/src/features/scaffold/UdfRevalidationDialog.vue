@@ -16,11 +16,17 @@ const { reviewing, entries, canConfirm, confirm } = props.actions
 const { t } = useI18n()
 </script>
 <template>
-    <UiDialog v-model="reviewing" :title="t('scaffold.revalidate')">
+    <UiDialog prompt-icon="refresh-cw" v-model="reviewing" :title="t('scaffold.revalidate')">
         <p>{{ t("scaffold.revalidateHint") }}</p>
         <section v-for="(entry, index) in entries" :key="`${entry.next.source}/${entry.next.packageId}`" class="udf-revalidation-entry">
-            <h3>{{ entry.next.packageId }}: {{ entry.previousVersion ?? t("scaffold.pendingVerification") }} → {{ entry.package.version }}</h3>
-            <p>{{ t("scaffold.contentBaseline") }}: {{ entry.previous.baseline ?? entry.previousPackage?.hash ?? "-" }} → {{ entry.package.hash }}</p>
+            <h3>{{ entry.next.packageId }} · {{ entry.previousVersion ?? t("scaffold.pendingVerification") }} → {{ entry.package.version }}</h3>
+            <p>{{ t("scaffold.contentBaseline") }}</p>
+            <dl class="prompt-comparison">
+                <dt>{{ t("hostDialog.before") }}</dt>
+                <dd>{{ entry.previous.baseline ?? entry.previousPackage?.hash ?? "-" }}</dd>
+                <dt>{{ t("hostDialog.after") }}</dt>
+                <dd>{{ entry.package.hash }}</dd>
+            </dl>
             <h4>{{ t("scaffold.functions") }}</h4>
             <UdfFunctionList
                 :functions="entry.next.functions"

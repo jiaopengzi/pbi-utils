@@ -37,6 +37,7 @@ const groups = computed(() => {
 
 <template>
     <UiDialog
+        prompt-icon="info"
         :model-value="!!details"
         :title="t('model.measureDeleteDependenciesTitle')"
         width="min(760px, calc(100vw - 32px))"
@@ -63,9 +64,6 @@ const groups = computed(() => {
 </template>
 
 <style scoped lang="scss">
-.dependency-summary {
-    margin: 0 0 16px;
-}
 .dependency-groups {
     display: grid;
     gap: 12px;
@@ -88,7 +86,6 @@ const groups = computed(() => {
     }
 }
 .dependency-note {
-    margin: 12px 0 0;
     color: var(--el-text-color-secondary);
 }
 </style>

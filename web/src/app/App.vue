@@ -115,15 +115,16 @@ useMessageNotices("application-workspace", () => [
         <HostDialog :bridge="bridge" @active="hostDialogActive = $event" />
         <UiDialog
             v-if="loss"
+            prompt-icon="unplug"
             :model-value="true"
             :title="t('app.connectionLost', { name: loss.name })"
             :busy="!!loss.draft"
             @update:model-value="loss = undefined"
         >
-            <p v-if="loss.pending">{{ t("app.lostPending") }}</p>
+            <p v-if="loss.pending" class="prompt-caution">{{ t("app.lostPending") }}</p>
             <p v-if="loss.checkFile">{{ t("app.lostReport") }}</p>
             <template v-if="loss.draft">
-                <p>{{ t("app.lostDraftHint") }}</p>
+                <p class="prompt-draft">{{ t("app.lostDraftHint") }}</p>
                 <el-input type="textarea" readonly :rows="8" :aria-label="t('app.unsaved')" :model-value="loss.draft" />
             </template>
             <template #footer>

@@ -161,7 +161,7 @@ internal sealed partial class BusinessContext
     private async Task<bool> ConfirmAuxiliaryReplacementAsync(string[] names, CancellationToken token)
     {
         var answer = await dialogs!.ShowAsync(new("confirm", "configuration.auxiliaryReplaceTitle", "configuration.auxiliaryReplaceMessage",
-            new { names = string.Join(", ", names) }), token);
+            Data: new { names }), token);
         token.ThrowIfCancellationRequested();
         return answer.Action == "confirm";
     }

@@ -101,8 +101,15 @@ const daxLibMirrorUrl = "https://gitee.com/jiaopengzi/daxlib-mirror"
             ></template
         >
     </UiDialog>
-    <UiDialog :model-value="!!sourceDeleteTarget" :title="t('scaffold.sourceDeleteTitle')" :busy="busy" @update:model-value="sourceDeleteTarget = undefined">
-        <p>{{ t("scaffold.sourceDeleteConfirm", { name: sourceDeleteTarget?.name ?? "" }) }}</p>
+    <UiDialog
+        prompt-icon="trash-2"
+        :model-value="!!sourceDeleteTarget"
+        :title="t('scaffold.sourceDeleteTitle')"
+        :busy="busy"
+        @update:model-value="sourceDeleteTarget = undefined"
+    >
+        <p class="prompt-target">{{ sourceDeleteTarget?.name }}</p>
+        <p>{{ t("scaffold.sourceDeleteConfirm") }}</p>
         <template #footer
             ><el-button :class="{ 'operation-lock': busy }" :disabled="busy" @click="sourceDeleteTarget = undefined">{{ t("scaffold.cancel") }}</el-button
             ><el-button type="danger" :class="{ 'operation-lock': busy }" :disabled="busy" @click="removeSource">{{

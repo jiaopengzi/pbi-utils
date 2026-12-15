@@ -235,6 +235,7 @@ useMessageNotices("measures-panel", () => [
             </div>
         </div>
         <UiDialog
+            prompt-icon="pencil"
             :model-value="confirming"
             :title="t('model.unsavedTitle')"
             :busy="busy || savingDraft"
@@ -249,12 +250,18 @@ useMessageNotices("measures-panel", () => [
                 }}</el-button>
             </template>
         </UiDialog>
-        <UiDialog :model-value="!!pendingDeletion" :title="t('model.measureDeleteTitle')" @update:model-value="!$event && resolveDeletion(false)">
+        <UiDialog
+            prompt-icon="trash-2"
+            :model-value="!!pendingDeletion"
+            :title="t('model.measureDeleteTitle')"
+            @update:model-value="!$event && resolveDeletion(false)"
+        >
             <template v-if="pendingDeletion">
                 <p>{{ t("model.measureDeletePrompt", { count: pendingDeletion.length }) }}</p>
-                <ul>
+                <ul class="prompt-items prompt-items--long">
                     <li v-for="item in pendingDeletion" :key="keyOf(item)">{{ item.table }} · {{ item.name }}</li>
                 </ul>
+                <p class="prompt-caution"><UiIcon name="info" monochrome /><span>{{ t("model.measureReportCheck") }}</span></p>
             </template>
             <template #footer>
                 <el-button @click="resolveDeletion(false)">{{ t("model.cancel") }}</el-button>

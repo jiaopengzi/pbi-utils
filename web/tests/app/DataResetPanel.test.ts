@@ -80,7 +80,9 @@ it("模拟两次确认后只报告演示结果, 不改变现有配置或重载�
         document.querySelector<HTMLButtonElement>(".el-dialog__footer .el-button--primary")!.click()
         await flushPromises()
         expect(document.body.textContent).toContain("最终确认重置")
-        document.querySelector<HTMLButtonElement>(".el-dialog__footer .el-button--primary")!.click()
+        const reset = document.querySelector<HTMLButtonElement>(".el-dialog__footer .el-button--danger")!
+        expect(reset.textContent).toContain("永久删除并重启")
+        reset.click()
         await flushPromises()
         expect(document.body.textContent).toContain("未删除任何本地数据")
         expect(await bridge.request("ui.settings", {}).promise).toEqual(before)

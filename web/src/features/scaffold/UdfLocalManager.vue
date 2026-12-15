@@ -507,8 +507,15 @@ function keepDraft(event: KeyboardEvent): void {
             }}</el-button></template
         ></UiDialog
     >
-    <UiDialog :model-value="!!deleteTarget" :title="t('scaffold.deleteTitle')" :busy="busy" @update:model-value="deleteTarget = undefined"
-        ><p>{{ t("scaffold.deleteConfirm", { name: deleteTarget?.definition.name ?? "", version: deleteTarget?.definition.version ?? "" }) }}</p>
+    <UiDialog
+        prompt-icon="trash-2"
+        :model-value="!!deleteTarget"
+        :title="t('scaffold.deleteTitle')"
+        :busy="busy"
+        @update:model-value="deleteTarget = undefined"
+    >
+        <p v-if="deleteTarget" class="prompt-target">{{ deleteTarget.definition.name }} · {{ deleteTarget.definition.version }}</p>
+        <p>{{ t("scaffold.deleteConfirm") }}</p>
         <template #footer
             ><el-button :class="{ 'operation-lock': busy }" :disabled="busy" @click="deleteTarget = undefined">{{ t("scaffold.cancel") }}</el-button
             ><el-button type="danger" :class="{ 'operation-lock': busy }" :disabled="busy" @click="remove">{{

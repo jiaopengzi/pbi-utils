@@ -90,13 +90,47 @@ it.each(["cancel", "confirm"])("报表引用保存确认展示完整工程路径
     setLocale("en-us")
     await flushPromises()
     expect(wrapper.text()).toContain(path)
-    expect(wrapper.text()).toContain("Report definition files affected by this rename or move (7)")
+    expect(wrapper.text()).toContain("This change affects 7 report definition files.")
     expect(wrapper.text()).toContain("save the entire PBIP project")
     expect(wrapper.text()).toContain("reload the report")
     expect(post).not.toHaveBeenCalled()
     await wrapper.findAll("footer button")[action === "cancel" ? 0 : 1]!.trigger("click")
     expect(post).toHaveBeenCalledOnce()
     expect(post.mock.calls[0]![0].params).toEqual({ dialogId: "dialog-one", action, values: {} })
+})
+
+it("辅助表按宿主数组逐项展示, 逗号和标签都是名称的一部分, 切换语言不影响授权", async () => {
+    const { wrapper, post, open } = harness()
+    const names = ["Hour24", "工具提示.开始日期", "Year, Month", "<b>销售金额</b>"]
+    await open({ titleKey: "configuration.auxiliaryReplaceTitle", messageKey: "configuration.auxiliaryReplaceMessage", data: { names } })
+    expect(wrapper.findAll("li").map((row) => row.text())).toEqual(names)
+    expect(wrapper.find("b").exists()).toBe(false)
+    expect(wrapper.text()).toContain("4 个对象")
+    expect(wrapper.text()).toContain("模板以外的列和计算项")
+    expect(wrapper.get(".prompt-caution").text()).toContain("替换整张表")
+    expect(wrapper.get("footer .el-button--primary").text()).toBe("确认覆盖")
+    setLocale("en-us")
+    await flushPromises()
+    expect(wrapper.findAll("li").map((row) => row.text())).toEqual(names)
+    expect(wrapper.get(".prompt-caution").text()).toContain("custom members")
+    expect(post).not.toHaveBeenCalled()
+    await wrapper.get("footer .el-button--primary").trigger("click")
+    expect(post.mock.calls[0]![0].params).toEqual({ dialogId: "dialog-one", action: "confirm", values: {} })
+})
+
+it("日期表确认单独列出关系数量和实际表名, 替换弹窗不会沿用旧警告", async () => {
+    const { wrapper, open } = harness()
+    await open({
+        titleKey: "configuration.calendarReplaceTitle",
+        messageKey: "configuration.calendarRelationsConfirm",
+        messageArgs: { table: "日期 {removeCount}", removeCount: 0, replaceCount: 3 },
+    })
+    expect(wrapper.get("dd").text()).toBe("日期 {removeCount}")
+    expect(wrapper.text()).toContain("解除 0 条关系，替换 3 条关系")
+    await open({ id: "two", titleKey: "hostDialog.noticeTitle", messageKey: "hostDialog.resetDataCompleted", kind: "notice" })
+    expect(wrapper.find("dd").exists()).toBe(false)
+    expect(wrapper.find(".prompt-caution").exists()).toBe(false)
+    expect(wrapper.findAll("footer button")).toHaveLength(1)
 })
 
 it("新弹窗不会被旧回复或迟到关闭清除, 重新订阅可收到当前弹窗", async () => {

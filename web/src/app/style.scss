@@ -82,6 +82,37 @@ a:focus-visible,
     display: none;
 }
 .el-overlay-message-box .el-message-box {
+    width: min(480px, calc(100vw - 32px));
+    max-width: none;
+    padding: 0;
+    border-radius: 10px;
+    .el-message-box__header {
+        padding: 20px 54px 0 24px;
+    }
+    .el-message-box__title {
+        font-weight: 600;
+        color: var(--brand-primary);
+    }
+    .el-message-box__headerbtn {
+        top: 14px;
+        right: 12px;
+    }
+    .el-message-box__content {
+        padding: 16px 24px 20px;
+        color: var(--text);
+    }
+    .el-message-box__message {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        line-height: 1.7;
+    }
+    .el-message-box__btns {
+        border-top: 1px solid var(--el-border-color-lighter);
+        padding: 15px 24px;
+        .el-button {
+            min-width: 80px;
+        }
+    }
     display: flex;
     flex-direction: column;
     max-height: calc(100dvh - 32px);

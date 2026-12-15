@@ -106,7 +106,15 @@ it("模拟宿主按原请求展示同名项, 取消保留基线, 确认后仅完
         let id = ""
         bridge.onDialog((dialog) => {
             expect(dialog.titleKey).toBe("configuration.auxiliaryReplaceTitle")
-            expect(dialog.messageArgs?.names).toBe("Unit, DWMQHY, TypeDetails, 工具提示.指标, 工具提示.开始日期, 工具提示.结束日期, 工具提示.指标说明")
+            expect(dialog.data?.names).toEqual([
+                "Unit",
+                "DWMQHY",
+                "TypeDetails",
+                "工具提示.指标",
+                "工具提示.开始日期",
+                "工具提示.结束日期",
+                "工具提示.指标说明",
+            ])
             id = dialog.id
         })
         const cancelled = bridge.request("configuration.apply", params)

@@ -132,11 +132,15 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
     <UiPanel class="model-tables-panel">
         <UiDialog
             v-if="deletion.showDependencies.value"
+            prompt-icon="info"
             :model-value="true"
             :title="deletion.dependencyTitle.value"
             @update:model-value="deletion.closeDependencies"
         >
-            <p v-if="deletion.dependencyMessage.value" class="table-dependencies">{{ deletion.dependencyMessage.value }}</p>
+            <p>{{ deletion.dependencyMessage.value }}</p>
+            <ul v-if="deletion.dependencyPaths.value.length" class="table-dependencies">
+                <li v-for="(path, index) in deletion.dependencyPaths.value" :key="index">{{ path }}</li>
+            </ul>
             <template #footer><el-button @click="deletion.closeDependencies">{{ t("app.closeLoss") }}</el-button></template>
         </UiDialog>
         <UiDisclosure>
@@ -374,6 +378,12 @@ const fieldCount = (table: ModelTableExportProps["project"]["model"]["tables"][n
     }
 }
 .table-dependencies {
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px;
+    background: var(--canvas);
+    border-radius: 6px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     margin: 0;

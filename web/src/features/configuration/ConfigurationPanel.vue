@@ -66,12 +66,18 @@ defineExpose({ loadMessage })
             @close="finishWarning()"
             @resolve="finishWarning"
         />
-        <UiDialog :model-value="!!periodRemoval" :title="t('configuration.periodRemovalTitle')" @update:model-value="$event || finishPeriodRemoval()">
+        <UiDialog
+            prompt-icon="trash-2"
+            :model-value="!!periodRemoval"
+            :title="t('configuration.periodRemovalTitle')"
+            @update:model-value="$event || finishPeriodRemoval()"
+        >
             <template v-if="periodRemoval">
                 <p>{{ t("configuration.periodRemovalMessage") }}</p>
-                <ul>
+                <ul class="prompt-items prompt-items--long">
                     <li v-for="name in periodRemoval" :key="name">{{ name }}</li>
                 </ul>
+                <p class="prompt-caution"><UiIcon name="info" monochrome /><span>{{ t("model.measureReportCheck") }}</span></p>
             </template>
             <template #footer>
                 <el-button @click="finishPeriodRemoval()">{{ t("scaffold.cancel") }}</el-button>

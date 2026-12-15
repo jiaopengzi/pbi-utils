@@ -1,0 +1,139 @@
+/**
+ * FilePath    : pbi-utils\web\src\ui\_prompt-dialog.scss
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : 为文字提示提供共享的标题、正文、对象清单和操作区, 不影响工作型弹窗.
+ */
+.feature-dialog.prompt-dialog {
+    --el-dialog-padding-primary: 0px;
+    padding: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    color: var(--text);
+
+    .el-dialog__header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 21px 60px 0 24px;
+    }
+    .el-dialog__title {
+        font-size: 18px;
+        line-height: 1.4;
+        font-weight: 600;
+        color: var(--brand-primary);
+        overflow-wrap: anywhere;
+    }
+    .el-dialog__headerbtn {
+        top: 15px;
+        right: 12px;
+    }
+    .prompt-symbol {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        background: var(--primary-soft);
+        color: var(--brand-primary);
+        .ui-icon {
+            width: 19px;
+            height: 19px;
+        }
+    }
+    &:has(.el-button--danger) .prompt-symbol {
+        color: var(--error);
+        background: var(--error-soft);
+    }
+    .el-dialog__body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        padding: 18px 24px 22px;
+        color: var(--text);
+        line-height: 1.7;
+        overscroll-behavior: contain;
+        > p {
+            margin: 0;
+        }
+    }
+    .el-dialog__footer {
+        padding: 15px 24px;
+        border-top: 1px solid var(--el-border-color-lighter);
+        .el-button {
+            min-width: 80px;
+        }
+    }
+    .prompt-target,
+    .prompt-comparison {
+        margin: 0;
+        background: var(--canvas);
+        border-radius: 6px;
+        padding: 12px 16px;
+        color: var(--brand-primary);
+        white-space: pre-wrap;
+    }
+    .prompt-comparison {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 8px 16px;
+        dt {
+            color: var(--muted);
+        }
+        dd {
+            margin: 0;
+            font: 13px/1.7 var(--font-code);
+        }
+    }
+    .prompt-draft {
+        font-weight: 600;
+    }
+    .prompt-items {
+        max-height: min(34vh, 300px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
+        gap: 8px 14px;
+        list-style: none;
+        background: var(--canvas);
+        margin: 0;
+        padding: 13px 16px;
+        border-radius: 6px;
+        li {
+            min-width: 0;
+            display: flex;
+            gap: 9px;
+            align-items: baseline;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            &::before {
+                content: "";
+                width: 5px;
+                height: 5px;
+                border-radius: 50%;
+                background: var(--muted);
+                flex: none;
+                transform: translateY(-2px);
+            }
+        }
+        &.prompt-items--long {
+            grid-template-columns: 1fr;
+        }
+    }
+    .prompt-caution {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 11px 14px;
+        border-radius: 6px;
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        .ui-icon {
+            flex: none;
+            margin-top: 4px;
+        }
+    }
+}

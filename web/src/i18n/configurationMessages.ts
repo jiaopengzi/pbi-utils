@@ -6,7 +6,7 @@
  * Description : 共用模型配置, 模板管理与 Git 能力的双语文案.
  */
 const zh = {
-    calendarRelationsConfirm: "覆盖“{table}”并解除 {removeCount} 条关系、替换 {replaceCount} 条关系的字段？这些更改将一次提交。",
+    calendarRelationsConfirm: "将一次提交日期表覆盖和以下关系变更。",
     relationsTitle: "日期表关系需要处理",
     relationsIntro: "覆盖“{table}”会影响以下 {count} 条关系。可以复制原定义备份，再为每条关系选择新字段或解除关系。",
     relationsCopy: "复制关系",
@@ -35,7 +35,7 @@ const zh = {
     markerChosen: "已选 {marker}。点击应用才会更新计算组和选中的基础度量值。",
     applyAuxiliary: "应用所选辅助表",
     auxiliaryReplaceTitle: "覆盖同名辅助表",
-    auxiliaryReplaceMessage: "将按模板覆盖 {names}，移除模板以外的列和计算项。结构不兼容时会替换整张表，原有度量值等自定义成员也可能被移除。继续覆盖？",
+    auxiliaryReplaceMessage: "将按模板覆盖以下 {itemCount} 个对象。",
     auxiliaryApplyHint: "模型已有的辅助项已勾选。取消勾选只跳过本次应用，不会删除。确认覆盖后会移除模板以外的列和计算项，结构不兼容时会替换整张表。",
     auxiliaryBaselineChanged: "模型已变化，已按当前模型更新勾选。请核对后再应用。",
     auxiliarySimulation: "已在模拟模型中应用所选辅助表。",
@@ -46,14 +46,14 @@ const zh = {
     applyCalendar: "应用日期表",
     applyPeriods: "应用时间智能",
     periodRemovalTitle: "删除时间智能度量值",
-    periodRemovalMessage: "应用后将删除以下时间智能度量值。请核对报表中对这些度量值的引用。",
+    periodRemovalMessage: "应用后将删除以下时间智能度量值。",
     periodRemovalConfirm: "删除并应用",
     applyUdfs: "导入所选 UDF",
     applied: "配置已应用",
     calendarAppliedRefreshDesktop: "日期表已应用。请在 Power BI Desktop 刷新该表并保存报表。",
     calendarReplaceWarning: "应用时将替换已有日期表的数据来源，保留日期键，其余列按本次选择覆盖。应用前可备份受影响的关系，并选择解除或替换字段。",
     calendarReplaceTitle: "替换日期表的数据来源",
-    calendarReplaceMessage: "覆盖日期表“{table}”的数据来源和字段？日期键将保留，其他列按本次配置生成。请检查使用旧字段的报表视觉对象。",
+    calendarReplaceMessage: "将按本次配置替换日期表的数据源和字段。",
     noChanges: "配置未变化",
     working: "正在准备模型配置",
     committing: "正在提交模型配置",
@@ -86,10 +86,10 @@ const zh = {
     templateExample: "templates/pbip/自定义名称/工程.pbip",
     close: "关闭",
     upgradeTitle: "确认提升兼容级别",
-    upgradeMessage: "本次 UDF 配置需要将模型兼容级别从 {from} 提升到 {to}。是否允许本次提升？",
+    upgradeMessage: "本次 UDF 配置需要提升模型兼容级别。",
 }
 const en = {
-    calendarRelationsConfirm: "Overwrite “{table}”, remove {removeCount} relationships and rebind {replaceCount}? These changes will be committed together.",
+    calendarRelationsConfirm: "The date table replacement and relationship changes will be committed together.",
     relationsTitle: "Review date table relationships",
     relationsIntro:
         "Overwriting “{table}” affects {count} relationships. Copy the original definitions for backup, then choose replacement fields or remove the relationships.",
@@ -119,8 +119,7 @@ const en = {
     markerChosen: "Selected {marker}. Apply to update the formula and the selected base measures.",
     applyAuxiliary: "Apply selected helper tables",
     auxiliaryReplaceTitle: "Replace existing helper tables",
-    auxiliaryReplaceMessage:
-        "Overwrite {names} with the built-in templates? Columns and calculation items outside the templates will be removed. An incompatible table will be replaced in full, which can also remove measures and other custom members.",
+    auxiliaryReplaceMessage: "These {itemCount} objects will be overwritten using the templates.",
     auxiliaryApplyHint:
         "Existing items are preselected. Clearing a checkbox skips the item without deleting it. Confirming an overwrite removes extra columns and calculation items and replaces incompatible tables in full.",
     auxiliaryBaselineChanged: "The model changed. Review the updated selection before applying.",
@@ -132,7 +131,7 @@ const en = {
     applyCalendar: "Apply calendar table",
     applyPeriods: "Apply time intelligence",
     periodRemovalTitle: "Remove time intelligence measures",
-    periodRemovalMessage: "Applying will remove the time intelligence measures listed below. Check any report visuals that reference them.",
+    periodRemovalMessage: "Applying will remove the following time intelligence measures.",
     periodRemovalConfirm: "Remove and apply",
     applyUdfs: "Import selected UDFs",
     applied: "Configuration applied",
@@ -140,8 +139,7 @@ const en = {
     calendarReplaceWarning:
         "Applying will replace the data source of the existing date table and overwrite its columns with your selection. The date key is retained. Review affected relationships to back them up, remove them or replace their endpoints.",
     calendarReplaceTitle: "Replace date table data source",
-    calendarReplaceMessage:
-        "Overwrite the source and columns of “{table}”? The date key is retained. Other columns follow your selection. Check report visuals that use the old columns.",
+    calendarReplaceMessage: "The current configuration will replace the date table’s data source and columns.",
     noChanges: "Configuration unchanged",
     working: "Preparing model configuration",
     committing: "Committing model configuration",
@@ -174,7 +172,7 @@ const en = {
     templateExample: "templates/pbip/CustomName/Project.pbip",
     close: "Close",
     upgradeTitle: "Confirm compatibility upgrade",
-    upgradeMessage: "This UDF configuration requires raising model compatibility from {from} to {to}. Allow this upgrade for this operation?",
+    upgradeMessage: "This UDF configuration requires a higher model compatibility level.",
 }
 /** 为两种语言添加共同命名空间, 不缓存翻译后的运行时标签. */
 function namespace(values: Record<string, string>): Record<string, string> {

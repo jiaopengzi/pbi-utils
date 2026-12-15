@@ -30,6 +30,8 @@ export function useModelTableDeletion(
     const { t, hostText } = useI18n()
     const { showFeedback } = useFeedback()
     const dependencies = ref("")
+    // TABLE_REFERENCED 首行为说明, 后续为独立的对象路径或截断提示. 不拆分名称内的空格和标点.
+    const dependencyLines = computed(() => (dependencies.value ? hostText(dependencies.value).split(/\r?\n/) : []))
     const busy = ref(false),
         cancelling = ref(false),
         committing = ref(false)
@@ -163,6 +165,7 @@ export function useModelTableDeletion(
         showDependencies: computed(() => !!dependencies.value),
         closeDependencies,
         dependencyTitle: computed(() => t("model.tableDeleteBlocked")),
-        dependencyMessage: computed(() => (dependencies.value ? hostText(dependencies.value) : "")),
+        dependencyMessage: computed(() => dependencyLines.value[0] ?? ""),
+        dependencyPaths: computed(() => dependencyLines.value.slice(1)),
     }
 }
