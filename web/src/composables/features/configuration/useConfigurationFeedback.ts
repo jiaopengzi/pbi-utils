@@ -10,6 +10,7 @@ import { isConnectedDesktopProject, isModelUpdateComplete } from "@/bridge/model
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback } from "@/composables/ui/useFeedback"
 import { sameConfigurationTarget } from "@/features/configuration/context"
+import { modelUpdateMessage } from "@/features/configuration/saveStatus"
 import type { ConfigurationOperation } from "@/features/configuration/draft"
 import { calendarRefreshWarning, savedStageWarningPrefix } from "@/i18n/hostMessages"
 
@@ -45,20 +46,23 @@ export function useConfigurationFeedback() {
         request: ModelConfigurationRequest,
     ): void {
         const desktop = isConnectedDesktopProject(value.project)
-        const applied = t(desktop ? "model.desktopUpdated" : "configuration.applied")
+        const applied = desktop ? modelUpdateMessage(value.project) : t("configuration.applied")
+        const reportSaved = desktop && value.project.saveResult?.fileSaved
         if (operation === "calendar" && !value.noChanges) {
             const warnings = new Set(value.project.warnings.filter((warning) => !warning.startsWith(savedStageWarningPrefix)))
             // 同一模型可以连续两次需要刷新; 以每次真实提交的回执为准, 其余警告跳过已存在的快照说明.
             const refresh = desktop && warnings.delete(calendarRefreshWarning)
             for (const warning of current.project.warnings) warnings.delete(warning)
+            const summary = refresh && !reportSaved ? t("configuration.calendarAppliedRefreshDesktop") : applied
             showFeedback({
-                message: [refresh ? t("configuration.calendarAppliedRefreshDesktop") : applied, ...Array.from(warnings, hostText)].join("\n"),
+                message: [summary, ...(refresh && reportSaved ? [hostText(calendarRefreshWarning)] : []), ...Array.from(warnings, hostText)].join("\n"),
                 type: warnings.size ? "warning" : "success",
             })
         } else if (operation === "auxiliary" && value.isSimulation) {
             showFeedback({ message: t(value.noChanges ? "configuration.noChanges" : "configuration.auxiliarySimulation"), type: "info" })
         } else if (operation === "auxiliary" && desktop && !value.noChanges && request.templateQueries?.some((id) => id !== "TypeDetails")) {
-            showFeedback({ message: t("configuration.auxiliaryRefreshDesktop"), type: "success" })
+            const message = reportSaved ? `${applied}\n${t("configuration.auxiliaryRefreshSaved")}` : t("configuration.auxiliaryRefreshDesktop")
+            showFeedback({ message, type: "success" })
         } else completed(value.noChanges ? t("configuration.noChanges") : applied, operation === "measures" ? measureWarnings(current, value) : [])
     }
 

@@ -7,12 +7,10 @@
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Models;
-using PbiUtils.Infrastructure.Diagnostics;
 using PbiUtils.Application.Models.Editing;
 using PbiUtils.Application.Models;
 using PbiUtils.Application.Logging;
 using System.Collections.Concurrent;
-using System.Text;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using Microsoft.Extensions.Logging;
@@ -64,9 +62,18 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
             var stagedEntry = Path.Combine(staging, scope.Entry);
             await AssertBaselineAsync(baseline with { ProjectPath = stagedEntry }, token);
             var model = Path.Combine(staging, scope.Model);
+            if (edits.Count != 0)
+            {
+                var measures = MutateModel(edits, model, fresh.ModelFormat, token);
+                if (fresh.ReportFormat == "PBIR" && (measures.Renames.Count != 0 || measures.Removed.Count != 0))
+                {
+                    var definition = Path.Combine(staging, scope.Report, "definition");
+                    ReportMeasureReferences.RequireSeparateDefinition(model, definition);
+                    await RewriteReportAsync(fresh, stagedEntry, definition, measures, token);
+                }
+            }
             foreach (var edit in edits)
             {
-                MutateModel(edit, model, baseline.ModelFormat, token);
                 if (edit.Configuration is { } configuration)
                 {
                     if (!string.Equals(configuration.AssetRoot, source, StringComparison.OrdinalIgnoreCase)) throw new AppException("CONFIGURATION_TARGET_CHANGED", "冻结配置不属于当前工程", 3);
@@ -150,11 +157,7 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
     {
         var source = item.Source;
         var entry = Path.Combine(source, item.Scope.Entry);
-        var transactionRoot = Path.Combine(userDirectory ?? RuntimeEnvironment.UserDataDirectory(), "transactions", "pbip");
-        UserDataStore.Check(transactionRoot);
-        Directory.CreateDirectory(transactionRoot);
-        var identity = Hash(Encoding.UTF8.GetBytes(Path.GetFullPath(entry).ToUpperInvariant()));
-        using var lease = UserDataStore.Lock(Path.Combine(transactionRoot, identity + ".lock"));
+        using var lease = LockProject(entry, userDirectory);
         await projects.InspectAsync(Path.Combine(item.Staging, item.Scope.Entry), token);
         AssertSame(item.Before, item.Scope.Inventory(source, token));
         AssertSame(item.After, item.Scope.Inventory(item.Staging, token));
@@ -237,17 +240,51 @@ public sealed partial class ChangeWorkspace(string? userDirectory = null, ILogge
             if (prepared.TryRemove(id, out var item)) TryDeleteStage(item.Staging);
     }
 
-    /// <summary>只修改被批准的单对象属性; 模型 UDF 由当前 TOM 验证兼容性, 不推断查询内函数能力.</summary>
-    /// <param name="request">绑定工程基线的编辑请求.</param>
+    /// <summary>在同一私有模型应用完整编辑批次, 只发布最终绑定. UDF 由当前 TOM 验证兼容性.</summary>
+    /// <param name="edits">绑定工程基线的冻结编辑请求.</param>
     /// <param name="modelPath">本轮拥有的临时模型目录.</param>
     /// <param name="format">当前模型文件格式.</param>
     /// <param name="token">同步文件与 SDK 边界之外取消只读度量预检.</param>
-    private static void MutateModel(ModelEditRequest request, string modelPath, string format, CancellationToken token)
+    /// <returns>本次完整批次对报表度量绑定的实际影响, 不暴露中间名称.</returns>
+    private static ReportMeasureChanges MutateModel(IReadOnlyList<ModelEditRequest> edits, string modelPath, string format, CancellationToken token)
     {
         using var db = format == "TMDL" ? TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(modelPath, "definition"))
             : TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(Path.Combine(modelPath, "model.bim")));
-        ModelMutation.Apply(db, request, token);
+        var original = ReportMeasureChanges.Capture(db.Model);
+        foreach (var edit in edits)
+        {
+            token.ThrowIfCancellationRequested();
+            ModelMutation.Apply(db, edit, token);
+        }
+        var changes = original.Compare(db.Model);
+        token.ThrowIfCancellationRequested();
         if (format == "TMDL") TOM.TmdlSerializer.SerializeDatabaseToFolder(db, Path.Combine(modelPath, "definition"));
         else File.WriteAllText(Path.Combine(modelPath, "model.bim"), TOM.JsonSerializer.SerializeDatabase(db));
+        return changes;
+    }
+
+    /// <summary>仅处理权威读取器已绑定的增强报表文件, 与模型一起参与原有提交、回读及失败恢复.</summary>
+    /// <param name="snapshot">已核验的源文件基线, 文件相对路径以入口所在目录为根.</param>
+    /// <param name="entry">私有暂存目录内的 PBIP 入口.</param>
+    /// <param name="definition">绑定到同一入口的暂存报表 definition 目录.</param>
+    /// <param name="changes">单次编辑批次中已确认的度量绑定变化.</param>
+    /// <param name="token">文件读写和报表遍历期间的取消令牌.</param>
+    /// <exception cref="AppException">暂存内容与基线不同, 或报表引用不允许本次修改.</exception>
+    private static async Task RewriteReportAsync(ProjectSnapshot snapshot, string entry, string definition, ReportMeasureChanges changes, CancellationToken token)
+    {
+        var directory = Path.GetDirectoryName(entry)!;
+        var prefix = Path.GetRelativePath(directory, definition).Replace('\\', '/') + "/";
+        foreach (var file in snapshot.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!file.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !ReportMeasureReferences.IsReferenceFile(file.Path)) continue;
+            var path = Resolve(directory, file.Path, definition);
+            var original = await File.ReadAllBytesAsync(path, token);
+            if (Hash(original) != file.Sha256) throw new AppException("STALE_BASELINE", "暂存报表与已核验的工程基线不一致", 3);
+            var updated = ReportMeasureReferences.Rewrite(original, changes, token);
+            if (ReferenceEquals(original, updated)) continue;
+            UserDataStore.Check(path);
+            await File.WriteAllBytesAsync(path, updated, token);
+        }
     }
 }

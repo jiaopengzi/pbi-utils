@@ -289,7 +289,14 @@ public sealed class ModelConfigurationBridge(IProjectReader files, IModelEditWor
         }
         if (targetEdits is null) throw new AppException("UNSUPPORTED", "当前宿主不支持模型配置写入", 3);
         lock (sync) EnsureEpoch(epoch);
-        var request = input.Request with { AllowCompatibilityUpgrade = false, AllowCalendarReplacement = false, AllowAuxiliaryReplacement = false };
+        // GUI 的报表保存授权只能来自宿主在实际命中引用后发出的独立确认.
+        var request = input.Request with
+        {
+            AllowCompatibilityUpgrade = false,
+            AllowCalendarReplacement = false,
+            AllowAuxiliaryReplacement = false,
+            AllowReportSave = silentMcp && snapshot.Connection?.Kind == "desktop" && input.Request.AllowReportSave
+        };
         if (request.TemplateQueries is { Length: > 0 } selected)
         {
             var conflicts = selected.Intersect(snapshot.Model.ExistingAuxiliaryIds ?? [], StringComparer.OrdinalIgnoreCase)

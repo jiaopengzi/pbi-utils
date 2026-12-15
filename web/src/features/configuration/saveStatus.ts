@@ -6,8 +6,16 @@
  * Description : 根据宿主保存事实选择配置恢复提示, 不把未保存草稿或未知结果当成已提交.
  */
 import type { ProjectSnapshot } from "@/bridge/client"
-import { requiresModelVerification } from "@/bridge/modelAccess"
+import { isConnectedDesktopProject, requiresModelVerification } from "@/bridge/modelAccess"
 import { hostText, t } from "@/i18n"
+
+/** 根据已完整成功的回执生成一次性提示. 只有已连接模型尚未保存文件时提醒手动保存, 其他真实回执保留宿主说明. */
+export function modelUpdateMessage(project: ProjectSnapshot): string {
+    const result = project.saveResult
+    if (!result) return t("model.simulationSaved")
+    if (isConnectedDesktopProject(project) && !result.fileSaved) return t("model.desktopUpdated")
+    return hostText(result.message) || t("configuration.completed")
+}
 
 /** 从挂起快照提取恢复说明. 缺少回读证据且没有错误码时不能照搬可能声称成功的消息. */
 export function modelRecoveryMessage(project?: ProjectSnapshot): string {

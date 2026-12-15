@@ -247,6 +247,21 @@ export const hostMessages: Record<string, string> = {
     "GitHub 压缩包下载长时间没有收到数据, 原目录保持不变": "The GitHub archive stopped sending data. The previous catalog is still available.",
     "Git 来源超过输出或容量限制": "The Git source exceeds the output or storage limit.",
     "当前连接模型已更新；请在 Power BI Desktop 保存报表。": "The connected model was updated. Save the report in Power BI Desktop.",
+    "模型和报表已保存，Power BI Desktop 已重新加载报表引用。": "The model and report were saved. Power BI Desktop reloaded the report references.",
+    "模型已提交，但报表引用未能完整同步。请核对 Desktop 与工程文件，勿重复提交。":
+        "The model was committed, but some report references may be out of sync. Check Power BI Desktop and the project files. Do not submit the changes again.",
+    "模型和报表文件已保存，但未确认 Desktop 重新加载报表。请重新打开工程核对，勿重复提交。":
+        "The model and report files were saved, but the report reload in Power BI Desktop could not be confirmed. Reopen the project to verify the changes. Do not submit the changes again.",
+    "Desktop 有未保存的更改，请先保存或撤销，再更新度量值引用。": "Save or undo pending changes in Power BI Desktop before updating measure references.",
+    "无法核实当前增强 PBIP 报表，未提交度量值改名。": "The enhanced report definition for this PBIP project could not be verified. No measures were renamed.",
+    "报表或模型在确认期间发生变化，请重新读取后再试。": "The report or model changed during confirmation. Reload the model and try again.",
+    "无法确认报表中的度量值引用, 请检查报表定义": "Measure references could not be verified. Check the report definition.",
+    "报表定义与模型目录重叠, 未同步度量引用": "The report and model directories overlap. Measure references were not updated.",
+    "同步度量引用需要本机增强 PBIR 工程": "Updating measure references requires a local project with the enhanced PBIR format.",
+    更新后的报表文件超出读取限制: "The updated report file exceeds the read limit.",
+    报表定义超出工程读取限制: "The report definition exceeds the project read limit.",
+    暂存报表与已核验的工程基线不一致: "The staged report does not match the verified project baseline.",
+    "报表文件或绑定已变化, 请重新核对当前工程": "The report files or bindings changed. Check the current project again.",
     [calendarRefreshWarning]: "Calendar data has not been refreshed. Explicitly refresh the corresponding calendar table in Power BI Desktop.",
     "模板配置表数据尚未刷新；请在 Power BI Desktop 显式刷新对应配置表。":
         "Template configuration data has not been refreshed. Explicitly refresh the configuration table in Power BI Desktop.",

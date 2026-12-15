@@ -7,6 +7,9 @@
  */
 export const hostDialogMessages = {
     "zh-cn": {
+        "hostDialog.reportSaveTitle": "保存工程并更新报表引用？",
+        "hostDialog.reportSaveMessage":
+            "本次度量值改名或移动会影响 {count} 个报表定义文件。\n{path}\n\n确认后将提交模型，由 Power BI Desktop 保存整个 PBIP 工程，再更新度量值引用并重新加载报表。重新加载可能重置筛选条件。\n\n完成前请勿操作该工程。取消后不会提交模型。",
         "hostDialog.deleteTablesTitle": "确认删除所选表",
         "hostDialog.deleteTablesMessage":
             "将删除以下表及其关联关系。若其他模型对象仍依赖这些表，整批删除将被阻止。请自行核对报表视觉对象及外部引用。是否继续？",
@@ -97,6 +100,9 @@ export const hostDialogMessages = {
         "hostDialog.operation.model.save": "保存模型",
     },
     "en-us": {
+        "hostDialog.reportSaveTitle": "Save the project and update report references?",
+        "hostDialog.reportSaveMessage":
+            "Report definition files affected by this rename or move ({count})\n{path}\n\nConfirm to commit the model and let Power BI Desktop save the entire PBIP project. pbi-utils will then update the measure references and reload the report. Reloading may reset filters.\n\nPlease leave the project untouched until this finishes. Cancelling leaves the model unchanged.",
         "hostDialog.deleteTablesTitle": "Delete selected tables?",
         "hostDialog.deleteTablesMessage":
             "The following tables and their relationships will be deleted. Dependencies in other model objects will block the entire batch. Check report visuals and external references before continuing.",

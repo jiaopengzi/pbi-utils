@@ -8,6 +8,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import type { BridgeClient, BridgePhase, ProjectSnapshot, UdfLintResult } from "@/bridge/client"
 import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, isReadOnlyProject } from "@/bridge/modelAccess"
+import { modelUpdateMessage } from "@/features/configuration/saveStatus"
 import { udfLintDeleteAllowed, udfLintDeleteRequest } from "@/bridge/udfLintBudget"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { useFeedback, useOperationMessage } from "@/composables/ui/useFeedback"
@@ -161,16 +162,7 @@ export function useUdfLint(props: UdfLintProps, emit: UdfLintEmit) {
             dialog.value = false
             result.value = undefined
             emit("updated", snapshot)
-            if (isModelUpdateComplete(snapshot))
-                showFeedback({
-                    type: snapshot.saveResult ? "success" : "info",
-                    message:
-                        snapshot.saveResult && isConnectedDesktopProject(snapshot)
-                            ? t("model.desktopUpdated")
-                            : snapshot.saveResult?.message
-                              ? hostText(snapshot.saveResult.message)
-                              : t("model.simulationSaved"),
-                })
+            if (isModelUpdateComplete(snapshot)) showFeedback({ message: modelUpdateMessage(snapshot), type: snapshot.saveResult ? "success" : "info" })
         } catch (cause) {
             if (!disposed && epoch === generation && identity() === target) {
                 dialog.value = false

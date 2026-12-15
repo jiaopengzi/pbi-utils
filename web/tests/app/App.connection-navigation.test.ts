@@ -317,6 +317,11 @@ it.each([true, false, null])("打开时 Desktop 文件状态为 %s, 仅在当前
         model.vm.$emit("updated", { ...commit, baselineId: "next-commit" })
         await flushPromises()
         expect(header.text()).toContain(reminder)
+        model.vm.$emit("updated", { ...commit, baselineId: "report-saved", saveResult: { ...commit.saveResult, fileSaved: true } })
+        await flushPromises()
+        expect(header.text()).not.toContain(reminder)
+        await fileState(true)
+        expect(header.text()).not.toContain(reminder)
     } finally {
         wrapper.unmount()
     }

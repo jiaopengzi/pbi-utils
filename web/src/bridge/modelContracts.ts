@@ -34,6 +34,8 @@ export interface ModelConfigurationRequest {
     calculationGroupPrecedences?: CalculationGroupPrecedences | null
     /** 后台客户端可按完整基线允许覆盖; GUI 的一次确认由宿主持有. */
     allowAuxiliaryReplacement?: boolean
+    /** 后台客户端显式允许保存报表工程, GUI 只接受宿主按实际引用范围发起的一次确认. */
+    allowReportSave?: boolean
     measures?: TemplateMeasureDefinition[] | null
     measuresMode?: TemplateMeasureMode
     /** 当前模板草稿读取时的文件修订, 仅随模板度量值动作提交, 不采用提交前刷新的新修订. */

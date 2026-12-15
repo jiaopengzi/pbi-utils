@@ -95,6 +95,53 @@ public static partial class DesktopFileSync
         return new(true, true, true, "模型和文件已保存，Power BI Desktop 已同步；未重新查询数据源。");
     }
 
+    /// <summary>仅在同意更新引用后调用原窗口的一次保存. TOM 事件可能迟于模型回读, 必须等到脏标志或完整落盘证据.</summary>
+    /// <param name="target">已通过独立确认和提交前核验的原 PBIP 窗口.</param>
+    /// <param name="expected">已完成原引擎完整回读的提交后指纹.</param>
+    /// <param name="verifyOriginal">调用原生保存前再次核查引擎、原磁盘模型及报表基线.</param>
+    /// <param name="token">本轮提交后排空的独立期限.</param>
+    /// <exception cref="AppException">未确认保存、存在挂起查询、原目标或文件变化.</exception>
+    internal static async Task SaveForReportAsync(DesktopFileTarget target, string expected,
+        Func<CancellationToken, Task> verifyOriginal, CancellationToken token)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!(await DesktopBridgeClient.VerifyAsync(target, token)).HasUnsavedChanges)
+        {
+            // 若用户已经手动保存, 只观察完整指纹, 不再触发第二次保存.
+            if (await SavedAsync(token)) return;
+            if (timer.Elapsed >= TimeSpan.FromSeconds(15)) throw Unconfirmed();
+            await Task.Delay(150, token);
+        }
+        var save = await FindSaveControlAsync(target, true, button =>
+            (InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern), token);
+        await DesktopPendingQueries.RequireNoneAsync(target, token);
+        await verifyOriginal(token);
+        if (!(await DesktopBridgeClient.VerifyAsync(target, token)).HasUnsavedChanges)
+        {
+            if (await SavedAsync(token)) return;
+            throw Unconfirmed();
+        }
+        if (!await DesktopSaveControlLookup.InvokeOnceAsync(() => Task.Run(() => save.Invoke(), token), ObserveAsync, token))
+            throw Unconfirmed();
+
+        async Task<bool> ObserveAsync(CancellationToken ct)
+        {
+            var wait = Stopwatch.StartNew();
+            do
+            {
+                await Task.Delay(200, ct);
+                if (await SavedAsync(ct)) return true;
+            } while (wait.Elapsed < TimeSpan.FromSeconds(25));
+            return false;
+        }
+
+        Task<bool> SavedAsync(CancellationToken ct) => DesktopFileSaveRecovery.TryConfirmAsync(target, expected,
+            check => DesktopBridgeClient.VerifyAsync(target, check),
+            async check => await ModelConfigurationReadback.FingerprintFileAsync(await ReadSavedProjectAsync(target, check), check),
+            TimeSpan.FromMilliseconds(350), ct);
+        static AppException Unconfirmed() => new("DESKTOP_FILE_SAVE_UNCONFIRMED", "未核实 Desktop 已保存本次模型，未重载报表。", 4);
+    }
+
     /// <summary>调用目标窗口的保存按钮, 同时观察文件变更与宿主未保存标志, 不把发出按键当作完成.</summary>
     /// <param name="target">已核实的真实 Desktop 文件身份.</param>
     /// <param name="saved">本轮模型提交后的预期快照.</param>

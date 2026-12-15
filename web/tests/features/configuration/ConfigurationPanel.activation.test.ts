@@ -20,11 +20,13 @@ import { createConfigurationDraft, type ConfigurationOperation } from "@/feature
 import { configurationDrafts } from "@/features/configuration/session"
 import { bindTemplateMeasureDraft } from "@/features/configuration/templateMeasureDraft"
 import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
+import { setLocale } from "@/i18n"
 
 const mounted: VueWrapper[] = []
 afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount()
     vi.useRealTimers()
+    setLocale("zh-cn")
 })
 
 /** 以宿主边界替身提供目标和只读目录, 字段、锁及提交校验均运行真实组件. */
@@ -199,6 +201,28 @@ it("模型四段草稿在同目标刷新、页面重挂、换目标再切回时�
     expect(draft.calendar.overrides).toEqual([{ date: "2026-10-01", status: "假期" as const, description: "保留覆盖" }])
     expect(draft.periods).toMatchObject({ templates: [], folder: "保留期间目录" })
     expect(draft.udfs[0]).toMatchObject({ functions: ["Saved.Function"] })
+})
+
+it.each(["zh-cn", "en-us"] as const)("%s 辅助表更新并保存报表后仅提示刷新计算项, GUI 不代替用户授权保存", async (locale) => {
+    const { button, applications, context } = await harness("auxiliary", "editable", false, (value) => {
+        value.isSimulation = false
+        value.project.projectPath = "model://desktop"
+        value.project.connection = { kind: "desktop", label: "Power BI Desktop" }
+        value.project.model.existingAuxiliaryIds = ["Unit"]
+    })
+    setLocale(locale)
+    context.project = {
+        ...context.project,
+        saveResult: { modelSaved: true, fileSaved: true, desktopSynchronized: true, message: "模型和报表已保存，Power BI Desktop 已重新加载报表引用。" },
+    }
+    await button.trigger("click")
+    await flushPromises()
+    expect(applications).toHaveLength(1)
+    expect(applications[0]!.request).not.toHaveProperty("allowReportSave")
+    const feedback = document.querySelector(".el-message--success")?.textContent
+    expect(feedback).toContain(locale === "zh-cn" ? "已重新加载报表引用" : "reloaded the report references")
+    expect(feedback).toContain(locale === "zh-cn" ? "刷新" : "Refresh")
+    expect(feedback).not.toContain(locale === "zh-cn" ? "保存报表" : "save the report")
 })
 
 it("已有辅助表和命名查询按目录回显, 两组按实际标记独立选中数值项, 同基线保留手动取消", async () => {

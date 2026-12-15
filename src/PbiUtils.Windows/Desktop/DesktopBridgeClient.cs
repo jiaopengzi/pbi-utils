@@ -56,11 +56,52 @@ public static partial class DesktopBridgeClient
     }
 
     /// <summary>只重新加载模型与报表定义, 不调用数据源刷新; 有未保存内容时不覆盖.</summary>
-    public static async Task ReloadAsync(DesktopFileTarget target, CancellationToken token)
+    public static Task ReloadAsync(DesktopFileTarget target, CancellationToken token) => ReloadCoreAsync(target, true, token);
+
+    /// <summary>只载入已核验的报表引用. 在线模型由 TOM 一次提交, 不能再从磁盘应用模型定义.</summary>
+    /// <param name="target">同一 Desktop 窗口和已保存的增强 PBIP 工程.</param>
+    /// <param name="token">提交后独立的排空期限, 未知响应不得重放.</param>
+    /// <exception cref="AppException">文件或窗口变化、有未保存编辑或 Bridge 拒绝重载.</exception>
+    internal static Task ReloadReportAsync(DesktopFileTarget target, CancellationToken token) => ReloadCoreAsync(target, false, token);
+
+    /// <summary>在申请保存权限前核实该版本明确支持只重载报表, 不向旧接口发送可能默认重载模型的请求.</summary>
+    /// <param name="target">本轮官方接口已核实的 Desktop 身份.</param>
+    /// <param name="token">读取清单期间传递取消.</param>
+    /// <exception cref="AppException">没有明确支持隔离模型定义的参数.</exception>
+    internal static async Task RequireReportReloadAsync(DesktopFileTarget target, CancellationToken token)
+    {
+        var manifest = await ReadAsync(target.ProcessId, target.Started, "bridge.manifest", new { }, token);
+        if (!SupportsReportReload(manifest))
+            throw Files.DesktopMeasureReport.Unsupported();
+    }
+
+    /// <summary>只接受明确声明布尔型 reloadModelDefinition 的 v1 重载. 清单缺项时不能依赖默认行为.</summary>
+    /// <param name="manifest">原 Desktop 进程返回的能力清单.</param>
+    /// <returns>能否显式指定只载入报表定义.</returns>
+    internal static bool SupportsReportReload(JsonElement manifest)
+    {
+        if (manifest.ValueKind != JsonValueKind.Object || !manifest.TryGetProperty("methods", out var methods)
+            || methods.ValueKind != JsonValueKind.Array) return false;
+        foreach (var method in methods.EnumerateArray())
+        {
+            if (method.ValueKind != JsonValueKind.Object || !method.TryGetProperty("name", out var name)
+                || name.ValueKind != JsonValueKind.String || !name.ValueEquals("file.reload/v1")) continue;
+            var node = method;
+            foreach (var part in new[] { "params", "properties", "args", "properties", "reloadModelDefinition", "type" })
+                if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(part, out node)) return false;
+            return node.ValueKind == JsonValueKind.String && node.ValueEquals("boolean")
+                || node.ValueKind == JsonValueKind.Array && node.EnumerateArray().Any(type =>
+                    type.ValueKind == JsonValueKind.String && type.ValueEquals("boolean"));
+        }
+        return false;
+    }
+
+    /// <summary>绑定原进程并再次核实保存状态, 仅离线工程提交时连同模型重载.</summary>
+    private static async Task ReloadCoreAsync(DesktopFileTarget target, bool reloadModelDefinition, CancellationToken token)
     {
         var current = await VerifyAsync(target, token);
         if (current.HasUnsavedChanges) throw new AppException("DESKTOP_UNSAVED_CHANGES", "Desktop 有未保存的修改, 请处理后重试同步", 3);
-        var result = await CallAsync(target.ProcessId, target.Started, "file.reload/v1", new { client = "pbi-utils", args = new { reloadModelDefinition = true } }, token);
+        var result = await CallAsync(target.ProcessId, target.Started, "file.reload/v1", new { client = "pbi-utils", args = new { reloadModelDefinition } }, token);
         if (!result.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True)
             throw new AppException("DESKTOP_RELOAD_FAILED", "PBIP 已保存, 但 Desktop 未完成同步", 4);
     }

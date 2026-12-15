@@ -19,7 +19,8 @@ import {
     type OperationEvent,
     type ProjectSnapshot,
 } from "@/bridge/client"
-import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete, isReadOnlyProject } from "@/bridge/modelAccess"
+import { hasPendingModelUpdate, isModelUpdateComplete, isReadOnlyProject } from "@/bridge/modelAccess"
+import { modelUpdateMessage } from "@/features/configuration/saveStatus"
 import { measureBatchAllowed, measureBatchRequest } from "@/bridge/measureBatchBudget"
 import { estimatedRequestBytes } from "@/bridge/requestEnvelope"
 import { formatDax } from "@/features/code/formatDax"
@@ -320,17 +321,7 @@ export function useMeasuresEditor(props: MeasuresEditorProps, emit: MeasuresEdit
                 creating.value = false
             }
             // 部分保存和待核验由权威快照留页展示, 只有完整完成或明确模拟才提供一次性消息.
-            const result = snapshot.saveResult
-            if (complete)
-                showFeedback({
-                    message:
-                        result && isConnectedDesktopProject(snapshot)
-                            ? t("model.desktopUpdated")
-                            : result?.message
-                              ? hostText(result.message)
-                              : t("model.simulationSaved"),
-                    type: result ? "success" : "info",
-                })
+            if (complete) showFeedback({ message: modelUpdateMessage(snapshot), type: snapshot.saveResult ? "success" : "info" })
             return complete
         } catch (e) {
             if (disposed || epoch !== generation || !sameModelTarget(original, props.project)) return false

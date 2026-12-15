@@ -168,6 +168,7 @@ public sealed class McpSchemaTests : IDisposable
             .GetProperty("then").GetProperty("properties").GetProperty("value");
         var configuration = Properties("desktop_configuration_apply").GetProperty("parameters").GetProperty("properties")
             .GetProperty("request").GetProperty("properties");
+        Assert.Equal("boolean", configuration.GetProperty("allowReportSave").GetProperty("type").GetString());
         var scaffold = Properties("scaffold_plan").GetProperty("request").GetProperty("properties");
         var offlineConfiguration = Properties("configuration_plan").GetProperty("request").GetProperty("properties");
         var preview = Properties("period_preview").GetProperty("options");

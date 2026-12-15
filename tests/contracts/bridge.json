@@ -510,6 +510,7 @@
           "Hour24": "model"
         },
         "allowAuxiliaryReplacement": true,
+        "allowReportSave": true,
         "unitMarker": "营业额.unit",
         "dwmqhyMarkers": {
           "period": ".期间.",

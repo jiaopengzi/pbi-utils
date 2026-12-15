@@ -96,6 +96,28 @@ it.each([false, true])("权威保存错误优先于兜底提示, 不因 modelSav
     wrapper.unmount()
 })
 
+it.each([true, false])("Desktop 报表引用部分失败按文件保存事实展示, fileSaved=%s 不重放提交", (fileSaved) => {
+    setLocale("en-us")
+    const message = fileSaved
+        ? "模型和报表文件已保存，但未确认 Desktop 重新加载报表。请重新打开工程核对，勿重复提交。"
+        : "模型已提交，但报表引用未能完整同步。请核对 Desktop 与工程文件，勿重复提交。"
+    const value = context(true, message)
+    value.project.projectPath = "model://report-sync"
+    value.project.connection = { kind: "desktop", label: "Power BI Desktop" }
+    value.project.saveResult!.errorCode = "REPORT_SYNC_FAILED"
+    value.project.saveResult!.fileSaved = fileSaved
+    const wrapper = mount(ConfigurationRecovery, { props: { context: value, locked: false } })
+    try {
+        expect(wrapper.findAll("button").map((button) => button.text())).toEqual(["Reload model"])
+        const feedback = document.querySelector(".app-feedback-message")?.textContent
+        expect(feedback).toContain(fileSaved ? "The model and report files were saved" : "The model was committed")
+        expect(feedback).toContain("Do not submit the changes again.")
+        expect(document.querySelector(".el-message--success")).toBeNull()
+    } finally {
+        wrapper.unmount()
+    }
+})
+
 it.each(["zh-cn", "en-us"] as const)("%s Desktop 提交未知只提供重新读取模型, 不提供继续保存或放弃", async (locale) => {
     setLocale(locale)
     const value = context(false)

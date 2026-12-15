@@ -67,7 +67,7 @@ internal sealed partial class BusinessContext
             var workspace = pendingWorkspace = new ChangeWorkspace(logger: logs.CreateLogger<ChangeWorkspace>());
             var reader = new ConnectedModelReader(new ProjectReader(), cloud,
                 new PowerBiSchemaReader(logger: logs.CreateLogger<PowerBiSchemaReader>()), logs.CreateLogger<ConnectedModelReader>(), workspace,
-                gui is null ? null : gui.BeginFocusAsync);
+                gui is null ? null : gui.BeginFocusAsync, confirmReportSave: gui is null ? null : ConfirmReportSaveAsync);
             var edits = pendingEdits = new ModelEditService(reader, reader, logs.CreateLogger<ModelEditService>());
             var connections = new ModelConnectionService(reader, logs.CreateLogger<ModelConnectionService>(), new DesktopModelFileOpener(logs.CreateLogger<DesktopModelFileOpener>()));
             var scaffold = pendingScaffold = new ScaffoldRuntime(userData, logs);
@@ -162,6 +162,19 @@ internal sealed partial class BusinessContext
     {
         var answer = await dialogs!.ShowAsync(new("confirm", "configuration.auxiliaryReplaceTitle", "configuration.auxiliaryReplaceMessage",
             new { names = string.Join(", ", names) }), token);
+        token.ThrowIfCancellationRequested();
+        return answer.Action == "confirm";
+    }
+
+    /// <summary>仅在本批度量值变更需要改写报表引用时, 单独确认由 Desktop 保存整个工程并重载报表.</summary>
+    /// <param name="path">当前 Desktop 绑定的工程路径, 只展示给所属 GUI.</param>
+    /// <param name="count">本次确认范围内需要修改的报表定义文件数.</param>
+    /// <param name="token">本次模型提交前的取消令牌.</param>
+    /// <returns>只接受当前弹窗的一次明确确认, 关闭或拒绝返回 false.</returns>
+    /// <exception cref="OperationCanceledException">等待确认时请求取消, 不进入提交.</exception>
+    private async Task<bool> ConfirmReportSaveAsync(string path, int count, CancellationToken token)
+    {
+        var answer = await dialogs!.ShowAsync(new("confirm", "hostDialog.reportSaveTitle", "hostDialog.reportSaveMessage", new { path, count }), token);
         token.ThrowIfCancellationRequested();
         return answer.Action == "confirm";
     }

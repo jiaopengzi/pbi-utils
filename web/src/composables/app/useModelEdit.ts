@@ -16,7 +16,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shall
 import type { BridgeClient, BridgePhase, ProjectSnapshot } from "@/bridge/client"
 import { validateForm, yearRule } from "@/ui/forms"
 import type { FormInstance, InputInstance } from "element-plus"
-import { hasPendingModelUpdate, isConnectedDesktopProject, isModelUpdateComplete } from "@/bridge/modelAccess"
+import { hasPendingModelUpdate, isModelUpdateComplete } from "@/bridge/modelAccess"
+import { modelUpdateMessage } from "@/features/configuration/saveStatus"
 
 export type ModelEditProps = {
     bridge: BridgeClient
@@ -268,17 +269,8 @@ export function useModelEdit(props: ModelEditProps, emit: ModelEditEmit, form: T
             if (disposed || target !== modelTargetKey(props.project) || target !== modelTargetKey(snapshot)) return
             emit("updated", snapshot)
             // 部分保存和待核验由权威快照留页展示, 只有完整完成或明确模拟才提供一次性消息.
-            const result = snapshot.saveResult
             if (active.value && isModelUpdateComplete(snapshot))
-                showFeedback({
-                    message:
-                        result && isConnectedDesktopProject(snapshot)
-                            ? t("model.desktopUpdated")
-                            : result?.message
-                              ? hostText(result.message)
-                              : t("model.simulationSaved"),
-                    type: result ? "success" : "info",
-                })
+                showFeedback({ message: modelUpdateMessage(snapshot), type: snapshot.saveResult ? "success" : "info" })
         } catch (e) {
             if (disposed || !active.value || target !== modelTargetKey(props.project)) return
             try {

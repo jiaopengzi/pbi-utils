@@ -136,6 +136,8 @@ export function hostText(value: string | null | undefined): string {
             const owner = auxiliary[2]?.replace(/^关系 /, "relationship ")
             return `The model still references ${auxiliary[1]}${owner ? ` (${owner})` : ""}. Resolve the dependency before replacing it.`
         }
+        const measure = value.match(/^报表仍引用度量值 ('.+'\[.+\]), 请先移除报表引用$/s)
+        if (measure) return `The report still uses measure ${measure[1]}. Remove the report references first.`
         const precedence = value.match(/^计算组优先级 (-?\d+) 同时用于 (Unit|DWMQHY) 和 (.+), 请设置不同的优先级$/s)
         if (precedence)
             return t("scaffold.validationCalculationGroupPrecedenceCollision", { priority: precedence[1]!, group: precedence[2]!, owner: precedence[3]! })

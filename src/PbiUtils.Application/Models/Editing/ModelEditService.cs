@@ -396,8 +396,10 @@ public sealed class ModelEditService(IProjectReader reader, IModelEditWorkspace 
             var desktop = selected?.Connection?.Kind == "desktop";
             var rolledBack = desktop ? error is AppException { Code: "DESKTOP_SAVE_ROLLED_BACK" }
                 : selected is not null && selected.Connection?.Kind is null or "pbip" && error is AppException { Code: "CHANGE_ROLLED_BACK" };
+            // 即时提交的报表预检拒绝发生在发布前. 释放本次不可保存的候选, 显式暂存的用户草稿仍可修改或放弃.
+            var reportRejected = !staged && !commitStarted && error is AppException { Code: "REPORT_MEASURE_IN_USE" or "INVALID_REPORT_REFERENCE" };
             if (commitStarted && !rolledBack) requiresVerification = true;
-            else if (desktop || rolledBack && !staged || immediateDeletion)
+            else if (desktop || rolledBack && !staged || immediateDeletion || reportRejected)
             {
                 // 释放未提交的原会话或已完整回滚的文件候选, 防止下次保存重放已失败的删除.
                 if (draft is not null && await ReleaseDraftAsync(draft, error)) draft = null;

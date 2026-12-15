@@ -37,11 +37,14 @@ namespace PbiUtils.Windows.Models.Connected;
 /// <param name="beginDesktopSync">可选宿主可见性作用域, 在提交前建立并覆盖 Desktop 同步及保存尾部, CLI 不提供.</param>
 /// <param name="serviceTableData">共享容量的固定单表数据会话工厂; 仅平台测试注入, 默认使用真实 ADOMD.</param>
 /// <param name="tableStatisticsSession">固定统计元数据会话工厂; 仅平台测试注入, 默认绑定当前可信目标.</param>
+/// <param name="confirmReportSave">GUI 仅在报表引用需要变更时确认保存当前 PBIP. 无界面客户端由本次精确配置授权.</param>
 public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiServiceClient? cloud = null, PowerBiSchemaReader? schemaReader = null, ILogger<ConnectedModelReader>? logger = null, IModelEditWorkspace? fileEdits = null,
-    Func<DesktopProcessTarget, Task<IAsyncDisposable>>? beginDesktopSync = null, Func<IPowerBiTableDataSession>? serviceTableData = null, Func<IPowerBiTableStatisticsSession>? tableStatisticsSession = null) : IConnectedModelReader, IModelEditWorkspace, IModelSaveCompletion,
+    Func<DesktopProcessTarget, Task<IAsyncDisposable>>? beginDesktopSync = null, Func<IPowerBiTableDataSession>? serviceTableData = null, Func<IPowerBiTableStatisticsSession>? tableStatisticsSession = null,
+    Func<string, int, CancellationToken, Task<bool>>? confirmReportSave = null) : IConnectedModelReader, IModelEditWorkspace, IModelSaveCompletion,
     PbiUtils.Application.Models.Configuration.IModelCompatibilityUpgradeWorkspace, IModelTableDataReader, IModelTableStatisticsReader
 {
     private readonly ILogger log = logger ?? NullLogger<ConnectedModelReader>.Instance;
+    private const string ManualSaveNotice = "本地模型修改直接提交当前连接模型, 不自动备份; 请在 Power BI Desktop 保存报表文件";
 
     private sealed record Target(string Server, string Database, PowerBiEndpoint? Endpoint, string? ServiceModelId = null, RemoteWindowsCredential? Credential = null,
         bool ExternalToolDatabaseBound = false);
@@ -202,7 +205,7 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
                 var label = service is not null ? "Power BI Service" : target.Endpoint is null ? "SSAS / XMLA" : "Power BI Desktop";
                 operation.Complete();
                 return new ProjectSnapshot(projectPath, identity, baseline, label, "在线模型不含报表布局", server.Version, null, model, [], [],
-                    [target.Endpoint is null ? "远端模型只读. TOM 不提供报表布局" : "本地模型修改直接提交当前连接模型, 不自动备份; 请在 Power BI Desktop 保存报表文件"], new(kind, label, InstanceId: target.Endpoint?.InstanceId, ModelId: target.ServiceModelId));
+                    [target.Endpoint is null ? "远端模型只读. TOM 不提供报表布局" : ManualSaveNotice], new(kind, label, InstanceId: target.Endpoint?.InstanceId, ModelId: target.ServiceModelId));
             }
             catch (AppException e) { operation.Fail(e); throw; }
             catch (OperationCanceledException e) { operation.Fail(e); throw; }

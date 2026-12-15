@@ -15,6 +15,7 @@ using PbiUtils.Application.Models;
 using PbiUtils.Application.Logging;
 using PbiUtils.Application.Connections;
 using PbiUtils.Infrastructure.Models.Configuration;
+using PbiUtils.Infrastructure.Models;
 using System.Security.Cryptography;
 using System.Diagnostics;
 using System.Text;
@@ -146,9 +147,10 @@ public sealed partial class ConnectedModelReader
                 var db = DesktopDatabase(server);
                 AssertDesktopBaseline(db, baseline, target);
                 token.ThrowIfCancellationRequested();
+                var measures = ReportMeasureChanges.Capture(db.Model);
                 return new DesktopModelDraft(baseline, db, server, () => server.BeginTransaction(),
                     () => BusinessLog.Run(log, "DesktopModel.RollbackTransaction", () => server.RollbackTransaction()),
-                    (edits, committing, committed, ct) => SaveDesktopAsync(baseline, db, server, edits, committing, committed, ct));
+                    (edits, committing, committed, ct) => SaveDesktopAsync(baseline, db, server, measures, edits, committing, committed, ct));
             }
             catch { server.Dispose(); throw; }
         }, token);
@@ -180,20 +182,23 @@ public sealed partial class ConnectedModelReader
     /// <param name="baseline">当前宿主绑定的完整模型基线.</param>
     /// <param name="db">专属原连接上的同一 Database, 操作已经在此暂存一次.</param>
     /// <param name="server">拥有本轮已启动事务的同一 TOM 会话.</param>
+    /// <param name="measures">首次编辑前的度量身份与属性, 与最终暂存结果只比较一次.</param>
     /// <param name="edits">已经在原对象校验的精确编辑集合.</param>
     /// <param name="committing">进入不可重放的模型提交边界前调用的宿主回调.</param>
     /// <param name="token">提交前取消令牌; 提交后尾部使用独立完成期限.</param>
     /// <param name="committed">服务器 Commit 确认后通知操作上下文解除事务所有权.</param>
-    /// <returns>直接提交原连接数据库后的权威完整回读, 文件持久化由用户在 Desktop 完成.</returns>
+    /// <returns>原连接数据库的权威完整回读. 仅在报表引用确需更新且已获独立同意时一并返回文件保存和重载结果.</returns>
     /// <exception cref="AppException">身份或基线未通过时不提交; 提交结果未知时保持待核验.</exception>
     private async Task<ProjectSnapshot> SaveDesktopAsync(ProjectSnapshot baseline, TOM.Database db, TOM.Server server,
-        IReadOnlyList<ModelEditRequest> edits, Action? committing, Action committed, CancellationToken token)
+        ReportMeasureChanges.Snapshot measures, IReadOnlyList<ModelEditRequest> edits, Action? committing, Action committed, CancellationToken token)
     {
         var target = await DesktopTargetAsync(baseline.ProjectPath, token);
         var allowUpgrade = DesktopUdfCompatibility.GetUpgradeApproval(baseline.Model.CompatibilityLevel, db.CompatibilityLevel, edits);
         var hasUdfWrites = DesktopUdfCompatibility.HasUdfWrites(edits);
         using var process = Process.GetProcessById(target.Endpoint!.ProcessId);
         var processTarget = new DesktopProcessTarget(process.Id, process.StartTime.ToUniversalTime());
+        // 只在报表确实引用要改名的对象时请求文件授权, 等待答复不持有跨工程的提交锁.
+        var report = await PrepareReportAsync(baseline, processTarget, measures, db, edits, token);
         // TOM 的 SaveChanges 本身就可能使 Desktop 激活, 不能等已提交后的尾部再判断宿主前台.
         await using var visibility = await BeginDesktopSyncAsync(processTarget);
         var saved = await Task.Run(async () =>
@@ -201,6 +206,7 @@ public sealed partial class ConnectedModelReader
             var transactionRoot = Path.Combine(RuntimeEnvironment.UserDataDirectory(), "transactions", "desktop", baseline.ProjectId);
             UserDataStore.Check(transactionRoot); Directory.CreateDirectory(transactionRoot);
             using var lease = UserDataStore.Lock(Path.Combine(transactionRoot, "save.lock"));
+            if (report is not null) await report.VerifyBeforeCommitAsync(token);
             // 所有模型提交和资产事务共享 guard; 即使草稿早已开启, 也不能穿过另一引擎新产生的未知资产提交.
             using var configurationGuard = await DesktopConfigurationCommitGuard.AcquireAsync(transactionRoot, baseline.BaselineId,
                 async ct => (await ReadConfigurationBindingAsync(target, ct))?.Root, token);
@@ -226,6 +232,7 @@ public sealed partial class ConnectedModelReader
                 // 始终使用编辑前级别, 避免本地暂存升档后跳过实际版本和升级能力检查.
                 if (hasUdfWrites) RequireDesktopUdfSupport(server, originalCompatibilityLevel, processTarget, 1702);
                 if (assetPlan?.AssetContext is { } configurationAssets) await configurationAssets.Verify(ct);
+                if (report is not null) await report.VerifyTargetAsync(ct);
             }, ct => ReadDesktopAuthorityAsync(target, ct),
             () => AcquireDesktopCommitLock(server, db), () => DesktopModelCommit.SubmitTransaction(log, allowUpgrade,
                 () =>
@@ -246,6 +253,7 @@ public sealed partial class ConnectedModelReader
                 var result = await transaction.SaveAsync(baseline, () =>
                 {
                     assetTransaction?.Apply(token);
+                    report?.VerifyFiles(token);
                     token.ThrowIfCancellationRequested();
                     committing?.Invoke();
                 }, token, allowUpgrade);
@@ -264,7 +272,7 @@ public sealed partial class ConnectedModelReader
                     throw new AppException("EXECUTION_NEEDS_VERIFICATION", "模型已提交并完整回读, 但配置资产或完成回执未能核实; 请重新读取核验, 不得重复提交", 4);
                 }
                 operation.Complete();
-                return result;
+                return report is null || !report.NeedsSave ? result : await CompleteReportAsync(target, result, report);
             }
             catch (Exception error)
             {

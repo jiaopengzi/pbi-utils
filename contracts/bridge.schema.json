@@ -4346,6 +4346,10 @@
                     "type": "boolean",
                     "description": "Explicit approval to overwrite the selected existing auxiliary objects for this target and baseline. The desktop UI obtains confirmation independently."
                   },
+                  "allowReportSave": {
+                    "type": "boolean",
+                    "description": "Allow Power BI Desktop to save this PBIP and sync its enhanced report if renamed or moved measures are referenced. Applies only to this exact connected model change. The desktop UI asks separately."
+                  },
                   "allowPeriodRemoval": {
                     "type": "boolean",
                     "description": "Explicit approval to remove omitted generated periods for the selected base measures on this target and baseline. The desktop UI lists the measures for confirmation."

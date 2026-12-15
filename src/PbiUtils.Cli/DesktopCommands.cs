@@ -37,6 +37,7 @@ internal static class DesktopCommands
         模型辅助表可用 calculationGroupBaseMeasures 指定数值度量，例如 {"Unit":["销售额"],"DWMQHY":["销售额"]}，原位替换已识别的标记段，按 Unit、DWMQHY 顺序补齐缺失标记，相邻标记共用分隔点。
         若手动改名后 model.auxiliarySettings.markerDifferences 提示差异，核对后可指定 reconcileMarkerGroups（如 ["Unit"]），仅将已选度量的候选后缀统一为请求标记。
         DWMQHY 同时写入四个工具提示度量，dwmqhyFolder 默认为 DWMQHY。同名覆盖须设置 allowAuxiliaryReplacement。
+        度量值改名或换表影响已连接 PBIP 的报表引用时，desktop_configuration_apply 须显式传 request.allowReportSave=true，允许 Desktop 保存整个工程并同步增强报表。请先处理已有未保存修改。
         辅助计算组优先级使用 calculationGroupPrecedences，例如 {"Unit":20,"DWMQHY":70}.
         新建草稿在 desktop_scaffold_updateDraft 的 base 段 value 中传入, 当前模型在 desktop_configuration_apply 的 auxiliary 段 request 中传入所选计算组的优先级.
         随包文档目录可离线读取; 使用 desktop list desktop_documentation_query 查看筛选与分页选项.

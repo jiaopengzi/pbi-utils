@@ -5,7 +5,9 @@
 // Description : 复用 PBIP 文件快照、路径核验与逐文件恢复, 不持有准备计划或提交状态.
 
 using PbiUtils.Infrastructure.Storage;
+using PbiUtils.Infrastructure.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using PbiUtils.Application;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Scaffolding;
@@ -20,6 +22,20 @@ internal sealed record FileChange(string Path, string? BeforeHash, string? After
 /// <summary>文件操作只消费 owner 提供的已冻结事实, 不决定模型写入权限或提交时机.</summary>
 internal static class ChangeWorkspaceFiles
 {
+    /// <summary>同一 PBIP 的模型与报表事务共用当前用户下的跨进程写租约.</summary>
+    /// <param name="entry">宿主已核实的完整 PBIP 入口.</param>
+    /// <param name="userDirectory">宿主管理的用户根, 空值使用当前用户目录.</param>
+    /// <returns>调用方在提交与回读完成后释放的独占文件锁.</returns>
+    /// <exception cref="AppException">租约路径含链接或已有操作持锁.</exception>
+    internal static FileStream LockProject(string entry, string? userDirectory)
+    {
+        var transactionRoot = Path.Combine(userDirectory ?? RuntimeEnvironment.UserDataDirectory(), "transactions", "pbip");
+        UserDataStore.Check(transactionRoot);
+        Directory.CreateDirectory(transactionRoot);
+        var identity = Hash(Encoding.UTF8.GetBytes(Path.GetFullPath(entry).ToUpperInvariant()));
+        return UserDataStore.Lock(Path.Combine(transactionRoot, identity + ".lock"));
+    }
+
     /// <summary>只向事务自有的普通文件复制字节, 不将来源的只读位或其他属性带入暂存和回滚目录.</summary>
     /// <param name="from">本轮核验的来源文件.</param>
     /// <param name="destination">事务私有目录中的目标文件.</param>

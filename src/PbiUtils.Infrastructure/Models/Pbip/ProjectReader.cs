@@ -128,6 +128,8 @@ public sealed class ProjectReader : IProjectReader
     {
         var definition = Path.Combine(report, "definition");
         scan.Json(Path.Combine(definition, "report.json"));
+        // 书签可独立保存筛选和排序表达式, 修改度量引用前也必须由最初观察的基线覆盖.
+        scan.Bookmarks(Path.Combine(definition, "bookmarks"));
         var pagesRoot = Path.Combine(definition, "pages");
         var indexPath = Path.Combine(pagesRoot, "pages.json");
         JsonElement? index = File.Exists(indexPath) ? scan.Json(indexPath) : null;
@@ -236,6 +238,15 @@ public sealed class ProjectReader : IProjectReader
             Check(directory);
             foreach (var file in Directory.GetFiles(directory)) Bytes(file);
             foreach (var child in Directory.GetDirectories(directory)) Tree(child);
+        }
+        /// <summary>把可选书签正文纳入同一有界文件基线, 不遍历其他资源或使用书签提供的路径.</summary>
+        /// <param name="directory">已绑定增强报表 definition 下的 bookmarks 目录.</param>
+        /// <exception cref="AppException">书签路径包含链接或文件超出读取预算.</exception>
+        public void Bookmarks(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            Check(directory);
+            foreach (var file in Directory.EnumerateFiles(directory, "*.bookmark.json")) Bytes(file);
         }
         /// <summary>枚举可选目录的直接子定义, 逐级核验链接, 仅返回包含指定文件的目录.</summary>
         public IEnumerable<string> DefinitionDirectories(string directory, string fileName)

@@ -88,6 +88,28 @@ it("固定安全模板保留诊断代码, 未知错误原文不猜测业务事�
     expect(hostText("PBIP 文件已保存；PBIP 文件已保存, 但未确认 Desktop 完整模型同步; 请核对后重试只读验证")).not.toMatch(/\p{Script=Han}/u)
 })
 
+it("报表保存保护提示支持英文, 保留被引用的表名和度量值名称", () => {
+    setLocale("en-us")
+    for (const message of [
+        "Desktop 有未保存的更改，请先保存或撤销，再更新度量值引用。",
+        "无法核实当前增强 PBIP 报表，未提交度量值改名。",
+        "报表或模型在确认期间发生变化，请重新读取后再试。",
+        "无法确认报表中的度量值引用, 请检查报表定义",
+        "报表定义与模型目录重叠, 未同步度量引用",
+        "同步度量引用需要本机增强 PBIR 工程",
+        "更新后的报表文件超出读取限制",
+        "报表定义超出工程读取限制",
+        "暂存报表与已核验的工程基线不一致",
+        "报表文件或绑定已变化, 请重新核对当前工程",
+    ])
+        expect(hostText(message)).not.toMatch(/\p{Script=Han}/u)
+    const measure = "'销售''表'[毛利.单位.D]"
+    const warning = `报表仍引用度量值 ${measure}, 请先移除报表引用`
+    expect(hostText(warning)).toBe(`The report still uses measure ${measure}. Remove the report references first.`)
+    setLocale("zh-cn")
+    expect(hostText(warning)).toBe(warning)
+})
+
 it("云端最近记录的固定存储与账号边界提示支持英文, 原诊断不写入界面词条", () => {
     setLocale("en-us")
     const messages = [

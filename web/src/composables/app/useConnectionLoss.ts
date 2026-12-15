@@ -41,6 +41,13 @@ export function useConnectionLoss(
                 lastCommitBaseline = undefined
                 return
             }
+            // 用户确认过的整份工程保存也完成了此前待保存的编辑, 不等待异步文件状态通知.
+            if (isConnectedDesktopProject(current) && current.saveResult?.modelSaved && current.saveResult.fileSaved) {
+                lastCommitBaseline = current.baselineId
+                fileDirty.value = current.connection?.desktopHasUnsavedChanges ?? undefined
+                awaitingFileSave.value = false
+                return
+            }
             // Desktop 打开报表即可自行标记 dirty. 只有本连接的已提交模型才需要顶栏提醒.
             // 同基线的只读刷新可能再次带回同一回执, 用户保存文件后不能据此重放提醒.
             if (

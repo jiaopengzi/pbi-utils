@@ -79,6 +79,26 @@ it("独立弹窗无需在途业务请求, 取消向宿主回复且等待同 ID �
     expect(wrapper.emitted("active")?.at(-1)).toEqual([false])
 })
 
+it.each(["cancel", "confirm"])("报表引用保存确认展示完整工程路径和文件数, %s 只返回当前弹窗动作", async (action) => {
+    const { wrapper, post, open } = harness()
+    const path = "C:/零售 & {count}/demo.pbip"
+    await open({ titleKey: "hostDialog.reportSaveTitle", messageKey: "hostDialog.reportSaveMessage", messageArgs: { path, count: 7 } })
+    expect(wrapper.text()).toContain(path)
+    expect(wrapper.text()).toContain("7 个报表定义文件")
+    expect(wrapper.text()).toContain("保存整个 PBIP 工程")
+    expect(wrapper.text()).toContain("取消后不会提交模型")
+    setLocale("en-us")
+    await flushPromises()
+    expect(wrapper.text()).toContain(path)
+    expect(wrapper.text()).toContain("Report definition files affected by this rename or move (7)")
+    expect(wrapper.text()).toContain("save the entire PBIP project")
+    expect(wrapper.text()).toContain("reload the report")
+    expect(post).not.toHaveBeenCalled()
+    await wrapper.findAll("footer button")[action === "cancel" ? 0 : 1]!.trigger("click")
+    expect(post).toHaveBeenCalledOnce()
+    expect(post.mock.calls[0]![0].params).toEqual({ dialogId: "dialog-one", action, values: {} })
+})
+
 it("新弹窗不会被旧回复或迟到关闭清除, 重新订阅可收到当前弹窗", async () => {
     const { wrapper, post, send, open, bridge } = harness()
     await open()
