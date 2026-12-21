@@ -18,7 +18,7 @@ internal sealed partial class UdfCatalogBridge
     private static string[] Fields(string action) => action switch
     {
         "status" => ["action", "source", "sourceBaseline"],
-        "search" => ["action", "query", "source", "sourceBaseline", "offset", "limit", "catalogBaseline"],
+        "search" or "dependencyOptions" => ["action", "query", "source", "sourceBaseline", "offset", "limit", "catalogBaseline"],
         "versions" => ["action", "packageId", "source", "sourceBaseline", "catalogBaseline"],
         "package" => ["action", "packageId", "version", "source", "sourceBaseline", "catalogBaseline", "includeReadmeImages"],
         "tmdl" => ["action", "packageId", "version", "source", "sourceBaseline", "catalogBaseline"],

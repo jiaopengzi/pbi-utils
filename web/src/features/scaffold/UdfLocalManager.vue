@@ -21,16 +21,16 @@ import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import type { LocalUdfLibrary } from "@/composables/features/scaffold/useLocalUdfLibrary"
 import type { UdfSources } from "@/composables/features/scaffold/useUdfSources"
-import type { LocalUdfDependency } from "./contracts"
+import UdfLocalDependencies from "./UdfLocalDependencies.vue"
 import { clipboardImage, isLocalReadmeImagePath, readReadmeImage } from "./udfReadmeImage"
 import "./udf-definition.scss"
 /** 定义与依赖沿用当前草稿, 取消不提交, 保存和删除只使用宿主条目身份. */
 const props = defineProps<{
-    state: Pick<UdfState, "busy" | "deleteTarget" | "editor" | "target" | "forking" | "definition" | "sources" | "locals">
+    state: Pick<UdfState, "busy" | "deleteTarget" | "editor" | "target" | "forking" | "definition" | "sources" | "locals" | "bridge">
     actions: Pick<LocalUdfLibrary, "save" | "remove" | "fork" | "switchEditVersion" | "saveReadmeImage" | "forkReadmePatch" | "discardImageDraft">
     sourceLabel: UdfSources["sourceLabel"]
 }>()
-const { busy, deleteTarget, editor, target, forking, definition, sources, locals } = props.state
+const { busy, deleteTarget, editor, target, forking, definition, locals } = props.state
 const definitionForm = useTemplateRef<FormInstance>("definitionForm")
 const versionInput = useTemplateRef<InputInstance>("versionInput")
 const versionSelect = useTemplateRef<SelectInstance>("versionSelect")
@@ -87,10 +87,9 @@ useConnectionDraft("localFunction", () => (editor.value && JSON.stringify(defini
 const { save, remove } = props.actions
 const { t } = useI18n()
 // 与宿主的 UdfValidation.LocalDefinition 对齐, 保留随输入的原始身份和版本.
-const digest = /^[a-f0-9]{64}$/u
-const customSourceId = /^source:[a-f0-9]{32}$/u
-const localPackageId = /^[a-fA-F0-9]{32}$/u
 const exampleName = computed(() => (isUdfPackageIdentifier(definition.name) ? definition.name : "Local.Example"))
+// 增加依赖后为首行选择器预留高度, 保持弹窗标题和操作区不动.
+const tmdlRows = computed(() => (definition.dependencies.length ? 13 : 15))
 const fullscreenLabel = computed(() => t(expanded.value ? "scaffold.exitFullscreen" : "scaffold.enterFullscreen"))
 /** 把字段形状校验绑定到表单项. rule 只返回当前字段的翻译错误, 不改写用户输入. */
 function textRule(check: (value: string) => boolean, message: string, required = true): FormItemRule {
@@ -108,34 +107,6 @@ const definitionRules = {
         textRule((value) => !!value.trim(), "scaffold.localExpressionRequired"),
         textRule((value) => new TextEncoder().encode(value).length <= 32768, "scaffold.functionSize", false),
     ],
-}
-const dependencyFunctionRule = textRule((value) => !!value.trim() && value.length <= 128, "scaffold.localDependencyFunction")
-const dependencyBaselineRule = textRule((value) => !value || (value.length === 64 && digest.test(value)), "scaffold.localDependencyBaseline", false)
-const dependencyKeys = new WeakMap<LocalUdfDependency, number>()
-let nextDependencyKey = 0
-/** 用行身份隔离校验状态; 移除依赖时, 相邻行不会继承该行的错误. */
-function dependencyKey(item: LocalUdfDependency): number {
-    const key = dependencyKeys.get(item)
-    if (key !== undefined) return key
-    const next = nextDependencyKey++
-    dependencyKeys.set(item, next)
-    return next
-}
-/** 返回依赖来源的规则, 自定义来源还需宿主登记基线. */
-function dependencySourceRule(item: LocalUdfDependency): FormItemRule {
-    return textRule(
-        (value) =>
-            value === "daxlib" ||
-            value === "local" ||
-            (value.length === 39 && customSourceId.test(value) && item.sourceBaseline?.length === 64 && digest.test(item.sourceBaseline)),
-        "scaffold.localDependencySource",
-    )
-}
-/** 按依赖来源返回包 ID 规则, 本地使用稳定 ID, 远端使用包名. */
-function dependencyPackageRule(item: LocalUdfDependency): FormItemRule {
-    return item.source === "local"
-        ? textRule((value) => value.length === 32 && localPackageId.test(value), "scaffold.localDependencyLocalId")
-        : textRule(isUdfPackageIdentifier, "scaffold.localDependencyPackage")
 }
 watch([() => definition.name, () => definition.version], () => {
     serverIssue.value = undefined
@@ -440,7 +411,7 @@ function keepDraft(event: KeyboardEvent): void {
                             :language="field === 'tmdl' ? 'tmdl' : 'markdown'"
                             :label="t(field === 'tmdl' ? 'scaffold.localTmdl' : 'scaffold.description')"
                             :disabled="busy || readingReadmeImage || switchingVersion"
-                            :rows="field === 'tmdl' ? 15 : 19"
+                            :rows="field === 'tmdl' ? tmdlRows : 19"
                             :maxlength="field === 'tmdl' ? 32768 : 8192"
                             @update:model-value="definitionForm?.clearValidate(field)"
                         />
@@ -451,52 +422,16 @@ function keepDraft(event: KeyboardEvent): void {
                 v-if="definition.metadata"
                 v-show="active === 'metadata' && !expanded"
                 :metadata="definition.metadata"
+                :locals="locals"
                 :busy="busy || switchingVersion"
                 @reading="readingIcon = $event"
             />
-            <section v-show="!expanded && active === 'tmdl'" class="udf-definition-dependencies">
-                <header>
-                    <h3>{{ t("scaffold.declaredDependencies") }}</h3>
-                    <el-button
-                        :class="{ 'operation-lock': busy }"
-                        :disabled="busy || definition.dependencies.length >= 128"
-                        @click="definition.dependencies.push({ source: 'daxlib', packageId: '', version: '', function: '', baseline: null })"
-                        >{{ t("scaffold.add") }}</el-button
-                    >
-                </header>
-                <p>{{ t("scaffold.dependenciesHelp") }}</p>
-                <div v-for="(item, index) in definition.dependencies" :key="dependencyKey(item)" class="scaffold-grid">
-                    <el-form-item :label="t('scaffold.source')" :prop="`dependencies.${index}.source`" :rules="dependencySourceRule(item)">
-                        <el-select
-                            v-model="item.source"
-                            :placeholder="t('scaffold.chooseSource')"
-                            @change="item.sourceBaseline = sources.find((entry) => entry.id === item.source)?.baseline"
-                            :class="{ 'operation-lock': busy }"
-                            ><el-option v-for="entry in sources" :key="entry.id" :value="entry.id" :label="sourceLabel(entry.id)"
-                        /></el-select>
-                    </el-form-item>
-                    <el-form-item :label="t('scaffold.packageId')" :prop="`dependencies.${index}.packageId`" :rules="dependencyPackageRule(item)">
-                        <el-input v-model="item.packageId" :placeholder="t('scaffold.packageId')" :class="{ 'operation-lock': busy }" />
-                    </el-form-item>
-                    <el-form-item :label="t('scaffold.version')" :prop="`dependencies.${index}.version`" :rules="versionRule">
-                        <el-input v-model="item.version" :placeholder="t('scaffold.exactVersionPlaceholder')" :class="{ 'operation-lock': busy }" />
-                    </el-form-item>
-                    <el-form-item :label="t('scaffold.function')" :prop="`dependencies.${index}.function`" :rules="dependencyFunctionRule">
-                        <el-input v-model="item.function" :placeholder="t('scaffold.function')" :class="{ 'operation-lock': busy }" />
-                    </el-form-item>
-                    <el-form-item :label="t('scaffold.baseline')" :prop="`dependencies.${index}.baseline`" :rules="dependencyBaselineRule">
-                        <el-input
-                            :model-value="item.baseline ?? ''"
-                            :placeholder="t('scaffold.baseline')"
-                            :class="{ 'operation-lock': busy }"
-                            @update:model-value="item.baseline = $event || null"
-                        />
-                    </el-form-item>
-                    <el-button :class="{ 'operation-lock': busy }" :disabled="busy" @click="definition.dependencies.splice(index, 1)">{{
-                        t("scaffold.remove")
-                    }}</el-button>
-                </div>
-            </section>
+            <UdfLocalDependencies
+                v-show="!expanded && active === 'tmdl'"
+                :state="state"
+                :source-label="sourceLabel"
+                :busy="busy || readingReadmeImage || switchingVersion"
+            />
         </el-form>
         <template v-if="!expanded" #footer
             ><el-button :class="{ 'operation-lock': busy }" :disabled="busy || readingReadmeImage || switchingVersion" @click="closeEditor()">{{

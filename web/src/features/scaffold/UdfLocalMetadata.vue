@@ -6,20 +6,55 @@
  * Description : 本地函数清单字段与用户选取的 PNG 图标.
 -->
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useTemplateRef } from "vue"
+import { computed, onBeforeUnmount, ref, useTemplateRef } from "vue"
 import type { FormItemRule } from "element-plus"
 import { useI18n } from "@/composables/i18n/useI18n"
 import { isLocalIconDataUrl, localIconDataUrl } from "./udfLocalIcon"
-import type { LocalUdfDefinition } from "./contracts"
+import type { LocalUdfDefinition, LocalUdfEntry } from "./contracts"
 
 /** 直接编辑当前表单草稿. 读取图标时通知父级暂缓提交, 失败保留原图. */
-const props = defineProps<{ metadata: NonNullable<LocalUdfDefinition["metadata"]>; busy: boolean }>()
+const props = defineProps<{ metadata: NonNullable<LocalUdfDefinition["metadata"]>; locals: LocalUdfEntry[]; busy: boolean }>()
 const emit = defineEmits<{ reading: [value: boolean] }>()
 const { t } = useI18n()
 const picker = useTemplateRef<HTMLInputElement>("picker")
 const invalidIcon = ref(false)
 const reading = ref(false)
 let reader: FileReader | undefined
+
+// 只使用已保存的本地清单, 不把远端包作者和取消的草稿加入候选.
+const authors = computed(() => {
+    const names = new Map<string, string>()
+    for (const item of props.locals) {
+        for (const raw of item.definition.metadata?.authors.split(",") ?? []) {
+            const name = raw.trim()
+            if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
+        }
+    }
+    return [...names.values()]
+})
+
+/** 按末个英文逗号后的关键词筛选作者, 返回保留前面作者和空格的完整值, 不重复或截断姓名. */
+function suggestAuthors(input: string) {
+    const start = input.lastIndexOf(",") + 1
+    const tail = input.slice(start).trimStart()
+    const prefix = input.slice(0, input.length - tail.length)
+    const chosen = new Set(
+        input
+            .slice(0, start)
+            .toLowerCase()
+            .split(",")
+            .map((name) => name.trim()),
+    )
+    const query = tail.trimEnd().toLowerCase()
+    return authors.value
+        .filter((name) => !chosen.has(name.toLowerCase()) && name.toLowerCase().includes(query) && prefix.length + name.length <= 128)
+        .map((name) => ({ name, value: prefix + name }))
+}
+
+/** 接受自动补全和自由输入的文本, 锁定时忽略迟到的选择. */
+function updateAuthors(value: string | number) {
+    if (!props.busy && typeof value === "string" && value.length <= 128) props.metadata.authors = value
+}
 
 /** 分类标签使用英文逗号分隔, 提示用户修正全角逗号并保留草稿原文. */
 const tagsRule: FormItemRule = {
@@ -80,7 +115,20 @@ onBeforeUnmount(() => {
 <template>
     <section class="udf-manifest" :aria-label="t('scaffold.localManifest')">
         <el-form-item :label="t('scaffold.authors')" prop="metadata.authors">
-            <el-input v-model="metadata.authors" :maxlength="128" :placeholder="t('scaffold.localAuthorsHint')" show-word-limit />
+            <el-autocomplete
+                :model-value="metadata.authors"
+                :fetch-suggestions="suggestAuthors"
+                :aria-label="t('scaffold.authors')"
+                :maxlength="128"
+                :debounce="0"
+                :placeholder="t('scaffold.localAuthorsHint')"
+                :class="{ 'operation-lock': busy }"
+                show-word-limit
+                fit-input-width
+                @update:model-value="updateAuthors"
+            >
+                <template #default="{ item }">{{ item.name }}</template>
+            </el-autocomplete>
         </el-form-item>
         <el-form-item :label="t('scaffold.categoryTags')" prop="metadata.tags" :rules="tagsRule">
             <el-input v-model="metadata.tags" :maxlength="128" :placeholder="t('scaffold.localTagsHint')" show-word-limit />

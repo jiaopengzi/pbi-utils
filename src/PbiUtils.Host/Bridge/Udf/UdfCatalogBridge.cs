@@ -41,6 +41,12 @@ internal sealed partial class UdfCatalogBridge(IUdfPackageProvider? packages, IU
         }
         var queryText = input.TryGetProperty("query", out _) ? String(input, "query") : "";
         if (queryText.Length > 256) throw Invalid();
+        if (action == "dependencyOptions")
+        {
+            var offset = Integer(input, "offset", 0, 0, 4096 * 128);
+            var limit = Integer(input, "limit", 50, 1, 500);
+            return new { dependencyPage = (pinned ?? throw Unsupported()).QueryDependencies(queryText, offset, limit, token) };
+        }
         if (action == "search")
         {
             var offset = Integer(input, "offset", 0, 0, 1024);

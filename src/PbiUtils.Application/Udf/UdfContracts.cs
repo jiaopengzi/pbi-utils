@@ -38,6 +38,10 @@ public sealed record UdfCatalogPackage(string Id, string Version, string Hash, s
     DateTimeOffset? CommittedAt, string? IconKey, int FunctionCount);
 /// <summary>只含包摘要的一页; 字节预算可导致短页, 后续必须使用 NextOffset.</summary>
 public sealed record UdfPackagePage(IReadOnlyList<UdfCatalogPackage> Items, int Total, int? NextOffset, UdfCatalogStatus Status);
+/// <summary>本地依赖可绑定的函数和精确包身份, 不含表达式、文档或图标.</summary>
+public sealed record UdfDependencyOption(string Function, string Version, string PackageId, string Baseline);
+/// <summary>按函数版本计数的候选页, 后续页必须沿用同一目录基线.</summary>
+public sealed record UdfDependencyPage(IReadOnlyList<UdfDependencyOption> Items, int Total, int? NextOffset, UdfCatalogStatus Status);
 /// <summary>已经身份核验的包内图标, 缺失时 DataUrl 为 null.</summary>
 public sealed record UdfCatalogIcon(string Key, string? DataUrl);
 /// <summary>轻量包浏览与图标读取, 全部使用同一完整本地目录; 完整详情复用精确包读取.</summary>
@@ -169,6 +173,8 @@ public interface IUdfCatalogSnapshotProvider : IUdfPackageProvider, IUdfCatalogB
 {
     /// <summary>与所有读取内容同代的目录状态.</summary>
     UdfCatalogStatus Status { get; }
+    /// <summary>按完整函数名的子串分页列出所有可声明的精确版本, 非法分页、取消或已释放时拒绝返回部分结果.</summary>
+    UdfDependencyPage QueryDependencies(string query, int offset, int limit, CancellationToken cancellationToken);
 }
 /// <summary>生产目录支持绑定单代读取, 避免解析期间混合两次刷新结果.</summary>
 public interface IUdfCatalogSnapshotSource

@@ -5,13 +5,15 @@
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
  * Description : 验证本地 UDF 两种编辑器的全屏切换、关闭边界和原始编辑历史.
  */
-import { expect, it, vi } from "vitest"
+import { expect, it, onTestFinished, vi } from "vitest"
 import { reactive, ref, shallowRef } from "vue"
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { EditorView } from "@codemirror/view"
 import { undo } from "@codemirror/commands"
+import { BridgeClient } from "@/bridge/client"
+import { MockTransport } from "@/bridge/mock"
 import UdfLocalManager from "@/features/scaffold/UdfLocalManager.vue"
-import type { LocalUdfDefinition } from "@/features/scaffold/contracts"
+import type { LocalUdfDefinition, LocalUdfEntry } from "@/features/scaffold/contracts"
 import { setLocale, t } from "@/i18n"
 import { expectConsoleWarnings } from "../../support/testDiagnostics"
 
@@ -33,11 +35,15 @@ function openEditor(
     })
     const editor = ref(true)
     const save = vi.fn(async () => undefined)
+    const bridge = new BridgeClient(new MockTransport())
+    onTestFinished(() => bridge.dispose())
+    const locals = ref<LocalUdfEntry[]>([])
     const wrapper = mount(UdfLocalManager, {
         attachTo: document.body,
         global: { stubs: { transition: false } },
         props: {
             state: {
+                bridge,
                 editor,
                 definition,
                 busy: ref(false),
@@ -45,7 +51,7 @@ function openEditor(
                 target: shallowRef(),
                 deleteTarget: shallowRef(),
                 sources: ref([]),
-                locals: ref([]),
+                locals,
             },
             actions: {
                 save,
@@ -59,8 +65,39 @@ function openEditor(
             sourceLabel: (id: string) => id,
         },
     })
-    return { wrapper, definition, editor, save }
+    return { wrapper, definition, editor, save, locals }
 }
+
+it("本地作者按姓名去重, 选取时保留前面的作者, 可继续输入自定义姓名且候选不能突破上限", async () => {
+    const { wrapper, definition, locals } = openEditor()
+    try {
+        locals.value = ["Alice, Chen, ", "alice, 张三"].map((authors, index) => ({
+            id: String(index).repeat(32),
+            baseline: "a".repeat(64),
+            definition: { ...definition, version: "1.0." + index, metadata: { authors, description: "", tags: "" } },
+        }))
+        await flushPromises()
+        const dialog = new DOMWrapper(document.querySelector<HTMLElement>(".udf-definition-dialog")!)
+        await dialog.findAll('[role="tab"]')[2]!.trigger("click")
+        const field = dialog.get<HTMLInputElement>(".udf-manifest input")
+        const options = () => [...field.element.ownerDocument.querySelectorAll<HTMLElement>(".el-autocomplete-suggestion li")]
+        field.element.focus()
+        await vi.waitFor(() => expect(options().map((option) => option.textContent)).toEqual(["Alice", "Chen", "张三"]))
+        await field.setValue("Alice, hE")
+        await vi.waitFor(() => expect(options().map((option) => option.textContent)).toEqual(["Chen"]))
+        options()[0]!.click()
+        await flushPromises()
+        expect(definition.metadata?.authors).toBe("Alice, Chen")
+        await field.setValue("Alice, Chen, Custom")
+        expect(definition.metadata?.authors).toBe("Alice, Chen, Custom")
+        await field.setValue("X".repeat(125) + ",")
+        await vi.waitFor(() => expect(options().map((option) => option.textContent)).toEqual(["张三"]))
+        options()[0]!.click()
+        expect(definition.metadata?.authors).toHaveLength(128)
+    } finally {
+        wrapper.unmount()
+    }
+})
 
 /** 向真实 Markdown 编辑区派发带图片的剪贴板事件. */
 function pasteImage(view: EditorView): boolean {

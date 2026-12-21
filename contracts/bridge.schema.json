@@ -2814,6 +2814,7 @@
                 "enum": [
                   "status",
                   "search",
+                  "dependencyOptions",
                   "versions",
                   "package",
                   "tmdl",
@@ -2853,7 +2854,7 @@
               "offset": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1024
+                "maximum": 524288
               },
               "limit": {
                 "type": "integer",
@@ -2941,6 +2942,23 @@
                 "if": {
                   "properties": {
                     "action": {
+                      "const": "dependencyOptions"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "packageId": false,
+                    "version": false,
+                    "packageVersions": false,
+                    "iconKey": false
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "action": {
                       "const": "versions"
                     }
                   }
@@ -2996,6 +3014,9 @@
                   "properties": {
                     "packageId": false,
                     "version": false,
+                    "offset": {
+                      "maximum": 1024
+                    },
                     "iconKey": false
                   }
                 }

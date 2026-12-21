@@ -308,6 +308,8 @@ onMounted(() => {
             extensions: [
                 EditorView.cspNonce.of(__EDITOR_STYLE_NONCE__),
                 separatorCompartment.of(EditorState.lineSeparator.of(detectSeparator(model.value))),
+                // 显式 lineSeparator 只拆分完全匹配的换行. 粘贴和拖入先适配当前文档, 避免把 CR 留作行尾控制字符.
+                EditorView.clipboardInputFilter.of((value, state) => value.replace(/\r\n?|\n/gu, state.lineBreak)),
                 EditorState.transactionExtender.of(updateSeparator),
                 invertedEffects.of((transaction) =>
                     transaction.effects.some((effect) => effect.is(separatorEffect)) ? [separatorEffect.of(transaction.startState.lineBreak)] : [],

@@ -361,16 +361,17 @@ it("本地定义与依赖字段各自提示错误, 修正后才发送保存", as
     await dialogButton("添加").trigger("click")
     request.mockClear()
     await expectConsoleWarnings(
-        ["localNameFormat", "localVersionFormat", "localExpressionRequired", "localDependencyPackage", "localVersionFormat", "localDependencyFunction"].map(
-            (key) => ["async-validator:", [t(`scaffold.${key}`)]],
-        ),
+        ["localNameFormat", "localVersionFormat", "localExpressionRequired", "localDependencyFunction", "localDependencyVersion"].map((key) => [
+            "async-validator:",
+            [t(`scaffold.${key}`)],
+        ]),
         async () => {
             await dialogButton("保存").trigger("click")
             await flushPromises()
         },
     )
     const invalidLabels = [...dialog.querySelectorAll(".el-form-item.is-error .el-form-item__label")].map((label) => label.textContent?.trim())
-    expect(invalidLabels).toEqual(["名称", "版本", "TMDL 定义", "包 ID", "版本", "完整函数名"])
+    expect(invalidLabels).toEqual(["名称", "版本", "TMDL 定义", "完整函数名", "版本"])
     expect(request.mock.calls.some(([method]) => method === "udf.localSave")).toBe(false)
     expect(document.querySelector(".el-message--error")).toBeNull()
 

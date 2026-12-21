@@ -95,6 +95,34 @@ internal sealed class UdfCatalogSnapshotReader(UdfCatalogSnapshotStore.Snapshot 
         return Task.FromResult(page);
     }
 
+    /// <inheritdoc />
+    public UdfDependencyPage QueryDependencies(string query, int offset, int limit, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(snapshot.Lease.SafeFileHandle.IsClosed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (query is null || query.Length > 256 || offset < 0 || limit is < 1 or > 500) throw Invalid();
+        var needle = query.Trim();
+        var items = new List<UdfDependencyOption>();
+        // 仅遍历同代索引, 旧版本独有的函数也能选择. 预留页头和状态空间, 按实际序列化字节短页续传.
+        var remaining = 47 * 1024;
+        var total = 0;
+        foreach (var package in snapshot.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var function in package.Functions!)
+            {
+                if (function.Name.Length > 128 || !function.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)) continue;
+                if (total++ < offset || items.Count == limit || remaining <= 0) continue;
+                var option = new UdfDependencyOption(function.Name, package.Version, package.Id, package.Hash!);
+                remaining -= JsonSerializer.SerializeToUtf8Bytes(option, JsonSerializerOptions.Web).Length + 1;
+                if (remaining >= 0) items.Add(option);
+            }
+        }
+        if (offset > total) throw Invalid();
+        var next = offset + items.Count;
+        return new(items, total, next < total ? next : null, Status);
+    }
+
     /// <summary>每包只展示一个版本, 优先使用精确选择, 否则在有稳定版时使用最新稳定版.</summary>
     /// <param name="overrides">已核验的精确版本覆盖项; 省略时所有包使用默认版本.</param>
     /// <returns>每个包的当前索引项, 包括只有预发行版本的包.</returns>

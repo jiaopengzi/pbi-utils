@@ -229,9 +229,11 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
                 }
                 if (!_functions.TryGetValue(dependency.Function, out var declared) || declared.Source != dependency.Source
                     || !declared.Id.Equals(dependency.PackageId, StringComparison.OrdinalIgnoreCase) || declared.Version != dependency.Version
-                    || dependency.Source == "local" && declared.Baseline != dependency.Baseline
                     || dependency.Source != "local" && _sourceBaselines.GetValueOrDefault(dependency.Source) != dependency.SourceBaseline)
                     throw Failure("UDF_DEPENDENCY_UNKNOWN", "声明依赖函数在指定来源、函数库或精确版本中不存在");
+                // 本地条目已在 LoadLocalAsync 强制核验. 远端依赖也不能在同版本内容改变后沿用已选基线.
+                if (dependency.Baseline is not null && declared.Baseline != dependency.Baseline)
+                    throw Failure("UDF_PACKAGE_CHANGED", "所选精确函数包内容已变化, 请重新核验");
             }
             _loading.Remove(key); return entry;
         }

@@ -542,6 +542,21 @@
     }
   },
   {
+    "id": "udf-dependency-options-contract",
+    "method": "udf.catalog",
+    "params": {
+      "action": "dependencyOptions",
+      "source": "daxlib",
+      "query": "Assert",
+      "offset": 0,
+      "limit": 500
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "udf-readme-images-contract",
     "method": "udf.catalog",
     "params": {

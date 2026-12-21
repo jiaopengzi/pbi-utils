@@ -465,6 +465,35 @@ it("组合期间降低上限保留已有超长字符, 不裁成半个代理对",
     expect(wrapper.emitted("update:modelValue")).toBeUndefined()
 })
 
+/** 用剪贴板原文走 CodeMirror 的真实粘贴入口, 保留 Windows 的 CRLF. */
+function pasteText(view: EditorView, value: string) {
+    const event = new Event("paste", { bubbles: true, cancelable: true })
+    Object.defineProperty(event, "clipboardData", { value: { getData: () => value } })
+    view.contentDOM.dispatchEvent(event)
+}
+
+it.each(["tmdl", "dax", "m", "markdown"])("%s 粘贴 Windows 和混合换行保留空行, 行尾无特殊字符且整次可撤销", (language) => {
+    const { view, wrapper } = createEditor({ modelValue: "", language })
+    pasteText(view, "first\r\n\r\n\tsecond\rthird\n")
+    expect(view.state.doc.lines).toBe(5)
+    expect(text(view)).toBe("first\n\n\tsecond\nthird\n")
+    expect(wrapper.find(".cm-specialChar").exists()).toBe(false)
+    expect(undo(view)).toBe(true)
+    expect(text(view)).toBe("")
+    expect(redo(view)).toBe(true)
+    expect(text(view)).toBe("first\n\n\tsecond\nthird\n")
+})
+
+it("将粘贴内容按已有 CRLF 计入长度, 超限不覆盖选区, 其他控制字符仍有提示", () => {
+    const { view, wrapper } = createEditor({ modelValue: "a\r\nb", maxlength: 7 })
+    view.dispatch({ selection: { anchor: 2, head: 3 } })
+    pasteText(view, "x\nyz")
+    expect(text(view)).toBe("a\r\nb")
+    pasteText(view, "x\n\u0001")
+    expect(text(view)).toBe("a\r\nx\r\n\u0001")
+    expect(wrapper.findAll(".cm-specialChar")).toHaveLength(1)
+})
+
 it("CRLF 的两个字符都计入上限, 组合裁剪不留下半个换行", async () => {
     vi.useFakeTimers()
     const { wrapper, view } = createEditor({ modelValue: "a\r\nb", maxlength: 6 })

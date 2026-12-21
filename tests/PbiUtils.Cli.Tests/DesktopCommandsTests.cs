@@ -7,6 +7,9 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using PbiUtils.Application.Udf;
+using PbiUtils.Infrastructure.Udf.Catalog;
+using PbiUtils.Infrastructure.Udf.Sources;
 using Xunit;
 
 namespace PbiUtils.Cli.Tests;
@@ -14,6 +17,43 @@ namespace PbiUtils.Cli.Tests;
 [Collection("CLI User Data")]
 public sealed class DesktopCommandsTests
 {
+    /// <summary>隔离的 CLI 和 Host 只读使用已发布索引, 依赖候选含底层身份, 不返回函数正文.</summary>
+    [Fact]
+    public async Task UdfDependencyOptionsAreDiscoverableAndReadOnly()
+    {
+        var (code, output, _) = await CliTests.Run(CliTests.Executable, "desktop", "list", "desktop_udf_catalog", "--json");
+        Assert.Equal(0, code);
+        using var catalog = JsonDocument.Parse(output);
+        var tool = catalog.RootElement.GetProperty("data");
+        Assert.True(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        Assert.Contains("dependencyOptions", tool.GetProperty("inputSchema").GetProperty("properties").GetProperty("parameters")
+            .GetProperty("properties").GetProperty("action").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
+
+        var registry = new UdfSourceStore(CliProcessProfile.Root);
+        var source = await registry.SaveAsync("Dependency test", "https://github.com/example/dependency-test", null, null, default);
+        var store = new UdfCatalogSnapshotStore(CliProcessProfile.Root, source);
+        var package = new UdfPackage("Lib.One", "1.2.0-beta", new string('a', 64), "", "", new Dictionary<string, string>(), [],
+            [new("Lib.One.Calculate", "() => 1", "", new Dictionary<string, string>())], DateTimeOffset.UnixEpoch);
+        using (store.LockRefresh())
+        {
+            var staged = store.Stage([package], new(source.BaseUrl!, null, new string('b', 40)), default);
+            using var published = store.Publish(staged, null, null, default);
+        }
+        var path = Path.Combine(CliProcessProfile.Root, "dependency-request.json");
+        var parameters = new { action = "dependencyOptions", source = source.Id, sourceBaseline = source.Baseline, query = "calc" };
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new { parameters }));
+        var (read, result, _) = await CliTests.Run(CliTests.Executable, "desktop", "run", "desktop_udf_catalog", "--request", path, "--json");
+        Assert.True(read == 0, result);
+        using var response = JsonDocument.Parse(result);
+        var item = Assert.Single(response.RootElement.GetProperty("data").GetProperty("dependencyPage").GetProperty("items").EnumerateArray());
+        Assert.Equal("Lib.One.Calculate", item.GetProperty("function").GetString());
+        Assert.Equal(package.Version, item.GetProperty("version").GetString());
+        Assert.Equal(package.Id, item.GetProperty("packageId").GetString());
+        Assert.Equal(package.Hash, item.GetProperty("baseline").GetString());
+        Assert.False(item.TryGetProperty("expression", out _));
+        await registry.DeleteAsync(source.Id, source.Baseline!, default);
+    }
+
     /// <summary>正式 CLI 单项发现须同时说明删表范围、确认字段和写权限.</summary>
     [Fact]
     public async Task ModelEditListsConfirmedTableDeletion()

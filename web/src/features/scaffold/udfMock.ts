@@ -173,7 +173,8 @@ export class UdfMock {
                     status: copy(status),
                     retrievedAt: status.retrievedAt,
                 }
-            if (params.action === "versions") return { versions: ["1.0.0", "0.9.0", "1.1.0-beta", "1.10.0", "1.2.0"] }
+            const versions = ["1.0.0", "0.9.0", "1.1.0-beta", "1.10.0", "1.2.0"]
+            if (params.action === "versions") return { versions }
             const pkg: UdfPackage = {
                 id: String(params.packageId),
                 ...(source.id === "daxlib" ? { officialDocumentationUrl: `https://daxlib.org/package/${encodeURIComponent(String(params.packageId))}/` } : {}),
@@ -191,6 +192,18 @@ export class UdfMock {
                 retrievedAt: new Date().toISOString(),
                 fromCache: true,
                 committedAt: mockCommittedAt[String(params.version)] ?? null,
+            }
+            if (params.action === "dependencyOptions") {
+                const query = String(params.query ?? "")
+                    .trim()
+                    .toLowerCase()
+                const all = pkg.functions
+                    .filter((fn) => fn.name.toLowerCase().includes(query))
+                    .flatMap((fn) => versions.map((version) => ({ packageId: "mock.sample", version, function: fn.name, baseline: pkg.hash })))
+                const offset = Number(params.offset ?? 0)
+                const items = all.slice(offset, offset + Number(params.limit ?? 50))
+                const next = offset + items.length
+                return { dependencyPage: { items, total: all.length, nextOffset: next < all.length ? next : null, status: copy(status) } }
             }
             if (params.action === "packages") {
                 const id = "mock.sample",

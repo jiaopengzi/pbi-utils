@@ -20,6 +20,10 @@ public static class ScaffoldCommands
         pbi-utils new create --request <配置.json> --output <新目录> --approve <digest> [--git] [--json]
         pbi-utils udf catalog status|refresh [--source <ID>] [--source-baseline <摘要>] [--json]
         pbi-utils udf catalog search [--query <文本>] [--json]
+        pbi-utils desktop run desktop_udf_catalog --request <参数.json> --json
+            请求文件示例 {"parameters":{"action":"dependencyOptions","source":"daxlib","query":"Assert"}}
+            按函数名搜索已缓存的精确版本. 续页将 dependencyPage.nextOffset 和 dependencyPage.status.baseline 分别填入 offset 和 catalogBaseline.
+            选中项加上 source 及自定义来源的 sourceBaseline 即可声明依赖. 本地作者与函数可从 udf local list 读取.
         pbi-utils udf catalog show --package <ID> --version <版本> [--readme-images] [--json]
             DAXLib 包详情包含官方文档链接 officialDocumentationUrl.
             --readme-images 读取该包的 README 静态 PNG, 按需下载支持的缺失图片.

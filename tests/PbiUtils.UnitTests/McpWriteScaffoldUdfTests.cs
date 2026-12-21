@@ -214,6 +214,14 @@ public sealed class McpWriteScaffoldUdfTests
         var browser = Json(await fixture.Session.InvokeMcpAsync("udf.catalog", Json(new { action = "status", source = source.Id, sourceBaseline = source.Baseline }), default)
             ?? throw new InvalidOperationException());
         Assert.Equal(status.Baseline, browser.GetProperty("status").GetProperty("baseline").GetString());
+        var options = Json(await fixture.Session.InvokeMcpAsync("udf.catalog", Json(new
+        {
+            action = "dependencyOptions",
+            source = source.Id,
+            sourceBaseline = source.Baseline,
+            catalogBaseline = status.Baseline
+        }), default) ?? throw new InvalidOperationException()).GetProperty("dependencyPage").Deserialize<UdfDependencyPage>(JsonSerializerOptions.Web)!;
+        Assert.Contains(new UdfDependencyOption(package.Functions[0].Name, package.Version, package.Id, package.Hash), options.Items);
         Assert.Equal(count, requests.Count);
     }
 

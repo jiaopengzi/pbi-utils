@@ -54,6 +54,20 @@ public sealed class UdfPrereleaseResolutionTests
         Assert.Contains(result.Functions, item => item.Function.Name == "Remote.One" && item.IsDependency);
     }
 
+    /// <summary>本地声明绑定已选远端内容. 即使包名、版本和函数名完全相同, 内容变化也不能继续安装.</summary>
+    [Fact]
+    public async Task LocalDeclarationRejectsChangedPackageContent()
+    {
+        var remote = Package("Remote", "1.0.0", [], "Remote.One", "() => 2");
+        var caller = new LocalUdfEntry(new string('1', 32), Hash('a'), new(1, "Local.Caller", "1.0.0", "function 'Local.Caller' = () => Remote.One()", "",
+            [new("daxlib", remote.Id, remote.Version, "Remote.One", Hash('b'))]))
+        { Function = new("Local.Caller", "() => Remote.One()", "", new Dictionary<string, string>()) };
+        var resolver = new UdfDependencyResolver(new Packages(remote), new Local(caller));
+        var error = await Assert.ThrowsAsync<AppException>(() => resolver.ResolveAsync(
+            [new("local", caller.Id, caller.Definition.Version, [caller.Definition.Name], Baseline: caller.Baseline)], default));
+        Assert.Equal("UDF_PACKAGE_CHANGED", error.Code);
+    }
+
     /// <summary>预发行自动处理仍拒绝两个父包声明的不同精确依赖版本.</summary>
     [Fact]
     public async Task DifferentExactPrereleaseDependenciesRemainConflicts()

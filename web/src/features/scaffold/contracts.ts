@@ -377,7 +377,7 @@ export interface ScaffoldMethods {
     "scaffold.discard": { params: { digest: string }; result: { discarded: boolean } }
     "udf.catalog": {
         params: {
-            action: "status" | "search" | "versions" | "package" | "packages" | "icon" | "tmdl"
+            action: "status" | "search" | "dependencyOptions" | "versions" | "package" | "packages" | "icon" | "tmdl"
             catalogBaseline?: string | null
             offset?: number
             limit?: number
@@ -400,6 +400,12 @@ export interface ScaffoldMethods {
             fromCache?: boolean
             retrievedAt?: string | null
             packagePage?: UdfPackagePage
+            dependencyPage?: {
+                items: Pick<LocalUdfDependency, "function" | "version" | "packageId" | "baseline">[]
+                total: number
+                nextOffset: number | null
+                status: UdfCatalogStatus
+            }
             icon?: UdfCatalogIcon
             id?: string
             version?: string

@@ -65,6 +65,38 @@ public sealed class UdfCatalogBrowserTests : IDisposable
         Assert.Equal("A.Body", historical.Items[0].Id);
     }
 
+    /// <summary>按函数名跨历史版本分页, 不读包体, 不把同名函数合并到其他包, 变化或取消时拒绝续读.</summary>
+    [Fact]
+    public async Task DependencyOptionsBindEveryMatchingVersionToItsOwnPackage()
+    {
+        Publish(Package("Lib.One", "1.0.0", "Lib.Old", "Lib.Shared"), Package("Lib.One", "2.0.0", "Lib.New"),
+            Package("Lib.Two", "1.0.0-beta", "Lib.Shared") with { Hash = new string('b', 64) });
+        using var router = Router();
+        var bridge = new UdfCatalogBridge(router.DefaultProvider, null);
+        async Task<UdfDependencyPage> Read(string query, int offset = 0, string? catalogBaseline = null, CancellationToken token = default)
+        {
+            var request = JsonSerializer.SerializeToElement(new { action = "dependencyOptions", query, offset, limit = 1, catalogBaseline });
+            var response = JsonSerializer.SerializeToElement(await bridge.ReadAsync(request, token), JsonSerializerOptions.Web);
+            Assert.DoesNotContain("README BODY", response.GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("expression", response.GetRawText(), StringComparison.Ordinal);
+            return response.GetProperty("dependencyPage").Deserialize<UdfDependencyPage>(JsonSerializerOptions.Web)!;
+        }
+        var page = await Read("sHaRe");
+        Assert.Equal(2, page.Total);
+        Assert.Equal(1, page.NextOffset);
+        var last = await Read("sHaRe", 1, page.Status.Baseline);
+        Assert.Null(last.NextOffset);
+        Assert.Equal([new UdfDependencyOption("Lib.Shared", "1.0.0", "Lib.One", new string('a', 64)),
+            new UdfDependencyOption("Lib.Shared", "1.0.0-beta", "Lib.Two", new string('b', 64))],
+            page.Items.Concat(last.Items).OrderBy(item => item.PackageId, StringComparer.Ordinal));
+        Assert.Equal("1.0.0", Assert.Single((await Read("old")).Items).Version);
+        Assert.Empty((await Read("description-only")).Items);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Read("", token: new(true)));
+        await Assert.ThrowsAsync<AppException>(() => Read("old", 2));
+        Publish(Package("Lib.One", "2.0.0", "Lib.New"));
+        Assert.Equal("UDF_CATALOG_CHANGED", (await Assert.ThrowsAsync<AppException>(() => Read("sHaRe", 1, page.Status.Baseline))).Code);
+    }
+
     /// <summary>从归档到生产快照和只读桥接返回整包可粘贴 TMDL, TOM 能回读多行表达式、描述及精确版本注解.</summary>
     [Fact]
     public async Task ExactPackageScriptRoundTripsAllFunctions()
