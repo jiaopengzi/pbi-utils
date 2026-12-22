@@ -38,6 +38,7 @@ public static class ScaffoldCommands
             普通编辑可改名, 版本号和 ID 保持不变. 使用 --fork 派生时必须提供不同版本号, 保留来源并分配新 ID.
             同名同版本冲突时拒绝保存. 后续操作使用返回的 id 和 baseline.
             创建或更新本地函数时, metadata.tags 使用英文逗号 (,) 分隔多个标签.
+            metadata.description 为 Markdown 包摘要 (最多 300 字符), metadata.releaseNotes 为当前版本的 Markdown 变更说明 (最多 1000 字符).
             metadata.iconDataUrl 接受 PNG 的 Base64 数据地址, 保存时生成包内路径 /icon.png.
         """;
 

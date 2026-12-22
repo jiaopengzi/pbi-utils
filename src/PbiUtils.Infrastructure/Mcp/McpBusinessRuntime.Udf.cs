@@ -56,21 +56,24 @@ public sealed partial class McpBusinessRuntime
             async (input, token) => new { discarded = await scaffold.Local.DiscardImageDraftAsync(input, token, CommitLocalWrite) },
             inputSchema: imageDiscard.InputSchema);
         Register<UdfCreateInput>("udf_local_create", "Create one local TMDL UDF version in the user's library. " + McpDesktopCatalog.LocalIconHelp + " Requires --allow-write. Does not modify any model.", true,
-            async (input, token) => await scaffold.Local.CreateAsync(input.Definition, token, CommitLocalWrite), describeParameters: DescribeLocalUdfTags);
+            async (input, token) => await scaffold.Local.CreateAsync(input.Definition, token, CommitLocalWrite), describeParameters: DescribeLocalUdfMetadata);
         Register<UdfUpdateInput>("udf_local_update", "Save against the source ID and baseline. Editing or renaming keeps the version and ID. Set fork=true with a different exact version to preserve the source and create a new ID. Conflicting versions are rejected. Use the returned ID and baseline. " + McpDesktopCatalog.LocalIconHelp + " Requires --allow-write. Does not modify installed model functions.", true,
             async (input, token) => await scaffold.Local.UpdateAsync(input.Id, input.Baseline, input.Definition, token, CommitLocalWrite, input.Fork),
-            describeParameters: DescribeLocalUdfTags);
+            describeParameters: DescribeLocalUdfMetadata);
         Register<UdfDeleteInput>("udf_local_delete", "Delete one exact local UDF version with a matching baseline. Requires --allow-write and confirm=true. Other versions and installed functions remain.", true,
             async (input, token) => { RequireConfirmation(input.Confirm); await scaffold.Local.DeleteAsync(input.Id, input.Baseline, token, CommitLocalWrite); return new { deleted = true }; });
     }
 
     private sealed record LocalUdfShowInput(string Id, int ImageOffset = 0, bool IncludeReadmeImagePaths = false);
 
-    /// <summary>公开与桌面保存一致的标签分隔符约束, 不改变核心 MCP 其余参数结构.</summary>
+    /// <summary>说明清单的 Markdown 字段, 并公开与桌面保存一致的标签分隔符约束.</summary>
     /// <param name="properties">核心 MCP 保存参数的已生成属性 schema.</param>
-    private static void DescribeLocalUdfTags(JsonNode properties)
+    private static void DescribeLocalUdfMetadata(JsonNode properties)
     {
-        var tags = properties["definition"]!["properties"]!["metadata"]!["properties"]!["tags"]!;
+        var metadata = properties["definition"]!["properties"]!["metadata"]!["properties"]!;
+        metadata["description"]!["description"] = "Markdown package summary shown on cards and at the top of package details (up to 300 characters).";
+        metadata["releaseNotes"]!["description"] = "Markdown release notes for this version (up to 1000 characters).";
+        var tags = metadata["tags"]!;
         tags["pattern"] = McpDesktopCatalog.LocalUdfSaveTags.GetProperty("pattern").GetString();
         tags["description"] = "Separate manifest tags with ASCII commas (,).";
     }

@@ -71,8 +71,8 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
             metadata: {
                 authors: "Example Author",
                 tags: "Finance, Sample",
-                description: "Example summary",
-                releaseNotes: "",
+                description: "Example **summary**",
+                releaseNotes: "- Added `Local.Handoff`",
                 projectUrl: "",
                 repositoryUrl: "",
                 iconDataUrl: "",
@@ -90,6 +90,7 @@ async function fixture(parent: "scaffold" | "configuration", source: "daxlib" | 
                   version: "1.2.2",
                   tmdl: "function 'Local.Handoff' = () => 8",
                   description: "**Older local description**",
+                  metadata: { ...local.definition.metadata!, releaseNotes: "  " },
               },
           }).promise
         : undefined
@@ -175,6 +176,8 @@ it("在本地详情中选择精确版本, 取消保留当前版, 确认后详情
     expect(dialog().get(versionSelector).text()).toBe(local.definition.version)
     expect(listVersion()).toBe(local.definition.version)
     expect(dialog().get(".udf-detail-document").text()).toContain("Original local description")
+    expect(dialog().get(".udf-detail-intro strong").text()).toBe("summary")
+    expect(dialog().get(".udf-release-notes li code").text()).toBe("Local.Handoff")
 
     await dialog().get(versionSelector).trigger("click")
     await udf.getComponent(UdfTagDialog).getComponent(ElSelect).setValue(older!.definition.version)
@@ -185,6 +188,7 @@ it("在本地详情中选择精确版本, 取消保留当前版, 确认后详情
     expect(listVersion()).toBe(older!.definition.version)
     expect(dialog().get(".udf-detail-document").text()).toContain("Older local description")
     expect(dialog().get(".udf-detail-document").text()).not.toContain("Original local description")
+    expect(dialog().find(".udf-release-notes").exists()).toBe(false)
 
     await dialog().get(".udf-install-action").trigger("click")
     await flushPromises()

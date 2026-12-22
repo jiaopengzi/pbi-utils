@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef } from "vue"
 import type { FormItemRule } from "element-plus"
 import { useI18n } from "@/composables/i18n/useI18n"
+import CodeEditor from "@/features/code/CodeEditor.vue"
 import { isLocalIconDataUrl, localIconDataUrl } from "./udfLocalIcon"
 import type { LocalUdfDefinition, LocalUdfEntry } from "./contracts"
 
@@ -16,6 +17,8 @@ import type { LocalUdfDefinition, LocalUdfEntry } from "./contracts"
 const props = defineProps<{ metadata: NonNullable<LocalUdfDefinition["metadata"]>; locals: LocalUdfEntry[]; busy: boolean }>()
 const emit = defineEmits<{ reading: [value: boolean] }>()
 const { t } = useI18n()
+const summaryLimit = 300
+const notesLimit = 1000
 const picker = useTemplateRef<HTMLInputElement>("picker")
 const invalidIcon = ref(false)
 const reading = ref(false)
@@ -133,8 +136,20 @@ onBeforeUnmount(() => {
         <el-form-item :label="t('scaffold.categoryTags')" prop="metadata.tags" :rules="tagsRule">
             <el-input v-model="metadata.tags" :maxlength="128" :placeholder="t('scaffold.localTagsHint')" show-word-limit />
         </el-form-item>
-        <el-form-item class="wide" :label="t('scaffold.localSummary')" prop="metadata.description">
-            <el-input v-model="metadata.description" type="textarea" :rows="2" :maxlength="300" :placeholder="t('scaffold.localSummaryHint')" show-word-limit />
+        <el-form-item class="wide" prop="metadata.description">
+            <template #label>
+                {{ t("scaffold.localSummary") }}
+                <span class="field-count">{{ metadata.description.length }} / {{ summaryLimit }}</span>
+            </template>
+            <CodeEditor
+                v-model="metadata.description"
+                language="markdown"
+                :disabled="busy"
+                :label="t('scaffold.localSummary')"
+                :placeholder="t('scaffold.localSummaryHint')"
+                :rows="2"
+                :maxlength="summaryLimit"
+            />
         </el-form-item>
         <el-form-item :label="t('scaffold.localProjectUrl')" prop="metadata.projectUrl" :rules="urlRule">
             <el-input v-model="metadata.projectUrl" :maxlength="256" placeholder="https://" />
@@ -142,8 +157,21 @@ onBeforeUnmount(() => {
         <el-form-item :label="t('scaffold.localRepositoryUrl')" prop="metadata.repositoryUrl" :rules="urlRule">
             <el-input v-model="metadata.repositoryUrl" :maxlength="256" placeholder="https://" />
         </el-form-item>
-        <el-form-item class="wide" :label="t('scaffold.releaseNotes')" prop="metadata.releaseNotes">
-            <el-input v-model="metadata.releaseNotes" type="textarea" :rows="3" :maxlength="1000" :placeholder="t('scaffold.localNotesHint')" show-word-limit />
+        <el-form-item class="wide" prop="metadata.releaseNotes">
+            <template #label>
+                {{ t("scaffold.releaseNotes") }}
+                <span class="field-count">{{ metadata.releaseNotes?.length ?? 0 }} / {{ notesLimit }}</span>
+            </template>
+            <CodeEditor
+                :model-value="metadata.releaseNotes ?? ''"
+                language="markdown"
+                :disabled="busy"
+                :label="t('scaffold.releaseNotes')"
+                :placeholder="t('scaffold.localNotesHint')"
+                :rows="3"
+                :maxlength="notesLimit"
+                @update:model-value="metadata.releaseNotes = $event"
+            />
         </el-form-item>
         <div class="wide">
             <div class="icon-row">
@@ -174,9 +202,19 @@ onBeforeUnmount(() => {
     @media (max-width: 880px) {
         grid-template-columns: minmax(0, 1fr);
     }
-    gap: 16px;
+    gap: 12px 16px;
     .wide {
         grid-column: 1 / -1;
+        min-width: 0;
+    }
+    .field-count {
+        margin-inline-start: 8px;
+        color: var(--el-text-color-secondary);
+        font-size: 12px;
+    }
+    // 短字段保持两行和三行的初始高度, 仍允许用户拖高编辑区.
+    :deep(.code-editor__surface) {
+        min-height: 64px;
     }
     .icon-row {
         display: flex;

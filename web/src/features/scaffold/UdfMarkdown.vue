@@ -8,8 +8,13 @@
 <script setup lang="ts">
 import SafeMarkdown from "@/features/markdown/SafeMarkdown.vue"
 /** 接收 UDF 文档原文, 共用安全 Markdown 内核; 保持详情容器拥有阅读位置和内容身份重置策略. */
-defineProps<{ source: string; images?: Readonly<Record<string, string>>; pagedImages?: boolean }>()
+const { headingPrefix = "udf-heading-" } = defineProps<{
+    source: string
+    images?: Readonly<Record<string, string>>
+    pagedImages?: boolean
+    headingPrefix?: string
+}>()
 </script>
 <template>
-    <SafeMarkdown :source="source" :images="images" :paged-images="pagedImages" heading-prefix="udf-heading-" class="udf-markdown" />
+    <SafeMarkdown :source="source" :images="images" :paged-images="pagedImages" :heading-prefix="headingPrefix" class="udf-markdown" />
 </template>

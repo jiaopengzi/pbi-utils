@@ -6,8 +6,9 @@
  * Description : 包级目录卡片, 顶部集中版本、作者与更新日期, 底部提供函数数量与详情操作.
 -->
 <script setup lang="ts">
-import { ref, watch } from "vue"
+import { ref, useId, watch } from "vue"
 import { useI18n } from "@/composables/i18n/useI18n"
+import SafeMarkdown from "@/features/markdown/SafeMarkdown.vue"
 import UdfHighlight from "./UdfHighlight.vue"
 import UdfVersionButton from "./UdfVersionButton.vue"
 import UiIcon from "@/ui/UiIcon.vue"
@@ -26,6 +27,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [checked: boolean]; details: []; versions: [] }>()
 const { t } = useI18n()
+const headingPrefix = useId() + "-summary-"
 const iconFailed = ref(false)
 watch(
     () => props.icon,
@@ -68,7 +70,12 @@ function select(value: unknown, event?: Event): void {
                 <span class="udf-package-date">{{ t("scaffold.committedAt") }}: {{ formatLocalDateTime(pkg.committedAt).slice(0, 10) }}</span>
             </div>
         </div>
-        <p class="udf-package-description"><UdfHighlight :text="pkg.description || '-'" :query="query" /></p>
+        <SafeMarkdown
+            class="udf-package-description"
+            :source="pkg.description?.trim() ? pkg.description : '-'"
+            :heading-prefix="headingPrefix"
+            :highlight="query"
+        />
         <div class="udf-package-tags" :aria-label="t('scaffold.categoryTags')">
             <el-tag v-for="tag in pkg.tags" :key="tag" effect="plain"><UdfHighlight :text="tag" :query="query" /></el-tag
             ><span v-if="!pkg.tags.length" class="muted">-</span>

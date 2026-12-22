@@ -43,6 +43,32 @@ it("卡片以包为单位展示元数据, 未知日期不借用缓存时间", as
     }
 })
 
+it("摘要渲染 Markdown, 搜索仅标记可见文字, 切换查询和版本不残留高亮或激活原始标签", async () => {
+    const description = "**Model** `model.*` [Model](https://example.org/model)\n\n<img src=x onerror=alert(1)>"
+    const wrapper = mount(UdfLibraryCard, { props: { pkg: { ...pkg, description }, query: "mOdel", checked: false, disabled: false } })
+    try {
+        const summary = wrapper.get(".udf-package-description")
+        expect(summary.get("strong mark").text()).toBe("Model")
+        expect(summary.get("a mark").text()).toBe("Model")
+        expect(summary.get("a").attributes("href")).toBe("https://example.org/model")
+        expect(summary.get("a").attributes("rel")).toContain("noopener")
+        expect(summary.find("img").exists()).toBe(false)
+        await wrapper.setProps({ query: ".*" })
+        expect(summary.findAll("mark").map((item) => item.text())).toEqual([".*"])
+        expect(summary.get("code").text()).toBe("model.*")
+        await wrapper.setProps({ query: "" })
+        expect(summary.find("mark").exists()).toBe(false)
+        expect(summary.get("strong").text()).toBe("Model")
+        await wrapper.setProps({ pkg: { ...pkg, version: "2.0.0", description: "- New **version**" }, query: "version" })
+        expect(summary.get("li strong mark").text()).toBe("version")
+        expect(summary.find("a").exists()).toBe(false)
+        await wrapper.setProps({ pkg: { ...pkg, description: "- New **version**\n" }, query: "" })
+        expect(summary.find("mark").exists()).toBe(false)
+    } finally {
+        wrapper.unmount()
+    }
+})
+
 it("禁用和预发行候选不会从迟到事件产生选择", async () => {
     const wrapper = mount(UdfLibraryCard, { props: { pkg, query: "", checked: false, disabled: true } })
     try {

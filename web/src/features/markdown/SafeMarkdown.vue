@@ -10,9 +10,12 @@ import { computed, onMounted, ref, watch } from "vue"
 import { paintCode } from "@/features/code/highlight"
 import { renderMarkdown } from "./markdown"
 /** 显示净化后的文档. 外链由浏览器新窗口流程处理, 桌面端在宿主中核验并转交系统浏览器. */
-const props = withDefaults(defineProps<{ source: string; headingPrefix?: string; images?: Readonly<Record<string, string>>; pagedImages?: boolean }>(), {
-    headingPrefix: "markdown-heading-",
-})
+const props = withDefaults(
+    defineProps<{ source: string; headingPrefix?: string; images?: Readonly<Record<string, string>>; pagedImages?: boolean; highlight?: string }>(),
+    {
+        headingPrefix: "markdown-heading-",
+    },
+)
 const documentElement = ref<HTMLElement>()
 const content = computed(() => {
     const images = props.pagedImages ? ([] as string[]) : undefined
@@ -27,6 +30,31 @@ function highlightFences(): void {
         paintCode(code, code.textContent ?? "", language)
     }
 }
+/** 仅在净化及代码着色后的文本节点内标记字面搜索词. 切换查询时保留链接、标题和原有排版, 不重新解析文档. */
+function highlightMatches(): void {
+    const root = documentElement.value
+    if (!root) return
+    const marks = root.querySelectorAll("mark")
+    for (const mark of marks) mark.replaceWith(...mark.childNodes)
+    if (marks.length) root.normalize()
+    const query = props.highlight?.trim()
+    if (!query) return
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "giu")
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    const nodes: Text[] = []
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+    for (const node of nodes) {
+        let start = 0
+        const parts: (string | HTMLElement)[] = []
+        for (const hit of node.data.matchAll(pattern)) {
+            const mark = document.createElement("mark")
+            mark.textContent = hit[0]
+            parts.push(node.data.slice(start, hit.index), mark)
+            start = hit.index + hit[0].length
+        }
+        if (parts.length) node.replaceWith(...parts, node.data.slice(start))
+    }
+}
 /** 绑定净化后的图片索引. 分批取得的静态 PNG 无需重复嵌入 HTML 字符串. */
 function mountContent(): void {
     highlightFences()
@@ -37,8 +65,19 @@ function mountContent(): void {
         if (source) image.src = source
     }
 }
-onMounted(mountContent)
-watch(content, mountContent, { flush: "post" })
+onMounted(() => {
+    mountContent()
+    if (props.highlight) highlightMatches()
+})
+watch(
+    [content, () => props.highlight],
+    ([next, query], [previous, previousQuery]) => {
+        if (next !== previous) mountContent()
+        // 不同源码可渲染为相同 HTML, 同轮清空搜索也要移除旧标记.
+        if (query || previousQuery) highlightMatches()
+    },
+    { flush: "post" },
+)
 /** 将文档内锚点限制为当前正文的滚动, 外链保留浏览器的原生点击和键盘行为.
  * @param event 当前文档内的鼠标或键盘激活事件.
  * @returns 无返回值; 畸形或缺失的锚点保持原位置.

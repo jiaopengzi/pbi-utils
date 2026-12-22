@@ -17,7 +17,7 @@ import type { LocalUdfDefinition, LocalUdfEntry } from "@/features/scaffold/cont
 import { setLocale, t } from "@/i18n"
 import { expectConsoleWarnings } from "../../support/testDiagnostics"
 
-/** 挂载真实表单和两个编辑器, 仅替换宿主保存与删除. */
+/** 挂载真实表单和各字段编辑器, 仅替换宿主保存与删除. */
 function openEditor(
     overrides: Partial<LocalUdfDefinition> = {},
     saveReadmeImage = vi.fn<(dataUrl: string) => Promise<string | undefined>>(),
@@ -289,7 +289,7 @@ it.each([
     }
 })
 
-it("包清单独立于 Markdown, 隐藏页地址有误时展示该页并阻止提交", async () => {
+it("摘要与变更说明独立编辑 Markdown, 保留长度限制和原文, 隐藏页地址有误时展示该页并阻止提交", async () => {
     const { wrapper, definition, save } = openEditor()
     try {
         await flushPromises()
@@ -300,19 +300,25 @@ it("包清单独立于 Markdown, 隐藏页地址有误时展示该页并阻止�
         const manifest = dialog.get(".udf-manifest")
         expect(manifest.isVisible()).toBe(true)
         const [authors, tags, project, repository] = manifest.findAll("input.el-input__inner")
-        const [summary, notes] = manifest.findAll("textarea")
-        expect([authors, tags, summary, notes, project, repository].map((field) => field!.attributes("maxlength"))).toEqual([
-            "128",
-            "128",
-            "300",
-            "1000",
-            "256",
-            "256",
-        ])
+        expect([authors, tags, project, repository].map((field) => field!.attributes("maxlength"))).toEqual(["128", "128", "256", "256"])
+        const summary = "**Package** `summary`"
+        const notes = "## Updates\n\n- Version one"
+        for (const [label, source, limit] of [
+            [t("scaffold.localSummary"), summary, 300],
+            [t("scaffold.releaseNotes"), notes, 1000],
+        ] as const) {
+            const field = manifest.get(`[data-lang="markdown"] .cm-content[aria-label="${label}"]`)
+            const view = EditorView.findFromDOM(field.element as HTMLElement)!
+            view.dispatch({ changes: { from: 0, insert: "x".repeat(limit) } })
+            expect(view.state.doc.length).toBe(limit)
+            view.dispatch({ changes: { from: limit, insert: "!" } })
+            expect(view.state.doc.length).toBe(limit)
+            expect(undo(view)).toBe(true)
+            expect(view.state.doc.length).toBe(0)
+            view.dispatch({ changes: { from: 0, insert: source } })
+        }
         await authors!.setValue("Lee, Chen")
         await tags!.setValue("Date, Test")
-        await summary!.setValue("Package summary")
-        await notes!.setValue("Version one")
         await repository!.setValue("https://example.org/repository")
         await expectConsoleWarnings([["async-validator:", [t("scaffold.localUrlFormat")]]], () => project!.setValue("file:///example"))
         await tabs[0]!.trigger("click")
@@ -334,8 +340,8 @@ it("包清单独立于 Markdown, 隐藏页地址有误时展示该页并阻止�
         expect(definition.metadata).toMatchObject({
             authors: "Lee, Chen",
             tags: "Date, Test",
-            description: "Package summary",
-            releaseNotes: "Version one",
+            description: summary,
+            releaseNotes: notes,
             projectUrl: "https://example.org/",
             repositoryUrl: "https://example.org/repository",
         })

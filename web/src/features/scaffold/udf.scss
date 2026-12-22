@@ -163,7 +163,7 @@
         align-items: center;
         gap: 12px;
     }
-    h3 {
+    .udf-package-heading h3 {
         flex: 1;
         min-width: 0;
         margin: 0;
@@ -205,8 +205,16 @@
     font-size: 12px;
 }
 .udf-package-description {
+    --markdown-font-size: inherit;
+    --markdown-line-height: 1.6;
+    --markdown-block-margin: 6px 0;
+    --markdown-heading-margin: 8px 0 4px;
+    --markdown-h1-size: 17px;
+    --markdown-h2-size: 16px;
+    --markdown-h2-margin-top: 8px;
+    --markdown-h3-size: 15px;
+    --markdown-code-padding: 8px 12px;
     margin-block: 12px;
-    line-height: 1.6;
 }
 .udf-package-tags {
     display: flex;

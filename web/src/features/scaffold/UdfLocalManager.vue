@@ -423,7 +423,7 @@ function keepDraft(event: KeyboardEvent): void {
                 v-show="active === 'metadata' && !expanded"
                 :metadata="definition.metadata"
                 :locals="locals"
-                :busy="busy || switchingVersion"
+                :busy="busy || readingReadmeImage || switchingVersion"
                 @reading="readingIcon = $event"
             />
             <UdfLocalDependencies

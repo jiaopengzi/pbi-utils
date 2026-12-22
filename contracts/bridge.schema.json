@@ -3293,6 +3293,7 @@
                         "maxLength": 128
                       },
                       "description": {
+                        "description": "Markdown 包摘要，显示在函数包卡片和详情顶部。",
                         "type": "string",
                         "maxLength": 300
                       },
@@ -3303,6 +3304,7 @@
                         "pattern": "^[^，]*$"
                       },
                       "releaseNotes": {
+                        "description": "当前版本的 Markdown 变更说明，显示在函数包详情中。",
                         "type": [
                           "string",
                           "null"

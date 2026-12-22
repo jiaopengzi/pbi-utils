@@ -41,7 +41,7 @@ const info = computed(() => {
         description: meta?.description ?? "",
         readme: definition.description,
         committedAt: updatedAt ?? null,
-        metadata: { authors: meta?.authors ?? "", tags, iconDataUrl: meta?.iconDataUrl },
+        metadata: { authors: meta?.authors ?? "", tags, iconDataUrl: meta?.iconDataUrl, releaseNotes: meta?.releaseNotes },
         dependencies: definition.dependencies.map((item) => ({ id: item.function, version: item.version })),
         functions: [definition.name],
     }
@@ -124,6 +124,10 @@ const { t } = useI18n()
                 @click="emit('moreImages')"
                 >{{ t("scaffold.loadMoreReadmeImages") }}</el-button
             >
+            <section v-if="info.metadata?.releaseNotes?.trim()" class="udf-release-notes" :aria-label="t('scaffold.releaseNotes')">
+                <h3>{{ t("scaffold.releaseNotes") }}</h3>
+                <UdfMarkdown :source="info.metadata.releaseNotes" heading-prefix="udf-notes-" />
+            </section>
             <UdfPackageInstallDialog v-if="installOpen" v-model="installOpen" :pkg="info" :read-install-tmdl="loadInstallTmdl" />
         </template>
     </UdfDetailDialog>
