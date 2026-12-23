@@ -145,7 +145,7 @@ public static class DaxLibPackageReader
     }
 
     /// <summary>使用 TOM 验证函数元数据结构并返回内存模型; 格式错误抛出, 不执行表达式.</summary>
-    private static TOM.Model ParseFunctionModel(string text)
+    internal static TOM.Model ParseFunctionModel(string text)
     {
         var directory = Path.Combine(Path.GetTempPath(), "pbi-udf-parse-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);

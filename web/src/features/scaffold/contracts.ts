@@ -338,6 +338,52 @@ export interface LocalUdfEntry {
     readmeImageNextOffset?: number
     readmeImagePaths?: Record<string, string>
 }
+/** 本地函数与跨包前置函数都保留宿主选定的精确版本. */
+export interface LocalUdfExportFunction {
+    name: string
+    version: string
+}
+/** 宿主按版本清单和本地库交集计算的候选. 空版本表示未选取或无对应记录. */
+export interface LocalUdfExportCandidate extends LocalUdfExportFunction {
+    previousVersion: string
+    latestStable: string
+    versions: string[]
+    status: "added" | "kept" | "upgraded" | "downgraded" | "changed" | "removed" | "available" | "missing"
+    dependencies: LocalUdfExportFunction[]
+}
+export interface LocalUdfExportPackage {
+    packageId: string
+    version: string
+    functions: LocalUdfExportFunction[]
+    prerequisites: LocalUdfExportFunction[]
+    candidates: LocalUdfExportCandidate[]
+    indexMode: "create" | "update" | "append" | "prepend"
+    indexMarkdown: string
+}
+export interface LocalUdfExportIssue {
+    code: "empty" | "missing" | "dependency" | "cycle" | "conflict"
+    packageId: string
+    name: string
+    detail: string
+}
+/** 仅提交用户对默认选择的修改. 未列出沿用默认, 显式空版本代表排除. */
+export interface LocalUdfExportOptions {
+    upgradeStable?: boolean
+    choices?: (LocalUdfExportFunction & { packageId: string })[]
+    indexPosition?: "append" | "prepend"
+}
+/** 宿主选择的仓库及复核后的导出范围. 页面仅以 digest 确认本次选择, 不提交路径或函数定义. */
+export interface LocalUdfExport {
+    directory: string
+    packages: LocalUdfExportPackage[]
+    files: string[]
+    overwriteFiles: string[]
+    removedFiles: string[]
+    unchangedFiles: string[]
+    issues: LocalUdfExportIssue[]
+    digest: string
+    isSimulation?: boolean
+}
 export interface DraftIdentity {
     draftId: string
     revision: number
@@ -423,6 +469,8 @@ export interface ScaffoldMethods {
     }
     "udf.sourceDelete": { params: { id: string; baseline: string; confirm: true }; result: { deleted: boolean } }
     "udf.localList": { params: Record<string, never>; result: { items: LocalUdfEntry[] } }
+    "udf.localExportPreview": { params: Record<string, never> | { digest: string; options: LocalUdfExportOptions }; result: LocalUdfExport }
+    "udf.localExport": { params: { digest: string; allowOverwrite: boolean; allowRemoval: boolean }; result: LocalUdfExport }
     "udf.localGet": {
         params: { id: string; includeInstallTmdl?: boolean; includeReadmeImages?: boolean; imageOffset?: number; includeReadmeImagePaths?: boolean }
         result: LocalUdfEntry

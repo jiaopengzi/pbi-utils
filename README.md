@@ -192,7 +192,51 @@ date,status,description
 
 “新建本地函数”用于维护自己的 TMDL、Markdown 说明和版本。编辑现有版本时可用 Fork 派生新的版本，保留原版本。保存进本地函数库后，还需导入才能在目标模型使用。若安装要求提升兼容级别，请按界面核对 Desktop 支持情况再确认。
 
-在“包清单”中，包摘要和变更说明都支持 Markdown。包摘要最多 300 个字符，显示在列表卡片和详情顶部。变更说明最多 1,000 个字符，显示在对应版本的详情正文下方。
+在“函数信息”中，函数摘要和变更说明都支持 Markdown。函数摘要最多 300 个字符，显示在列表卡片和详情顶部。变更说明最多 1,000 个字符，显示在对应版本的详情正文下方。这些信息和分类标签属于当前函数版本，导出时不会覆盖 DAX Lib 的包清单。
+
+#### 把本地函数导出到 DAX Lib 源仓库
+
+1. 按 [DAX Lib 快速模板](https://docs.daxlib.org/contribute/github-repo)准备包目录，先在 `src/manifest.daxlib` 填好包名、版本、作者和说明，并确保 `src/lib/` 已存在。如果声明了说明文件或图标，分别使用 `/README.md` 和 `/icon.png`，图标由你在包内维护。
+2. 在 UDF 的“本地”列表点“导出到 DAX Lib”，选择包目录。一次导出多个包时，选择各包的共同父目录，每个一级子目录与包名一致，例如 `JPZ.Str/src/manifest.daxlib`、`JPZ.Color/src/manifest.daxlib`。
+3. 核对每个包的函数和版本。包名 `JPZ.Str` 会匹配 `JPZ.Str.Unquote` 等以 `JPZ.Str.` 开头的函数。搜索、分页和模型导入勾选不影响范围。首次默认选最新稳定版，只有预发行版的函数需要明确选版。已有 `functions.lock.json` 时沿用上次的组合，新函数默认不选。可以逐个切换版本、排除函数或批量选择最新稳定版。
+4. 检查精确依赖、函数索引和文件清单。锁定版本缺失时，选择其他版本或明确排除。导出多个包时，调用方声明的本地依赖必须与被调用方选中的版本和内容一致。出现冲突请先更正选择或本地声明。只导出调用方时，仍会检查本地库中声明的精确依赖。
+5. 核实覆盖范围并确认导出。同版本内容变更和移除函数需要额外确认。移除只处理目标包中上次锁定的函数及其生成文档，手工改过的待移除文档会阻止操作，请先另存。不会删除本地函数库中的版本。
+
+**包和函数分别维护**
+
+| 每个包内的文件 | 维护方式 |
+| --- | --- |
+| `src/manifest.daxlib`、`src/icon.png`、`CHANGELOG.md` | 由仓库维护包级说明、标签、图标、版本和变更记录。导出不改写这些文件。 |
+| `src/README.md` | 手写包介绍、安装和示例。导出仅替换独占一行的 `<!-- pbi-utils:functions:start -->` 与 `<!-- pbi-utils:functions:end -->` 之间的索引和外部安装前提。首次没有标记时可选择插入位置。 |
+| `src/lib/functions.tmdl` | 每个入选函数只写一个精确版本，包内依赖排在调用方之前，保留发布注解占位符。 |
+| `docs/functions/<完整函数名>.md` | 每个入选函数的本地 README 正文。缺少正文时使用函数注释。说明中的本机图片请先换成公开的网络地址。 |
+| `functions.lock.json` | 记录本次函数组合、各自的版本、摘要、标签、作者、变更说明、依赖和内容指纹。与源码一起纳入版本管理。 |
+
+包版本独立于函数版本。发布前按包维护更新日志和清单，用各包的 Git 标签追溯历史组合。若发布工作流只复制 `src/`，应在发布副本中把函数文档的相对链接改成指向该次提交的公开链接。导出不会修改模型、提交 Git 或发布包。
+
+**CLI 和 MCP 导出选项**
+
+使用默认选择时，CLI 可省略 `--request`，MCP 可省略 `options`。如需调整，CLI 将以下内容保存为 `export.json`，MCP 把同一对象传给 `options`。
+
+```json
+{
+  "upgradeStable": true,
+  "choices": [
+    { "packageId": "JPZ.Str", "name": "JPZ.Str.Unquote", "version": "1.0.0" }
+  ],
+  "indexPosition": "prepend"
+}
+```
+
+- `upgradeStable` 默认关闭。开启后，所有有稳定版的候选函数都选用最新稳定版，包括新增函数。只有预发行版的函数保留已锁定的版本。
+- `choices` 优先于批量选择。每项指定包名、完整函数名和精确版本，可选预发行版。将 `version` 设为 `""` 可排除该函数。
+- `indexPosition` 决定首次向已有 README 插入函数索引的位置。`append`（默认）放在末尾，`prepend` 放在开头。已有标记的索引会在原处更新。
+
+CLI 先运行 `pbi-utils udf local export-preview --directory "C:\Repos\dax-udf" --request export.json --json`。核对 `data.packages` 中的候选版本、依赖和索引，以及 `data.overwriteFiles` 和 `data.removedFiles`。若 `data.issues` 非空，解决列出的问题后重新预览。
+
+将 `data.digest` 填入 `pbi-utils udf local export --directory "C:\Repos\dax-udf" --request export.json --digest <预览摘要> --json`。确认覆盖文件或更新同版本内容时添加 `--allow-overwrite`，确认从包中移除函数及其说明时另加 `--allow-removal`。移除不影响本地函数库。
+
+MCP 先用 `udf_local_export_preview` 预览，再用 `udf_local_export` 写入。写入需要启动参数 `--allow-write`，传入相同的 `directory`、`options` 和预览返回的 `digest`。确认覆盖和移除分别使用 `allowOverwrite: true` 和 `allowRemoval: true`。目录、选项、函数或目标文件有变化时，请重新预览。
 
 ### 2. 格式化 DAX、Power Query M 和 TMDL
 

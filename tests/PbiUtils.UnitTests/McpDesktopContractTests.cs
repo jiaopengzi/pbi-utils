@@ -23,10 +23,10 @@ public sealed class McpDesktopContractTests
     public void CatalogCoversEveryBusinessMethodAndExcludesPrivateControls()
     {
         string[] internalControls = ["project.open", "ui.dialogRespond", "request.cancel", "app.resetUserData", "project.connectExternalTool", "learning.update", "learning.close", "mcp.connections", "mcp.disconnect", "mcp.setAdmission", "updates.open"];
-        // 联网检查和三种本地格式化均有独立共享工具. GUI 使用同名格式入口, 无需再发布一组桌面包装工具.
-        string[] sharedQueries = ["updates.check", .. CodeFormatting.All.Select(operation => operation.Name)];
-        Assert.Equal(BridgeMethods.All.Except(internalControls).Except(sharedQueries).Order(), McpDesktopCatalog.All.Select(item => item.Method).Order());
-        Assert.All(internalControls.Concat(sharedQueries), method => Assert.False(McpDesktopCatalog.TryGet(method, out _)));
+        // 导出使用独立工具的显式路径, 不暴露 GUI 目录选择器或该窗口绑定的预览.
+        string[] sharedTools = ["updates.check", "udf.localExportPreview", "udf.localExport", .. CodeFormatting.All.Select(operation => operation.Name)];
+        Assert.Equal(BridgeMethods.All.Except(internalControls).Except(sharedTools).Order(), McpDesktopCatalog.All.Select(item => item.Method).Order());
+        Assert.All(internalControls.Concat(sharedTools), method => Assert.False(McpDesktopCatalog.TryGet(method, out _)));
         Assert.All(McpDesktopCatalog.All, operation =>
         {
             Assert.Equal("object", operation.InputSchema.GetProperty("type").GetString());

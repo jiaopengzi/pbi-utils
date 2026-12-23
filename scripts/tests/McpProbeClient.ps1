@@ -55,7 +55,8 @@ function Start-ProbeClient([string]$Name, [switch]$AllowWrite) {
 #>
 function Read-ProbeFrame($Client, [string]$Line) {
     Add-Content -LiteralPath (Join-Path $evidence ($Client.Name + '.stdout.jsonl')) -Value $Line -Encoding utf8
-    $frame = ConvertFrom-Json -InputObject $Line -AsHashtable
+    # JSON-RPC 中的时间戳和日期形式的版本号都是字符串, 保留线上的类型和精度供契约断言.
+    $frame = ConvertFrom-Json -InputObject $Line -AsHashtable -DateKind String
     if ($frame -isnot [Collections.IDictionary] -or $frame.jsonrpc -cne '2.0') { throw 'MCP stdout 包含非协议内容' }
     return $frame
 }

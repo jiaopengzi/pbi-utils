@@ -20,6 +20,7 @@ using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure;
 using PbiUtils.Infrastructure.Scaffolding;
+using PbiUtils.Infrastructure.Udf;
 
 using static PbiUtils.Host.Bridge.Scaffolding.ScaffoldBridgeParameters;
 using static PbiUtils.Host.Bridge.Protocol.BridgeBusinessInput;
@@ -38,7 +39,8 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
     IUdfPackageProvider? packages = null, ILocalUdfStore? local = null,
     Func<string, string, CancellationToken, Task<ScaffoldTemplateDetails>>? inspect = null, Action? release = null, IUdfSourceProvider? sources = null,
     Func<string, string, ScaffoldCalendarOptions, string, CancellationToken, Task<ScaffoldCalendarProgram>>? previewCalendar = null,
-    Func<string, string, CancellationToken, Task>? openDirectory = null, Func<string, string, CancellationToken, Task<ProjectSnapshot>>? openDesktop = null)
+    Func<string, string, CancellationToken, Task>? openDirectory = null, Func<string, string, CancellationToken, Task<ProjectSnapshot>>? openDesktop = null,
+    LocalUdfExportService? udfExport = null, Func<CancellationToken, Task<string?>>? chooseUdfDirectory = null)
 {
     /// <summary>打开成功同时携带连接快照, 创建入口仅供宿主记录最近文件, 不加入网页回执.</summary>
     internal sealed record DesktopOpenResult(bool Opened, ProjectSnapshot Project, [property: JsonIgnore] string EntryPath);
@@ -195,6 +197,10 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
                     var discard = Read<DigestInput>(parameters);
                     lock (sync) if (planDigest != discard.Digest) throw new AppException("INVALID_SCAFFOLD_PLAN", "该计划不属于当前文档", 3);
                     return new { discarded = await DiscardCurrentAsync() };
+                case "udf.localExportPreview":
+                    return await PreviewUdfExportAsync(parameters, epoch, token);
+                case "udf.localExport":
+                    return await ExportUdfAsync(Read<UdfExportInput>(parameters), epoch, committing, token);
                 case "udf.sources":
                 case "udf.daxlibPolicySave":
                 case "udf.sourceSave":
@@ -331,6 +337,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
         lock (sync)
         {
             generation++;
+            udfExportSelection = null;
             if (planDigest is not null) invalidated.Add(planDigest);
             planDigest = null; draftId = null; draft = null; revision = 0; parentDirectory = null; createdPath = null; createdIdentity = null;
         }
@@ -350,6 +357,7 @@ public sealed partial class ScaffoldBridge(IPbipTemplateCatalog catalog, Scaffol
             if (shutdown is null)
             {
                 stopping = true;
+                udfExportSelection = null;
                 shutdown = CloseAsync(Task.WhenAll(calendarPending == 0 ? Task.CompletedTask : calendarDrained.Task, udfPending == 0 ? Task.CompletedTask : udfDrained.Task));
             }
             return shutdown;

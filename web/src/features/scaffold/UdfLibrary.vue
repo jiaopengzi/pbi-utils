@@ -15,6 +15,7 @@ import UiIcon from "@/ui/UiIcon.vue"
 import UiSearchInput from "@/ui/UiSearchInput.vue"
 import UdfSelectedPackages from "./UdfSelectedPackages.vue"
 import UdfLocalBrowser from "./UdfLocalBrowser.vue"
+import UdfLocalToolbar from "./UdfLocalToolbar.vue"
 import UdfRevalidationDialog from "./UdfRevalidationDialog.vue"
 import UdfPackageDetailDialog from "./UdfPackageDetailDialog.vue"
 import UdfTagDialog from "./UdfTagDialog.vue"
@@ -80,6 +81,10 @@ function jumpTo(section: HTMLElement | undefined): void {
 }
 const { changeSource, openSources, sourceLabel, listSources } = sourceActions
 const { listLocal } = local
+// 离开当前步骤后丢弃未确认的目录绑定和迟到预览, 返回时不恢复旧的导出确认.
+watch([visible, () => props.active], ([shown, active]) => {
+    if (!shown || !active) local.exportActions.dismiss()
+})
 // 来源、编辑器和批量导入共享同一错误通道, 只在此处提示一次.
 useMessageNotices("scaffold.udf", () => [{ key: "error", message: error.value, type: "error" }], { ready: () => visible.value })
 // 仅在当前来源确认为未初始化且页面可操作时提示; 同一来源配置不因搜索、切页或翻译重复提醒, 不自动发起更新.
@@ -204,21 +209,15 @@ if (browseOnly) {
             </template>
             <template v-else>
                 <section class="udf-browser" :aria-label="t('scaffold.local')">
-                    <header class="udf-list-heading">
-                        <h4>{{ t("scaffold.local") }}</h4>
-                        <div class="scaffold-toolbar udf-list-actions">
-                            <el-button :class="{ 'operation-lock': operationLocked || busy }" :disabled="locked" @click="listLocal"
-                                ><UiIcon name="refresh-cw" monochrome />{{ t("scaffold.refresh") }}</el-button
-                            >
-                            <el-button
-                                v-if="bulk"
-                                :class="{ 'operation-lock': operationLocked || busy }"
-                                :disabled="locked || !state.currentSource.value"
-                                @click="bulk.prepare"
-                                >{{ t("scaffold.bulkImport") }}</el-button
-                            >
-                        </div>
-                    </header>
+                    <UdfLocalToolbar :state="state" :local="local" :operation-locked="operationLocked">
+                        <el-button
+                            v-if="bulk"
+                            :class="{ 'operation-lock': operationLocked || busy }"
+                            :disabled="locked || !state.currentSource.value"
+                            @click="bulk.prepare"
+                            >{{ t("scaffold.bulkImport") }}</el-button
+                        >
+                    </UdfLocalToolbar>
                     <UdfLocalBrowser
                         v-model:details-open="state.localDetailOpen.value"
                         :items="state.locals.value"

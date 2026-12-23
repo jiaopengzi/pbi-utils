@@ -31,6 +31,7 @@ public static class CliBusinessCommands
         ("udf", "local", "create") => "udf_local_create",
         ("udf", "local", "update") => "udf_local_update",
         ("udf", "local", "delete") => "udf_local_delete",
+        ("udf", "local", "export") => "udf_local_export",
         ("udf", "local", "image-save") => "udf_local_image_save",
         ("udf", "local", "image-discard") => "udf_local_image_discard",
         _ => null
@@ -62,7 +63,7 @@ public static class CliBusinessCommands
             {
                 "new" => await ScaffoldCommands.RunAsync(args, userRoot, logs, token, Commit, progress),
                 "sample" => await SampleCommands.RunAsync(args, logs, token, Commit, progress),
-                "udf" => await UdfCommands.RunAsync(args, userRoot, logs, token, Commit),
+                "udf" => await UdfCommands.RunAsync(args, userRoot, logs, Commit, token),
                 "updates" => await ProductUpdateCommands.RunAsync(args, ProductUpdateFactory.Create(userRoot), token),
                 // 人工恢复自身必须能读取/核销未决记录, 其精确修订与独占锁由journal统一拥有.
                 "mcp" => await McpJournalCommands.RunAsync(args, userRoot, token),

@@ -31,6 +31,17 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         using var gate = Gate();
         return ReadEntries(cancellationToken, ListIconBudget);
     }, cancellationToken);
+
+    /// <summary>在本地库独占锁内读取已验证的精确版本并完成导出, 不让保存穿过最终基线核验.</summary>
+    /// <param name="export">只消费本次内存定义的导出操作, 不重入本地存储.</param>
+    /// <param name="token">准备阶段的取消令牌.</param>
+    /// <returns>预览或发布结果. 存储损坏、冲突及导出错误原样传播.</returns>
+    internal Task<LocalUdfExportResult> WithExportSnapshotAsync(Func<LocalUdfEntry[], LocalUdfExportResult> export, CancellationToken token)
+        => Run(() =>
+        {
+            using var gate = Gate();
+            return export(ReadEntries(token));
+        }, token);
     /// <inheritdoc />
     public Task<LocalUdfEntry> GetAsync(string id, CancellationToken cancellationToken) => Run(() => { using var gate = Gate(); return Read(id); }, cancellationToken);
     /// <inheritdoc />
@@ -300,7 +311,7 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         var data = metadata.IconDataUrl;
         if (!string.IsNullOrEmpty(data) && !IsLocalIcon(data))
         {
-            if (rejectInvalid) throw new AppException("UDF_METADATA_INVALID", "本地函数包图标必须为有效的 PNG 图片");
+            if (rejectInvalid) throw new AppException("UDF_METADATA_INVALID", "本地函数图标必须为有效的 PNG 图片");
             data = null;
         }
         var path = string.IsNullOrEmpty(data) ? null : LocalUdfMetadata.DefaultIcon;

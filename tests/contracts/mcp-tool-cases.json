@@ -1682,6 +1682,42 @@
       "nonEmpty": []
     },
     {
+      "name": "udf_local_export",
+      "readOnly": false,
+      "category": "write-denied",
+      "arguments": {
+        "directory": "$empty",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+        "options": { "upgradeStable": true },
+        "allowOverwrite": true,
+        "allowRemoval": true
+      },
+      "errorCode": "MCP_WRITE_DISABLED",
+      "fields": [],
+      "note": "即便同时确认覆盖和移除, 只读会话仍拒绝导出",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
+      "name": "udf_local_export_preview",
+      "readOnly": true,
+      "category": "input-rejected",
+      "arguments": {
+        "directory": "relative-path",
+        "options": {
+          "choices": [{ "packageId": "Test.Lib", "name": "Test.Lib.Example", "version": "1.0.0" }],
+          "indexPosition": "prepend"
+        }
+      },
+      "errorCode": "INVALID_ARGUMENT",
+      "fields": [],
+      "note": "预览拒绝没有明确本机盘符的相对路径",
+      "resultKind": "object",
+      "equals": {},
+      "nonEmpty": []
+    },
+    {
       "name": "udf_local_image_discard",
       "readOnly": false,
       "category": "write-denied",

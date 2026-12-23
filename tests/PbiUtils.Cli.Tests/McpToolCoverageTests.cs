@@ -16,7 +16,7 @@ using Xunit;
 namespace PbiUtils.Cli.Tests;
 
 /// <summary>自动门禁不启动桌面; 桌面业务同一清单由 mcp-background-smoke -AllTools 通过真实 IPC 验收.</summary>
-public sealed class McpToolCoverageTests : IDisposable
+public sealed partial class McpToolCoverageTests : IDisposable
 {
     private static readonly string[] Categories = ["success", "write-denied", "input-rejected", "prerequisite-rejected"];
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-mcp-coverage-" + Guid.NewGuid().ToString("N"));

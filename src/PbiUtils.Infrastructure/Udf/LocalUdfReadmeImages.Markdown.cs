@@ -17,6 +17,35 @@ internal static partial class LocalUdfReadmeImages
     private const string ListMarker = """(?:(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)?""";
     private const string LineBreak = """\r?\n""";
 
+    /// <summary>检查包说明实际显示的媒体地址, 跳过代码示例. 导出不能依赖本机图片或内嵌数据.</summary>
+    /// <param name="markdown">本地函数的原始说明.</param>
+    /// <returns>存在非公开网络地址或含凭据的图片引用时返回 true.</returns>
+    internal static bool HasUnsupportedExportImage(string markdown)
+    {
+        if (References(markdown).Any(reference => Unsupported(reference.Value))) return true;
+        // 本地图片管理仅识别规范目的地. 外部 Markdown 渲染器还可以显示未加引号的 src 和带括号的路径.
+        var prose = MaskCode(markdown);
+        foreach (Match image in HtmlPictures().Matches(prose))
+            foreach (Match attribute in UnquotedSource().Matches(image.Value))
+                if (Unsupported(attribute.Groups["path"].Value)) return true;
+        foreach (Match image in MarkdownPictures().Matches(prose))
+        {
+            var end = image.Index + image.Length;
+            if (image.Groups["path"].Success || end >= prose.Length || prose[end] != '(') continue;
+            var tail = prose.AsSpan(end + 1).TrimStart();
+            var close = tail.IndexOf(')');
+            if (close >= 0 && Unsupported(tail[..close].ToString())) return true;
+        }
+        return false;
+
+        static bool Unsupported(string path) =>
+            !Uri.TryCreate(path, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http") ||
+            url.IsLoopback || url.UserInfo.Length != 0;
+    }
+
+    [GeneratedRegex("""\ssrc\s*=\s*(?<path>[^\s"'<>=]+)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex UnquotedSource();
+
     /// <summary>定位内联图片、实际用于图片的引用定义和可渲染的 HTML 图片属性.</summary>
     private static IEnumerable<ImageReference> References(string markdown)
     {

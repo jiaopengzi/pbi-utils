@@ -66,7 +66,13 @@ internal static class DocumentationWebsite
             UserDataStore.Check(root);
             token.ThrowIfCancellationRequested();
             beginCommit?.Invoke();
-            if (existing) Publish(root, stage, changes, ref retain);
+            if (existing)
+            {
+                var result = ExportFilePublication.Publish(root, stage, changes);
+                retain = result == ExportPublicationResult.RecoveryRequired;
+                if (retain) throw new AppException("DOCUMENTATION_RECOVERY_REQUIRED", "输出文件在恢复期间发生变化, 已保留暂存和原件", 4);
+                if (result == ExportPublicationResult.RolledBack) throw new AppException("DOCUMENTATION_EXPORT_ROLLED_BACK", "导出失败, 本次写入已回滚", 4);
+            }
             else
             {
                 Directory.Move(stage, root);
@@ -100,65 +106,6 @@ internal static class DocumentationWebsite
         UserDataStore.Check(file);
         try { return new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
         catch (IOException) { throw new AppException("DOCUMENTATION_EXPORT_BUSY", "文档输出目录已被占用", 3); }
-    }
-
-    /// <summary>原子替换每个既有文件并保留实际被换出的字节; 逐个记录进入回滚集合的目标.</summary>
-    private static void Publish(string root, string stage, List<FileChange> changes, ref bool retain)
-    {
-        var published = new List<FileChange>();
-        FileChange? installing = null;
-        try
-        {
-            foreach (var change in changes)
-            {
-                var target = Path.Combine(root, change.Path);
-                var source = Path.Combine(stage, change.Path);
-                var backup = source + ".original";
-                if (Hash(target, default) != change.BeforeHash || Hash(source, default) != change.AfterHash) throw Changed();
-                UserDataStore.Check(backup);
-                installing = change;
-                if (change.BeforeHash is null) File.Move(source, target);
-                else File.Replace(source, target, backup);
-                published.Add(change);
-                installing = null;
-                if (Hash(backup, default) != change.BeforeHash) throw Changed();
-            }
-            if (changes.Any(change => Hash(Path.Combine(root, change.Path), default) != change.AfterHash)) throw Changed();
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or AppException)
-        {
-            // Windows 的替换失败可能留下中间态, 先确认尚未记为成功的这一个目标.
-            if (installing is not null)
-            {
-                try { retain = Hash(Path.Combine(root, installing.Path), default) != installing.BeforeHash; }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or AppException) { retain = true; }
-            }
-            foreach (var change in published.AsEnumerable().Reverse())
-                if (!Restore(root, stage, change)) retain = true;
-            if (retain) throw new AppException("DOCUMENTATION_RECOVERY_REQUIRED", "输出文件在恢复期间发生变化, 已保留暂存和原件", 4);
-            throw new AppException("DOCUMENTATION_EXPORT_ROLLED_BACK", "导出失败, 本次写入已回滚", 4);
-        }
-    }
-
-    /// <summary>只撤回本次写出的内容; 其他写入者已改动的文件保留给人工核对.</summary>
-    private static bool Restore(string root, string stage, FileChange change)
-    {
-        try
-        {
-            var target = Path.Combine(root, change.Path);
-            var backup = Path.Combine(stage, change.Path + ".original");
-            if (Hash(target, default) != change.AfterHash) return false;
-            if (change.BeforeHash is null)
-            {
-                File.Delete(target);
-                return Hash(target, default) is null;
-            }
-            var original = Hash(backup, default);
-            if (original is null) return false;
-            File.Replace(backup, target, null);
-            return Hash(target, default) == original;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or AppException) { return false; }
     }
 
     /// <summary>核验普通本机文件并逐块取散列, 缺失返回 null, 同名目录或链接拒绝.</summary>

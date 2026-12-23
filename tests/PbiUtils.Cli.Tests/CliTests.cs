@@ -111,6 +111,13 @@ public sealed class CliTests
         Assert.Contains("pbi-utils doctor", Out);
         Assert.Contains("pbi-utils new templates", Out);
         Assert.Contains("pbi-utils new plan", Out);
+        Assert.Contains("pbi-utils udf local export-preview --directory", Out);
+        Assert.Contains("pbi-utils udf local export --directory", Out);
+        Assert.Contains("--allow-overwrite", Out);
+        Assert.Contains("--allow-removal", Out);
+        Assert.Contains("--request <选项.json>", Out);
+        Assert.Contains("upgradeStable", Out);
+        Assert.Contains("indexPosition", Out);
         Assert.Contains("pbi-utils mcp serve [--allow-write]", Out);
         Assert.Contains("format dax|m|tmdl", Out);
         foreach (var name in new[] { "format_m", "format_dax", "format_tmdl" }) Assert.Contains($"pbi-utils {name} --text", Out);

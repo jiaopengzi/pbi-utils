@@ -94,6 +94,8 @@ public sealed partial class BridgeSession
             case "udf.sourceDelete":
             case "udf.localList":
             case "udf.localGet":
+            case "udf.localExportPreview":
+            case "udf.localExport":
             case "udf.localSave":
             case "udf.localImageSave":
             case "udf.localImageDiscard":

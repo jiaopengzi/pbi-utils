@@ -11,6 +11,7 @@ import type { BridgeClient } from "@/bridge/client"
 import type {
     LocalUdfDefinition,
     LocalUdfEntry,
+    LocalUdfExport,
     UdfCatalogStatus,
     UdfCatalogPackage,
     UdfPackage,
@@ -39,6 +40,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         sourceGitRef = ref(""),
         searched = ref(false)
     const locals = ref<LocalUdfEntry[]>([]),
+        localExportPreview = shallowRef<LocalUdfExport>(),
         localPackageTags = ref<Record<string, string>>({})
     const catalogStatus = shallowRef<UdfCatalogStatus>(),
         statuses = ref<Record<string, UdfCatalogStatus>>({}),
@@ -75,7 +77,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
     const target = shallowRef<LocalUdfEntry>(),
         deleteTarget = shallowRef<LocalUdfEntry>()
     const definition = reactive<LocalUdfDefinition>({ schemaVersion: 1, name: "", version: "1.0.0", tmdl: "", description: "", dependencies: [] })
-    const locked = computed(() => disabled() || busy.value)
+    const locked = computed(() => disabled() || busy.value || !!localExportPreview.value)
     const currentSource = computed(() => sources.value.find((item) => item.id === source.value))
     const catalogOrigin = computed(() => ({
         source: source.value,
@@ -106,6 +108,7 @@ export function useUdfState(bridge: BridgeClient, model: ModelRef<UdfSelection[]
         resolved,
         searched,
         locals,
+        localExportPreview,
         localPackageTags,
         catalogCache,
         catalogRetrievedAt,

@@ -42,6 +42,8 @@ internal sealed class HostGuiInteractions(BusinessHostPeer peer, ILogger<HostGui
     public Task<string?> SelectSampleAsync(CancellationToken token) => SelectAsync("selectSample", new { }, token);
     /// <summary>只请求新建父目录, 不接受客户端脚本或任意程序参数.</summary>
     public Task<string?> SelectScaffoldAsync(CancellationToken token) => SelectAsync("selectScaffold", new { }, token);
+    /// <summary>由所属窗口选择 DAX Lib 包根目录或多包父目录. 标题语言来自宿主设置, 取消返回 null.</summary>
+    public Task<string?> SelectUdfDirectoryAsync(string locale, CancellationToken token) => SelectAsync("selectUdfDirectory", new { locale }, token);
     /// <summary>只请求当前窗口选择文档导出目录. 语言来自宿主偏好, 取消返回 null.</summary>
     public Task<string?> SelectDocumentationAsync(string locale, CancellationToken token) => SelectAsync("selectDocumentation", new { locale }, token);
     /// <summary>导出位置与已核验格式/表集合关联, 选择阶段不写文件.</summary>

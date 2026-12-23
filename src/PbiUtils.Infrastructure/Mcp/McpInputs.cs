@@ -68,5 +68,10 @@ internal sealed record UdfCreateInput(LocalUdfDefinition Definition);
 internal sealed record UdfUpdateInput(string Id, string Baseline, LocalUdfDefinition Definition, bool Fork = false);
 /// <summary>带基线和独立确认的本地函数删除.</summary>
 internal sealed record UdfDeleteInput(string Id, string Baseline, bool Confirm = false);
+/// <summary>预览本机 DAX Lib 源包, 可指定稳定版升级、逐函数版本和首次插入索引的位置.</summary>
+internal sealed record UdfExportPreviewInput(string Directory, LocalUdfExportOptions? Options = null);
+/// <summary>实际写入须绑定同一目录、选项和精确预览摘要, 分别确认覆盖与移除.</summary>
+internal sealed record UdfExportInput(string Directory, string Digest, LocalUdfExportOptions? Options = null,
+    bool AllowOverwrite = false, bool AllowRemoval = false);
 /// <summary>来源登记或更新只保存配置, 不在登记时联网.</summary>
 internal sealed record UdfSourceSaveInput(string Name, string BaseUrl, string? Id = null, string? Baseline = null, string? GitRef = null);

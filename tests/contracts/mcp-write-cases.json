@@ -790,6 +790,18 @@
       "validationLevel": "isolated-runtime-and-filesystem"
     },
     {
+      "name": "udf_local_export",
+      "readOnly": false,
+      "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",
+      "testMethod": "PbiUtils.Cli.Tests.McpBusinessTests.LocalUdfExportUsesReviewedVersionsAndRemovalConsent",
+      "expectedCases": [""],
+      "assertions": [
+        "CLI 精确选择预发行版并在已有说明前插入索引, MCP 沿用锁定版本并可选择批量升级",
+        "拒绝不匹配的预览摘要, CLI 和 MCP 均需单独确认移除, 回读 TMDL 并核对函数说明增删"
+      ],
+      "validationLevel": "isolated-stdio-and-filesystem"
+    },
+    {
       "name": "udf_local_image_discard",
       "readOnly": false,
       "project": "tests/PbiUtils.Cli.Tests/PbiUtils.Cli.Tests.csproj",

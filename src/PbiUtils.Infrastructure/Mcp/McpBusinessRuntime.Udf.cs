@@ -13,7 +13,7 @@ namespace PbiUtils.Infrastructure.Mcp;
 
 public sealed partial class McpBusinessRuntime
 {
-    /// <summary>注册目录读取、显式更新与本地函数 CRUD, 每个写工具均由公共启动权限约束.</summary>
+    /// <summary>注册目录读取、显式更新、本地函数管理和 DAX Lib 导出, 写工具均由公共启动权限约束.</summary>
     private void RegisterUdfTools()
     {
         Register<EmptyInput>("udf_sources", "List registered UDF sources and their exact baselines. Does not connect to the network.", false,
@@ -47,6 +47,13 @@ public sealed partial class McpBusinessRuntime
         Register<LocalUdfShowInput>("udf_local_show", "Read one local function by exact ID with its installation TMDL and a batch of referenced Markdown PNGs. Use readmeImageNextOffset as imageOffset for the next batch and check the returned baseline. Set includeReadmeImagePaths to map verified links to their saved PNG file names.", false,
             async (input, token) => LocalUdfStore.WithInstallTmdl(await scaffold.Local.GetWithReadmeImagesAsync(input.Id, token,
                 input.ImageOffset, input.IncludeReadmeImagePaths)));
+        Register<UdfExportPreviewInput>("udf_local_export_preview", "Preview DAX Lib source packages without writing. Local function names must start with the manifest id and a dot. Without a lock the latest stable versions are selected. Existing locks preserve selections and leave new functions unselected. Review package candidates, dependencies, prerequisites, README indexMarkdown, overwriteFiles and removedFiles. A successful preview can contain blocking issues. Resolve them and preview again before exporting.", false,
+            async (input, token) => await new LocalUdfExportService(scaffold.Local).PreviewAsync(input.Directory, input.Options, token),
+            describeParameters: DescribeUdfExport);
+        Register<UdfExportInput>("udf_local_export", "Write the reviewed DAX Lib src/lib/functions.tmdl, functions.lock.json, individual docs/functions pages and src/README.md index. Requires --allow-write, the same directory and options, and the digest from udf_local_export_preview with no issues. Confirm overwrites and removals separately. Does not modify the local library, manifests, models or Git history.", true,
+            async (input, token) => await new LocalUdfExportService(scaffold.Local).ExportAsync(input.Directory,
+                input.Digest, input.AllowOverwrite, input.AllowRemoval, input.Options, CommitLocalWrite, token),
+            describeParameters: DescribeUdfExport);
         var imageUpload = McpDesktopCatalog.LocalUdfImageUpload;
         Register<LocalUdfImageUpload>("udf_local_image_save", imageUpload.Description, true,
             async (input, token) => await scaffold.Local.SaveImageAsync(input, token, CommitLocalWrite),
@@ -66,16 +73,47 @@ public sealed partial class McpBusinessRuntime
 
     private sealed record LocalUdfShowInput(string Id, int ImageOffset = 0, bool IncludeReadmeImagePaths = false);
 
+    /// <summary>说明预览与写入共用的目录、版本覆盖和 README 索引选项, 仅写入工具公开独立的确认参数.</summary>
+    /// <param name="properties">从当前工具输入类型生成的参数 schema.</param>
+    private static void DescribeUdfExport(JsonNode properties)
+    {
+        properties["directory"]!["description"] = "Absolute local path to one source package root containing src/manifest.daxlib and src/lib, or a common parent with direct package subdirectories named after their manifest ids.";
+        properties["directory"]!["maxLength"] = 2048;
+        var options = properties["options"]!["properties"]!;
+        options["upgradeStable"]!["description"] = "Select the latest stable version of every candidate with a stable release, including new functions. Otherwise keep locked prereleases. Defaults to false.";
+        options["indexPosition"]!["description"] = "Where to insert the function index in an existing README without markers. Defaults to append. An existing marked index stays in place.";
+        options["indexPosition"]!["enum"] = new JsonArray("append", "prepend", null);
+        var choices = options["choices"]!;
+        choices["maxItems"] = 1024;
+        choices["description"] = "Individual overrides for the default or upgraded selection. Specify each function at most once.";
+        var choice = choices["items"]!;
+        choice["type"] = "object";
+        var fields = choice["properties"]!;
+        fields["packageId"]!["minLength"] = 1;
+        fields["packageId"]!["maxLength"] = 128;
+        fields["packageId"]!["description"] = "Package id from the preview.";
+        fields["name"]!["minLength"] = 1;
+        fields["name"]!["maxLength"] = 128;
+        fields["name"]!["description"] = "Fully qualified local function name from the package candidates.";
+        fields["version"]!["maxLength"] = 100;
+        fields["version"]!["description"] = "Exact candidate version, including prereleases. Use the empty string to exclude this function from the package.";
+        if (properties["digest"] is not { } digest) return;
+        digest["pattern"] = "^[0-9a-f]{64}$";
+        digest["description"] = "Exact digest returned by udf_local_export_preview for this directory and these options.";
+        properties["allowOverwrite"]!["description"] = "Defaults to false. Set true only to approve overwriteFiles and changes to previously exported versions with the same version number.";
+        properties["allowRemoval"]!["description"] = "Defaults to false. Set true only to approve removing previously exported functions and the files listed in removedFiles from the package.";
+    }
+
     /// <summary>说明清单的 Markdown 字段, 并公开与桌面保存一致的标签分隔符约束.</summary>
     /// <param name="properties">核心 MCP 保存参数的已生成属性 schema.</param>
     private static void DescribeLocalUdfMetadata(JsonNode properties)
     {
         var metadata = properties["definition"]!["properties"]!["metadata"]!["properties"]!;
-        metadata["description"]!["description"] = "Markdown package summary shown on cards and at the top of package details (up to 300 characters).";
-        metadata["releaseNotes"]!["description"] = "Markdown release notes for this version (up to 1000 characters).";
+        metadata["description"]!["description"] = "Markdown function summary shown on cards and in function details (up to 300 characters). Export keeps the package manifest separate.";
+        metadata["releaseNotes"]!["description"] = "Markdown release notes for this function version (up to 1000 characters).";
         var tags = metadata["tags"]!;
         tags["pattern"] = McpDesktopCatalog.LocalUdfSaveTags.GetProperty("pattern").GetString();
-        tags["description"] = "Separate manifest tags with ASCII commas (,).";
+        tags["description"] = "Separate function tags with ASCII commas (,).";
     }
 
     /// <summary>从已登记来源取得完整目录能力; 未支持时明确失败, 不隐式切换来源.</summary>

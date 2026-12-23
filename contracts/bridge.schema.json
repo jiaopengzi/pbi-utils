@@ -87,6 +87,8 @@
         "udf.catalogRefresh",
         "udf.localList",
         "udf.localGet",
+        "udf.localExportPreview",
+        "udf.localExport",
         "udf.localSave",
         "udf.localImageSave",
         "udf.localImageDiscard",
@@ -3126,6 +3128,93 @@
       "if": {
         "properties": {
           "method": {
+            "const": "udf.localExportPreview"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "description": "空对象打开系统目录选择器，重选版本时提交上一轮摘要和导出选项，沿用原目录。",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 64
+              },
+              "options": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "upgradeStable": { "type": "boolean" },
+                  "indexPosition": { "enum": ["append", "prepend"] },
+                  "choices": {
+                    "type": "array",
+                    "maxItems": 1024,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "packageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+                        "version": { "type": "string", "maxLength": 100 }
+                      },
+                      "required": ["packageId", "name", "version"]
+                    }
+                  }
+                }
+              }
+            },
+            "oneOf": [
+              { "maxProperties": 0 },
+              { "required": ["digest", "options"] }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
+            "const": "udf.localExport"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "description": "按当前文档预览的目录、版本组合与摘要导出本地函数，覆盖和移除须分别确认。",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 64
+              },
+              "allowOverwrite": {
+                "type": "boolean"
+              },
+              "allowRemoval": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "digest",
+              "allowOverwrite",
+              "allowRemoval"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "method": {
             "const": "udf.localImageSave"
           }
         }
@@ -3293,7 +3382,7 @@
                         "maxLength": 128
                       },
                       "description": {
-                        "description": "Markdown 包摘要，显示在函数包卡片和详情顶部。",
+                        "description": "Markdown 函数摘要，显示在本地函数卡片和详情顶部。",
                         "type": "string",
                         "maxLength": 300
                       },
@@ -3304,7 +3393,7 @@
                         "pattern": "^[^，]*$"
                       },
                       "releaseNotes": {
-                        "description": "当前版本的 Markdown 变更说明，显示在函数包详情中。",
+                        "description": "当前函数版本的 Markdown 变更说明，显示在函数详情中。",
                         "type": [
                           "string",
                           "null"
@@ -3334,7 +3423,7 @@
                         "pattern": "^(?:data:image/png;base64,[A-Za-z0-9+/]+={0,2})?$"
                       },
                       "icon": {
-                        "description": "保存 PNG 图标时使用的包内路径。",
+                        "description": "当前函数版本的本地图标路径。导出保留目标包的图标。",
                         "enum": ["/icon.png", null],
                         "default": "/icon.png"
                       }

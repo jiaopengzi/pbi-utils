@@ -121,7 +121,7 @@ it("来源全量动作位于对应列表标题, 远端嵌入本地页和独立�
         heading()
             .findAll("button")
             .map((button) => button.text()),
-    ).toEqual(["刷新", "选择当前来源全部函数"])
+    ).toEqual(["刷新", "导出到 DAX Lib", "选择当前来源全部函数"])
     await heading().get("button").trigger("click")
     await flushPromises()
     expect(wrapper.props("modelValue")).toHaveLength(1)

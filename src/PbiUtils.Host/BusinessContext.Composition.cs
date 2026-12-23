@@ -72,6 +72,7 @@ internal sealed partial class BusinessContext
             var connections = new ModelConnectionService(reader, logs.CreateLogger<ModelConnectionService>(), new DesktopModelFileOpener(logs.CreateLogger<DesktopModelFileOpener>()));
             var scaffold = pendingScaffold = new ScaffoldRuntime(userData, logs);
             var inspector = new ScaffoldTemplateInspector(scaffold.Catalog, userData);
+            var uiSettings = new UiSettingsService(new LocalUiSettingsStore(userData), logs.CreateLogger<UiSettingsService>());
             dialogs = new UiDialogBroker(Send, () => gui is not null);
             bridge = new BridgeSession(new OriginPolicy(false, null), new DoctorService(new RuntimeEnvironment(powerBiSupported: true), logs.CreateLogger<DoctorService>()),
                 Send, registration.Options.WebViewVersion ?? "-",
@@ -84,11 +85,13 @@ internal sealed partial class BusinessContext
                 logger: logs.CreateLogger<BridgeSession>(), edits: edits,
                 samples: new SampleDataService(new SampleDataAdapter(logs.CreateLogger<SampleDataAdapter>()), logs.CreateLogger<SampleDataService>(), new LocalSampleDataCache(userData)),
                 chooseSampleDirectory: gui is null ? null : gui.SelectSampleAsync, confirmSample: ConfirmSampleAsync, openSampleDirectory: OpenDirectoryAsync,
-                uiSettings: new UiSettingsService(new LocalUiSettingsStore(userData), logs.CreateLogger<UiSettingsService>()), dialogs: dialogs,
+                uiSettings: uiSettings, dialogs: dialogs,
                 scaffold: new ScaffoldBridge(scaffold.Catalog, scaffold.Service, userData, SelectScaffoldAsync, OpenDirectoryAsync,
                     scaffold.Packages, scaffold.Local, inspector.InspectAsync, scaffold.Dispose, scaffold.Sources, inspector.PreviewCalendarAsync,
                     (path, identity, token) => OpenDirectoryAsync(HostPlatformActions.CreatedDirectory(path, identity), token),
-                    (path, identity, token) => HostPlatformActions.OpenCreatedDesktopAsync(path, identity, connections, token)),
+                    (path, identity, token) => HostPlatformActions.OpenCreatedDesktopAsync(path, identity, connections, token),
+                    udfExport: gui is null ? null : new(scaffold.Local),
+                    chooseUdfDirectory: gui is null ? null : token => gui.SelectUdfDirectoryAsync(uiSettings.Read().Locale, token)),
                 configuration: new ModelConfigurationBridge(new ProjectReader(), workspace, scaffold.Configuration,
                     HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync, ConfirmAuxiliaryReplacementAsync,
                     new LocalTemplateMeasurePreferencesStore(userData)),

@@ -17,7 +17,7 @@ using Xunit;
 namespace PbiUtils.Desktop.Tests;
 
 /// <summary>所有状态和日志都在测试临时根, 只调用本地元数据, 不启动应用、登录或连接模型.</summary>
-public sealed class BusinessContextTests : IAsyncLifetime
+public sealed partial class BusinessContextTests : IAsyncLifetime
 {
     private static readonly string[] RemoteMetadataFields = ["error", "formId", "recent"];
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-host-context-tests-" + Guid.NewGuid().ToString("N"));

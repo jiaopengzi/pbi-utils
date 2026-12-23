@@ -17,7 +17,7 @@ public sealed record McpDesktopOperation(string Method, string Description, bool
 /// <summary>显式业务白名单, 不开放弹窗答复、凭据输入、页面几何或宿主销毁控制通道.</summary>
 public static class McpDesktopCatalog
 {
-    internal const string LocalIconHelp = "Optional metadata.iconDataUrl accepts a PNG base64 data URL. The saved manifest uses the package path /icon.png.";
+    internal const string LocalIconHelp = "Optional metadata.iconDataUrl accepts a PNG base64 data URL for this function. It is saved locally as /icon.png. Export preserves the destination package icon.";
     internal const string MarkerHelp = " A marker starting but not ending with a dot must end at a dot or the end of the name. For example, .D matches Sales.D and Sales.D.Unit but not Sales.Data.";
     internal const string AuxiliaryMeasuresHelp = " For selected groups, request.calculationGroupBaseMeasures maps Unit and/or DWMQHY to arrays of numeric measure names (isCalculationGroupBase=true). This replaces matching suffixes or adds missing markers in that order, sharing a dot at marker boundaries. Review model.auxiliarySettings.markerDifferences before setting request.reconcileMarkerGroups to replace observed suffixes on the selected measures with the requested markers. Check report references. DWMQHY also writes four tooltip measures in request.dwmqhyFolder (default DWMQHY).";
     internal const string AuxiliaryPrecedenceHelp = "calculationGroupPrecedences accepts integer priorities from 0 to 2147483647 for Unit and/or DWMQHY. Omitted priorities preserve existing values or allocate available defaults starting at 90 for Unit and 60 for DWMQHY. Priorities in the resulting model must be distinct.";

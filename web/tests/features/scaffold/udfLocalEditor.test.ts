@@ -350,7 +350,7 @@ it("摘要与变更说明独立编辑 Markdown, 保留长度限制和原文, 隐
     }
 })
 
-it("分类标签含中文逗号时定位包清单, 改用英文逗号后方可保存", async () => {
+it("分类标签含中文逗号时定位函数信息, 改用英文逗号后方可保存", async () => {
     const tags = "指标,分类，说明"
     const message = "请使用英文逗号 (,) 分隔分类标签。"
     const { wrapper, definition, save } = openEditor({ metadata: { authors: "", description: "", tags } })

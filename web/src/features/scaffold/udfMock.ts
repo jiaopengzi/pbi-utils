@@ -8,6 +8,7 @@
 import type { UdfCatalogStatus, UdfPackage, LocalUdfDefinition, LocalUdfEntry, UdfSourceEntry } from "./contracts"
 import { copy } from "./mockValue"
 import { isUdfPackageIdentifier } from "./udfLocalPackages"
+import { LocalUdfExportMock } from "./udfLocalExportMock"
 import { localReadmeImagePrefix, localReadmeImageReferences } from "./udfReadmeImage"
 import { matchUdfFunction, matchUdfName } from "./udfSearch"
 import { normalizeUdfRepositoryUrl, validateUdfRepositoryReference, validateUdfSourceName } from "./udfSourceRepository"
@@ -26,6 +27,7 @@ type MockImageDraft = MockImages & { sourceId?: string; baseline?: string }
 export class UdfMock {
     private catalogs: Record<string, UdfCatalogStatus> = {}
     private locals: LocalUdfEntry[] = []
+    private readonly localExport = new LocalUdfExportMock()
     private images = new Map<string, MockImages>()
     private imageDrafts = new Map<string, MockImageDraft>()
     private preferGitHub = false
@@ -246,6 +248,8 @@ export class UdfMock {
             return { package: pkg }
         }
         if (method === "udf.localList") return { items: copy(this.locals) }
+        if (method === "udf.localExportPreview") return this.localExport.preview(this.locals, params)
+        if (method === "udf.localExport") return this.localExport.confirm(this.locals, params)
         if (method === "udf.localImageSave") return this.stageImage(params)
         if (method === "udf.localImageDiscard") return this.discardImageDraft(params)
         if (method === "udf.localGet") {
@@ -299,6 +303,7 @@ export class UdfMock {
                 updatedAt: new Date().toISOString(),
             }
             this.publishImages(item, previous, imageDraftId)
+            this.localExport.invalidate()
             this.locals = [...this.locals.filter((entry) => entry.id !== item.id), item]
             return copy(item)
         }
@@ -308,6 +313,7 @@ export class UdfMock {
             if (!previous) throw new Error("UDF_LOCAL_NOT_FOUND")
             if (previous.baseline !== params.baseline) throw new Error("UDF_BASELINE_CHANGED")
             this.locals = this.locals.filter((entry) => entry.id !== previous.id)
+            this.localExport.invalidate()
             this.images.delete(previous.id)
             for (const [id, draft] of this.imageDrafts) if (draft.sourceId === previous.id) this.imageDrafts.delete(id)
             return { deleted: true }

@@ -314,6 +314,7 @@ public sealed class ExecutionJournal
                 "SCAFFOLD_NOT_PUBLISHED" => method is "scaffold.create" or "scaffold_create",
                 "EXPORT_DESTINATION_CHANGED" or "EXPORT_NOT_PUBLISHED" or "EXPORT_PUBLISHED_CLEANUP_FAILED" => method == "model.exportTables",
                 "UDF_CATALOG_CLEANUP_FAILED" => method is "udf.catalogRefresh" or "udf_catalog_refresh",
+                "UDF_EXPORT_FAILED" or "UDF_EXPORT_CLEANUP_FAILED" => method is "udf.localExport" or "udf_local_export",
                 "UDF_LOCAL_IMAGE_CLEANUP_FAILED" or "UDF_LOCAL_ROLLED_BACK" => method is "udf.localSave" or "udf.localDelete"
                     or "udf_local_create" or "udf_local_update" or "udf_local_delete",
                 "DIRECTORY_UNAVAILABLE" => method is "logging.openDirectory" or "model.openExportDirectory" or "sample.openDirectory" or "scaffold.openDirectory",

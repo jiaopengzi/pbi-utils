@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import UdfLibraryCard from "./UdfLibraryCard.vue"
 import UdfLocalBrowser from "./UdfLocalBrowser.vue"
+import UdfLocalToolbar from "./UdfLocalToolbar.vue"
 import UdfFunctionPageActions from "./UdfFunctionPageActions.vue"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
@@ -73,12 +74,7 @@ const { t } = useI18n()
         />
         <p v-if="catalogStatus?.initialized && !packageItems.length" class="udf-empty" role="status">{{ t("scaffold.noPackages") }}</p>
         <section class="udf-local-browser" :aria-label="t('scaffold.local')">
-            <header class="udf-list-heading">
-                <h4>{{ t("scaffold.local") }}</h4>
-                <el-button :disabled="locked" :class="{ 'operation-lock': operationLocked || busy }" @click="local.listLocal">{{
-                    t("scaffold.refresh")
-                }}</el-button>
-            </header>
+            <UdfLocalToolbar :state="state" :local="local" :operation-locked="operationLocked" />
             <p v-if="!locals.length" class="udf-empty">{{ t(browseOnly ? "scaffold.localLibraryEmpty" : "scaffold.localFunctionsEmpty") }}</p>
             <UdfLocalBrowser
                 v-else

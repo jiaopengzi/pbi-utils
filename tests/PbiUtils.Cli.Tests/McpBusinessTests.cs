@@ -15,9 +15,9 @@ using Xunit;
 
 namespace PbiUtils.Cli.Tests;
 
-/// <summary>只修改本测试创建的 PBIP, 不连接用户 Desktop 或业务数据源.</summary>
+/// <summary>只修改隔离测试目录中的 PBIP、函数库和导出文件, 不连接用户 Desktop 或业务数据源.</summary>
 [Collection("CLI User Data")]
-public sealed class McpBusinessTests : IDisposable
+public sealed partial class McpBusinessTests : IDisposable
 {
     private static readonly string[] UnitSelection = ["Unit"];
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-mcp-business-" + Guid.NewGuid().ToString("N"));

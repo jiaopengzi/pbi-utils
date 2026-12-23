@@ -18,8 +18,15 @@ namespace PbiUtils.Infrastructure.Commands;
 /// <summary>保持既有 udf list --project 路径, 仅处理 catalog/local 子命令.</summary>
 internal static class UdfCommands
 {
-    /// <summary>所有模型安装仍由脚手架计划处理, 此入口不写当前模型.</summary>
-    internal static async Task<object> RunAsync(string[] args, string userRoot, ILoggerFactory logs, CancellationToken token, Action? committing = null)
+    /// <summary>执行目录和本地函数命令. 导出只写显式指定的 DAX Lib 仓库, 不写模型.</summary>
+    /// <param name="args">命令和严格解析的子命令参数.</param>
+    /// <param name="userRoot">宿主固定的用户目录.</param>
+    /// <param name="logs">后台日志工厂.</param>
+    /// <param name="token">提交前取消令牌.</param>
+    /// <param name="committing">写入前持久化提交回执的回调.</param>
+    /// <returns>对应业务的读取、预览或实际写入结果.</returns>
+    /// <exception cref="AppException">参数、目录、基线或覆盖授权不符合要求.</exception>
+    internal static async Task<object> RunAsync(string[] args, string userRoot, ILoggerFactory logs, Action committing, CancellationToken token)
     {
         if (args.Length < 3) throw CommandInput.Invalid();
         var action = args[2];
@@ -48,24 +55,39 @@ internal static class UdfCommands
             var package = await provider.GetAsync(CommandInput.Required(options, "--package"), CommandInput.Required(options, "--version"), token);
             return new { package = await provider.WithDocumentationAsync(package, source, options.ContainsKey("--readme-images"), token) };
         }
-        if (args[1] != "local" || action is not ("list" or "show" or "create" or "update" or "delete" or "image-save" or "image-discard")) throw CommandInput.Invalid();
+        if (args[1] != "local") throw CommandInput.Invalid();
         string[] valueNames = action switch
         {
             "list" => [],
             "show" => ["--id", "--image-offset"],
+            "export-preview" => ["--directory", "--request"],
+            "export" => ["--directory", "--digest", "--request"],
             "create" or "image-save" or "image-discard" => ["--request"],
             "update" => ["--id", "--baseline", "--request"],
-            _ => ["--id", "--baseline"]
+            "delete" => ["--id", "--baseline"],
+            _ => throw CommandInput.Invalid()
         };
         var values = CommandInput.Options(args, 3, valueNames, action switch
         {
             "delete" => ["--confirm"],
             "update" => ["--fork"],
             "show" => ["--readme-image-paths"],
+            "export" => ["--allow-overwrite", "--allow-removal"],
             _ => []
         });
         var store = new LocalUdfStore(userRoot);
         if (action == "list") return new { items = await store.ListAsync(token) };
+        if (action is "export-preview" or "export")
+        {
+            var directory = CommandInput.Required(values, "--directory");
+            var options = values.TryGetValue("--request", out var path)
+                ? await CommandInput.RequestAsync<LocalUdfExportOptions>(path, token)
+                : null;
+            var exporter = new LocalUdfExportService(store);
+            if (action == "export-preview") return await exporter.PreviewAsync(directory, options, token);
+            return await exporter.ExportAsync(directory, CommandInput.Required(values, "--digest"),
+                values.ContainsKey("--allow-overwrite"), values.ContainsKey("--allow-removal"), options, committing, token);
+        }
         if (action == "show")
         {
             var offset = 0;

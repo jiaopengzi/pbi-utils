@@ -8,6 +8,7 @@
 import { nextTick, watch } from "vue"
 import type { LocalUdfDefinition, LocalUdfEntry, UdfSelection } from "@/features/scaffold/contracts"
 import type { UdfRequests } from "@/composables/features/scaffold/useUdfRequests"
+import { useLocalUdfExport } from "@/composables/features/scaffold/useLocalUdfExport"
 import { useI18n } from "@/composables/i18n/useI18n"
 import type { UdfState } from "@/composables/features/scaffold/useUdfState"
 import { isExactUdfVersion, latestStableUdfVersion } from "@/features/scaffold/udfVersions"
@@ -318,6 +319,7 @@ export function useLocalUdfLibrary(state: UdfState, requests: UdfRequests, commi
         if (current?.id === item.id && current.baseline === item.baseline && state.localDetailOpen.value) return current
     }
     return {
+        exportActions: useLocalUdfExport(state, requests),
         listLocal,
         toggleLocal,
         openTags,

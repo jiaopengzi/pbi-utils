@@ -611,6 +611,28 @@
     }
   },
   {
+    "id": "udf-local-export-preview",
+    "method": "udf.localExportPreview",
+    "params": {},
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-export",
+    "method": "udf.localExport",
+    "params": {
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "allowOverwrite": true,
+      "allowRemoval": false
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "udf-local-image-save",
     "method": "udf.localImageSave",
     "params": {

@@ -206,6 +206,7 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
                 "app.resetUserData" => TimeSpan.FromSeconds(390),
                 "udf.catalogRefresh" => TimeSpan.FromMinutes(10),
                 "project.open" or "project.openRecent" or "scaffold.openDesktop" or "powerbi.serviceSignIn" or "model.edit"
+                    or "udf.localExportPreview" or "udf.localExport"
                     or "model.save" or "model.formatMeasures" or "model.exportTables" or "model.tableStatistics" or "model.openExportDirectory"
                     or "documentation.export" or "sample.chooseDirectory" or "sample.generate" or "sample.verifyTimeIntelligence" or "sample.clear" => TimeSpan.FromMinutes(3),
                 _ => TimeSpan.FromSeconds(30)

@@ -69,6 +69,7 @@ export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => vo
             bulkImport.value ||
             state.detailOpen.value ||
             state.localDetailOpen.value ||
+            !!state.localExportPreview.value ||
             state.tagPickerOpen.value ||
             revalidation.value,
         (value) => emitBusy(value),
@@ -145,7 +146,9 @@ export function useUdfRequests(state: UdfState, emitBusy: (value: boolean) => vo
                         if (data?.canCancel === false) committed.value = true
                     },
                     (phase) => {
-                        if (!lifecycle.disposed && phase === "committing") committed.value = true
+                        if (lifecycle.disposed) return
+                        if (phase === "canceling") cancelling.value = true
+                        if (phase === "committing") committed.value = true
                     },
                 )
                 requestId.value = pending.id
