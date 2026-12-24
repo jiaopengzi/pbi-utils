@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "aaf0a7a93cb750158667",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 39990,
+    "height": 44,
+    "width": 200,
+    "tabOrder": -1
+  },
+  "visualGroup": {
+    "displayName": "销售分析标题区",
+    "groupMode": "ScaleMode"
+  },
+  "parentGroupName": "2abd9c5c718d5ec196cd"
+}

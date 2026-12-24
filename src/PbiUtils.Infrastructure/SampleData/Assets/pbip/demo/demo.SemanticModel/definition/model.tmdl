@@ -17,11 +17,13 @@ queryGroup functions
 
 annotation __PBI_TimeIntelligenceEnabled = 0
 
-annotation PBI_QueryOrder = ["Measure","Calendar","Hour24","MQHY","RefreshTime","Path","TypeList","D00_大区表","D01_省份表","D02_城市表","T00_产品表","T01_门店表","T02_客户表","T03_入库信息表","T04_订单主表","T05_订单子表","T06_销售目标表","PbiUtilsCalendar"]
+annotation PBI_QueryOrder = ["Measure","Calendar","Hour24","MQHY","RefreshTime","Path","TypeList","D00_\u5927\u533A\u8868","D01_\u7701\u4EFD\u8868","D02_\u57CE\u5E02\u8868","T00_\u4EA7\u54C1\u8868","T01_\u95E8\u5E97\u8868","T02_\u5BA2\u6237\u8868","T03_\u5165\u5E93\u4FE1\u606F\u8868","T04_\u8BA2\u5355\u4E3B\u8868","T05_\u8BA2\u5355\u5B50\u8868","T06_\u9500\u552E\u76EE\u6807\u8868","PbiUtilsCalendar"]
 
-annotation PBI_ProTooling = ["DevMode","TMDL-Extension","CalcGroup"]
+annotation __TEdtr = 1
 
-annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","Roles":{"SchemaVersion":1,"Roles":{"Calendar":"calendar"},"Retail":false,"Assets":{}}}
+annotation PBI_ProTooling = ["DevMode","TMDL-Extension","CalcGroup","DaxQueryView_Desktop","TMDLView_Desktop"]
+
+annotation 'PbiUtils.Configuration.Roles.v1' = {"SchemaVersion":1,"Roles":{"Calendar":"calendar"},"Retail":false,"Assets":{}}
 
 ref table Measure
 ref table Calendar
@@ -39,6 +41,7 @@ ref table T04_订单主表
 ref table T05_订单子表
 ref table T06_销售目标表
 ref table Unit
+ref table DWMQHY
 
 ref cultureInfo zh-CN
 

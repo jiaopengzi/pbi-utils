@@ -1,0 +1,16 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
+  "name": "458c039d06e9fc7ff5c8",
+  "position": {
+    "x": 24,
+    "y": 8,
+    "z": 80000,
+    "height": 48,
+    "width": 1232,
+    "tabOrder": 7000
+  },
+  "visualGroup": {
+    "displayName": "页眉",
+    "groupMode": "ScaleMode"
+  }
+}

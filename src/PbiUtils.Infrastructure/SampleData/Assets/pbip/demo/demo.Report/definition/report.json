@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.4.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.5.0/schema.json",
   "themeCollection": {
     "baseTheme": {
-      "name": "Fluent2-CY26SU11",
+      "name": "Fluent2-CY26SU12",
       "reportVersionAtImport": {
-        "visual": "2.15.0",
-        "report": "3.4.0",
-        "page": "2.3.1"
+        "visual": "2.16.0",
+        "report": "3.5.0",
+        "page": "2.4.0"
       },
       "type": "SharedResources"
     },
@@ -40,7 +40,7 @@
           "expanded": {
             "expr": {
               "Literal": {
-                "Value": "true"
+                "Value": "false"
               }
             }
           },
@@ -61,8 +61,8 @@
       "type": "SharedResources",
       "items": [
         {
-          "name": "Fluent2-CY26SU11",
-          "path": "BaseThemes/Fluent2-CY26SU11.json",
+          "name": "Fluent2-CY26SU12",
+          "path": "BaseThemes/Fluent2-CY26SU12.json",
           "type": "BaseTheme"
         }
       ]
@@ -72,14 +72,14 @@
       "type": "RegisteredResources",
       "items": [
         {
-          "name": "200-13212165349445917.png",
-          "path": "200-13212165349445917.png",
-          "type": "Image"
-        },
-        {
           "name": "jiaopengzi7131206860418096.json",
           "path": "jiaopengzi7131206860418096.json",
           "type": "CustomTheme"
+        },
+        {
+          "name": "RetailStorefront.png",
+          "path": "RetailStorefront.png",
+          "type": "Image"
         }
       ]
     }

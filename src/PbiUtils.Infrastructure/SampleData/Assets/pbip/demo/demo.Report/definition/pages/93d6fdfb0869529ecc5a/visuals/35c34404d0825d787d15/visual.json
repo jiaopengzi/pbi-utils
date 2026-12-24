@@ -1,0 +1,16 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
+  "name": "35c34404d0825d787d15",
+  "position": {
+    "x": 24,
+    "y": 480,
+    "z": 40000,
+    "height": 188,
+    "width": 220,
+    "tabOrder": 3000
+  },
+  "visualGroup": {
+    "displayName": "省份销售额排行",
+    "groupMode": "ScaleMode"
+  }
+}

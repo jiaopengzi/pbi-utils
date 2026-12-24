@@ -1,5 +1,4 @@
 table Hour24
-	excludeFromModelRefresh
 	lineageTag: 1ae5059c-745e-4a4d-8680-d350064674c2
 
 	column ID

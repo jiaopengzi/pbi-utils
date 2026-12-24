@@ -2,16 +2,16 @@ table Measure
 	excludeFromModelRefresh
 	lineageTag: 4c5fa3bc-c70e-4503-bb67-66d542f1b28a
 
-	measure '毛利.单位' =
+	measure '毛利.单位.D' =
 			
-			[销售金额.单位] - [产品成本金额.单位]
+			[销售金额.单位.D] - [产品成本金额.单位.D]
 		formatString: #,0
 		displayFolder: 基础
 		lineageTag: 704fed73-6e07-4a21-94cd-25be5f874325
 
 		annotation PBI_FormatHint = {"isDecimal":true}
 
-	measure '销售金额.单位' =
+	measure '销售金额.单位.D' =
 			
 			SUM ( 'T05_订单子表'[F_06_产品销售金额] )
 		formatString: #,0
@@ -20,14 +20,14 @@ table Measure
 
 		annotation PBI_FormatHint = {"isDecimal":true}
 
-	measure '订单数量.单位' =
+	measure '订单数量.单位.D' =
 			
 			COUNTROWS ( 'T04_订单主表' )
 		formatString: #,0
 		displayFolder: 基础
 		lineageTag: 8c2c6d13-bd87-4220-8df4-970c0af1ca2d
 
-	measure '销售目标.单位' =
+	measure '销售目标.单位.D' =
 			
 			SUM ( 'T06_销售目标表'[F_04_每日目标] )
 		formatString: #,0
@@ -36,7 +36,7 @@ table Measure
 
 		annotation PBI_FormatHint = {"isDecimal":true}
 
-	measure '产品成本金额.单位' =
+	measure '产品成本金额.单位.D' =
 			
 			SUMX (
 			    'T05_订单子表',
@@ -50,26 +50,26 @@ table Measure
 
 	measure '毛利率.%' =
 			
-			DIVIDE ( [毛利.单位], [销售金额.单位], BLANK () )
+			DIVIDE ( [毛利.单位.D], [销售金额.单位.D], BLANK () )
 		formatString: 0.00%;-0.00%;0.00%
 		displayFolder: 基础
 		lineageTag: 1c069c77-cbe7-4574-ba66-8a77eaf97710
 
 	measure '目标完成率.%' =
 			
-			DIVIDE ( [销售金额.单位], [销售目标.单位], BLANK () )
+			DIVIDE ( [销售金额.单位.D], [销售目标.单位.D], BLANK () )
 		formatString: 0.00%;-0.00%;0.00%
 		displayFolder: 基础
 		lineageTag: 9659005c-adae-4a9b-a5b2-ae13dfeff34a
 
-	measure '产品数量.单位' =
+	measure '产品数量.单位.D' =
 			
 			CALCULATE ( COUNTROWS ( 'T00_产品表' ), 'T05_订单子表' )
 		formatString: #,0
 		displayFolder: 基础
 		lineageTag: 30ee9582-778e-47ac-b460-206992a6ec79
 
-	measure '门店数量.单位' =
+	measure '门店数量.单位.D' =
 			
 			COUNTROWS ( 'T01_门店表' )
 		formatString: #,0
@@ -92,7 +92,7 @@ table Measure
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
-	measure '客户数量.单位' =
+	measure '客户数量.单位.D' =
 			
 			CALCULATE ( COUNTROWS ( 'T02_客户表' ), 'T04_订单主表' )
 		formatString: #,0
@@ -115,7 +115,9 @@ table Measure
 		lineageTag: 3cc0835d-ded1-91ea-8fea-e10af619f7be
 		dataCategory: Uncategorized
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"6955002872b02f35acbfee608af964996d27e79b2544248374585830771387ca"}
+		annotation 'PbiUtils.Configuration.v1' = v2:6955002872b02f35acbfee608af964996d27e79b2544248374585830771387ca
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"9dcbd8886fd6ff6300d36bd1831d8490245b528275419778b093483a3f4c314b"}
 
 	/// 项目作者
 	measure author =
@@ -125,7 +127,9 @@ table Measure
 		lineageTag: 6f790165-591b-e469-08e9-c804cbe5422d
 		dataCategory: Uncategorized
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"eb4ff99ca6ca233ee82219bf00e5f2ce92c99eea46edd1618776c3d7fe9f342b"}
+		annotation 'PbiUtils.Configuration.v1' = v2:eb4ff99ca6ca233ee82219bf00e5f2ce92c99eea46edd1618776c3d7fe9f342b
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"e68a3c62f702bbf30a6a03bfc50e5b02cc4dd3210ce2b5b1cbd7e46c2de1cc64"}
 
 	/// 网站展示文字
 	measure 'weburl.text' =
@@ -135,7 +139,9 @@ table Measure
 		lineageTag: 07f8f338-636f-aa88-7160-7052bc194ef2
 		dataCategory: Uncategorized
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"759a9e8eb688298ba04b3c5e4379c5b684a2721efff1a5900971051273b71f95"}
+		annotation 'PbiUtils.Configuration.v1' = v2:759a9e8eb688298ba04b3c5e4379c5b684a2721efff1a5900971051273b71f95
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"dbbe8771b1a8257a28046e99b629d2d1b47fb9b93d53e862805641de9a605638"}
 
 	/// 网站链接
 	measure weburl =
@@ -147,7 +153,9 @@ table Measure
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"5629e59b839b5bd9169295278a2238062e83ade10e1577201e50dd8586c303c9"}
+		annotation 'PbiUtils.Configuration.v1' = v2:5629e59b839b5bd9169295278a2238062e83ade10e1577201e50dd8586c303c9
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"9831b12d3e42cd4ba9e0051beeda14f3fd05a55ca4b5b0ab2d58aea8e23adde8"}
 
 	/// 网站提示
 	measure 'weburl.tip' =
@@ -157,7 +165,9 @@ table Measure
 		lineageTag: d540f67d-6420-5f94-c97b-de37a138fa0b
 		dataCategory: Uncategorized
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"0dd036a44026e3c047abb303f282ca5ac3da3aae8dd6888e97b0edae6981941f"}
+		annotation 'PbiUtils.Configuration.v1' = v2:0dd036a44026e3c047abb303f282ca5ac3da3aae8dd6888e97b0edae6981941f
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"b0be40f8f7552dbbb6e2445775664b031f7839345da842c3f911cc172b342b9a"}
 
 	/// 数据刷新时间
 	measure 'refresh.time' =
@@ -169,7 +179,9 @@ table Measure
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"373e3d4d483b80e2b38d2731b943dd09955cff2025bb0112d6ee38ce5496e52f"}
+		annotation 'PbiUtils.Configuration.v1' = v2:373e3d4d483b80e2b38d2731b943dd09955cff2025bb0112d6ee38ce5496e52f
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"d2e5bc08293880c99b5216dd025903929d3bd7e7143e4ba2fda547026f3c3730"}
 
 	/// logo
 	measure logo =
@@ -179,7 +191,213 @@ table Measure
 		lineageTag: bef6574f-fc9c-5e27-6a90-aa1829d7d378
 		dataCategory: ImageUrl
 
-		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"900cf29e3f85ae2fecfa8c323fa08005758dc76c09ef4c9240925615f708e0ea"}
+		annotation 'PbiUtils.Configuration.v1' = v2:900cf29e3f85ae2fecfa8c323fa08005758dc76c09ef4c9240925615f708e0ea
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"9140501c7fc567150db1428a902a8ca598eea4d788171c25a4c90cf32cfdaf8e"}
+
+	measure '工具提示.指标' =
+			
+			SELECTEDVALUE ( 'DWMQHY'[DWMQHY] )
+		displayFolder: DWMQHY
+		lineageTag: b912af49-6d1a-625a-b158-fb0ad4124e32
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"2d9772dc751bd74bfe51b1973dadee2162d7b925b694851c3060e6aab26fe985"}
+
+	measure '工具提示.开始日期' =
+			
+			"开始日期"
+		displayFolder: DWMQHY
+		lineageTag: 71ffce08-50b3-9e73-33a1-79879295518e
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"f8d7be62e7aa6859dd2166f2973a742b6381ba2750336cbc6aad3d9bea41d073"}
+
+	measure '工具提示.结束日期' =
+			
+			"结束日期"
+		displayFolder: DWMQHY
+		lineageTag: 1e067b56-a4eb-f348-3b50-f6d5aff6dc68
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"72c6ab10075e3d2db43d7daab3562fbf9a6318bc56fb3c07b6bb04b62071c774"}
+
+	measure '工具提示.指标说明' =
+			
+			SELECTEDVALUE ( 'DWMQHY'[说明] )
+		displayFolder: DWMQHY
+		lineageTag: 82a8e884-b1ea-9b7f-83e4-f5b1d33a87a7
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"19fb7478ade64f14749692fc9612964932d23b7305d769a39b658fd850d1ac5f"}
+
+	/// 主题颜色1
+	measure '颜色.1' =
+			
+			"#1E2F56"
+		displayFolder: 主题
+		lineageTag: 5d3d4698-8bbd-8f84-97df-4a26ae826229
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"fecb4d4482a1f31bf7110fdadfbfeac102bf5ad7089ded2ff4623f96f5379bf4"}
+
+	/// 主题颜色2
+	measure '颜色.2' =
+			
+			"#C19220"
+		displayFolder: 主题
+		lineageTag: 57599e50-f780-b1cd-fab8-53b4633a9dc4
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"f7c74d9b2e418511c6720d08909762ea8a33f3a5f9cea4f1aa6cbfd0b05c1bdd"}
+
+	/// 主题颜色3
+	measure '颜色.3' =
+			
+			"#2D1F58"
+		displayFolder: 主题
+		lineageTag: 5fac78db-ccb9-182e-f02d-f3677a67698e
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"58625ef26d10d58324abc1b09db31ba0dfbaafb96c0b7042dff56de9b59d2716"}
+
+	/// 主题颜色4
+	measure '颜色.4' =
+			
+			"#154D4D"
+		displayFolder: 主题
+		lineageTag: 16a624c8-9d61-9183-7888-fe7cb29b99c6
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"929f0078d07066637688861488fa693c5998c9ae8a0cbdd202c94519a181bd1e"}
+
+	/// 主题颜色5
+	measure '颜色.5' =
+			
+			"#C1401F"
+		displayFolder: 主题
+		lineageTag: 115ec0e6-21e4-0177-0d86-6e6cac52952d
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"b67231fcd7ac19b75b54beb6833d4b6a1ffb02c9dc293eb87e099c282138ab9c"}
+
+	/// 主题颜色6
+	measure '颜色.6' =
+			
+			"#188838"
+		displayFolder: 主题
+		lineageTag: e29cc41b-22d3-9cf1-e5b9-c997284b69bb
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"32f82f4a65ea61e1c06949ec6ade71d832b25428c53a5ea8f7317dd8995efa11"}
+
+	/// 主题颜色7
+	measure '颜色.7' =
+			
+			"#AAAAAA"
+		displayFolder: 主题
+		lineageTag: cc6397e7-68e0-0d78-4fd7-09556f90b784
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"c35adf60233fea369a46c62055ec49b619ee9bcc1a89255d9ecc278fd7fe96ba"}
+
+	/// 主题颜色8
+	measure '颜色.8' =
+			
+			"#333333"
+		displayFolder: 主题
+		lineageTag: f797ce78-9d2c-3837-874d-64875c21882d
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"16862da35fb468085e1855dc8a722e8f3c07babb2936c32af45d11cf6649db6e"}
+
+	/// good，较好
+	measure '颜色.较好' =
+			
+			"#188818"
+		displayFolder: 主题
+		lineageTag: bd97dfd5-c82c-7ee3-74c2-413e71f3384f
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"615bd0cba7722bdcce7a55a77cef7a1f7b88b80bbf73192150be04f6f36e089d"}
+
+	/// neutral，一般
+	measure '颜色.一般' =
+			
+			"#DD8800"
+		displayFolder: 主题
+		lineageTag: 7cdc588f-3a84-21d9-feb8-82864e294733
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"a479ed166d8329462f528ec45b01b0408a193f919d889c30c4ad0d25e90c64d4"}
+
+	/// bad，较差
+	measure '颜色.较差' =
+			
+			"#BB1818"
+		displayFolder: 主题
+		lineageTag: 050b28ca-9d37-df32-59b7-629a6ad7f827
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"146ca2f2059473a494e3c16c0c7ae929ec5550e6c973edbf345cc0b0e5b58085"}
+
+	/// maximum，最大值
+	measure '颜色.最大值' =
+			
+			"#276EDF"
+		displayFolder: 主题
+		lineageTag: 54298235-51a9-34a6-08f4-9cc9f7a0e85d
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"bdb0436e1aabe1ebce567357a95cc4cda27d7eddaf78e49c870696bb683ae551"}
+
+	/// center，中间值
+	measure '颜色.中间值' =
+			
+			"#7DA8EE"
+		displayFolder: 主题
+		lineageTag: 972bbb5d-8c81-62d2-28f3-10bb2bc33502
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"b509889cf3420d5f87b6568d827a56457745847c7cb21652dd3e60400a5c82a3"}
+
+	/// minimum，最小值
+	measure '颜色.最小值' =
+			
+			"#DDEEFF"
+		displayFolder: 主题
+		lineageTag: 95aaa24b-6b04-8c00-c4bc-b7d824061b47
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"1c86815bcd7e70de9d3900c7ab98b9b078e4c97c082ac3378fe64fce909aa543"}
+
+	/// null，空值
+	measure '颜色.空值' =
+			
+			"#DDEEFF"
+		displayFolder: 主题
+		lineageTag: ce118115-fca0-5fc3-c68e-c905dd46e672
+		dataCategory: Uncategorized
+
+		annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"c75141644c072a907f1cedc0035331004c68b3fc6e1eab7b2932fc54fdaf2604"}
+
+	/// 目标完成率达到 100% 为较好，达到 90% 且低于 100% 为一般，低于 90% 为较差。
+	measure '目标完成率.颜色.情绪' = ```
+			
+			    // 完成率大于 100% 是好，90% 为一般，低于 90% 较差
+			    JPZ.Color.Sentiment('Measure'[目标完成率.%], 1, 0.9)
+			```
+		displayFolder: 基础
+		lineageTag: be0914b9-e5da-4050-8121-7a15863d40d4
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	/// 毛利率达到 25% 为较好，达到 22% 且低于 25% 为一般，低于 22% 为较差。
+	measure '毛利率.颜色.情绪' = ```
+			
+			    // 毛利率大于 30% 是好，23% 为一般，低于 23% 较差
+			    JPZ.Color.Sentiment ( [毛利率.%], 0.30, 0.23)
+			```
+		displayFolder: 基础
+		lineageTag: 1b449393-07db-4e9a-860f-f5e13a71bde1
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
 	partition Measure-31e5f0c9-e37e-47be-81d2-9eb6139d476e = m
 		mode: import
@@ -198,6 +416,9 @@ table Measure
 
 	annotation PBI_ResultType = Table
 
+	annotation 'PbiUtils.TemplateMeasures.v1' = {"mode":"tmdl","measures":[{"name":"refresh.time","value":"SELECTEDVALUE ( RefreshTime[RefreshTime] )","dataCategory":"Uncategorized","enabled":true,"description":"\u6570\u636E\u5237\u65B0\u65F6\u95F4","displayFolder":"\u6A21\u677F","isExpression":true},{"name":"version","value":"v1.0.0","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u7248\u672C","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"author","value":"jiaopengzi","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u4F5C\u8005","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.text","value":"\u7126\u68DA\u5B50","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u5C55\u793A\u6587\u5B57","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl","value":"https://jiaopengzi.com","dataCategory":"WebUrl","enabled":true,"description":"\u7F51\u7AD9\u94FE\u63A5","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.tip","value":"https://jiaopengzi.com","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u63D0\u793A","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"logo","value":"\u003C!--  59.372539 = 63 \u7684\u7B97\u672F\u5E73\u65B9\u6839\u51CF\u4E8C\u4E58\u4EE510,\u5177\u4F53\u53C2\u770B\u539F\u59CB\u8BBE\u8BA1\u56FE\u3002 rx,ry=210,210 \u6B63\u65B9\u5F62\u8FB9\u957F 550 \u4E58\u4EE5 \u9EC4\u91D1\u6BD4\u4F8B 0.618 \u7B49\u4E8E 340; 550-340=210 --\u003E \u003Csvg id=\u0022jiaopengzi-logo-svg\u0022 width=\u0022108\u0022 height=\u0022108\u0022 viewBox=\u0022-230 -345 550 550\u0022 version=\u00221.1\u0022     xmlns=\u0022http://www.w3.org/2000/svg\u0022 xmlns:xlink=\u0022http://www.w3.org/1999/xlink\u0022\u003E     \u003Crect id=\u0022jiaopengzi-logo-svg-background\u0022 x=\u0022-230\u0022 y=\u0022-345\u0022 width=\u0022550\u0022 height=\u0022550\u0022 rx=\u0022210\u0022 ry=\u0022210\u0022         fill=\u0022#1E2858\u0022 stroke=\u0022#1E2858\u0022 /\u003E     \u003Cpath id=\u0022jiaopengzi-logo-svg-j\u0022 d=\u0022     M -10 10      L -59.372539 10     A 80,80 1 0,0 20,100     A 130,130 1 0,0 150,-30     L 150 -240     L 20 -240     L 20 -160     L 70 -160     L 70 -30     A 50,50 1 0,1 -10,10     Z\u0022 fill=\u0022#C89828\u0022 stroke=\u0022#C89828\u0022\u003E\u003C/path\u003E \u003C/svg\u003E","dataCategory":"ImageUrl","enabled":true,"description":"logo","displayFolder":"\u6A21\u677F","isExpression":false}]}
 
-	annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"6deb49f809c5957589bb5185325a15ced874c90bcf30e60e48412dd0ec3b8e6d","TemplateMeasures":{"mode":"tmdl","measures":[{"name":"refresh.time","value":"SELECTEDVALUE ( RefreshTime[RefreshTime] )","dataCategory":"Uncategorized","enabled":true,"description":"\u6570\u636E\u5237\u65B0\u65F6\u95F4","displayFolder":"\u6A21\u677F","isExpression":true},{"name":"version","value":"v1.0.0","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u7248\u672C","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"author","value":"jiaopengzi","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u4F5C\u8005","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.text","value":"\u7126\u68DA\u5B50","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u5C55\u793A\u6587\u5B57","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl","value":"https://jiaopengzi.com","dataCategory":"WebUrl","enabled":true,"description":"\u7F51\u7AD9\u94FE\u63A5","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.tip","value":"https://jiaopengzi.com","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u63D0\u793A","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"logo","value":"\u003C!--  59.372539 = 63 \u7684\u7B97\u672F\u5E73\u65B9\u6839\u51CF\u4E8C\u4E58\u4EE510,\u5177\u4F53\u53C2\u770B\u539F\u59CB\u8BBE\u8BA1\u56FE\u3002 rx,ry=210,210 \u6B63\u65B9\u5F62\u8FB9\u957F 550 \u4E58\u4EE5 \u9EC4\u91D1\u6BD4\u4F8B 0.618 \u7B49\u4E8E 340; 550-340=210 --\u003E \u003Csvg id=\u0022jiaopengzi-logo-svg\u0022 width=\u0022108\u0022 height=\u0022108\u0022 viewBox=\u0022-230 -345 550 550\u0022 version=\u00221.1\u0022     xmlns=\u0022http://www.w3.org/2000/svg\u0022 xmlns:xlink=\u0022http://www.w3.org/1999/xlink\u0022\u003E     \u003Crect id=\u0022jiaopengzi-logo-svg-background\u0022 x=\u0022-230\u0022 y=\u0022-345\u0022 width=\u0022550\u0022 height=\u0022550\u0022 rx=\u0022210\u0022 ry=\u0022210\u0022         fill=\u0022#1E2858\u0022 stroke=\u0022#1E2858\u0022 /\u003E     \u003Cpath id=\u0022jiaopengzi-logo-svg-j\u0022 d=\u0022     M -10 10      L -59.372539 10     A 80,80 1 0,0 20,100     A 130,130 1 0,0 150,-30     L 150 -240     L 20 -240     L 20 -160     L 70 -160     L 70 -30     A 50,50 1 0,1 -10,10     Z\u0022 fill=\u0022#C89828\u0022 stroke=\u0022#C89828\u0022\u003E\u003C/path\u003E \u003C/svg\u003E","dataCategory":"ImageUrl","enabled":true,"description":"logo","displayFolder":"\u6A21\u677F","isExpression":false}]}}
+	annotation 'PbiUtils.Configuration.v1' = v2:b3b817e8ff1ecfcb90a4a7ae83f3a6edb5660e0de70e039cb4d7af9f443af65e
+
+	annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","SHA256":"fe59548aa5f3e5f69188cfc94f8d54487ff9ee0d4680ec4dab081d93a68f9564","TemplateMeasures":{"mode":"tmdl","measures":[{"name":"refresh.time","value":"SELECTEDVALUE ( RefreshTime[RefreshTime] )","dataCategory":"Uncategorized","enabled":true,"description":"\u6570\u636E\u5237\u65B0\u65F6\u95F4","displayFolder":"\u6A21\u677F","isExpression":true},{"name":"version","value":"v1.0.0","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u7248\u672C","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"author","value":"jiaopengzi","dataCategory":"Uncategorized","enabled":true,"description":"\u9879\u76EE\u4F5C\u8005","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"logo","value":"data:image/svg\u002Bxml;utf8,\u003C!--  59.372539 = 63 \u7684\u7B97\u672F\u5E73\u65B9\u6839\u51CF\u4E8C\u4E58\u4EE510,\u5177\u4F53\u53C2\u770B\u539F\u59CB\u8BBE\u8BA1\u56FE\u3002 rx,ry=210,210 \u6B63\u65B9\u5F62\u8FB9\u957F 550 \u4E58\u4EE5 \u9EC4\u91D1\u6BD4\u4F8B 0.618 \u7B49\u4E8E 340; 550-340=210 --\u003E \u003Csvg id=\u0022jiaopengzi-logo-svg\u0022 width=\u0022108\u0022 height=\u0022108\u0022 viewBox=\u0022-230 -345 550 550\u0022 version=\u00221.1\u0022     xmlns=\u0022http://www.w3.org/2000/svg\u0022 xmlns:xlink=\u0022http://www.w3.org/1999/xlink\u0022\u003E     \u003Crect id=\u0022jiaopengzi-logo-svg-background\u0022 x=\u0022-230\u0022 y=\u0022-345\u0022 width=\u0022550\u0022 height=\u0022550\u0022 rx=\u0022210\u0022 ry=\u0022210\u0022         fill=\u0022%231E2858\u0022 stroke=\u0022%231E2858\u0022 /\u003E     \u003Cpath id=\u0022jiaopengzi-logo-svg-j\u0022 d=\u0022     M -10 10      L -59.372539 10     A 80,80 1 0,0 20,100     A 130,130 1 0,0 150,-30     L 150 -240     L 20 -240     L 20 -160     L 70 -160     L 70 -30     A 50,50 1 0,1 -10,10     Z\u0022 fill=\u0022%23C89828\u0022 stroke=\u0022%23C89828\u0022\u003E\u003C/path\u003E \u003C/svg\u003E","dataCategory":"ImageUrl","enabled":true,"description":"logo","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl","value":"https://jiaopengzi.com","dataCategory":"WebUrl","enabled":true,"description":"\u7F51\u7AD9\u94FE\u63A5","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.text","value":"\u7126\u68DA\u5B50","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u5C55\u793A\u6587\u5B57","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"weburl.tip","value":"https://jiaopengzi.com","dataCategory":"Uncategorized","enabled":true,"description":"\u7F51\u7AD9\u63D0\u793A","displayFolder":"\u6A21\u677F","isExpression":false},{"name":"\u989C\u8272.1","value":"#1E2F56","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82721","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.2","value":"#C19220","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82722","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.3","value":"#2D1F58","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82723","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.4","value":"#154D4D","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82724","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.5","value":"#C1401F","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82725","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.6","value":"#188838","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82726","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.7","value":"#AAAAAA","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82727","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.8","value":"#333333","dataCategory":"Uncategorized","enabled":true,"description":"\u4E3B\u9898\u989C\u82728","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u8F83\u597D","value":"#188818","dataCategory":"Uncategorized","enabled":true,"description":"good\uFF0C\u8F83\u597D","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u4E00\u822C","value":"#DD8800","dataCategory":"Uncategorized","enabled":true,"description":"neutral\uFF0C\u4E00\u822C","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u8F83\u5DEE","value":"#BB1818","dataCategory":"Uncategorized","enabled":true,"description":"bad\uFF0C\u8F83\u5DEE","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u6700\u5927\u503C","value":"#276EDF","dataCategory":"Uncategorized","enabled":true,"description":"maximum\uFF0C\u6700\u5927\u503C","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u4E2D\u95F4\u503C","value":"#7DA8EE","dataCategory":"Uncategorized","enabled":true,"description":"center\uFF0C\u4E2D\u95F4\u503C","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u6700\u5C0F\u503C","value":"#DDEEFF","dataCategory":"Uncategorized","enabled":true,"description":"minimum\uFF0C\u6700\u5C0F\u503C","displayFolder":"\u4E3B\u9898","isExpression":false},{"name":"\u989C\u8272.\u7A7A\u503C","value":"#DDEEFF","dataCategory":"Uncategorized","enabled":true,"description":"null\uFF0C\u7A7A\u503C","displayFolder":"\u4E3B\u9898","isExpression":false}]}}
 

@@ -1,5 +1,4 @@
 table MQHY
-	excludeFromModelRefresh
 	lineageTag: dc261270-1240-4502-a3bf-913047feed29
 
 	column Index

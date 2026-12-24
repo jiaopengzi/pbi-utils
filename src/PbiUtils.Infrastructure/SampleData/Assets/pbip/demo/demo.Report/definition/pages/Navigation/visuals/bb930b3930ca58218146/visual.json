@@ -1,0 +1,16 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "bb930b3930ca58218146",
+  "position": {
+    "x": 736,
+    "y": 260,
+    "z": 35000,
+    "height": 388,
+    "width": 200,
+    "tabOrder": 2500
+  },
+  "visualGroup": {
+    "displayName": "通用模板",
+    "groupMode": "ScaleMode"
+  }
+}

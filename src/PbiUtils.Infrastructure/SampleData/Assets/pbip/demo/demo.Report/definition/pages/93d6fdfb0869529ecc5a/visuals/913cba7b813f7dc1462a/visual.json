@@ -1,0 +1,16 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
+  "name": "913cba7b813f7dc1462a",
+  "position": {
+    "x": 256,
+    "y": 480,
+    "z": 30000,
+    "height": 188,
+    "width": 220,
+    "tabOrder": 2000
+  },
+  "visualGroup": {
+    "displayName": "产品销售额排行",
+    "groupMode": "ScaleMode"
+  }
+}
