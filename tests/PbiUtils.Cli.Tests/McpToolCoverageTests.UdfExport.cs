@@ -16,12 +16,20 @@ namespace PbiUtils.Cli.Tests;
 
 public sealed partial class McpToolCoverageTests
 {
-    /// <summary>预览与写入共用严格的选择结构. 选项不能用缺少版本代替排除, 也不能夹带写入授权.</summary>
+    /// <summary>预览与写入共用严格的清单和选择结构. 选项不能省略必填字段, 也不能夹带路径或写入授权.</summary>
     /// <param name="json">CLI 选项文件和 MCP options 使用的相同错误输入.</param>
     [Theory]
     [InlineData("{\"choices\":[{\"packageId\":\"Test.Lib\",\"name\":\"Test.Lib.One\"}]}")]
     [InlineData("{\"upgradeStable\":\"true\"}")]
     [InlineData("{\"allowRemoval\":true}")]
+    [InlineData("""{"manifest":{"id":"Test.Lib","version":"1.0.0","authors":"test"}}""")]
+    [InlineData("""{"manifest":{"id":"Test.Lib","version":"1.0.0","authors":"test","description":"example","directory":"other"}}""")]
+    [InlineData("""{"manifests":[{"id":"Test.Lib","version":"1.0.0","authors":"test","description":"example","directory":"other"}]}""")]
+    [InlineData("""{"manifests":[{"id":"Test.Lib","version":"1.0.0","description":"example"}]}""")]
+    [InlineData("""{"suggestedPackageAuthors":{"Test.Lib":"test"}}""")]
+    [InlineData("""{"suggestedPackageDescriptions":{"Test.Lib":"test"}}""")]
+    [InlineData("""{"manifestChanges":["icon"]}""")]
+    [InlineData("""{"manifest":{"id":"Test.Lib","version":"1.0.0","authors":"test","description":"example","icon":"/icon.png"}}""")]
     public async Task LocalUdfExportRejectsInvalidOptions(string json)
     {
         Directory.CreateDirectory(root);
@@ -36,6 +44,83 @@ public sealed partial class McpToolCoverageTests
         var options = JsonSerializer.Deserialize<JsonElement>(json);
         AssertError(await CallAsync(runtime, "udf_local_export_preview", new { directory = root, options }), "INVALID_ARGUMENT");
         Assert.False(Directory.Exists(user));
+    }
+
+    /// <summary>空目录须先完成清单预览. 已有包不能作为新包重新初始化, 仅显式确认可重写所有无变化的受管文件.</summary>
+    [Fact]
+    public async Task LocalUdfExportCreatesManifestOnlyFromACompletedPreview()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(root, "new-package")).FullName;
+        var user = Path.Combine(root, "user");
+        await using var runtime = new McpBusinessRuntime(true, user, NullLoggerFactory.Instance);
+        var definition = new
+        {
+            schemaVersion = 1,
+            name = "Test.Lib.X",
+            version = "1.0.0",
+            tmdl = "function 'Test.Lib.X' = () => 42",
+            description = "示例函数",
+            dependencies = Array.Empty<object>()
+        };
+        Success(await CallAsync(runtime, "udf_local_create", new { definition }));
+        var prompt = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory }));
+        Assert.True(prompt.GetProperty("needsManifest").GetBoolean());
+        AssertError(await CallAsync(runtime, "udf_local_export", new { directory, digest = prompt.GetProperty("digest") }), "UDF_EXPORT_MANIFEST");
+        var manifest = new { id = "Test.Lib", version = "2.0.0", authors = "test", description = "新包" };
+        var mixed = new { manifest, manifests = new[] { manifest } };
+        AssertError(await CallAsync(runtime, "udf_local_export_preview", new { directory, options = mixed }), "UDF_EXPORT_OPTIONS");
+        var request = Path.Combine(root, "mixed.json");
+        await File.WriteAllTextAsync(request, JsonSerializer.Serialize(mixed));
+        var rejected = await Assert.ThrowsAsync<AppException>(() => CliBusinessCommands.RunAsync(
+            ["udf", "local", "export-preview", "--directory", directory, "--request", request], user, NullLoggerFactory.Instance, default));
+        Assert.Equal("UDF_EXPORT_OPTIONS", rejected.Code);
+        var subfolder = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory, options = new { mixed.manifests } }));
+        Assert.Contains("Test.Lib/src/manifest.daxlib", subfolder.GetProperty("files").EnumerateArray().Select(file => file.GetString()));
+        var options = new { manifest };
+        var ready = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory, options }));
+        Assert.False(ready.GetProperty("needsManifest").GetBoolean());
+        Assert.Empty(ready.GetProperty("overwriteFiles").EnumerateArray());
+        Assert.Contains("CHANGELOG.md", ready.GetProperty("files").EnumerateArray().Select(file => file.GetString()));
+        var write = new { directory, options, digest = ready.GetProperty("digest") };
+        await using (var reader = new McpBusinessRuntime(false, user, NullLoggerFactory.Instance))
+            AssertError(await CallAsync(reader, "udf_local_export", write), "MCP_WRITE_DISABLED");
+        Assert.Empty(Directory.EnumerateFileSystemEntries(directory));
+        Success(await CallAsync(runtime, "udf_local_export", write));
+        var path = Path.Combine(directory, "src/manifest.daxlib");
+        var text = await File.ReadAllTextAsync(path);
+        Assert.Equal(manifest.version, JsonSerializer.Deserialize<JsonElement>(text).GetProperty("version").GetString());
+        Assert.Contains(definition.name, await File.ReadAllTextAsync(Path.Combine(directory, "src/lib/functions.tmdl")));
+        AssertError(await CallAsync(runtime, "udf_local_export", new { directory, options, write.digest, allowOverwrite = true }), "UDF_EXPORT_CHANGED");
+        Assert.Equal(text, await File.ReadAllTextAsync(path));
+
+        // 既有更新日志不属于重写范围. 为全部文件设置确定的旧时间, 检查提交动作以及内容是否保持不变.
+        var changelog = Path.Combine(directory, "CHANGELOG.md");
+        Assert.True(File.Exists(changelog));
+        await File.WriteAllTextAsync(changelog, "手工维护的更新日志");
+        var stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var before = Directory.GetFiles(directory, "*", SearchOption.AllDirectories).ToDictionary(file => file, File.ReadAllBytes);
+        foreach (var file in before.Keys) File.SetLastWriteTimeUtc(file, stamp);
+        var same = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory }));
+        Assert.True(JsonElement.DeepEquals(same.GetProperty("files"), same.GetProperty("unchangedFiles")));
+        Assert.Empty(same.GetProperty("overwriteFiles").EnumerateArray());
+        Assert.Empty(Assert.Single(same.GetProperty("packages").EnumerateArray()).GetProperty("manifestChanges").EnumerateArray());
+        var files = same.GetProperty("files").EnumerateArray().Select(file => file.GetString()).ToArray();
+        Assert.Contains("src/manifest.daxlib", files);
+        Assert.Contains("manifest.lock.json", files);
+        Assert.DoesNotContain("CHANGELOG.md", files);
+        Success(await CallAsync(runtime, "udf_local_export", new { directory, digest = same.GetProperty("digest") }));
+        foreach (var file in before.Keys) Assert.Equal(stamp, File.GetLastWriteTimeUtc(file));
+
+        var fresh = await CliBusinessCommands.RunAsync(["udf", "local", "export-preview", "--directory", directory], user, NullLoggerFactory.Instance, default);
+        var digest = JsonSerializer.SerializeToElement(fresh, JsonSerializerOptions.Web).GetProperty("digest").GetString()!;
+        await CliBusinessCommands.RunAsync(["udf", "local", "export", "--directory", directory, "--digest", digest, "--allow-overwrite"],
+            user, NullLoggerFactory.Instance, default);
+        foreach (var (file, bytes) in before)
+        {
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(file));
+            if (file == changelog) Assert.Equal(stamp, File.GetLastWriteTimeUtc(file));
+            else Assert.NotEqual(stamp, File.GetLastWriteTimeUtc(file));
+        }
     }
 
     /// <summary>验证隔离仓库的预览、覆盖和回执. 过期摘要、未确认覆盖及未满足的依赖均在提交前拒绝.</summary>
@@ -80,6 +165,7 @@ public sealed partial class McpToolCoverageTests
         };
         Success(await CallAsync(runtime, "udf_local_create", new { definition = caller }));
         var preview = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory }));
+        Assert.Empty(preview.GetProperty("suggestedPackageIds").EnumerateArray());
         var package = Assert.Single(preview.GetProperty("packages").EnumerateArray());
         Assert.Equal("Test.Lib", package.GetProperty("packageId").GetString());
         Assert.Equal(definition.name, Assert.Single(package.GetProperty("functions").EnumerateArray()).GetProperty("name").GetString());
@@ -112,6 +198,12 @@ public sealed partial class McpToolCoverageTests
         var plan = await CliBusinessCommands.RunAsync(["udf", "local", "export-preview", "--directory", repository], user, NullLoggerFactory.Instance, default);
         var cli = JsonSerializer.SerializeToElement(plan, JsonSerializerOptions.Web);
         var callerPackage = cli.GetProperty("packages").EnumerateArray().Single(p => p.GetProperty("packageId").GetString() == "Test.Library");
+        Assert.Equal(["Test.Lib", "Test.Library"], callerPackage.GetProperty("installationOrder").EnumerateArray()
+            .Select(step => step.GetProperty("packageId").GetString()));
+        var both = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory = repository }));
+        Assert.Equal(cli.GetProperty("digest").GetString(), both.GetProperty("digest").GetString());
+        Assert.True(both.GetProperty("packages").EnumerateArray().Single(p => p.GetProperty("packageId").GetString() == "Test.Lib")
+            .GetProperty("candidates")[0].GetProperty("autoIncluded").GetBoolean());
         Assert.Equal(definition.name, Assert.Single(callerPackage.GetProperty("prerequisites").EnumerateArray()).GetProperty("name").GetString());
         Assert.Contains("Test.Lib/src/lib/functions.tmdl", cli.GetProperty("unchangedFiles").EnumerateArray().Select(file => file.GetString()));
         Assert.Equal("Test.Library/src/README.md", Assert.Single(cli.GetProperty("overwriteFiles").EnumerateArray()).GetString());
@@ -137,7 +229,7 @@ public sealed partial class McpToolCoverageTests
         };
         var blocked = Success(await CallAsync(runtime, "udf_local_export_preview", new { directory, options }));
         var issue = Assert.Single(blocked.GetProperty("issues").EnumerateArray());
-        Assert.Equal("dependency", issue.GetProperty("code").GetString());
+        Assert.Equal("excluded", issue.GetProperty("code").GetString());
         Assert.Equal(nested.name, issue.GetProperty("name").GetString());
         Assert.Contains(definition.name, issue.GetProperty("detail").GetString());
         AssertError(await CallAsync(runtime, "udf_local_export", new

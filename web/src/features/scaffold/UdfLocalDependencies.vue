@@ -42,17 +42,18 @@ const functionRule: FormItemRule = {
     required: true,
     validator: (_rule, value: string) => (!!value?.trim() && value.length <= 128) || new Error(t("scaffold.localDependencyFunction")),
 }
-/** 失效的版本号只作占位, 保留原草稿. 允许显式再选相同版本号确认新的内容基线. */
-function needsReselection(item: LocalUdfDependency): boolean {
+/** 校验精确身份. 展示时旧文件基线仅作为占位以便重选同一版本, 本地实现是否变化由宿主判断. */
+function needsReselection(item: LocalUdfDependency, forDisplay = false): boolean {
     if (!item.version) return false
     if (!validDependencyIdentity(item)) return true
     const group = groups.value.get(dependencyKey(item))
-    if (!group) return false
+    if (!group) return item.source === "local"
     const selected = group.get(item.version)
     return (
         !selected ||
         selected.packageId.toLowerCase() !== item.packageId.toLowerCase() ||
-        (item.baseline !== null && item.baseline !== selected.baseline) ||
+        (item.source === "local" && item.function !== selected.function) ||
+        ((forDisplay || item.source !== "local") && item.baseline !== null && item.baseline !== selected.baseline) ||
         (item.sourceBaseline ?? null) !== (selected.sourceBaseline ?? null)
     )
 }
@@ -115,7 +116,7 @@ function chooseVersion(item: LocalUdfDependency, version: string) {
             <el-form-item :label="t('scaffold.version')" :prop="`dependencies.${index}.version`" :rules="versionRule(item)">
                 <UiSearchSelect
                     :key="dependencyKey(item)"
-                    :model-value="needsReselection(item) ? '' : item.version"
+                    :model-value="needsReselection(item, true) ? '' : item.version"
                     :aria-label="t('scaffold.version')"
                     :placeholder="item.version || t('scaffold.chooseVersion')"
                     :class="{ 'operation-lock': busy && !!item.function }"

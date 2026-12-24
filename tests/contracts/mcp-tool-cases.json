@@ -1688,13 +1688,19 @@
       "arguments": {
         "directory": "$empty",
         "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-        "options": { "upgradeStable": true },
+        "options": {
+          "upgradeStable": true,
+          "manifests": [
+            { "id": "JPZ.Color", "version": "1.0.0", "authors": "test", "description": "Color functions" },
+            { "id": "JPZ.Str", "version": "2.0.0", "authors": "test", "description": "String functions" }
+          ]
+        },
         "allowOverwrite": true,
         "allowRemoval": true
       },
       "errorCode": "MCP_WRITE_DISABLED",
       "fields": [],
-      "note": "即便同时确认覆盖和移除, 只读会话仍拒绝导出",
+      "note": "即使提供多个新包清单并同时确认覆盖和移除, 只读会话仍拒绝导出",
       "resultKind": "object",
       "equals": {},
       "nonEmpty": []
@@ -1706,6 +1712,7 @@
       "arguments": {
         "directory": "relative-path",
         "options": {
+          "manifest": { "id": "Test.Lib", "version": "1.0.0", "authors": "test", "description": "Example functions" },
           "choices": [{ "packageId": "Test.Lib", "name": "Test.Lib.Example", "version": "1.0.0" }],
           "indexPosition": "prepend"
         }

@@ -18,16 +18,26 @@ it("未连接的侧栏可预览多个包和跨包依赖, 只显式提交一次�
     await flushPromises()
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>(preview)!)
     expect(dialog.text()).toContain("C:\\Mock\\DaxLib")
-    expect(dialog.findAll("h3").map((item) => item.text())).toEqual(["Acme.Color @ 1.0.0", "Acme.Text @ 1.0.0", "文件变更"])
+    expect(dialog.findAll("h3").map((item) => item.text())).toEqual(["Acme.Color@1.0.0", "Acme.Text@1.0.0", "文件变更"])
     expect(dialog.findAll("dt").map((item) => item.text())).toEqual(expect.arrayContaining(["覆盖", "新建"]))
-    expect(dialog.text()).toContain("需先安装的跨包函数")
-    expect(dialog.text()).toContain("Acme.Text.Trim @ 1.1.0")
+    expect(dialog.text()).toContain("首次默认选用最新稳定版。所需依赖按声明的版本自动补齐。可在下拉列表中指定版本。")
+    expect(dialog.find("[data-test=udf-local-export-reset]").exists()).toBe(false)
+    expect(dialog.find("[data-test=udf-local-export-edit]").exists()).toBe(false)
+    expect(
+        dialog
+            .get('ol[aria-label="安装顺序"]')
+            .findAll("li")
+            .map((row) => row.text()),
+    ).toEqual(["Acme.Text.Trim@1.1.0", "Acme.Color.Name@1.1.0"])
+    expect(dialog.get("tbody td:last-child").text()).toBe("Acme.Text.Trim@1.1.0")
     expect(dialog.text()).not.toContain("2.0.0-beta")
     expect(wrapper.get(button).attributes("disabled")).toBeDefined()
     expect(action("confirm").text()).toBe("覆盖并导出")
     setLocale("en-us")
     await flushPromises()
-    expect(dialog.text()).toContain("Install these functions from other packages first")
+    expect(dialog.get('ol[aria-label="Installation order"]').get("li").text()).toBe("Acme.Text.Trim@1.1.0")
+    expect(dialog.text()).toContain("Dependencies are included automatically at their declared versions.")
+    expect(dialog.get("thead").findAll("th")).toHaveLength(3)
     expect(action("confirm").text()).toBe("Overwrite and export")
     expect(request.mock.calls.map(([method, params]) => [method, params])).toEqual([["udf.localExportPreview", {}]])
     const confirm = action("confirm")
@@ -40,6 +50,28 @@ it("未连接的侧栏可预览多个包和跨包依赖, 只显式提交一次�
     expect(feedback).toHaveBeenCalledWith(expect.stringContaining("Browser simulation"), "info")
     expect(wrapper.get(button).attributes("disabled")).toBeUndefined()
     expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+})
+
+it("安装顺序保留宿主返回的外部包版本、包外本地函数版本与顺序, 不混用本地函数版本和包版本", async () => {
+    const transport = new ExportTransport()
+    const { wrapper } = await fixture(transport)
+    await wrapper.get(button).trigger("click")
+    const result = structuredClone(plan)
+    result.packages[0]!.installationOrder.unshift(
+        { source: "daxlib", packageId: "Dax.Tools", version: "3.0.0", functions: ["Tools.A", "Tools.B"] },
+        { source: "custom", packageId: "Team.Library", version: "1.1.0-rc.2", functions: ["Team.C"] },
+        { source: "daxlib", packageId: "Other.Library", version: "4.5.6", functions: [] },
+        { source: "local", packageId: null, version: "1.3.2", functions: ["Shared.One"] },
+    )
+    await transport.reply(undefined, result)
+    const dialog = new DOMWrapper(document.querySelector<HTMLElement>(preview)!)
+    expect(
+        dialog
+            .get('ol[aria-label="安装顺序"]')
+            .findAll("li")
+            .map((row) => row.text()),
+    ).toEqual(["Tools.A@3.0.0", "Tools.B@3.0.0", "Team.C@1.1.0-rc.2", "Other.Library@4.5.6", "Shared.One@1.3.2", "Acme.Text.Trim@1.1.0"])
+    expect(action("confirm").element.disabled).toBe(false)
 })
 
 it("本地来源的隐藏搜索项仍按宿主清单导出, 预览锁交接无空隙, 新文件不授权覆盖", async () => {

@@ -58,7 +58,7 @@ public sealed partial class MainForm
                 if (selection.Locale is not ("zh-cn" or "en-us")) throw InvalidCallback();
                 var english = selection.Locale == "en-us";
                 var title = request.Kind == "selectUdfDirectory"
-                    ? english ? "Select the DAX Lib package root or parent directory" : "选择 DAX Lib 包根目录或多个包的父目录"
+                    ? english ? "Select a DAX Lib package folder or multi-package root (empty folders allowed)" : "选择 DAX Lib 包目录或多包仓库根目录（可选空目录）"
                     : english ? "Export DAX and M documentation" : "导出 DAX 和 M 文档";
                 return GuiHostJson.Element(new GuiPathSelection(await ChooseFolderAsync(title, token)));
             case "selectExport":

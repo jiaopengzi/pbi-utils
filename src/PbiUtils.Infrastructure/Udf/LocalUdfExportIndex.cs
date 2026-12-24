@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 保留包说明中的人工内容, 只生成有边界的函数索引与安装前提.
+// Description : 保留包说明中的人工内容, 只生成有边界的函数索引与安装顺序.
 
 using System.Text;
 using PbiUtils.Application.Udf;
@@ -22,14 +22,16 @@ internal sealed record LocalUdfExportIndex(string Mode, string Markdown, byte[] 
     /// <param name="selection">本包选择和精确外部前提.</param>
     /// <param name="bytes">已有包 README 的原始字节, 不存在时为空引用.</param>
     /// <param name="position">首次插入的位置, 默认追加.</param>
+    /// <param name="versions">本批次实际选中的本地函数精确版本, 独立于发布包版本.</param>
     /// <returns>预览所见索引和待发布字节.</returns>
-    internal static LocalUdfExportIndex Build(LocalUdfExportSource source, LocalUdfExportSelection selection, byte[]? bytes, string? position)
+    internal static LocalUdfExportIndex Build(LocalUdfExportSource source, LocalUdfExportSelection selection, byte[]? bytes, string? position,
+        IReadOnlyDictionary<string, string> versions)
     {
         var text = bytes is null ? "" : Decode(bytes);
         var bom = text.StartsWith('\uFEFF');
         if (bom) text = text[1..];
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var index = Render(selection).ReplaceLineEndings(newline);
+        var index = Render(selection, versions).ReplaceLineEndings(newline);
         var block = Start + newline + index + End;
         var start = text.IndexOf(Start, StringComparison.Ordinal);
         var end = text.IndexOf(End, StringComparison.Ordinal);
@@ -59,16 +61,32 @@ internal sealed record LocalUdfExportIndex(string Mode, string Markdown, byte[] 
             (offset + length == text.Length || text[offset + length] == '\n' || text.AsSpan(offset + length).StartsWith("\r\n"));
     }
 
-    /// <summary>只把公开摘要放进表格. 安装前提使用函数版本, 不推断对应包的版本.</summary>
-    private static string Render(LocalUdfExportSelection selection)
+    /// <summary>按已验证的安装单元生成步骤和公开函数索引. 无外部依赖时省略安装步骤.</summary>
+    /// <param name="selection">本次入选函数和先依赖后本包的顺序.</param>
+    /// <param name="versions">全部入选的本地函数版本, 包外本地函数的版本由安装步骤提供.</param>
+    /// <returns>不带标记的 Markdown 正文, 仅使用公开身份.</returns>
+    private static string Render(LocalUdfExportSelection selection, IReadOnlyDictionary<string, string> versions)
     {
         var result = new StringBuilder();
-        if (selection.Prerequisites.Length > 0)
+        if (selection.InstallationOrder.Length > 1)
         {
-            result.Append("> **安装前提**　请先安装包含以下函数的版本，再安装本包。\n>\n");
-            foreach (var dependency in selection.Prerequisites)
-                result.Append("> - `").Append(dependency.Function).Append("` ").Append(dependency.Version).Append('\n');
+            result.Append("> **安装顺序**\n>\n");
+            var index = 0;
+            foreach (var step in selection.InstallationOrder)
+            {
+                // 纯外部包可能没有显式引用的成员, 此时仍需保留该安装前提.
+                if (step.Functions.Length == 0 && step.PackageId is { } package) AppendStep(package, step.Version);
+                foreach (var name in step.Functions)
+                {
+                    var version = step.Source == "local" ? versions.GetValueOrDefault(name) : null;
+                    AppendStep(name, version ?? step.Version);
+                }
+            }
             result.Append('\n');
+
+            void AppendStep(string name, string version) =>
+                result.Append("> ").Append((++index).ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    .Append(". `").Append(name).Append('@').Append(version).Append("`\n");
         }
         result.Append("| 函数 | 功能 | 详细文档 |\n| --- | --- | --- |\n");
         foreach (var entry in selection.Functions.OrderBy(e => e.Definition.Name, StringComparer.Ordinal))

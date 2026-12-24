@@ -116,6 +116,15 @@ public sealed class CliTests
         Assert.Contains("--allow-overwrite", Out);
         Assert.Contains("--allow-removal", Out);
         Assert.Contains("--request <选项.json>", Out);
+        Assert.Contains("needsManifest", Out);
+        Assert.Contains("suggestedPackageIds", Out);
+        Assert.Contains("suggestedPackageAuthors", Out);
+        Assert.Contains("suggestedPackageDescriptions", Out);
+        Assert.Contains("manifestChanges", Out);
+        Assert.Contains("manifest.lock.json", Out);
+        Assert.Contains("\"manifest\":{\"id\":", Out);
+        Assert.Contains("\"manifests\":[{\"id\":", Out);
+        Assert.Contains("\"manifests\":[{\"id\":\"JPZ.Date\"", Out);
         Assert.Contains("upgradeStable", Out);
         Assert.Contains("indexPosition", Out);
         Assert.Contains("pbi-utils mcp serve [--allow-write]", Out);

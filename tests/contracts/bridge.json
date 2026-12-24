@@ -620,6 +620,71 @@
     }
   },
   {
+    "id": "udf-local-export-preview-manifest",
+    "method": "udf.localExportPreview",
+    "params": {
+      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "options": {
+        "manifest": {
+          "id": "Test.Lib",
+          "version": "1.0.0",
+          "authors": "示例作者",
+          "description": "示例函数库"
+        }
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-export-preview-manifests",
+    "method": "udf.localExportPreview",
+    "params": {
+      "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "options": {
+        "manifests": [
+          { "id": "JPZ.Color", "version": "1.0.0", "authors": "示例作者", "description": "配色函数库" },
+          { "id": "JPZ.Str", "version": "2.0.0", "authors": "示例作者", "description": "字符串函数库" }
+        ]
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-export-preview-add-subpackage",
+    "method": "udf.localExportPreview",
+    "params": {
+      "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "options": {
+        "manifests": [
+          { "id": "JPZ.Date", "version": "1.0.0", "authors": "示例作者", "description": "日期函数库" }
+        ]
+      }
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
+    "id": "udf-local-export-without-overwrite",
+    "method": "udf.localExport",
+    "params": {
+      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "allowOverwrite": false,
+      "allowRemoval": false
+    },
+    "error": {
+      "code": "UNSUPPORTED",
+      "message": "当前宿主未提供新建脚手架"
+    }
+  },
+  {
     "id": "udf-local-export",
     "method": "udf.localExport",
     "params": {

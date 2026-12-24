@@ -82,6 +82,14 @@ public sealed record LocalUdfMetadata(string Authors, string Description, string
 /// <summary>宿主分配稳定 ID, 基线绑定实际存储内容, 展示时间无权改变基线.</summary>
 public sealed record LocalUdfEntry(string Id, string Baseline, LocalUdfDefinition Definition)
 {
+    /// <summary>本地库证明与当前实现相同且仍被调用方持有的指纹. 仅供依赖声明, 不授予编辑或提交权限.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string[] EquivalentDependencyBaselines { get; init; } = [];
+
+    /// <summary>同一条目和版本下的依赖可接受已证明的元数据编辑, 直接选择和冻结复核仍只用 Baseline.</summary>
+    public bool MatchesDependency(string? baseline) =>
+        baseline == Baseline || baseline is not null && EquivalentDependencyBaselines.Contains(baseline, StringComparer.Ordinal);
+
     /// <summary>从原始 TMDL 解析得到的可执行函数, 仅供内部解析依赖、导入和写回.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public UdfFunction? Function { get; init; }

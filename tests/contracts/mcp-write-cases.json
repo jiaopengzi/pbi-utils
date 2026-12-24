@@ -796,7 +796,13 @@
       "testMethod": "PbiUtils.Cli.Tests.McpBusinessTests.LocalUdfExportUsesReviewedVersionsAndRemovalConsent",
       "expectedCases": [""],
       "assertions": [
-        "CLI 精确选择预发行版并在已有说明前插入索引, MCP 沿用锁定版本并可选择批量升级",
+        "缺清单时只读预览给出建议, CLI 与 MCP 核对相同摘要, 拒绝篡改作者, 缺少地址来源时不生成项目或仓库地址",
+        "CLI 与 MCP 分别在空目录以命名空间清单一次导出两个包, 核验各自作者、版本与源码, 根目录不生成单包文件",
+        "首次初始化和追加子包时从本地函数元数据建议作者, 仅为单函数命名空间建议说明, 导出采用用户填写的作者和说明",
+        "再次选择双包目录时只建议第三个命名空间, 只提交新增清单并一并导出三个包, 原有清单字节不变",
+        "核对 manifestChanges 和文件预览, 回读新增子包的标签、变更说明、仓库与主页、PNG 图标, 检查独立的 manifest.lock.json 和 CHANGELOG.md",
+        "CLI 精确选择预发行版并在已有说明前插入索引, MCP 保留锁定版本, 新增函数只自动选用最新稳定版",
+        "成功导出后记住明确排除的函数, 后续显式批量升级可重新选择有稳定版的函数",
         "拒绝不匹配的预览摘要, CLI 和 MCP 均需单独确认移除, 回读 TMDL 并核对函数说明增删"
       ],
       "validationLevel": "isolated-stdio-and-filesystem"

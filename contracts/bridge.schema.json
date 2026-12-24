@@ -3135,7 +3135,7 @@
       "then": {
         "properties": {
           "params": {
-            "description": "空对象打开系统目录选择器，重选版本时提交上一轮摘要和导出选项，沿用原目录。",
+            "description": "空对象打开系统目录选择器。若 needsManifest 为真，须用上一轮摘要和包信息重新预览。已有子包时可根据 suggestedPackageIds 只补充新包信息。预览结果中的 suggestedPackageAuthors 和 suggestedPackageDescriptions 以建议包 ID 的原始大小写为键，无建议时省略对应键。作者取自本地函数元数据。只有单函数命名空间才用 metadata.description 的单行摘要预填包说明，同名多版本算一个函数。两项建议均采用各函数的最新稳定版，只有预发行版时取最高版本。建议可修改，每个新包仍须明确填写 authors 和 description。每个包的 manifestChanges 数组列出变更的清单字段名，图标 PNG 内容变化时包含 icon。files 包含 src/manifest.daxlib、manifest.lock.json 和可选的 src/icon.png。预览不写入文件。",
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -3147,10 +3147,26 @@
               "options": {
                 "type": "object",
                 "additionalProperties": false,
+                "not": { "required": ["manifest", "manifests"] },
                 "properties": {
-                  "upgradeStable": { "type": "boolean" },
+                  "upgradeStable": {
+                    "description": "默认保留上次锁定的版本和明确排除的函数，新增函数自动选用最新稳定版，暂无稳定版时不选。开启时所有有稳定版的函数都选最新稳定版，包括此前排除的函数，精确依赖优先。",
+                    "type": "boolean"
+                  },
                   "indexPosition": { "enum": ["append", "prepend"] },
+                  "manifest": {
+                    "description": "在所选目录直接初始化一个 DAX Lib 源包，已有包时省略。",
+                    "$ref": "#/$defs/udfExportManifest"
+                  },
+                  "manifests": {
+                    "description": "仅从 suggestedPackageIds 选取不同的新命名空间，逐包提供清单。确认时每项各建一个同名子目录，已有子包一并处理。跳过新增或根目录已有清单时省略。",
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1024,
+                    "items": { "$ref": "#/$defs/udfExportManifest" }
+                  },
                   "choices": {
+                    "description": "本次逐项选择优先于批量升级。空版本表示排除，成功导出后记住选择。精确依赖优先于上次选择，与本次明确选择冲突时阻止导出。",
                     "type": "array",
                     "maxItems": 1024,
                     "items": {
@@ -3186,7 +3202,7 @@
       "then": {
         "properties": {
           "params": {
-            "description": "按当前文档预览的目录、版本组合与摘要导出本地函数，覆盖和移除须分别确认。",
+            "description": "按当前文档预览的目录、清单和版本组合导出，覆盖和移除须分别确认。从所选本地函数合并 tags、releaseNotes、projectUrl、repositoryUrl 和 icon，保留手填值并补齐缺项。缺少项目主页时可用仓库地址，无来源的网址留空。仅在包内缺少 CHANGELOG.md 时创建，保留已有更新日志。",
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -3196,6 +3212,7 @@
                 "maxLength": 64
               },
               "allowOverwrite": {
+                "description": "确认覆盖变更文件。所有文件都无变化时，unchangedFiles 与 files 相同，overwriteFiles 为空。此时仅传 true 才重写全部受管文件，传 false 保留原文件。",
                 "type": "boolean"
               },
               "allowRemoval": {
@@ -3423,7 +3440,7 @@
                         "pattern": "^(?:data:image/png;base64,[A-Za-z0-9+/]+={0,2})?$"
                       },
                       "icon": {
-                        "description": "当前函数版本的本地图标路径。导出保留目标包的图标。",
+                        "description": "当前函数版本的本地图标路径，可作为 DAX Lib 包的图标。导出预览通过 manifestChanges 中的 icon 标记变化。",
                         "enum": ["/icon.png", null],
                         "default": "/icon.png"
                       }
@@ -5457,6 +5474,17 @@
     }
   ],
   "$defs": {
+    "udfExportManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "authors": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 }
+      },
+      "required": ["id", "version", "authors", "description"]
+    },
     "measureDeletionDependencies": {
       "description": "Optional error.measureDeletionDependencies for a model.edit failure with code MEASURE_REFERENCED and known surviving measure references.",
       "type": "object",

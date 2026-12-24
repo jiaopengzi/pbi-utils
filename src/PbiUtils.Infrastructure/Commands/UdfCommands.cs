@@ -83,7 +83,8 @@ internal static class UdfCommands
             var options = values.TryGetValue("--request", out var path)
                 ? await CommandInput.RequestAsync<LocalUdfExportOptions>(path, token)
                 : null;
-            var exporter = new LocalUdfExportService(store);
+            using var sources = new UdfSourceProvider(userRoot, logger: logs.CreateLogger<UdfSourceProvider>());
+            var exporter = new LocalUdfExportService(store, new(sources.DefaultProvider, store, sources));
             if (action == "export-preview") return await exporter.PreviewAsync(directory, options, token);
             return await exporter.ExportAsync(directory, CommandInput.Required(values, "--digest"),
                 values.ContainsKey("--allow-overwrite"), values.ContainsKey("--allow-removal"), options, committing, token);

@@ -10,34 +10,67 @@ using System.Text.RegularExpressions;
 using Microsoft.AnalysisServices.Tabular.Tmdl;
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
-using PbiUtils.Infrastructure.Projects;
 using PbiUtils.Infrastructure.Storage;
 using PbiUtils.Infrastructure.Udf.Packages;
 using TOM = Microsoft.AnalysisServices.Tabular;
 
 namespace PbiUtils.Infrastructure.Udf;
 
-/// <summary>一个已配置的快速模板. 清单与图标是只读输入, 导出只生成函数和包说明.</summary>
+/// <summary>已验证的源包. 原始清单与已声明图标经过核验后在内存中合并本轮选中函数的元数据.</summary>
 internal sealed partial record LocalUdfExportSource(string Id, string Version, string Description, Dictionary<string, byte[]> Parts)
 {
-    private const int MaxAsset = 100 * 1024;
+    internal const string ManifestPath = "src/manifest.daxlib";
+    internal const int MaxAsset = 100 * 1024;
     private const string IdToken = "__PLACEHOLDER_PACKAGE_ID__";
     private const string VersionToken = "__PLACEHOLDER_PACKAGE_VERSION__";
+    private static readonly JsonSerializerOptions ManifestJson = new()
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    /// <summary>创建标准清单的初始字段. 选定实际函数版本后再合并可选信息和包内图标.</summary>
+    /// <param name="draft">来自当前预览的包信息, 不可指定文件名或输出路径.</param>
+    /// <returns>可供同一清单读取器校验的 UTF-8 字节. 拒绝会破坏后续 README 索引边界的说明.</returns>
+    private static byte[] CreateManifest(LocalUdfExportManifest draft)
+    {
+        if (string.IsNullOrWhiteSpace(draft.Description) ||
+            draft.Description.Contains("pbi-utils:functions:", StringComparison.OrdinalIgnoreCase)) throw Invalid();
+        var fields = new Dictionary<string, string>
+        {
+            ["$schema"] = "https://raw.githubusercontent.com/daxlib/daxlib/refs/heads/main/schemas/manifest/1.0.0/manifest.1.0.0.schema.json",
+            ["id"] = draft.Id,
+            ["version"] = draft.Version,
+            ["authors"] = draft.Authors,
+            ["description"] = draft.Description,
+            ["readme"] = "/README.md"
+        };
+        return SerializeManifest(fields);
+    }
+
+    /// <summary>将已校验的清单字段写为稳定的 UTF-8 JSON, 供预览、回读与发布共用.</summary>
+    internal static byte[] SerializeManifest(Dictionary<string, string> fields) =>
+        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fields, ManifestJson) + "\n");
 
     /// <summary>按清单 1.0.0 校验字段和固定文件布局, 不使用清单中的 URL 或路径访问任意资源.</summary>
     /// <param name="root">已验证的本机目录.</param>
     /// <param name="prefix">空串或经限定名验证的包目录前缀.</param>
-    /// <param name="inputs">记录发布前需要复核的清单和可选图标.</param>
+    /// <param name="read">读取已有清单并记录基线. 在本轮实际选择确定后再读取和校验图标.</param>
+    /// <param name="draft">仅缺少目标清单时允许传入, 使用与现有清单相同的校验.</param>
     /// <returns>已验证的清单身份和包内原始字节. 格式及布局冲突时整批拒绝.</returns>
-    internal static LocalUdfExportSource Read(string root, string prefix, Dictionary<string, string> inputs)
+    internal static LocalUdfExportSource Read(string root, string prefix, Func<string, int, byte[]?> read, LocalUdfExportManifest? draft)
     {
         var lib = Path.Combine(root, prefix + "src/lib");
         UserDataStore.Check(lib);
-        if (!Directory.Exists(lib)) throw LocalUdfExportService.InvalidDirectory();
+        // 缺少 lib 时由发布器与 functions.tmdl 一起创建, 不允许同名普通文件占用目录.
+        if (File.Exists(lib)) throw LocalUdfExportService.InvalidDirectory();
         var parts = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            using var document = UdfJson.Parse(ReadPart("manifest.daxlib"));
+            var bytes = draft is null ? read(prefix + ManifestPath, MaxAsset) ?? throw LocalUdfExportService.Changed() : CreateManifest(draft);
+            parts.Add("manifest.daxlib", bytes);
+            using var document = UdfJson.Parse(bytes);
             var manifest = document.RootElement;
             if (manifest.ValueKind != JsonValueKind.Object) throw Invalid();
             foreach (var property in manifest.EnumerateObject())
@@ -47,7 +80,7 @@ internal sealed partial record LocalUdfExportSource(string Id, string Version, s
                 var valid = property.Name switch
                 {
                     "$schema" => value.Length <= 512,
-                    "id" => value.Length <= 128 && PackageName().IsMatch(value),
+                    "id" => IsPackageName(value),
                     "version" => value.Length <= 64 && PackageVersion().IsMatch(value),
                     "authors" or "tags" => value.Length <= 128,
                     "description" => value.Length <= 300,
@@ -65,34 +98,28 @@ internal sealed partial record LocalUdfExportSource(string Id, string Version, s
             UdfValidation.PackageIdentity(id, version);
             if (prefix.Length != 0 && !prefix.Equals(id + "/", StringComparison.OrdinalIgnoreCase)) throw Invalid();
             _ = Required("authors");
-            if (manifest.TryGetProperty("icon", out _) && !UdfPackageMetadataReader.IsStaticPng(ReadPart("icon.png"), MaxAsset))
-                throw Invalid();
             return new(id, version, Required("description"), parts);
 
             string Required(string name) => manifest.TryGetProperty(name, out var field) && field.GetString() is { } value &&
                 !string.IsNullOrWhiteSpace(value) ? value : throw Invalid();
         }
         catch (JsonException) { throw Invalid(); }
+    }
 
-        // 只读固定部件, 先以打开的流检查长度, 不按不可信的清单内容分配.
-        byte[] ReadPart(string name)
-        {
-            var relative = prefix + "src/" + name;
-            var path = Path.Combine(root, relative);
-            UserDataStore.Check(path);
-            using var stream = File.OpenRead(path);
-            if (stream.Length is 0 or > MaxAsset) throw Invalid();
-            var bytes = new byte[stream.Length];
-            stream.ReadExactly(bytes);
-            inputs.Add(relative, ChangeWorkspaceFiles.Hash(bytes));
-            parts.Add(name, bytes);
-            return bytes;
-        }
+    /// <summary>按包版本和实际成员初始化缺失的包日志. 首个二级标题只包含版本, 供发布脚本读取.</summary>
+    /// <param name="selection">本次包内按依赖顺序排列的函数.</param>
+    /// <returns>包根独立维护的 UTF-8 Markdown, 不参与后续清单同步.</returns>
+    internal byte[] InitialChangelog(LocalUdfExportSelection selection)
+    {
+        var text = new StringBuilder($"# {Id} 更新日志\n\n## {Version}\n\n");
+        foreach (var entry in selection.Functions)
+            text.Append("- 新增 `").Append(entry.Definition.Name).Append('@').Append(entry.Definition.Version).Append("`。\n");
+        return Encoding.UTF8.GetBytes(text.ToString());
     }
 
     /// <summary>在内存模拟官方工作流的占位符替换, 用包读取器逐个核对函数身份、表达式、注释和原有自定义注解.</summary>
     /// <param name="prefix">包在输出根下的相对目录前缀.</param>
-    /// <param name="selection">已验证的函数和前置依赖.</param>
+    /// <param name="selection">已验证的函数及包含当前发布包的完整安装顺序.</param>
     /// <param name="index">已合并人工内容的包说明和函数索引.</param>
     /// <param name="files">写入供预览及提交共用的模板文件字节.</param>
     /// <param name="token">逐函数生成时检查取消. 超限、解析或回读不一致时拒绝整批.</param>
@@ -114,7 +141,8 @@ internal sealed partial record LocalUdfExportSource(string Id, string Version, s
                 members.Add(LocalUdfExportLock.Member(entry));
                 if (tmdl.Length > DaxLibPackageReader.MaxFileBytes) throw TooLarge();
             }
-            files.Add(prefix + "functions.lock.json", new LocalUdfExportLock(1, Id, [.. members]).Serialize());
+            files.Add(prefix + "functions.lock.json", new LocalUdfExportLock(1, Id, [.. members], selection.InstallationOrder,
+                selection.ExcludedNameHashes.Length == 0 ? null : selection.ExcludedNameHashes).Serialize());
             var source = tmdl.ToString();
             if (index.Bytes.Length > MaxAsset || Encoding.UTF8.GetByteCount(source) > DaxLibPackageReader.MaxFileBytes) throw TooLarge();
             if (LocalUdfReadmeImages.HasUnsupportedExportImage(Encoding.UTF8.GetString(index.Bytes))) throw InvalidImage();
@@ -152,6 +180,9 @@ internal sealed partial record LocalUdfExportSource(string Id, string Version, s
             text.IndexOf(VersionToken, StringComparison.Ordinal) != text.LastIndexOf(VersionToken, StringComparison.Ordinal)) throw InvalidFunctions();
         return text;
     }
+
+    /// <summary>清单和初始化建议使用同一包名长度与格式约束.</summary>
+    internal static bool IsPackageName(string value) => value.Length <= 128 && PackageName().IsMatch(value);
 
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*(?:[.-][A-Za-z0-9_]+)*\z")]
     private static partial Regex PackageName();

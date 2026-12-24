@@ -36,12 +36,24 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
     /// <param name="export">只消费本次内存定义的导出操作, 不重入本地存储.</param>
     /// <param name="token">准备阶段的取消令牌.</param>
     /// <returns>预览或发布结果. 存储损坏、冲突及导出错误原样传播.</returns>
-    internal Task<LocalUdfExportResult> WithExportSnapshotAsync(Func<LocalUdfEntry[], LocalUdfExportResult> export, CancellationToken token)
-        => Run(() =>
+    internal Task<LocalUdfExportResult> WithExportSnapshotAsync(Func<LocalUdfEntry[], Task<LocalUdfExportResult>> export, CancellationToken token)
+        => Task.Run(async () =>
         {
             using var gate = Gate();
-            return export(ReadEntries(token));
+            return await export(ReadEntries(token)).ConfigureAwait(false);
         }, token);
+
+    /// <summary>仅在导出快照持锁期间按需读取选中函数的原图, 不受列表图标预算影响.</summary>
+    /// <param name="entry">由快照提供的精确记录, 已确认含图标路径.</param>
+    /// <returns>本地库已验证的 PNG 字节. 基线改变或图片缺失时中止导出.</returns>
+    internal byte[] ReadExportIcon(LocalUdfEntry entry)
+    {
+        var current = Read(entry.Id);
+        if (current.Baseline != entry.Baseline || current.Definition.Metadata?.IconDataUrl is not { Length: > 0 } data)
+            throw LocalUdfExportService.Changed();
+        return Convert.FromBase64String(data["data:image/png;base64,".Length..]);
+    }
+
     /// <inheritdoc />
     public Task<LocalUdfEntry> GetAsync(string id, CancellationToken cancellationToken) => Run(() => { using var gate = Gate(); return Read(id); }, cancellationToken);
     /// <inheritdoc />
@@ -199,9 +211,11 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
             if (saved.SchemaVersion != 1 || saved.Id != id || saved.ImageHighWater < 0 || saved.Definition.ImageDraftId is not null)
                 throw new AppException("UDF_STORE_INVALID", "本地函数存储版本或身份无效");
             var definition = NormalizeIcon(saved.Definition, rejectInvalid: false);
+            var function = Validate(definition);
             var entry = new LocalUdfEntry(id, Hash(bytes), definition)
             {
-                Function = Validate(definition),
+                Function = function,
+                EquivalentDependencyBaselines = saved.Bindings?.Read(definition, function) ?? [],
                 UpdatedAt = File.GetLastWriteTimeUtc(stream.SafeFileHandle)
             };
             return new(entry, saved.ImageHighWater);
@@ -223,7 +237,8 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         var plan = LocalUdfReadmeImages.Prepare(_root, id, definition, source?.Entry, source?.ImageHighWater ?? 0, token);
         definition = definition with { Description = plan.Markdown, ImageDraftId = null };
         UdfValidation.LocalDefinition(definition);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(1, id, definition, plan.HighWater), Json);
+        var bindings = destinationId is null ? null : LocalUdfBindings.Preserve(source!.Entry, definition, function, entries!);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(1, id, definition, plan.HighWater, bindings), Json);
         if (bytes.Length > MaximumFileBytes) throw new AppException("UDF_STORE_LIMIT", "本地函数完整定义超出存储限制");
         var path = PathFor(id);
         if (source is not null) CheckBaseline(Read(source.Entry.Id), source.Entry.Baseline);
@@ -261,7 +276,12 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
         try { LocalUdfReadmeImages.CleanupDraft(plan.Draft); }
         catch (Exception error) when (ImageIoFailure(error)) { cleanupFailed = true; }
         if (cleanupFailed) throw ImageCleanupFailed(deleted: false);
-        return new(id, Hash(bytes), definition) { Function = function, UpdatedAt = File.GetLastWriteTimeUtc(path) };
+        return new(id, Hash(bytes), definition)
+        {
+            Function = function,
+            EquivalentDependencyBaselines = bindings?.Baselines ?? [],
+            UpdatedAt = File.GetLastWriteTimeUtc(path)
+        };
     }
 
     /// <summary>核验目标路径仍为原基线或新建前的缺失状态. attempted 仅在尝试发布定义时传入, 无法区分新旧内容时返回 false.</summary>
@@ -334,5 +354,6 @@ public sealed class LocalUdfStore(string? userDataRoot = null) : ILocalUdfStore
     private static Task<T> Run<T>(Func<T> action, CancellationToken cancellationToken) => Task.Run(() => { cancellationToken.ThrowIfCancellationRequested(); return action(); }, cancellationToken);
     private sealed record StoredEntry(LocalUdfEntry Entry, int ImageHighWater);
     private sealed record Saved(int SchemaVersion, string Id, LocalUdfDefinition Definition,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ImageHighWater = 0);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ImageHighWater = 0,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalUdfBindings? Bindings = null);
 }

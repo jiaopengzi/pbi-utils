@@ -82,6 +82,13 @@ it("多个本地根复用预发行远端依赖时自动解析闭包", async () =
         functions: [item.definition.name],
     }))
     await expect(validateUdfSelections(request, next, statuses, () => new Error("invalid"))).resolves.toHaveProperty("daxlib/b")
+    // 本地说明更新后只选调用方仍能解析完整依赖链. 显式根继续核验所选快照, 远端内容变化也必须拒绝.
+    approved.baseline = "a".repeat(64)
+    const caller = next[1]!
+    await expect(validateUdfSelections(request, [caller], statuses, () => new Error("invalid"))).resolves.toHaveProperty("daxlib/b")
+    await expect(validateUdfSelections(request, [caller, next[0]!], statuses, () => new Error("invalid"))).rejects.toThrow("invalid")
+    approved.definition.dependencies[0]!.baseline = "b".repeat(64)
+    await expect(validateUdfSelections(request, [caller], statuses, () => new Error("invalid"))).rejects.toThrow("invalid")
 })
 it("35包共享DAG按精确版本线性去重, 纯缓存遍历仍观察取消", async () => {
     const nodes = Object.fromEntries(

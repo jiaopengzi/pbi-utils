@@ -8,17 +8,22 @@ using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.Udf;
 using PbiUtils.Infrastructure.Udf.Packages;
+using PbiUtils.Infrastructure.Udf.Sources;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
 
 /// <summary>只在隔离根目录验证本地 UDF 快速模板、真实 TOM 往返和文件事务.</summary>
-public sealed class LocalUdfExportTests : IDisposable
+public sealed partial class LocalUdfExportTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("pbi-udf-export-").FullName;
     private string Repository => Path.Combine(root, "有空格的 仓库");
     private LocalUdfStore Store => new(Path.Combine(root, "user"));
-    private LocalUdfExportService Service => new(Store);
+    private readonly UdfSourceProvider sources;
+    private LocalUdfExportService Service => new(Store, new(sources.DefaultProvider, Store, sources));
+
+    /// <summary>只使用隔离目录, 预览和提交均不得发起网络请求.</summary>
+    public LocalUdfExportTests() => sources = new(Path.Combine(root, "user"), _ => throw new InvalidOperationException());
 
     /// <summary>稳定版优先, 预发行按数值比较, 完整包内依赖先于调用方, 精确占位符替换后包可回读.</summary>
     [Fact]
@@ -169,9 +174,11 @@ public sealed class LocalUdfExportTests : IDisposable
         var entry = await Save("Test.Lib.One", "1.0.0");
         var old = new LocalUdfDependency("local", entry.Id, "1.0.0", "Test.Lib.One", entry.Baseline);
         var other = await Save("Test.Lib.Two", "1.0.0", "Test.Lib.One ()", [old]);
-        await Store.UpdateAsync(entry.Id, entry.Baseline, entry.Definition with { Description = "新内容" }, default);
+        var edited = await Store.UpdateAsync(entry.Id, entry.Baseline, entry.Definition with { Description = "新内容" }, default);
+        Assert.Empty((await Service.PreviewAsync(Repository, null, default)).Issues);
+        await Store.UpdateAsync(edited.Id, edited.Baseline, edited.Definition with { Tmdl = "function 'Test.Lib.One' = () => 2" }, default);
         var stale = await Service.PreviewAsync(Repository, null, default);
-        Assert.Contains(stale.Issues, i => i.Code == "dependency");
+        Assert.Contains(stale.Issues, i => i.Code == "dependencyChanged");
         Assert.Equal("UDF_EXPORT_SELECTION", (await Assert.ThrowsAsync<AppException>(() =>
             Service.ExportAsync(Repository, stale.Digest, true, true, null, () => Assert.Fail(), default))).Code);
         var picture = await Store.UpdateAsync(other.Id, other.Baseline,
@@ -189,13 +196,13 @@ public sealed class LocalUdfExportTests : IDisposable
             Assert.Equal(code, (await Assert.ThrowsAsync<AppException>(() => Service.PreviewAsync(Repository, null, default))).Code);
     }
 
-    /// <summary>包版本、函数元数据与锁定精确版本独立. 首次不自动选预发行, 再次导出不增加新函数.</summary>
+    /// <summary>包版本、函数元数据与锁定精确版本独立. 新增函数默认选稳定版, 同名新版本不自动升级.</summary>
     [Fact]
     public async Task LockKeepsVersionsMetadataAndManualReadmeUntilExplicitUpgrade()
     {
         var src = Template(Repository);
         var manifest = Path.Combine(src, "manifest.daxlib");
-        var original = File.ReadAllBytes(manifest);
+        using var original = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(manifest));
         var readme = Path.Combine(src, "README.md");
         const string prefix = "\uFEFF# 手工介绍\r\n\r\n<!-- pbi-utils:functions:start -->\r\n";
         const string suffix = "<!-- pbi-utils:functions:end -->\r\n手工结尾";
@@ -216,14 +223,28 @@ public sealed class LocalUdfExportTests : IDisposable
         Assert.Contains("分类", versionLock);
         Assert.Contains("首次发布", versionLock);
         Assert.DoesNotContain(item.Id, versionLock);
-        Assert.Equal(original, File.ReadAllBytes(manifest));
+        Assert.DoesNotContain("excludedNameHashes", versionLock);
+        using var merged = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(manifest));
+        foreach (var field in original.RootElement.EnumerateObject())
+            Assert.Equal(field.Value.GetString(), merged.RootElement.GetProperty(field.Name).GetString());
+        Assert.Equal("分类", merged.RootElement.GetProperty("tags").GetString());
+        Assert.Equal("首次发布", merged.RootElement.GetProperty("releaseNotes").GetString());
         await Save("Test.Lib.One", "1.2.0");
+        var locked = await Service.PreviewAsync(Repository, null, default);
+        Assert.Empty(locked.OverwriteFiles);
+        Assert.Equal(locked.Files, locked.UnchangedFiles);
         await Save("Test.Lib.New", "1.0.0");
+        await Save("Test.Lib.New", "1.10.0");
+        await Save("Test.Lib.New", "1.9.0");
+        await Save("Test.Lib.New", "2.0.0-beta");
         var again = await Service.PreviewAsync(Repository, null, default);
-        Assert.Empty(again.OverwriteFiles);
-        Assert.Equal(again.Files, again.UnchangedFiles);
-        Assert.Equal("1.0.0", Assert.Single(again.Packages[0].Functions).Version);
-        Assert.Contains(again.Packages[0].Candidates, c => c.Status == "available" && c.Name == "Test.Lib.New");
+        Assert.Contains("functions.lock.json", again.OverwriteFiles);
+        Assert.Contains("docs/functions/Test.Lib.One.md", again.UnchangedFiles);
+        Assert.Equal("1.0.0", Assert.Single(again.Packages[0].Functions, f => f.Name == "Test.Lib.One").Version);
+        var added = Assert.Single(again.Packages[0].Candidates, c => c.Status == "added");
+        Assert.Equal("Test.Lib.New", added.Name);
+        Assert.Equal("1.10.0", added.Version);
+        Assert.Contains(again.Packages[0].Candidates, c => c.Status == "available" && c.Name == "Test.Lib.Preview");
         var upgrade = await Service.PreviewAsync(Repository, new(true), default);
         Assert.Equal(2, upgrade.Packages[0].Functions.Length);
         Assert.Contains(upgrade.Packages[0].Candidates, c => c.Status == "upgraded" && c.Version == "1.2.0");
@@ -270,7 +291,7 @@ public sealed class LocalUdfExportTests : IDisposable
 
     /// <summary>导出单包时外部依赖核验指定版本, 多包同时导出时还需要与另一包的选择相符.</summary>
     [Fact]
-    public async Task MultiPackageRequiresTheExactLocalDependencyAndAnExplicitChoice()
+    public async Task MultiPackagePrefersExactDependencyUnlessExplicitChoiceConflicts()
     {
         Template(Path.Combine(Repository, "Test.Lib"));
         var other = Path.Combine(Repository, "Test.Other");
@@ -281,13 +302,37 @@ public sealed class LocalUdfExportTests : IDisposable
         var separate = await Service.PreviewAsync(other, null, default);
         Assert.Empty(separate.Issues);
         Assert.Equal("1.0.0", Assert.Single(separate.Packages[0].Prerequisites).Version);
-        var conflict = await Service.PreviewAsync(Repository, null, default);
-        Assert.Contains(conflict.Issues, i => i.Code == "dependency" && i.Detail == "Test.Lib.One 1.0.0");
+        var auto = await Service.PreviewAsync(Repository, null, default);
+        Assert.Empty(auto.Issues);
+        var included = Assert.Single(auto.Packages.Single(p => p.PackageId == "Test.Lib").Candidates);
+        Assert.True(included.AutoIncluded);
+        Assert.Equal("1.0.0", included.Version);
+        var conflict = await Service.PreviewAsync(Repository, new(Choices: [new("Test.Lib", "Test.Lib.One", "2.0.0")]), default);
+        Assert.Contains(conflict.Issues, i => i.Code == "versionConflict" && i.Detail.Contains("Test.Lib.One 1.0.0", StringComparison.Ordinal));
         var fix = new LocalUdfExportOptions(Choices: [new("Test.Lib", "Test.Lib.One", "1.0.0")]);
         var combined = await Service.PreviewAsync(Repository, fix, default);
         Assert.Empty(combined.Issues);
         Assert.Equal("UDF_EXPORT_CHANGED", (await Assert.ThrowsAsync<AppException>(() =>
             Service.ExportAsync(Repository, combined.Digest, true, true, null, () => Assert.Fail(), default))).Code);
+    }
+
+    /// <summary>缺失的来源是可定位并处理的声明问题, 不得中断整个预览或回退到官方同名包.</summary>
+    [Fact]
+    public async Task DeletedCustomSourceCanBeExcludedWithoutLosingOtherFunctions()
+    {
+        Template(Repository);
+        await Save("Test.Lib.Standalone", "1.0.0");
+        var source = "source:" + Guid.NewGuid().ToString("N");
+        await Save("Test.Lib.Caller", "1.0.0", "External.One ()",
+            [new(source, "External", "1.0.0", "External.One", new string('a', 64), new string('b', 64))]);
+        var issue = Assert.Single((await Service.PreviewAsync(Repository, null, default)).Issues);
+        Assert.Equal("externalMissing", issue.Code);
+        Assert.Equal("Test.Lib.Caller", issue.Name);
+        Assert.DoesNotContain(source, issue.Detail);
+        var options = new LocalUdfExportOptions(Choices: [new("Test.Lib", "Test.Lib.Caller", "")]);
+        var revised = await Service.PreviewAsync(Repository, options, default);
+        Assert.Empty(revised.Issues);
+        Assert.Equal("Test.Lib.Standalone", Assert.Single(Assert.Single(revised.Packages).Functions).Name);
     }
 
     /// <summary>损坏的清单、标记与无效或重复选择都不能退回默认选择并覆盖原文.</summary>
@@ -324,5 +369,9 @@ public sealed class LocalUdfExportTests : IDisposable
         Store.CreateAsync(new(1, name, version, $"""function '{name}' = () => {body}""", "", dependencies ?? []), default);
 
     /// <summary>只清理本用例新建的临时根.</summary>
-    public void Dispose() => Directory.Delete(root, true);
+    public void Dispose()
+    {
+        sources.Dispose();
+        Directory.Delete(root, true);
+    }
 }

@@ -47,11 +47,11 @@ public sealed partial class McpBusinessRuntime
         Register<LocalUdfShowInput>("udf_local_show", "Read one local function by exact ID with its installation TMDL and a batch of referenced Markdown PNGs. Use readmeImageNextOffset as imageOffset for the next batch and check the returned baseline. Set includeReadmeImagePaths to map verified links to their saved PNG file names.", false,
             async (input, token) => LocalUdfStore.WithInstallTmdl(await scaffold.Local.GetWithReadmeImagesAsync(input.Id, token,
                 input.ImageOffset, input.IncludeReadmeImagePaths)));
-        Register<UdfExportPreviewInput>("udf_local_export_preview", "Preview DAX Lib source packages without writing. Local function names must start with the manifest id and a dot. Without a lock the latest stable versions are selected. Existing locks preserve selections and leave new functions unselected. Review package candidates, dependencies, prerequisites, README indexMarkdown, overwriteFiles and removedFiles. A successful preview can contain blocking issues. Resolve them and preview again before exporting.", false,
-            async (input, token) => await new LocalUdfExportService(scaffold.Local).PreviewAsync(input.Directory, input.Options, token),
+        Register<UdfExportPreviewInput>("udf_local_export_preview", "Preview DAX Lib packages without writing. Review suggestedPackageIds even when needsManifest is false. Look up editable suggestedPackageAuthors[id] and suggestedPackageDescriptions[id] by exact id. Suggestions use the latest stable version or highest prerelease and omit missing values. Use options.manifests only for new subpackages, or omit to export existing packages alone. When needsManifest is true, provide options.manifests or options.manifest for one root package. New functions default to the latest stable version if available. Existing names retain locked versions and saved exclusions. Exact dependencies override defaults recursively. External packages are verified from local catalogs and stay separate. Each package lists changed fields in manifestChanges, including icon for PNG content changes. Review candidates (autoIncluded), prerequisites, installationOrder, indexMarkdown, files, unchangedFiles, overwriteFiles and removedFiles. Resolve issues and preview again before exporting.", false,
+            async (input, token) => await new LocalUdfExportService(scaffold.Local, scaffold.Resolver).PreviewAsync(input.Directory, input.Options, token),
             describeParameters: DescribeUdfExport);
-        Register<UdfExportInput>("udf_local_export", "Write the reviewed DAX Lib src/lib/functions.tmdl, functions.lock.json, individual docs/functions pages and src/README.md index. Requires --allow-write, the same directory and options, and the digest from udf_local_export_preview with no issues. Confirm overwrites and removals separately. Does not modify the local library, manifests, models or Git history.", true,
-            async (input, token) => await new LocalUdfExportService(scaffold.Local).ExportAsync(input.Directory,
+        Register<UdfExportInput>("udf_local_export", "Write reviewed DAX Lib packages in one batch with src/manifest.daxlib, optional src/icon.png, src/lib/functions.tmdl, functions.lock.json, manifest.lock.json, docs/functions pages and src/README.md. Create CHANGELOG.md only if missing. Preserve existing changelogs. Selected local functions supply tags, releaseNotes, projectUrl, repositoryUrl and icon. Preserve manual values and fill gaps. Use the repository URL for a missing project URL when available. Leave unknown URLs unset. Requires --allow-write, the same directory and options, and the digest from udf_local_export_preview with needsManifest=false and no issues. Confirm overwrites and removals separately. If everything is unchanged, only allowOverwrite=true rewrites all managed files. Preserves the local library, models and Git history.", true,
+            async (input, token) => await new LocalUdfExportService(scaffold.Local, scaffold.Resolver).ExportAsync(input.Directory,
                 input.Digest, input.AllowOverwrite, input.AllowRemoval, input.Options, CommitLocalWrite, token),
             describeParameters: DescribeUdfExport);
         var imageUpload = McpDesktopCatalog.LocalUdfImageUpload;
@@ -73,19 +73,56 @@ public sealed partial class McpBusinessRuntime
 
     private sealed record LocalUdfShowInput(string Id, int ImageOffset = 0, bool IncludeReadmeImagePaths = false);
 
-    /// <summary>说明预览与写入共用的目录、版本覆盖和 README 索引选项, 仅写入工具公开独立的确认参数.</summary>
+    /// <summary>说明预览与写入共用的目录、新包清单、版本覆盖和 README 索引选项, 仅写入工具公开独立的确认参数.</summary>
     /// <param name="properties">从当前工具输入类型生成的参数 schema.</param>
     private static void DescribeUdfExport(JsonNode properties)
     {
-        properties["directory"]!["description"] = "Absolute local path to one source package root containing src/manifest.daxlib and src/lib, or a common parent with direct package subdirectories named after their manifest ids.";
+        properties["directory"]!["description"] = "Absolute path to an existing local directory for a single package or a common parent of package subdirectories. An empty directory is valid for either layout.";
         properties["directory"]!["maxLength"] = 2048;
-        var options = properties["options"]!["properties"]!;
-        options["upgradeStable"]!["description"] = "Select the latest stable version of every candidate with a stable release, including new functions. Otherwise keep locked prereleases. Defaults to false.";
+        var settings = properties["options"]!;
+        // 只在单包和多包都有实际值时互斥, 保留可选对象与数组显式传 null 的原有语义.
+        settings["not"] = new JsonObject
+        {
+            ["type"] = "object",
+            ["required"] = new JsonArray("manifest", "manifests"),
+            ["properties"] = new JsonObject
+            {
+                ["manifest"] = new JsonObject { ["type"] = "object" },
+                ["manifests"] = new JsonObject { ["type"] = "array" }
+            }
+        };
+        var options = settings["properties"]!;
+        var manifest = options["manifest"]!;
+        manifest["description"] = "Initialize one package directly in the selected directory. Omit for existing packages or when using manifests.";
+        var metadata = manifest["properties"]!;
+        metadata["id"]!["description"] = "Package id matching a local function prefix, such as JPZ.Str for JPZ.Str.Unquote.";
+        metadata["id"]!["minLength"] = 1;
+        metadata["id"]!["maxLength"] = 128;
+        metadata["version"]!["description"] = "Exact package version, such as 1.0.0 or 1.0.0-beta. Independent of function versions.";
+        metadata["version"]!["minLength"] = 1;
+        metadata["version"]!["maxLength"] = 64;
+        metadata["authors"]!["description"] = "Required for every new package. You can edit the names in suggestedPackageAuthors[id] from local function metadata before saving.";
+        metadata["authors"]!["minLength"] = 1;
+        metadata["authors"]!["maxLength"] = 128;
+        metadata["description"]!["description"] = "Required for every new package. For namespaces with a single distinct function name, suggestedPackageDescriptions[id] uses its metadata.description summary when present. Your text is saved in the manifest.";
+        metadata["description"]!["minLength"] = 1;
+        metadata["description"]!["maxLength"] = 300;
+        var manifests = options["manifests"]!;
+        manifests["description"] = "Supply only new ids from suggestedPackageIds, one per namespace before the last dot in a local function name. Each entry creates a subdirectory. Existing subpackages are included automatically. Omit to skip additions or when using manifest. Unavailable if the selected directory has a root manifest.";
+        manifests["minItems"] = 1;
+        manifests["maxItems"] = 1024;
+        // 数组项沿用单包的所有字段约束, 每项必须是完整对象且无单包选项的空默认值.
+        var item = manifest.DeepClone().AsObject();
+        item["type"] = "object";
+        item.Remove("default");
+        item["description"] = "Package metadata for one namespace. Use the exact suggested id as the subdirectory name.";
+        manifests["items"] = item;
+        options["upgradeStable"]!["description"] = "Defaults to false. Select the latest stable version for every candidate with a stable release, including previously excluded functions. Keep a locked prerelease if no stable version exists. Exact dependencies override this bulk selection.";
         options["indexPosition"]!["description"] = "Where to insert the function index in an existing README without markers. Defaults to append. An existing marked index stays in place.";
         options["indexPosition"]!["enum"] = new JsonArray("append", "prepend", null);
         var choices = options["choices"]!;
         choices["maxItems"] = 1024;
-        choices["description"] = "Individual overrides for the default or upgraded selection. Specify each function at most once.";
+        choices["description"] = "Specify each function at most once. A successful export remembers explicit exclusions and exact versions, including prereleases. Declared dependencies override saved selections. Conflicting choices in the current request block export.";
         var choice = choices["items"]!;
         choice["type"] = "object";
         var fields = choice["properties"]!;
@@ -100,7 +137,7 @@ public sealed partial class McpBusinessRuntime
         if (properties["digest"] is not { } digest) return;
         digest["pattern"] = "^[0-9a-f]{64}$";
         digest["description"] = "Exact digest returned by udf_local_export_preview for this directory and these options.";
-        properties["allowOverwrite"]!["description"] = "Defaults to false. Set true only to approve overwriteFiles and changes to previously exported versions with the same version number.";
+        properties["allowOverwrite"]!["description"] = "Defaults to false. Approves overwriteFiles and same-version content changes. If everything is unchanged, unchangedFiles equals files and overwriteFiles is empty. Set true to rewrite every managed file in that case.";
         properties["allowRemoval"]!["description"] = "Defaults to false. Set true only to approve removing previously exported functions and the files listed in removedFiles from the package.";
     }
 
@@ -109,7 +146,7 @@ public sealed partial class McpBusinessRuntime
     private static void DescribeLocalUdfMetadata(JsonNode properties)
     {
         var metadata = properties["definition"]!["properties"]!["metadata"]!["properties"]!;
-        metadata["description"]!["description"] = "Markdown function summary shown on cards and in function details (up to 300 characters). Export keeps the package manifest separate.";
+        metadata["description"]!["description"] = "Markdown function summary shown on cards and in function details (up to 300 characters). Export can suggest it as a description for a single-function namespace.";
         metadata["releaseNotes"]!["description"] = "Markdown release notes for this function version (up to 1000 characters).";
         var tags = metadata["tags"]!;
         tags["pattern"] = McpDesktopCatalog.LocalUdfSaveTags.GetProperty("pattern").GetString();

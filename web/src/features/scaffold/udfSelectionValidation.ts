@@ -64,13 +64,13 @@ export async function validateUdfSelections(
         checked.add(key)
         return pkg
     }
-    /** 本地定义继续使用宿主稳定ID/hash, 其声明依赖也参与同一次版本冲突检查. */
-    async function visitLocal(id: string, baseline: string | null): Promise<LocalUdfEntry> {
+    /** 本地依赖依照稳定 ID 读取精确版本, 不用旧文件指纹拒绝说明等变动. 显式根仍需核验用户选择时的基线. */
+    async function visitLocal(id: string, selectedBaseline?: string): Promise<LocalUdfEntry> {
         ensureCurrent()
         if (localVisiting.has(id)) throw invalid()
         const item = localEntries.get(id) ?? (await request("udf.localGet", { id }))
+        if (item.id !== id || (selectedBaseline !== undefined && item.baseline !== selectedBaseline)) throw invalid()
         localEntries.set(id, item)
-        if (baseline && item.baseline !== baseline) throw invalid()
         if (localDone.has(id)) return item
         if (!localDone.has(id) && Object.keys(packages).length + localDone.size >= 128) throw invalid()
         localVisiting.add(id)
@@ -80,7 +80,7 @@ export async function validateUdfSelections(
         for (const dependency of item.definition.dependencies) {
             if (dependency.source === "local") {
                 // oxlint-disable-next-line no-await-in-loop -- 依赖闭包存在顺序依赖, 复用唯一取消身份并首错停止.
-                const local = await visitLocal(dependency.packageId, dependency.baseline)
+                const local = await visitLocal(dependency.packageId)
                 if (local.definition.name !== dependency.function || local.definition.version !== dependency.version) throw invalid()
             } else {
                 if (!statuses[dependency.source]) {
@@ -102,6 +102,7 @@ export async function validateUdfSelections(
     for (const selection of selections) {
         ensureCurrent()
         if (selection.source === "local") {
+            if (!selection.baseline) throw invalid()
             // oxlint-disable-next-line no-await-in-loop -- 依赖闭包存在顺序依赖, 复用唯一取消身份并首错停止.
             const item = await visitLocal(selection.packageId, selection.baseline)
             if (selection.version !== item.definition.version || selection.functions.length !== 1 || selection.functions[0] !== item.definition.name)

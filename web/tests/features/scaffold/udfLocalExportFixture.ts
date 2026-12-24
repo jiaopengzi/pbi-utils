@@ -20,13 +20,19 @@ afterEach(() => cleanup.splice(0).forEach((close) => close()))
 export const button = "[data-test=udf-local-export]"
 export const preview = "[data-test=udf-local-export-preview]"
 export const plan: LocalUdfExport = {
+    needsManifest: false,
+    suggestedPackageIds: [],
+    suggestedPackageAuthors: {},
+    suggestedPackageDescriptions: {},
     directory: "D:\\Libraries\\Text",
     packages: [
         {
             packageId: "Acme.Text",
             version: "2.0.0",
+            manifestChanges: [],
             functions: [{ name: "Acme.Text.Trim", version: "1.1.0" }],
             prerequisites: [],
+            installationOrder: [{ source: "local", packageId: "Acme.Text", version: "2.0.0", functions: ["Acme.Text.Trim"] }],
             indexMode: "append",
             indexMarkdown: "Trim documentation",
             candidates: [
@@ -37,6 +43,7 @@ export const plan: LocalUdfExport = {
                     latestStable: "1.2.0",
                     versions: ["2.0.0-beta", "1.2.0", "1.1.0"],
                     status: "kept",
+                    autoIncluded: false,
                     dependencies: [],
                 },
             ],

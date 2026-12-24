@@ -90,7 +90,7 @@ internal sealed partial class BusinessContext
                     scaffold.Packages, scaffold.Local, inspector.InspectAsync, scaffold.Dispose, scaffold.Sources, inspector.PreviewCalendarAsync,
                     (path, identity, token) => OpenDirectoryAsync(HostPlatformActions.CreatedDirectory(path, identity), token),
                     (path, identity, token) => HostPlatformActions.OpenCreatedDesktopAsync(path, identity, connections, token),
-                    udfExport: gui is null ? null : new(scaffold.Local),
+                    udfExport: gui is null ? null : new(scaffold.Local, scaffold.Resolver),
                     chooseUdfDirectory: gui is null ? null : token => gui.SelectUdfDirectoryAsync(uiSettings.Read().Locale, token)),
                 configuration: new ModelConfigurationBridge(new ProjectReader(), workspace, scaffold.Configuration,
                     HostPlatformActions.VerifyCreatedConfigurationAsync, ConfirmUpgradeAsync, reader, ConfirmCalendarReplacementAsync, ConfirmAuxiliaryReplacementAsync,

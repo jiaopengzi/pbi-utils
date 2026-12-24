@@ -193,6 +193,9 @@ export const hostMessages: Record<string, string> = {
         "A local function with this name and version already exists. Edit that version or use a different tag.",
     本地函数不存在或已删除: "The local function does not exist or has been deleted.",
     本地函数依赖存在循环: "The local functions contain a circular dependency.",
+    "本地依赖实现已变化或原内容无法核实, 请在调用方重新选择依赖版本":
+        "The local dependency implementation changed or its previous content could not be verified. Reselect the dependency version in the calling function.",
+    同一函数有重复的依赖声明: "A dependency is declared more than once for this function.",
     本地函数依赖数量超出限制: "The local functions exceed the dependency limit.",
     "请核对 DAX Lib 清单字段、包目录名、/README.md 和可选的 /icon.png":
         "Check the DAX Lib manifest fields, package folder name, /README.md and optional /icon.png.",
@@ -200,8 +203,11 @@ export const hostMessages: Record<string, string> = {
     "DAX Lib 包说明超过 100 KiB 或函数文件超过 32 MiB": "The DAX Lib README exceeds 100 KiB or the function file exceeds 32 MiB.",
     "DAX Lib 包和函数说明中的图片需要公开的网络地址, 请先替换本地或内嵌图片":
         "Replace local and embedded images in the DAX Lib package and function docs with public image URLs.",
-    "请选择含 src/manifest.daxlib 和 src/lib 的 DAX Lib 包目录或其多包仓库根目录":
-        "Choose a DAX Lib package folder containing src/manifest.daxlib and src/lib, or the root folder of a repository with multiple packages.",
+    "请选择可用的本地目录, 并检查 DAX Lib 包目录结构": "Choose an accessible local folder and check the DAX Lib package structure.",
+    "请先填写包 ID、版本、作者和说明并重新预览": "Enter the package ID, version, authors and description, then preview the export again.",
+    "请核对包清单、manifest.lock.json 和图标。图标须为不超过 100 KiB、长宽不超过 1024 的静态 PNG":
+        "Check the package manifest, manifest.lock.json and icon. Use a static PNG up to 100 KiB and 1024 pixels on each side.",
+    "请选择 1 至 1024 个不重复的本地命名空间, 不可同时指定单包清单": "Choose 1 to 1024 distinct local namespaces and omit the single-package manifest.",
     "同一函数匹配了多个包, 请单独选择一个包目录": "A function matches more than one package. Choose a single package folder.",
     "本地函数或目标文件已改变, 请重新预览": "A local function or destination file has changed. Preview the export again.",
     "请先确认覆盖预览中的 DAX Lib 源文件": "Confirm overwriting the DAX Lib source files shown in the preview.",

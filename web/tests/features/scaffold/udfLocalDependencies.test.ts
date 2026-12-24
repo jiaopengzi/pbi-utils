@@ -117,7 +117,28 @@ it("同名来源分列, 按完整函数名再选版本, 同代短页和本地多
     expect(requests).toHaveLength(3)
 })
 
-it("同一函数版本内容变化时保留已存草稿, 明确重选相同版本号后才替换基线", async () => {
+it("本地同一条目的文件指纹变化时允许验证原草稿, 同版本仍可重选以确认实现变化", async () => {
+    const { wrapper, definition, version } = fixture([])
+    const original = { ...option, source: "local", packageId: "0".repeat(32), baseline: "a".repeat(64) }
+    definition.dependencies.push({ ...original })
+    await flushPromises()
+    expect(version().props("placeholder")).toBe(option.version)
+    await expect(wrapper.vm.validate()).resolves.toBe(true)
+    expect(definition.dependencies[0]).toEqual(original)
+    await version().setValue(option.version)
+    expect(definition.dependencies[0]).toEqual({ ...original, baseline: "0".repeat(64) })
+})
+
+it("本地函数同名同版本但条目身份不符时必须重新选择", async () => {
+    const { wrapper, definition } = fixture([])
+    definition.dependencies.push({ ...option, source: "local", packageId: "a".repeat(32) })
+    await flushPromises()
+    await expectConsoleWarnings([["async-validator:", [t("scaffold.localDependencyBaseline")]]], async () => {
+        await expect(wrapper.vm.validate()).rejects.toHaveProperty(["dependencies.0.version"])
+    })
+})
+
+it("远端同一函数版本内容变化时保留已存草稿, 明确重选相同版本号后才替换基线", async () => {
     const { definition, reply, version } = fixture()
     const original = { ...option, source: "daxlib", baseline: "a".repeat(64) }
     definition.dependencies.push({ ...original })

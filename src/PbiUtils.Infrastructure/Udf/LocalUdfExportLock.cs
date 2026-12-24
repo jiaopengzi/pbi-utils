@@ -22,8 +22,10 @@ internal sealed record ExportDependency(string Name, string Version, string Sour
 internal sealed record ExportMember(string Name, string Version, string Hash, string DocumentHash, string Description, string Tags,
     string Authors, string ReleaseNotes, ExportDependency[] Dependencies);
 
-/// <summary>包根目录的选择清单. 包的发布版本由独立的包清单与更新日志维护.</summary>
-internal sealed record LocalUdfExportLock(int SchemaVersion, string PackageId, ExportMember[] Functions)
+/// <summary>包根目录的选择清单. 安装顺序由当前依赖和包清单重新计算, 不从上次导出的顺序推导版本.</summary>
+internal sealed record LocalUdfExportLock(int SchemaVersion, string PackageId, ExportMember[] Functions,
+    LocalUdfInstallStep[]? InstallationOrder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? ExcludedNameHashes = null)
 {
     internal const int MaxBytes = 8 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new()
@@ -45,7 +47,7 @@ internal sealed record LocalUdfExportLock(int SchemaVersion, string PackageId, E
         return "docs/functions/" + name + ".md";
     }
 
-    /// <summary>按包读取并严格核验旧清单. 损坏或未知版本不降级为首次导出.</summary>
+    /// <summary>按目标包 ID 读取上次锁定的函数. 可缺省安装顺序, 损坏或未知版本不降级为首次导出.</summary>
     internal static LocalUdfExportLock? Read(string id, byte[]? bytes)
     {
         if (bytes is null) return null;
@@ -70,14 +72,53 @@ internal sealed record LocalUdfExportLock(int SchemaVersion, string PackageId, E
                     UdfValidation.PackageIdentity(dep.Name, dep.Version);
                 }
             }
+            if (document.RootElement.TryGetProperty("installationOrder", out _)) value.ValidateOrder();
+            if (document.RootElement.TryGetProperty("excludedNameHashes", out _))
+            {
+                // 排除项只参与默认选择, 不得伪装成已发布成员, 也不能用于推导文件路径.
+                if (value.ExcludedNameHashes is not { Length: > 0 } hashes) throw Invalid();
+                var excluded = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var hash in hashes)
+                    if (!InputValidation.IsDigest(hash) || !excluded.Add(hash)) throw Invalid();
+                if (seen.Any(name => excluded.Contains(LocalUdfExportHistory.NameHash(name)))) throw Invalid();
+            }
             return value;
         }
         catch (Exception error) when (error is JsonException or AppException) { throw Invalid(); }
     }
 
-    /// <summary>生成确定的 UTF-8 JSON, 不把绝对路径或本地依赖标识带入源码仓库.</summary>
+    /// <summary>验证公开来源、版本、无重复步骤及目标包成员. 不允许内部来源 ID 写入公开清单.</summary>
+    /// <exception cref="AppException">顺序内容无效或末项与本包清单不符.</exception>
+    private void ValidateOrder()
+    {
+        if (InstallationOrder is not { Length: > 0 }) throw Invalid();
+        var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var functions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in InstallationOrder)
+        {
+            if (step is null || step.Source is not ("local" or "daxlib" or "custom") || step.Functions is null)
+                throw Invalid();
+            if (step.PackageId is { } id)
+            {
+                UdfValidation.PackageIdentity(id, step.Version);
+                if (!packages.Add(step.Source + "|" + id) || step.Source == "local" && step.Functions.Length == 0) throw Invalid();
+            }
+            else if (step.Source != "local" || step.Functions.Length != 1) throw Invalid();
+            foreach (var name in step.Functions)
+            {
+                UdfValidation.PackageIdentity(name, step.Version);
+                if (!functions.Add(name)) throw Invalid();
+            }
+        }
+        var target = InstallationOrder[^1];
+        if (target.Source != "local" || target.PackageId != PackageId ||
+            !target.Functions.SequenceEqual(Functions.Select(f => f.Name), StringComparer.Ordinal)) throw Invalid();
+    }
+
+    /// <summary>校验本轮安装顺序并生成确定的 UTF-8 JSON, 无效或超出容量时拒绝发布.</summary>
     internal byte[] Serialize()
     {
+        ValidateOrder();
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(this, Json) + "\n");
         return bytes.Length <= MaxBytes && Functions.Length <= 1024 ? bytes : throw Invalid();
     }

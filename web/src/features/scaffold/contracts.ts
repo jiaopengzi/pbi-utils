@@ -349,25 +349,64 @@ export interface LocalUdfExportCandidate extends LocalUdfExportFunction {
     latestStable: string
     versions: string[]
     status: "added" | "kept" | "upgraded" | "downgraded" | "changed" | "removed" | "available" | "missing"
+    autoIncluded: boolean
     dependencies: LocalUdfExportFunction[]
+}
+/** 宿主按依赖顺序返回的包或包外本地函数. 未确定本地包归属时只展示函数名和函数版本. */
+export interface LocalUdfInstallStep {
+    source: "local" | "daxlib" | "custom"
+    packageId: string | null
+    version: string
+    functions: string[]
 }
 export interface LocalUdfExportPackage {
     packageId: string
     version: string
+    /** 清单内本轮新增或变更的字段. 图标文件内容变化也会列出 icon. */
+    manifestChanges: string[]
     functions: LocalUdfExportFunction[]
     prerequisites: LocalUdfExportFunction[]
+    installationOrder: LocalUdfInstallStep[]
     candidates: LocalUdfExportCandidate[]
     indexMode: "create" | "update" | "append" | "prepend"
     indexMarkdown: string
 }
 export interface LocalUdfExportIssue {
-    code: "empty" | "missing" | "dependency" | "cycle" | "conflict"
+    code:
+        | "empty"
+        | "noMatchingFunctions"
+        | "missing"
+        | "dependency"
+        | "cycle"
+        | "conflict"
+        | "excluded"
+        | "versionConflict"
+        | "unknownReference"
+        | "sourceConflict"
+        | "packageCycle"
+        | "missingDependency"
+        | "dependencyChanged"
+        | "externalChanged"
+        | "externalMissing"
+        | "catalogMissing"
+        | "catalogChanged"
     packageId: string
     name: string
     detail: string
 }
+/** 新建包清单所需的公开字段. 客户端不能指定输出文件名、路径或覆盖已有清单. */
+export interface LocalUdfExportManifest {
+    id: string
+    version: string
+    authors: string
+    description: string
+}
 /** 仅提交用户对默认选择的修改. 未列出沿用默认, 显式空版本代表排除. */
 export interface LocalUdfExportOptions {
+    /** 在选中的根目录创建一个包. 与 manifests 互斥. */
+    manifest?: LocalUdfExportManifest
+    /** 仅包含已勾选的精确命名空间. 即使只选择一个包也使用独立子目录. */
+    manifests?: LocalUdfExportManifest[]
     upgradeStable?: boolean
     choices?: (LocalUdfExportFunction & { packageId: string })[]
     indexPosition?: "append" | "prepend"
@@ -375,6 +414,14 @@ export interface LocalUdfExportOptions {
 /** 宿主选择的仓库及复核后的导出范围. 页面仅以 digest 确认本次选择, 不提交路径或函数定义. */
 export interface LocalUdfExport {
     directory: string
+    /** 空目录必须先填清单. 已识别包时允许只导出原有包. */
+    needsManifest: boolean
+    /** 仅含可新增的命名空间. 既有子包从首次预览的 packages 读取. */
+    suggestedPackageIds: string[]
+    /** 按可新增的命名空间提供可编辑的作者建议. 无作者的命名空间不返回键. */
+    suggestedPackageAuthors: Record<string, string>
+    /** 仅当命名空间只含一个函数且其首选版本有摘要时, 按包 ID 提供可编辑的单行包说明. */
+    suggestedPackageDescriptions: Record<string, string>
     packages: LocalUdfExportPackage[]
     files: string[]
     overwriteFiles: string[]

@@ -20,10 +20,10 @@ public sealed partial class ScaffoldBridge
     private (string Directory, string Digest, LocalUdfExportOptions? Options)? udfExportSelection;
 
     /// <summary>重新选择前撤销上次预览. 只绑定原生选择器返回且共享服务已核验的目录与摘要.</summary>
-    /// <param name="parameters">空对象重新选目录, 否则使用旧预览摘要绑定目录并重新计算选项.</param>
+    /// <param name="parameters">空对象重新选目录, 否则使用上一轮摘要绑定目录并提交单包或新增命名空间的清单, 或调整函数选项.</param>
     /// <param name="epoch">已进入脚手架门闩的文档代次.</param>
     /// <param name="token">选择目录和只读检查共用的请求取消令牌.</param>
-    /// <returns>全部包、函数与待覆盖文件. 取消、无效目录或迟到结果不建立授权.</returns>
+    /// <returns>可新增的命名空间、作者与说明建议、各包的函数和清单变更字段、受管文件及覆盖范围. 取消、无效目录或迟到结果不建立授权.</returns>
     private async Task<LocalUdfExportResult> PreviewUdfExportAsync(JsonElement parameters, int epoch, CancellationToken token)
     {
         if (udfExport is null || chooseUdfDirectory is null) throw Unsupported();
@@ -61,7 +61,7 @@ public sealed partial class ScaffoldBridge
     }
 
     /// <summary>消费当前文档的一次预览. 文件与本地函数基线由共享服务在写入前重新核验.</summary>
-    /// <param name="input">仅接受预览摘要与明确的覆盖选择, 网页不能提交路径.</param>
+    /// <param name="input">仅接受预览摘要与覆盖、移除确认, 网页不能提交路径. 全部无变化时确认覆盖会重写所有受管文件.</param>
     /// <param name="epoch">当前请求进入门闩时的文档代次.</param>
     /// <param name="token">提交前可取消, 开始替换后由原请求排空.</param>
     /// <param name="committing">由会话记录提交开始并通知当前页面.</param>

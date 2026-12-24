@@ -19,6 +19,25 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
         return await context.ResolveAsync(selections).ConfigureAwait(false);
     }
 
+    /// <summary>从导出持锁期间已经验证的本地快照解析, 不重新进入本地文件锁. 远端仍使用相同的固定目录和身份校验.</summary>
+    /// <param name="entries">本轮完整的本地库, 不接受外部传入的构造条目.</param>
+    /// <param name="roots">按导出策略选定的精确函数.</param>
+    /// <param name="token">提交前的取消令牌.</param>
+    /// <returns>与模型导入相同的有序闭包. 失败时仅为导出附上公开调用关系.</returns>
+    internal async Task<UdfResolution> ResolveExportAsync(IReadOnlyDictionary<string, LocalUdfEntry> entries,
+        IReadOnlyList<UdfSelection> roots, CancellationToken token)
+    {
+        using var context = new ResolutionContext(packages, local, sources, token, entries);
+        try { return await context.ResolveAsync(roots).ConfigureAwait(false); }
+        catch (AppException error) when (context.Edge is not null && error.Details is null)
+        {
+            throw new AppException(error.Code, error.Message, error.ExitCode) { Details = context.Edge };
+        }
+    }
+
+    /// <summary>预览错误定位在实际失败的声明, 不公开源 ID、内部条目 ID 或用户文件路径.</summary>
+    internal sealed record DependencyEdge(string Caller, string Target, string Version, string? Package = null);
+
     /// <summary>仅复核已冻结精确版本与全部来源, 不查询 latest 也不重算依赖选择.</summary>
     public async Task VerifyFrozenAsync(UdfResolution resolution, CancellationToken token)
     {
@@ -69,8 +88,11 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
         public void Dispose() { foreach (var reader in owned) reader.Dispose(); }
     }
 
-    private sealed class ResolutionContext(IUdfPackageProvider packages, ILocalUdfStore local, IUdfSourceProvider? sources, CancellationToken cancellationToken) : IDisposable
+    private sealed class ResolutionContext(IUdfPackageProvider packages, ILocalUdfStore local, IUdfSourceProvider? sources,
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, LocalUdfEntry>? snapshotEntries = null) : IDisposable
     {
+        internal DependencyEdge? Edge { get; private set; }
+        private int LocalLimit => snapshotEntries is null ? 128 : 2048;
         private readonly SnapshotReaders readers = new();
         /// <summary>解析成功、失败及取消后都释放本次固定的全部来源读者.</summary>
         public void Dispose() => readers.Dispose();
@@ -89,12 +111,13 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
 
         internal async Task<UdfResolution> ResolveAsync(IReadOnlyList<UdfSelection> selections)
         {
-            if (selections is null || selections.Count > 128 || selections.Any(s => s.Functions is not { Length: > 0 and <= 128 })) throw Failure("UDF_SELECTION_INVALID", "函数选择为空或超出限制");
+            if (selections is null || selections.Count > LocalLimit || selections.Any(s => s.Functions is not { Length: > 0 and <= 128 })) throw Failure("UDF_SELECTION_INVALID", "函数选择为空或超出限制");
             var selectedVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var latestVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var selection in selections)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                Edge = null;
                 if (selection.Source != "local" && UdfValidation.IsSourceId(selection.Source))
                 {
                     var provider = await ProviderAsync(selection.Source, selection.SourceBaseline).ConfigureAwait(false);
@@ -184,6 +207,9 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
         private async Task LoadPackageAsync(string source, string id, string version, string? sourceBaseline)
         {
             cancellationToken.ThrowIfCancellationRequested(); UdfValidation.PackageIdentity(id, version);
+            if (snapshotEntries is not null) _witnessBoundSources.Add(source);
+            if (_sourceBaselines.TryGetValue(source, out var bound) && bound != sourceBaseline)
+                throw Failure("UDF_SOURCE_CHANGED", "同一函数来源存在不一致的配置基线");
             var key = Key(source, id);
             if (_loading.Contains(key)) throw Failure("UDF_DEPENDENCY_CYCLE", "函数包依赖存在循环");
             if (_packages.TryGetValue(key, out var existing))
@@ -191,40 +217,52 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
                 if (existing.Version != version) throw Failure("UDF_VERSION_CONFLICT", "同一函数包存在不兼容的精确版本要求");
                 return;
             }
-            if (_packages.Count >= 128) throw Failure("UDF_DEPENDENCY_LIMIT", "函数包依赖数量超出限制");
+            if (_packages.Count >= 128 || _loading.Count >= 128) throw Failure("UDF_DEPENDENCY_LIMIT", "函数包依赖数量超出限制");
             _loading.Add(key);
             var package = await (await ProviderAsync(source, sourceBaseline).ConfigureAwait(false)).GetAsync(id, version, cancellationToken).ConfigureAwait(false);
             if (!package.Id.Equals(id, StringComparison.OrdinalIgnoreCase) || package.Version != version) throw Failure("UDF_PACKAGE_INVALID", "函数提供者返回身份不一致");
             _packages.Add(key, package);
             foreach (var function in package.Functions) Add(new(function, source, id, version, package.Hash));
-            foreach (var dependency in package.Dependencies) await LoadPackageAsync(source, dependency.Id, dependency.Version, sourceBaseline).ConfigureAwait(false);
+            var caller = Edge;
+            foreach (var dependency in package.Dependencies)
+            {
+                Edge = new(package.Id, "", dependency.Version, dependency.Id);
+                await LoadPackageAsync(source, dependency.Id, dependency.Version, sourceBaseline).ConfigureAwait(false);
+            }
+            Edge = caller;
             _loading.Remove(key);
         }
         /// <summary>读取绑定基线的本地定义并自动解析全部精确依赖, 基线变化、循环及错误依赖仍失败关闭.</summary>
-        private async Task<LocalUdfEntry> LoadLocalAsync(string id, string? baseline)
+        private async Task<LocalUdfEntry> LoadLocalAsync(string id, string? baseline, bool isDependency = false)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrEmpty(baseline)) throw Failure("UDF_BASELINE_REQUIRED", "本地函数选择必须绑定已读取基线");
             var key = "local:" + id;
             if (_loading.Contains(key)) throw Failure("UDF_DEPENDENCY_CYCLE", "本地函数依赖存在循环");
             if (_locals.TryGetValue(id, out var old))
             {
-                if (old.Baseline != baseline) throw Failure("UDF_BASELINE_CHANGED", "本地函数依赖基线冲突");
+                CheckBinding(old);
                 return old;
             }
-            if (_locals.Count >= 128) throw Failure("UDF_DEPENDENCY_LIMIT", "本地函数依赖数量超出限制");
+            if (_locals.Count >= LocalLimit || _loading.Count >= 128) throw Failure("UDF_DEPENDENCY_LIMIT", "本地函数依赖数量超出限制");
             _loading.Add(key);
-            var entry = await local.GetAsync(id, cancellationToken).ConfigureAwait(false);
-            if (entry.Baseline != baseline) throw Failure("UDF_BASELINE_CHANGED", "本地函数已改变, 请重新预览");
+            var entry = snapshotEntries is null ? await local.GetAsync(id, cancellationToken).ConfigureAwait(false)
+                : snapshotEntries.GetValueOrDefault(id) ?? throw Failure("UDF_LOCAL_NOT_FOUND", "本地函数不存在或已删除");
+            CheckBinding(entry);
             UdfValidation.LocalDefinition(entry.Definition);
             _locals.Add(id, entry);
             var function = entry.Function ?? throw Failure("UDF_DEFINITION_INVALID", "本地函数 TMDL 尚未解析");
             Add(new(function, "local", id, entry.Definition.Version, entry.Baseline));
+            var caller = Edge;
+            var declaredNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var dependency in entry.Definition.Dependencies)
             {
+                Edge = new(function.Name, dependency.Function, dependency.Version, dependency.Source == "local" ? null : dependency.PackageId);
+                if (!declaredNames.Add(dependency.Function)) throw Failure("UDF_DEPENDENCY_INVALID", "同一函数有重复的依赖声明");
                 if (dependency.Source != "local") await LoadPackageAsync(dependency.Source, dependency.PackageId, dependency.Version, dependency.SourceBaseline).ConfigureAwait(false);
                 else
                 {
-                    var nested = await LoadLocalAsync(dependency.PackageId, dependency.Baseline).ConfigureAwait(false);
+                    var nested = await LoadLocalAsync(dependency.PackageId, dependency.Baseline, true).ConfigureAwait(false);
                     if (nested.Definition.Version != dependency.Version || nested.Definition.Name != dependency.Function) throw Failure("UDF_BASELINE_CHANGED", "本地依赖名称或版本不一致");
                 }
                 if (!_functions.TryGetValue(dependency.Function, out var declared) || declared.Source != dependency.Source
@@ -232,10 +270,19 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
                     || dependency.Source != "local" && _sourceBaselines.GetValueOrDefault(dependency.Source) != dependency.SourceBaseline)
                     throw Failure("UDF_DEPENDENCY_UNKNOWN", "声明依赖函数在指定来源、函数库或精确版本中不存在");
                 // 本地条目已在 LoadLocalAsync 强制核验. 远端依赖也不能在同版本内容改变后沿用已选基线.
-                if (dependency.Baseline is not null && declared.Baseline != dependency.Baseline)
+                if (dependency.Source != "local" && dependency.Baseline is not null && declared.Baseline != dependency.Baseline)
                     throw Failure("UDF_PACKAGE_CHANGED", "所选精确函数包内容已变化, 请重新核验");
             }
+            Edge = caller;
             _loading.Remove(key); return entry;
+
+            // 用户显式选择和提交时的冻结观察必须完全匹配. 仅声明边可接受已经证明的等价实现.
+            void CheckBinding(LocalUdfEntry observed)
+            {
+                if (isDependency && !observed.MatchesDependency(baseline))
+                    throw Failure("UDF_BASELINE_CHANGED", "本地依赖实现已变化或原内容无法核实, 请在调用方重新选择依赖版本");
+                if (!isDependency && observed.Baseline != baseline) throw Failure("UDF_BASELINE_CHANGED", "本地函数已改变, 请重新预览");
+            }
         }
         private void Add(Node node)
         {
@@ -249,9 +296,11 @@ public sealed class UdfDependencyResolver(IUdfPackageProvider packages, ILocalUd
             var node = _functions[name];
             foreach (var reference in UdfReferenceScanner.References(node.Function.Expression))
             {
+                Edge = new(name, reference, "");
                 if (!_functions.TryGetValue(reference, out var dependency) || !Allowed(node, dependency)) throw Failure("UDF_DEPENDENCY_UNKNOWN", "函数存在无法确认的引用: " + reference);
                 Visit(dependency.Function.Name);
             }
+            Edge = null;
             // 显式本地声明属于用户定义的一部分, 即使词法未出现也纳入闭包.
             if (node.Source == "local") foreach (var declaration in _locals[node.Id].Definition.Dependencies) Visit(declaration.Function);
             _visiting.Remove(name);
