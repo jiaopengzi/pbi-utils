@@ -12,6 +12,7 @@ import { configurationSections } from "@/features/configuration/draft"
 import { scaffoldSession } from "@/features/scaffold/session"
 import { dwmqhyDateTables } from "@/features/scaffold/dwmqhyDate"
 import { validateScaffoldBase } from "@/features/scaffold/validation"
+import { nameKey } from "@/features/scaffold/validationRules"
 import type { ScaffoldValidationInput, ScaffoldValidationIssue } from "@/features/scaffold/validation"
 import type { CalendarPreviewContext, ScaffoldPlan } from "@/features/scaffold/contracts"
 /** 为当前挂载创建展示状态; 同桥接仅复用 session 中的纯业务数据.
@@ -94,9 +95,20 @@ export function useScaffoldState(bridge: BridgeClient) {
         },
     })
     const currentTarget = computed(() => `${output.value.replaceAll("\\", "/").replace(/\/+$/, "")}/${projectName.value.trim()}`.toLowerCase())
-    const dwmqhyDates = computed(() =>
-        dwmqhyDateTables(previewContext.value ? details.value : undefined, draft.calendarEnabled ? draft.calendar : undefined, selectedTemplateQueries.value),
-    )
+    const dwmqhyDates = computed(() => {
+        const current = previewContext.value ? details.value : undefined
+        const dates = dwmqhyDateTables(current, draft.calendarEnabled ? draft.calendar : undefined, selectedTemplateQueries.value)
+        // 仅展示模拟数据会补齐的日期键. 显式配置和已有日期角色优先, 不改写草稿或代选计算组.
+        if (
+            current &&
+            draft.sampleEnabled &&
+            !draft.calendarEnabled &&
+            !current.tables.some((table) => nameKey(table.name) === "CALENDAR") &&
+            !current.calendarCapabilities?.some((item) => item.options)
+        )
+            dates.push({ name: "Calendar", columns: ["Dates"] })
+        return dates
+    })
     // 无日期列可用时不提交 DWMQHY, 保留原始勾选及字段草稿供原条件恢复.
     const effectiveTemplateQueries = computed(() =>
         dwmqhyDates.value.length ? selectedTemplateQueries.value : selectedTemplateQueries.value.filter((id) => id !== "DWMQHY"),

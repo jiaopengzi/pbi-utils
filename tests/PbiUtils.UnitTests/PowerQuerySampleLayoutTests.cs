@@ -2,45 +2,97 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 以随包模型、公开 Snippets 和参考服务快照核对 M 布局与幂等性.
+// Description : 以独立查询样例、公开 Snippets 和参考服务快照核对 M 布局与幂等性.
 
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PbiUtils.Application.Code;
 using PbiUtils.Application.Code.PowerQuery;
-using PbiUtils.Infrastructure.SampleData;
-using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
 namespace PbiUtils.UnitTests;
 
-/// <summary>从嵌入的 TOM 模型取得独立的期望文本, 不连接数据源.</summary>
+/// <summary>以固定的 M 文本验证排版, 不依赖随包 PBIP 的表名、查询内容或保存格式.</summary>
 public sealed partial class PowerQuerySampleLayoutTests
 {
-    /// <summary>已对齐的分区由单行恢复为模型内的精确排版, 再次格式化仍逐字符一致.</summary>
-    /// <param name="table">示例模型中包含基准分区的表名. 缺表或非 M 分区时测试失败.</param>
+    /// <summary>从单行恢复 CSV 分区、类型化表和嵌套转换的精确排版, 再次格式化仍逐字符一致.</summary>
+    /// <param name="layout">无注释的多行基准, 保留字符串中的空格和转义.</param>
     [Theory]
-    [InlineData("D00_大区表")]
-    [InlineData("D01_省份表")]
-    [InlineData("D02_城市表")]
-    [InlineData("T00_产品表")]
-    [InlineData("T01_门店表")]
-    [InlineData("T02_客户表")]
-    [InlineData("T03_入库信息表")]
-    [InlineData("T04_订单主表")]
-    [InlineData("T05_订单子表")]
-    [InlineData("T06_销售目标表")]
-    [InlineData("Hour24")]
-    [InlineData("MQHY")]
-    [InlineData("RefreshTime")]
-    public void CompactPartitionMatchesSampleText(string table)
+    [InlineData("""
+        let
+          源 = Csv.Document(
+            File.Contents(Path & "\订单  明细.csv"),
+            [Delimiter = ",", Columns = 4, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
+          ),
+          提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars = true]),
+          更改的类型 = Table.TransformColumnTypes(
+            提升的标题,
+            {
+              {"F_00_自动编号", Int64.Type},
+              {"F_03_下单日期", type date},
+              {"F_04_送货日期", type date},
+              {"F_05_销售金额", Currency.Type}
+            },
+            "en-US"
+          )
+        in
+          更改的类型
+        """)]
+    [InlineData("""
+        let
+          源 = #table(
+            type table [ID = Int64.Type, 小时 = text, 小时L = Int64.Type, 小时R = Int64.Type],
+            List.Transform(
+              {1 .. 24},
+              (n) => {n, "(" & Text.From(n - 1) & "," & Text.From(n) & "]", n - 1, n}
+            )
+          )
+        in
+          源
+        """)]
+    [InlineData("""
+        let
+          dimension = #table(
+            type table [Index = Int64.Type, Period = text],
+            List.Transform(
+              {1 .. 19},
+              (n) => {
+                n,
+                if n < 13 then
+                  "M" & Number.ToText(n, "00")
+                else if n < 17 then
+                  "Q" & Number.ToText(n - 12, "0")
+                else if n < 19 then
+                  "H" & Number.ToText(n - 16, "0")
+                else
+                  "FY"
+              }
+            )
+          )
+        in
+          dimension
+        """)]
+    [InlineData("""
+        let
+          源 = #table(
+            type table [RefreshTime = text],
+            {
+              {
+                Text.Format(
+                  "#(000021BB) #[date]",
+                  [date = DateTime.LocalNow() + #duration(0, 0, 0, 0)],
+                  "zh-CN"
+                )
+              }
+            }
+          )
+        in
+          源
+        """)]
+    public void CompactPartitionMatchesSampleText(string layout)
     {
-        using var database = SampleResources.LoadModel(["database", "model", "tables/" + table]);
-        var partition = Assert.Single(database.Model.Tables[table].Partitions);
-        var expected = Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression.ReplaceLineEndings("\n");
-        // 示例分区没有注释; 只压缩引号以外的空白, 连同绑定名对齐的填充一并去除.
+        // 显式补上基准中行末逗号后的一个空格, 避免编辑器清理源码行尾时丢失.
+        var expected = layout.ReplaceLineEndings("\n").Replace(",\n", ", \n", StringComparison.Ordinal);
         var compact = LiteralOrWhitespace().Replace(expected, match => match.Value[0] == '"' ? match.Value : " ");
         Assert.NotEqual(expected, compact);
         var formatter = CodeFormatting.ForOperation("format_m");
@@ -49,23 +101,37 @@ public sealed partial class PowerQuerySampleLayoutTests
         Assert.Equal(actual, formatter.Format(actual, default).Text);
     }
 
-    /// <summary>其余示例分区与共享查询从 TOM 读取, 以页面格式化器的完整 UTF8 输出核对, 包括超出交互预算的日期函数.</summary>
-    /// <param name="name">示例中的分区表名或共享表达式名称.</param>
-    /// <param name="expectedHash">与 Snippets 快照同一页面版本的默认文本输出 SHA-256.</param>
+    /// <summary>逐字符核对日期调用、空表、路径参数和类型列表, 覆盖字符串内空格与注释保留.</summary>
+    /// <param name="source">待排版的独立 M 查询.</param>
+    /// <param name="expected">首遍和再次格式化均应得到的完整文本.</param>
     [Theory]
-    [InlineData("Calendar", "A95471421178C71B8AA35F31F9298DE3C0E748A31D681E735AA9D44A2915AAC5")]
-    [InlineData("Measure", "6EDEFB46FAEA8279ADAD9A63124A0E90B69026991D6CCDED980C592E07952A34")]
-    [InlineData("Path", "4B9DCE6CF7D7A8BA4FEBD716C369567A6573DEA0B348AC658768EF47A4603EE3")]
-    [InlineData("TypeList", "29FA2C3BA704192E70687F60B8E0ADF97093A28D62302A4B677D9DBBBC72CAA4")]
-    [InlineData("PbiUtilsCalendar", "E89FC031DABE4D1997DCBA6CCEA8046C2DD984B324A1AEB0D754DC3A4A496206")]
-    public void OtherSampleQueriesMatchReferenceLayout(string name, string expectedHash)
+    [InlineData("Calendar(2022,2026,{0,1,2,3,4},{})", "Calendar(2022, 2026, {0, 1, 2, 3, 4}, {})")]
+    [InlineData("let 源=#table({},{}) in 源\n// 备用", "let\n  源 = #table({}, {})\nin\n  源\n  // 备用")]
+    [InlineData("""
+        "C:\测试  目录\data" meta [IsParameterQuery=true,Type="Text",IsParameterQueryRequired=true]
+        """, """
+        "C:\测试  目录\data" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]
+        """)]
+    [InlineData("let 源={type text,type number,Int32.Type,type date} in 源", "let\n  源 = {type text, type number, Int32.Type, type date}\nin\n  源")]
+    public void SharedQueriesMatchExpectedLayout(string source, string expected)
     {
-        using var database = SampleResources.LoadModel();
-        var source = database.Model.Expressions.Find(name)?.Expression
-            ?? Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables[name].Partitions).Source).Expression;
         var formatted = PowerQueryFormatter.Format(source);
-        Assert.Equal(expectedHash, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatted))));
+        Assert.Equal(expected, formatted);
         Assert.Equal(formatted, PowerQueryFormatter.Format(formatted));
+    }
+
+    /// <summary>用大量日期覆盖记录跨过交互字符上限, 直接核对底层格式化器的完整输出与幂等性.</summary>
+    [Fact]
+    public void LargeCalendarQueryKeepsEveryRecordAndLineBreak()
+    {
+        const int count = 512;
+        const string compact = """[Date=#date(2024,1,1),Status="假期",Description=""]""";
+        const string record = """[Date = #date(2024, 1, 1), Status = "假期", Description = ""]""";
+        var source = "{" + string.Join(',', Enumerable.Repeat(compact, count)) + "}";
+        var expected = "{\n  " + string.Join(", \n  ", Enumerable.Repeat(record, count)) + "\n}";
+        Assert.True(source.Length > CodeFormatting.MaximumTextLength);
+        Assert.Equal(expected, PowerQueryFormatter.Format(source));
+        Assert.Equal(expected, PowerQueryFormatter.Format(expected));
     }
 
     /// <summary>读取在线 API 或指定上游提交首遍即稳定的离线排版样例. 缺少资源直接失败.</summary>

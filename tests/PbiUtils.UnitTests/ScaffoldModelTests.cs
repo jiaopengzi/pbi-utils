@@ -33,18 +33,20 @@ public sealed class ScaffoldModelTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-scaffold-model-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>跳过可选配置保留模板结构, 空白模型不隐式生成日期表, 报表字节保持且排除本机缓存.</summary>
+    /// <summary>跳过可选配置保留模板结构和兼容级别, 空白模型不隐式生成日期表, 报表字节保持且排除本机缓存.</summary>
     [Theory]
     [InlineData("blank")]
     public async Task BuiltinWithoutSampleIsSelfContainedAndPreservesReport(string kind)
     {
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:" + kind, default);
+        using var original = BlankTemplateFixture.ReadSource(template);
         var stage = Path.Combine(root, "stage");
         var output = Path.Combine(root, "final#project");
         Directory.CreateDirectory(stage);
         var result = await new ScaffoldModelWriter().ComposeAsync(template, Request(template), stage, output, null, default);
         var snapshot = await new ProjectReader().ReadAsync(Path.Combine(stage, result.EntryFile), default);
-        Assert.Equal(1606, result.CompatibilityLevel);
+        Assert.Equal(original.CompatibilityLevel, result.CompatibilityLevel);
+        Assert.Equal(original.CompatibilityLevel, snapshot.Model.CompatibilityLevel);
         Assert.Empty(snapshot.Model.Tables);
         Assert.Empty(result.Tables);
         Assert.DoesNotContain(template.Files, file => file.RelativePath.EndsWith("/.pbi/cache.abf", StringComparison.Ordinal)
@@ -177,11 +179,12 @@ public sealed class ScaffoldModelTests : IDisposable
             output => Assert.Equal(descriptions[output.TemplateId], measures[output.Name].Description));
     }
 
-    /// <summary>本地函数提升输出兼容级别, 在 TMDL 保存归属并冻结基线, 源模板继续1606.</summary>
+    /// <summary>本地函数使输出兼容级别至少为 1702, 不降低已有级别, 在 TMDL 保存归属并冻结基线, 源模板保持不变.</summary>
     [Fact]
     public async Task LocalUdfIsFrozenAndDoesNotMutateSource()
     {
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
+        using var original = BlankTemplateFixture.ReadSource(template);
         var source = template.Files.Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f.Content))).ToArray();
         var local = new LocalUdfStore(root);
         var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "说明", []), default);
@@ -196,7 +199,8 @@ public sealed class ScaffoldModelTests : IDisposable
         };
         var result = await new ScaffoldModelWriter(resolver).ComposeAsync(template, request, stage, Path.Combine(root, "final"), null, default);
         using var db = ReadDatabase(stage);
-        Assert.Equal(1702, db.CompatibilityLevel);
+        Assert.Equal(Math.Max(original.CompatibilityLevel, 1702), db.CompatibilityLevel);
+        Assert.Equal(db.CompatibilityLevel, result.CompatibilityLevel);
         var function = db.Model.Functions["Local.One"];
         Assert.Equal("() => 1", function.Expression);
         Assert.DoesNotContain(function.Annotations, annotation => annotation.Name is "PbiUtils.Configuration.v1" or "PbiUtils.Configuration.v2");

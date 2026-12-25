@@ -13,40 +13,49 @@ using Xunit;
 
 namespace PbiUtils.UnitTests;
 
-/// <summary>验证真实报表样本及常见绑定边界, 不连接 Power BI Desktop.</summary>
+/// <summary>用独立的 PBIR 片段验证常见绑定边界, 不连接 Power BI Desktop.</summary>
 public sealed class ReportMeasureReferencesTests
 {
-    /// <summary>内嵌示例同时包含投影、筛选、格式、排序和通过嵌套 From 引用度量的 TopN.</summary>
+    /// <summary>同时改名两个度量时, 投影、格式、排序和 TopN 子查询须同步更新, 自定义别名保留原文.</summary>
     [Fact]
-    public void RetailExampleUpdatesAllBoundUsesAndPreservesCustomQueryAlias()
+    public void RenameUpdatesBoundUsesAndNestedTopNButPreservesCustomQueryAlias()
     {
-        var assembly = typeof(ReportMeasureReferences).Assembly;
+        const string visual = """
+            {
+              "visual":{
+                "query":{
+                  "queryState":{"Values":{"projections":[
+                    {"field":{"Measure":{"Expression":{"SourceRef":{"Entity":"Measure"}},"Property":"销售金额.单位"}},
+                     "queryRef":"Measure.销售金额.单位"},
+                    {"field":{"Measure":{"Expression":{"SourceRef":{"Entity":"Measure"}},"Property":"产品数量.单位"}},
+                     "queryRef":"Measure.010产品数量"}
+                  ]}},
+                  "sortDefinition":{"sort":[
+                    {"field":{"Measure":{"Expression":{"SourceRef":{"Entity":"Measure"}},"Property":"销售金额.单位"}},"direction":"Descending"}
+                  ]}
+                },
+                "objects":{"dataPoint":[{"selector":{"metadata":"Measure.销售金额.单位"}}]}
+              },
+              "filterConfig":{"filters":[
+                {"type":"TopN","filter":{"From":[
+                  {"Name":"subquery","Expression":{"Subquery":{"Query":{
+                    "From":[{"Name":"m","Entity":"Measure","Type":0}],
+                    "OrderBy":[{"Direction":2,"Expression":{"Measure":{"Expression":{"SourceRef":{"Source":"m"}},"Property":"销售金额.单位"}}}],
+                    "Top":5
+                  }}}}
+                ]}}
+              ]}
+            }
+            """;
         var changes = new ReportMeasureChanges(true, new Dictionary<MeasureBinding, MeasureBinding>(MeasureBinding.Comparer)
         {
             [new("Measure", "销售金额.单位")] = new("Measure", "销售金额.单位.D"),
             [new("Measure", "产品数量.单位")] = new("Measure", "产品数量.单位.D")
         }, new HashSet<MeasureBinding>(MeasureBinding.Comparer));
-        var found = new List<string>();
-        foreach (var name in assembly.GetManifestResourceNames())
-        {
-            var path = name.Replace('\\', '/');
-            if (!path.StartsWith("PbiUtils.Sample/pbip/demo/demo.Report/definition/pages/", StringComparison.Ordinal)
-                || !path.EndsWith("/visual.json", StringComparison.Ordinal)) continue;
-            using var input = assembly.GetManifestResourceStream(name)!;
-            using var bytes = new MemoryStream();
-            input.CopyTo(bytes);
-            var original = bytes.ToArray();
-            var result = ReportMeasureReferences.Rewrite(original, changes, default);
-            var text = Encoding.UTF8.GetString(result);
-            Assert.DoesNotContain("销售金额.单位\"", text);
-            Assert.DoesNotContain("产品数量.单位\"", text);
-            if (original != result) found.Add(text);
-        }
-        Assert.Contains(found, text => text.Contains("\"metadata\": \"Measure.销售金额.单位.D\"", StringComparison.Ordinal));
-        Assert.Contains(found, text => text.Contains("Measure.010产品数量", StringComparison.Ordinal)
-            && text.Contains("\"Property\": \"产品数量.单位.D\"", StringComparison.Ordinal));
-        Assert.Contains(found, text => text.Contains("\"Subquery\"", StringComparison.Ordinal)
-            && text.Contains("\"Property\": \"销售金额.单位.D\"", StringComparison.Ordinal));
+        var expected = visual.Replace("销售金额.单位", "销售金额.单位.D", StringComparison.Ordinal)
+            .Replace("产品数量.单位", "产品数量.单位.D", StringComparison.Ordinal);
+        var rewritten = ReportMeasureReferences.Rewrite(Encoding.UTF8.GetBytes(visual), changes, default);
+        Assert.Equal(expected, Encoding.UTF8.GetString(rewritten));
     }
 
     /// <summary>只允许确认的投影与字段变化, 保留混合拼写、转义、同名列、其他表、文本和自定义别名.</summary>

@@ -75,7 +75,10 @@ function selectMeasureMode(value: TemplateMeasureMode): void {
             />{{ t("scaffold.optional") }}</label
         >
         <p v-if="canGenerateSample === false" class="muted">{{ t("configuration.sampleUnavailable") }}</p>
-        <p class="muted">{{ t("scaffold.sampleHint") }} {{ t("scaffold.skip") }}</p>
+        <p class="muted">
+            {{ t("scaffold.sampleHint") }}
+            {{ t(!modelConfiguration && draft.sampleEnabled ? "scaffold.sampleDependencies" : "scaffold.skip") }}
+        </p>
         <div v-if="visited.has('sample')" v-show="modelConfiguration || draft.sampleEnabled" class="scaffold-grid">
             <ScaffoldField field="productCount"
                 >{{ t("scaffold.productCount")

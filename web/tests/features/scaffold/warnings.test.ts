@@ -6,7 +6,7 @@
  * Description : 验证真实写入器固定警告的双语边界, 保留动态表名和未知诊断原文.
  */
 import { afterEach, expect, it } from "vitest"
-import { setLocale } from "@/i18n"
+import { hostText, setLocale } from "@/i18n"
 import { scaffoldWarning } from "@/features/scaffold/warnings"
 afterEach(() => setLocale("zh-cn"))
 it("用户模板外部源固定警告展示双语说明并保留未知诊断", () => {
@@ -56,4 +56,22 @@ it("模拟覆盖兼容字段和缺失日期关系的摘要支持双语并保留�
         "Reused 17 sample relationships. Skipped 4 relationships with missing calendar endpoints; configure the date fields before creating them.",
     )
     expect(scaffoldWarning("第三方: 模拟数据已复用 unknown 条关系")).toBe("第三方: 模拟数据已复用 unknown 条关系")
+})
+
+it("模拟数据的依赖提示保留实际函数名, 度量值和输出兼容级别", () => {
+    const functions = "模拟数据已添加内嵌函数 Local.情绪色, Local.Unquote, 输出兼容级别为 1705"
+    const skipped = "未安装所需计算组或函数, 已略过模拟度量值: 利润.颜色, 工具提示.开始日期"
+    const conflict = "模拟数据所需函数 Local.情绪色 与模板已有定义冲突"
+    expect(scaffoldWarning(functions)).toBe(functions)
+    expect(hostText(skipped)).toBe(skipped)
+    expect(hostText(conflict)).toBe(conflict)
+    setLocale("en-us")
+    expect(scaffoldWarning(functions)).toBe(
+        "Added embedded functions Local.情绪色, Local.Unquote for the sample data. The new model uses compatibility level 1705.",
+    )
+    expect(hostText(skipped)).toBe("Skipped 利润.颜色, 工具提示.开始日期 because a required calculation group or function is missing.")
+    expect(hostText(conflict)).toContain("defines Local.情绪色 differently")
+    for (const group of ["Unit", "DWMQHY"]) expect(hostText(`模拟数据所需的计算组 ${group} 与模板对象冲突`)).toContain(`${group} calculation group`)
+    expect(hostText("无法核实模拟数据的函数依赖")).toContain("could not be verified")
+    expect(hostText("模拟数据已添加内嵌函数 A, 输出兼容级别为 unknown")).toBe("模拟数据已添加内嵌函数 A, 输出兼容级别为 unknown")
 })

@@ -23,7 +23,7 @@ annotation __TEdtr = 1
 
 annotation PBI_ProTooling = ["DevMode","TMDL-Extension","CalcGroup","DaxQueryView_Desktop","TMDLView_Desktop"]
 
-annotation 'PbiUtils.Configuration.Roles.v1' = {"SchemaVersion":1,"Roles":{"Calendar":"calendar"},"Retail":false,"Assets":{}}
+annotation 'PbiUtils.Version' = {"Version":"v2.0.0-rc2","Roles":{"SchemaVersion":1,"Roles":{"Calendar":"calendar"},"Retail":false,"Assets":{}}}
 
 ref table Measure
 ref table Calendar

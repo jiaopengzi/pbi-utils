@@ -170,7 +170,9 @@ internal static class ModelConfigurationMutation
             var existingMeasures = model.Tables.Find("Measure");
             if (existingMeasures is not null && ModelConfigurationOwnership.IsOwned(existingMeasures, existingMeasures.Annotations))
                 changedTables.Add(existingMeasures.Name);
-            ScaffoldSampleModel.ApplyDefinitions(model, roles, calendarName is null ? null : model.Tables.Find(calendarName), warnings, onlyAddMissing: true);
+            using var demo = SampleResources.LoadModel();
+            ScaffoldSampleModel.ApplyDefinitions(model, demo.Model, roles, calendarName is null ? null : model.Tables.Find(calendarName),
+                warnings, token, onlyAddMissing: true, installation: plan.Udfs);
             changedTables.UnionWith(model.Tables.Where(table => !priorTablesForSample.Contains(table)).Select(table => table.Name));
             // 与新建入口一致, 显式模板在基础定义之后生效, 包括隐藏已有的同名基础度量.
             ApplyMeasures(model, plan, roles, changedTables);

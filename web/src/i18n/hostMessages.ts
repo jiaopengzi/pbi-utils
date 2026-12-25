@@ -347,6 +347,7 @@ export const hostMessages: Record<string, string> = {
     "模拟数据基础度量值名称与其他表已有对象冲突, 未发布工程": "A sample measure name conflicts with a measure in another table. The project was not published.",
     "样例辅助表与模板同名对象不兼容, 未发布工程": "A sample helper table conflicts with an existing template object. The project was not published.",
     "样例辅助表与模板已有查询名称冲突, 未发布工程": "A sample helper table conflicts with an existing template query name. The project was not published.",
+    无法核实模拟数据的函数依赖: "The function dependencies for the sample data could not be verified.",
     "辅助项或查询分组无效, 请检查选择内容": "Check the selected helper objects and Power Query group names.",
     "Unit 计算组要求模型兼容级别至少为 1500": "The Unit calculation group requires model compatibility level 1500 or higher.",
     已取消覆盖辅助表: "Helper table replacement was cancelled.",

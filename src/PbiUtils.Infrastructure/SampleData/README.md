@@ -14,11 +14,15 @@ pbi-utils 在最初迁入的示例基础上持续开发，当前示例数据、P
 
 保存或替换内嵌示例后，在仓库根目录运行 `.\run.ps1 -Choice updateSampleManifest` 同步清单，审阅变更后运行 `.\run.ps1 -Choice 'testC#'`。
 
+更新零售示例时，保留模型角色、日期表及日期函数的 `PbiUtils.Version` 归属信息。日期定义发生变更时，先通过当前日期生成流程重新生成并核验绑定。清单只校验资源文件的完整性，不能修复缺失或过期的归属。复制测试逐文件对照本次内嵌资源。解析器的主题、报表引用和 DAX 格式用例使用独立输入，避免每次保存 PBIP 都要更新断言。
+
 时间智能验证示例统一维护在 [TimeIntelligence.pbip](Assets/pbip/TimeIntelligence/TimeIntelligence.pbip)。桌面、CLI 和 MCP 都将该模板原样复制到所选目录下的 `TimeIntelligence` 子目录。
 
 两页分别核对独立度量值和 `DWMQHY` 计算项。维护计算组时使用 `DwmqhyCalculationGroup.CreateTmdl("日期", "日期")` 生成表定义。`计算组核验` 是无关系的预设表，按计算项保存[独立清单](../../../tests/TimeIntelligence/expected.json)中的分子、分母和顺序。两页的日期均取自实际期间筛选，详见[逐项核对方法](../../../tests/TimeIntelligence/README.md)。
 
-[零售示例模板](Assets/pbip/demo/demo.pbip)包含 `Measure`、`Calendar`、`Hour24`、`MQHY`、`RefreshTime` 等表，以及计算组 `Unit`。调整模型对象名称时，同步核对文件名、分区、关系、度量值、Q&A、报表视觉对象和模型关系视图中的引用。销售目标按门店编号关联门店、城市及省份维度，分区与语言元数据采用相同字段。
+[零售示例模板](Assets/pbip/demo/demo.pbip)包含 `Measure`、`Calendar`、`Hour24`、`MQHY`、`RefreshTime` 等表，以及计算组 `Unit` 和 `DWMQHY`。调整模型对象名称时，同步核对文件名、分区、关系、度量值、Q&A、报表视觉对象和模型关系视图中的引用。销售目标按门店编号关联门店、城市及省份维度，分区与语言元数据采用相同字段。
+
+“新建项目”启用模拟数据时，沿用所选模板的报表，按零售示例生成数据表、关系和度量。没有指定或可复用的日期表时，按实际数据年份创建日历。两个计算组与显式选择合并，按最终日期键生成期间计算项。度量值和动态格式中实际调用的示例函数会连同其传递依赖加入新模型，兼容级别至少为 `1702`。同名函数定义冲突会阻止发布。给已有模型首次添加模拟数据时，仅补充依赖就绪的度量，保持该模型原有的升级和覆盖授权边界。
 
 模板保留 `.platform` 与 `.pbi/editorSettings.json` 等必要隐藏资源。`cache.abf`、`localSettings.json`、`.mimosa` 不在清单, 也被资源声明明确排除。JSON 和来源模板不添加源文件注释, 避免破坏格式。测试对照当前清单与实际程序集资源验证每个文件的哈希、大小和必要隐藏条目。
 

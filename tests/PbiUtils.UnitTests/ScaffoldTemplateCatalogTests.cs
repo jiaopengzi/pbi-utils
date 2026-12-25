@@ -21,7 +21,7 @@ public sealed class ScaffoldTemplateCatalogTests : IDisposable
     private string Templates => Path.Combine(root, "templates", "pbip");
     private ScaffoldTemplateCatalog Catalog => new(root);
 
-    /// <summary>发布程序集独立携带当前空白模板, 不依赖当前目录或开发素材.</summary>
+    /// <summary>目录与解析结果共享当前内置模板的内容基线, 不携带机器缓存及开发说明.</summary>
     [Fact]
     public async Task BuiltinsAreEmbeddedAndHaveStableContentBaselines()
     {
@@ -35,32 +35,31 @@ public sealed class ScaffoldTemplateCatalogTests : IDisposable
             Assert.Matches("^[a-f0-9]{64}$", entry.Baseline);
             Assert.Contains(template.Files, f => f.RelativePath == template.EntryFile);
             Assert.Contains(template.Files, f => f.RelativePath == "pbi-utils.template.json");
-            Assert.DoesNotContain(template.Files, f => f.RelativePath.Contains("cache.abf", StringComparison.OrdinalIgnoreCase)
-                || f.RelativePath.Contains("localSettings.json", StringComparison.OrdinalIgnoreCase) || f.RelativePath.Split('/').Contains(".git"));
-            var output = Path.Combine(root, entry.Id.Split(':')[1]);
-            foreach (var file in template.Files)
-            {
-                var target = Path.Combine(output, file.RelativePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                await File.WriteAllBytesAsync(target, file.Content);
-            }
-            var snapshot = await new ProjectReader().ReadAsync(Path.Combine(output, template.EntryFile), default);
-            Assert.Equal(1606, snapshot.Model.CompatibilityLevel);
-            Assert.Empty(snapshot.Model.Tables);
+            Assert.DoesNotContain(template.Files, f => f.RelativePath.EndsWith("/.pbi/cache.abf", StringComparison.OrdinalIgnoreCase)
+                || f.RelativePath.EndsWith("/.pbi/localSettings.json", StringComparison.OrdinalIgnoreCase)
+                || f.RelativePath.Split('/').Any(part => part is ".git" or ".mimosa"));
         }
+        Assert.DoesNotContain(typeof(ScaffoldTemplateCatalog).Assembly.GetManifestResourceNames(), name => name.EndsWith("README.md", StringComparison.Ordinal));
         Assert.False(Directory.Exists(Templates));
     }
 
-    /// <summary>固定已核验的内置模板字节基线与文件数, 防止未经核验的资源变化; 说明文件不进入发布资源.</summary>
-    [Theory]
-    [InlineData("blank", "d758e756e52cbcfcd8d2782aea87d19dce68a4ab66a92a22b7581f9e7509679d", 16)]
-    public async Task BuiltinPlaceholderSnapshotsKeepOriginalBytes(string kind, string baseline, int count)
+    /// <summary>将目录返回的空白模板完整落盘, 核对当前内嵌资源字节及 PBIP 到空模型的绑定.</summary>
+    [Fact]
+    public async Task BlankTemplatePreservesEmbeddedFilesAndOpensAsEmptyModel()
     {
-        var template = await Catalog.GetAsync("builtin:" + kind, default);
-        Assert.Equal(kind, template.Info.Name);
-        Assert.Equal(baseline, template.Info.Baseline);
-        Assert.Equal(count, template.Files.Count);
-        Assert.DoesNotContain(typeof(ScaffoldTemplateCatalog).Assembly.GetManifestResourceNames(), name => name.EndsWith("README.md", StringComparison.Ordinal));
+        var template = await Catalog.GetAsync("builtin:blank", default);
+        var output = Path.Combine(root, "blank");
+        foreach (var file in template.Files)
+        {
+            var target = Path.Combine(output, file.RelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllBytesAsync(target, file.Content);
+        }
+        PbipTemplateFiles.AssertMatches("PbiUtils.Scaffold/blank/", output);
+        var snapshot = await new ProjectReader().ReadAsync(Path.Combine(output, template.EntryFile), default);
+        Assert.Equal("PBIR", snapshot.ReportFormat);
+        Assert.Equal("TMDL", snapshot.ModelFormat);
+        Assert.Empty(snapshot.Model.Tables);
     }
 
     /// <summary>稳定ID绑定目录, 内容变更通过独立基线使旧预览失效.</summary>

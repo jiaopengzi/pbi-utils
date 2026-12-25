@@ -32,6 +32,7 @@ internal static class DesktopCommands
         {"name":"desktop_model_edit","arguments":{"parameters":{"operation":"table.deleteBatch","objectName":"tables","property":"items","value":"{\"projectId\":\"PROJECT\",\"baselineId\":\"BASELINE\",\"tables\":[\"Sales\"]}","table":"","confirm":true}}}
         desktop_scaffold_preview 的 projectOnlyMeasureIndexes 按当前完整草稿从 0 编号, 仅排除跨项目偏好, 不改变本次创建.
         固定主题名称自动排除. 改名后请传对应行号. 独立 scaffold_plan 仅使用显式请求, 不保存桌面偏好.
+        新建项目启用模拟数据时按内嵌 demo 补齐日期表、Unit、DWMQHY 及度量依赖的函数。显式日期和计算组选项优先，新增函数使输出兼容级别至少为 1702。
         DWMQHY 的 dwmqhyMarkers 中 period、startDate、endDate 默认分别为 .D、.开始日期、.结束日期，区分大小写，不能相同或互相包含。
         以点开头且无尾点的标记须匹配到下一点或名称末尾。例如 .D 匹配 销售额.单位.D，不匹配 销售额.单位.Data。
         模型辅助表可用 calculationGroupBaseMeasures 指定数值度量，例如 {"Unit":["销售额"],"DWMQHY":["销售额"]}，原位替换已识别的标记段，按 Unit、DWMQHY 顺序补齐缺失标记，相邻标记共用分隔点。

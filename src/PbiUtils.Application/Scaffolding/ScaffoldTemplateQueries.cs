@@ -23,9 +23,7 @@ public sealed record ScaffoldTemplateQuery(string Id, string QueryGroup, string 
 /// <summary>只从编译资源加载版本化目录, 返回不可变集合供预览和创建共用.</summary>
 public static class ScaffoldTemplateQueries
 {
-    private const string UnitGroupHeader = "\tcalculationGroup\n";
     private const int UnitDefaultPrecedence = 90;
-    private static readonly string UnitDefaultPrecedenceProperty = string.Create(CultureInfo.InvariantCulture, $"\t\tprecedence: {UnitDefaultPrecedence}\n");
 
     /// <summary>固定辅助项目录. DWMQHY 使用示例日期引用, 写入时重新绑定真实模型.</summary>
     public static IReadOnlyList<ScaffoldTemplateQuery> All { get; } = Load();
@@ -106,8 +104,7 @@ public static class ScaffoldTemplateQueries
                 "Unit" when unitMarker is not null || precedence != query.Precedence => query with
                 {
                     Precedence = precedence,
-                    Expression = BindUnitMarker(query.Expression.Replace(UnitDefaultPrecedenceProperty,
-                        string.Create(CultureInfo.InvariantCulture, $"\t\tprecedence: {precedence}\n"), StringComparison.Ordinal), unitMarker)
+                    Expression = BindUnitMarker(BindUnitPrecedence(query.Expression, precedence!.Value), unitMarker)
                 },
                 DwmqhyCalculationGroup.Id when dwmqhyMarkers is not null || dwmqhyDate is not null || precedence != query.Precedence => query with
                 {
@@ -118,6 +115,31 @@ public static class ScaffoldTemplateQueries
                 _ => query
             };
         }
+    }
+
+    /// <summary>只更新 Unit 计算组的直接属性. Desktop 可能写出或省略该属性, 不应重复插入或改动 DAX 正文.</summary>
+    /// <param name="definition">已按 TMDL 层级整理缩进并使用 LF 的 Unit 表定义.</param>
+    /// <param name="precedence">目录默认值或已校验的用户优先级.</param>
+    /// <returns>包含唯一优先级的表定义.</returns>
+    /// <exception cref="InvalidOperationException">计算组缺失或模板含重复优先级.</exception>
+    internal static string BindUnitPrecedence(string definition, int precedence)
+    {
+        var lines = definition.Split('\n');
+        var group = Array.FindIndex(lines, line => line.TrimEnd().Equals("\tcalculationGroup", StringComparison.OrdinalIgnoreCase));
+        if (group < 0) throw new InvalidOperationException("Unit 计算组模板结构无效");
+        var property = string.Create(CultureInfo.InvariantCulture, $"\t\tprecedence: {precedence}");
+        var found = false;
+        for (var i = group + 1; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i])) continue;
+            if (!lines[i].StartsWith("\t\t", StringComparison.Ordinal)) break;
+            if (!lines[i].StartsWith("\t\tprecedence:", StringComparison.OrdinalIgnoreCase)) continue;
+            if (found) throw new InvalidOperationException("Unit 计算组模板重复声明优先级");
+            lines[i] = property;
+            found = true;
+        }
+        if (!found) lines[group] += "\n" + property;
+        return string.Join('\n', lines);
     }
 
     /// <summary>仅替换固定模板内的 Unit 搜索调用, FIND 按原始大小写和字面字符匹配; 百分比检测保留原文.</summary>
@@ -161,9 +183,7 @@ public static class ScaffoldTemplateQueries
             ?? throw new InvalidOperationException("Unit 计算组模板缺失");
         using var reader = new StreamReader(unit);
         var definition = TmdlFormatter.Format(reader.ReadToEnd()).ReplaceLineEndings("\n");
-        var group = definition.IndexOf(UnitGroupHeader, StringComparison.Ordinal);
-        if (group < 0) throw new InvalidOperationException("Unit 计算组模板结构无效");
-        queries.Add(new("Unit", "", definition.Insert(group + UnitGroupHeader.Length, UnitDefaultPrecedenceProperty), "calculationGroup", UnitDefaultPrecedence));
+        queries.Add(new("Unit", "", BindUnitPrecedence(definition, UnitDefaultPrecedence), "calculationGroup", UnitDefaultPrecedence));
         queries.Add(new(DwmqhyCalculationGroup.Id, "", DwmqhyCalculationGroup.CreateTmdl(), "calculationGroup", DwmqhyCalculationGroup.DefaultPrecedence));
         return queries.AsReadOnly();
     }

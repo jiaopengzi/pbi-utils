@@ -17,6 +17,7 @@ import DwmqhyDateFields from "@/features/scaffold/DwmqhyDateFields.vue"
 import DwmqhySettings from "@/features/scaffold/DwmqhySettings.vue"
 import CodeEditor from "@/features/code/CodeEditor.vue"
 import { mockTemplateQueries as templateQueries } from "@/features/scaffold/mockTemplateQueries"
+import { ScaffoldMock } from "@/features/scaffold/scaffoldMock"
 import * as messageUi from "@/ui/message"
 import { auxiliaryTableIssue, validateScaffoldBase } from "@/features/scaffold/validation"
 import { defaultDwmqhyMarkers, dwmqhyPreview } from "@/features/scaffold/auxiliaryTables"
@@ -408,6 +409,67 @@ it("新建模板没有日期列时停用 DWMQHY 并保留其草稿, 其他辅助
         expect(base).not.toHaveProperty("dwmqhyMarkers")
         expect(base).not.toHaveProperty("calculationGroupPrecedences")
         expect(requests.some((item) => item.method === "scaffold.create")).toBe(true)
+    } finally {
+        wrapper.unmount()
+        bridge.dispose()
+    }
+})
+
+it("新建模拟数据提供默认日期键, 不覆盖已有表或显式日期配置, 不代选辅助项", async () => {
+    const handle = vi.spyOn(ScaffoldMock.prototype, "handle")
+    const bridge = markRaw(new BridgeClient(new MockTransport()))
+    const wrapper = mount(ScaffoldPanel, { props: { bridge } })
+    try {
+        await flushPromises()
+        const session = scaffoldSession(bridge, "zh-cn")
+        const blank = { ...session.details.value!, tables: [], calendarCapabilities: [] }
+        session.details.value = blank
+        const dates = () => wrapper.getComponent(DwmqhyDateFields).props("dates")
+        const selection = () => wrapper.get<HTMLInputElement>('[data-template-query="DWMQHY"] input').element
+        await wrapper.get('[data-step="scaffold-sample"]').trigger("click")
+        expect(selection().disabled).toBe(true)
+        const toggle = wrapper.get("#section-scaffold-sample [data-optional] input")
+        await toggle.setValue(true)
+        expect(wrapper.get("#section-scaffold-sample").text()).toContain("模型兼容级别至少为 1702")
+        setLocale("en-us")
+        await flushPromises()
+        expect(wrapper.get("#section-scaffold-sample").text()).toContain("compatibility level 1702 or higher")
+        setLocale("zh-cn")
+        await flushPromises()
+        expect(dates()).toEqual([{ name: "Calendar", columns: ["Dates"] }])
+        expect(selection().disabled).toBe(false)
+        expect(selection().checked).toBe(false)
+        await toggle.setValue(false)
+        expect(selection().disabled).toBe(true)
+        await toggle.setValue(true)
+
+        session.details.value = { ...blank, tables: [{ name: "calendar", columns: [], measures: [], isDate: false }] }
+        await flushPromises()
+        expect(dates()).toEqual([])
+        session.details.value = blank
+        Object.assign(session.draft.calendar, { tableName: "订单日期", numberedColumns: true, fields: ["Dates"] })
+        session.draft.calendarEnabled = true
+        await flushPromises()
+        expect(dates()).toEqual([{ name: "订单日期", columns: ["C01_Dates"] }])
+        session.draft.calendarEnabled = false
+        await wrapper.get('[data-step="scaffold-template"]').trigger("click")
+        expect(dates()).toEqual([{ name: "Calendar", columns: ["Dates"] }])
+        await wrapper
+            .findAll("button")
+            .find((item) => item.text() === "选择目录")!
+            .trigger("click")
+        await flushPromises()
+        await wrapper
+            .findAll("button")
+            .find((item) => item.text() === "创建项目")!
+            .trigger("click")
+        await flushPromises()
+        const preview = handle.mock.calls.findIndex(([method]) => method === "scaffold.preview")
+        expect(handle.mock.results[preview]?.value).toMatchObject({
+            compatibilityLevel: 1702,
+            request: { sample: expect.any(Object), templateQueries: [], calendar: null, udfs: null },
+        })
+        expect(session.result.value?.projectCreated).toBe(true)
     } finally {
         wrapper.unmount()
         bridge.dispose()

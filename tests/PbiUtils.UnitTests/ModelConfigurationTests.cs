@@ -18,7 +18,6 @@ using PbiUtils.Application;
 using PbiUtils.Infrastructure;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Infrastructure.Scaffolding;
-using PbiUtils.Infrastructure.SampleData;
 using PbiUtils.Core;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using PbiUtils.Application.Udf;
@@ -149,24 +148,17 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal(output.Function.DefinitionHash, CalendarProgramPlanner.CodeHash(persisted.Model.Expressions[output.Function.FunctionName].Expression));
     }
 
-    /// <summary>预览示例 PBIP 日期分区替换, 核实默认及显式编号下的源列、关系和预览代码.</summary>
+    /// <summary>预览人工修改后的日期表接管, 核实默认及显式编号下的源列、关系和预览代码.</summary>
+    /// <param name="removeAll">解除全部冲突关系, 否则重绑月份标签并解除其余冲突.</param>
+    /// <param name="numbered">本次覆盖是否使用编号, null 表示使用默认规则.</param>
     [Theory]
     [InlineData(true, null)]
     [InlineData(false, null)]
+    [InlineData(false, false)]
     [InlineData(false, true)]
     public async Task SampleCalendarPreviewMatchesExplicitReplacement(bool removeAll, bool? numbered)
     {
-        var project = Path.Combine(root, "project");
-        SampleResources.WriteTemplate(project, Path.Combine(root, "data"), null, false, default);
-        var entry = Path.Combine(project, "demo.pbip");
-        var definition = Path.Combine(project, "demo.SemanticModel", "definition");
-        // 模拟用户修改示例日历后显式接管; 配套函数仍属于该表.
-        using (var modified = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition))
-        {
-            var table = modified.Model.Tables["Calendar"];
-            table.Description = "用户修改的示例日历";
-            File.WriteAllText(Path.Combine(definition, "tables", "Calendar.tmdl"), TOM.TmdlSerializer.SerializeObject(table, qualifyObject: false));
-        }
+        var (entry, definition) = CreateCalendarProject(Path.Combine(root, "project"));
         var reader = new ProjectReader();
         var snapshot = await reader.ReadAsync(entry, default);
         using var original = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(definition);
@@ -186,7 +178,8 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal("CONFIGURATION_CALENDAR_RELATIONSHIPS_IN_USE", blocked.Code);
         var links = original.Model.Relationships.OfType<TOM.SingleColumnRelationship>()
             .Where(link => link.FromTable == calendar && link.FromColumn != calendar.Columns["dates"]).ToArray();
-        Assert.Equal(4, links.Length);
+        Assert.Equal(["FY00", "HalfOfYearEN", "MonthM", "QuarterQ"], links.Select(link => link.FromColumn.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(links.Length, preview.RelationshipConflicts.Count);
         foreach (var link in links)
         {
             Assert.Contains($"{link.Name}: {link.FromTable.Name}[{link.FromColumn.Name}] → {link.ToTable.Name}[{link.ToColumn.Name}]", blocked.Message, StringComparison.Ordinal);
@@ -223,9 +216,11 @@ public sealed class ModelConfigurationTests : IDisposable
         Assert.Equal(expectedPreview.FunctionExpression, saved.Model.Expressions[preview.FunctionName].Expression);
         Assert.Equal(expectedPreview.InvocationExpression, Assert.IsType<TOM.MPartitionSource>(replaced.Partitions[calendar.Partitions[0].Name].Source).Expression);
         Assert.True(replaced.Columns["dates"].IsKey);
+        Assert.True(ScaffoldCalendarWriter.IsSelfContained(replaced));
         var expectedNames = ScaffoldCalendarFields.Resolve(effective).Select(column => column.Field == "Dates" ? "dates" : column.Name);
         Assert.Equal(expectedNames.Order(StringComparer.Ordinal), replaced.Columns.OfType<TOM.DataColumn>().Select(column => column.Name).Order(StringComparer.Ordinal));
         Assert.Equal(calendar.Columns["dates"].LineageTag, replaced.Columns["dates"].LineageTag);
+        Assert.Same(replaced.Columns["dates"], Assert.IsType<TOM.SingleColumnRelationship>(saved.Model.Relationships["OrderDate"]).ToColumn);
         foreach (var relationship in original.Model.Relationships.OfType<TOM.SingleColumnRelationship>())
         {
             var choice = choices.SingleOrDefault(item => item.Name == relationship.Name);
@@ -241,6 +236,90 @@ public sealed class ModelConfigurationTests : IDisposable
             Assert.Equal(relationship.IsActive, actual.IsActive);
             Assert.Equal(relationship.ToColumn.LineageTag, actual.ToColumn.LineageTag);
         }
+    }
+
+    /// <summary>在测试独占的 PBIP 生成真实日历与配套函数, 保留日期键关系并设置四个可分别解除的标签关系.</summary>
+    /// <param name="project">当前用例新建的临时目录.</param>
+    /// <returns>临时工程入口及 TMDL 定义目录. TOM 或文件错误直接使测试失败.</returns>
+    private static (string Entry, string Definition) CreateCalendarProject(string project)
+    {
+        var entry = PbipFixture.Create(project);
+        var model = Path.Combine(project, "model");
+        var bim = Path.Combine(model, "model.bim");
+        var definition = Path.Combine(model, "definition");
+        using var database = TOM.JsonSerializer.DeserializeDatabase(File.ReadAllText(bim));
+        var calendar = new TOM.Table { Name = "Calendar" };
+        database.Model.Tables.Add(calendar);
+        calendar.Columns.Add(new TOM.DataColumn
+        {
+            Name = "dates",
+            SourceColumn = "dates",
+            DataType = TOM.DataType.DateTime,
+            IsKey = true,
+            LineageTag = Guid.NewGuid().ToString()
+        });
+        calendar.Partitions.Add(new TOM.Partition
+        {
+            Name = "OriginalCalendar",
+            Mode = TOM.ModeType.Import,
+            Source = new TOM.MPartitionSource { Expression = "#table(type table [dates = date], {})" }
+        });
+        string[] labels = ["MonthM", "QuarterQ", "HalfOfYearEN", "FY00"];
+        var options = new ScaffoldCalendarOptions("full", 2024, 2024, calendar.Name, Fields: ["Dates", .. labels], NumberedColumns: false);
+        ScaffoldCalendarWriter.Write(calendar, options, true, null, [], [], default, replacement: CalendarTableReplacement.Read(calendar));
+        ModelConfigurationOwnership.Mark(calendar, calendar.Annotations);
+        // 仅表归属失效, 固定函数仍须通过独立的归属和调用核验.
+        calendar.Description = "用户修改的日历";
+
+        var sales = database.Model.Tables["销售"];
+        sales.Columns.Add(new TOM.DataColumn
+        {
+            Name = "OrderDate",
+            SourceColumn = "OrderDate",
+            DataType = TOM.DataType.DateTime,
+            LineageTag = Guid.NewGuid().ToString()
+        });
+        sales.Partitions.Add(new TOM.Partition
+        {
+            Name = sales.Name,
+            Mode = TOM.ModeType.Import,
+            Source = new TOM.MPartitionSource { Expression = "#table(type table [OrderDate = date], {})" }
+        });
+        database.Model.Relationships.Add(new TOM.SingleColumnRelationship
+        {
+            Name = "OrderDate",
+            FromColumn = sales.Columns["OrderDate"],
+            ToColumn = calendar.Columns["dates"]
+        });
+        var lookup = new TOM.Table { Name = "Labels" };
+        database.Model.Tables.Add(lookup);
+        lookup.Columns.Add(new TOM.DataColumn
+        {
+            Name = "Caption",
+            SourceColumn = "Caption",
+            DataType = TOM.DataType.String,
+            LineageTag = Guid.NewGuid().ToString()
+        });
+        lookup.Partitions.Add(new TOM.Partition
+        {
+            Name = lookup.Name,
+            Mode = TOM.ModeType.Import,
+            Source = new TOM.MPartitionSource { Expression = "#table(type table [Caption = text], {})" }
+        });
+        foreach (var label in labels)
+            database.Model.Relationships.Add(new TOM.SingleColumnRelationship
+            {
+                Name = "By" + label,
+                FromColumn = calendar.Columns[label],
+                ToColumn = lookup.Columns["Caption"],
+                IsActive = label == "MonthM",
+                CrossFilteringBehavior = TOM.CrossFilteringBehavior.BothDirections
+            });
+
+        TOM.TmdlSerializer.SerializeDatabaseToFolder(database, definition);
+        File.Delete(bim);
+        File.WriteAllText(Path.Combine(model, "definition.pbism"), """{"version":"4.2"}""");
+        return (entry, definition);
     }
 
     /// <summary>未知同名原始 CSV 不覆盖, 已归属 CSV 外部改写后也不覆盖.</summary>

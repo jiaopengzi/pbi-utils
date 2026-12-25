@@ -74,7 +74,8 @@ public sealed class ScaffoldGitTests : IDisposable
     {
         Directory.CreateDirectory(root);
         var pidFile = Path.Combine(root, "timeout.pid");
-        await Assert.ThrowsAsync<TimeoutException>(() => GitProcess.RunAsync(SleepingProcess(pidFile), TimeSpan.FromSeconds(2), default));
+        // 计时从启动 pwsh 前开始. 并行构建时给冷启动和写出 PID 留出时间, 仍远早于子进程的 60 秒自然退出.
+        await Assert.ThrowsAsync<TimeoutException>(() => GitProcess.RunAsync(SleepingProcess(pidFile), TimeSpan.FromSeconds(10), default));
         var pid = int.Parse(await File.ReadAllTextAsync(pidFile), System.Globalization.CultureInfo.InvariantCulture);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid));
     }

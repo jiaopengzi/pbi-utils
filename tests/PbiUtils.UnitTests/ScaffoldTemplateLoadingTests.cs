@@ -38,16 +38,20 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
         Assert.Equal(["0", "1", "2"], rows.Select(row => row["ordinal"]));
     }
 
-    /// <summary>辅助表预览与写入共享的目录应逐字匹配示例模型中同名的 M 查询.</summary>
+    /// <summary>辅助项预览中的 M 应与实际落盘分区和共享查询逐字符一致, 不受示例 PBIP 排版影响.</summary>
     [Fact]
-    public void CatalogMatchesSamplePowerQueryLayout()
+    public async Task CatalogMatchesWrittenPowerQueryLayout()
     {
-        var catalog = ScaffoldTemplateQueries.PreviewCatalog(null);
-        using var sample = SampleResources.LoadModel(["database", "model", "tables/Hour24", "tables/MQHY", "tables/RefreshTime"]);
-        foreach (var table in sample.Model.Tables)
+        var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
+        var queries = ScaffoldTemplateQueries.PreviewCatalog(null).Where(query => query.Kind is "table" or "query").ToArray();
+        Assert.NotEmpty(queries);
+        using var database = await ComposeAsync(template, Request(template) with { TemplateQueries = [.. queries.Select(query => query.Id)] });
+        foreach (var query in queries)
         {
-            var source = Assert.IsType<TOM.MPartitionSource>(Assert.Single(table.Partitions).Source);
-            Assert.Equal(source.Expression.ReplaceLineEndings("\n"), Assert.Single(catalog, item => item.Id == table.Name).Expression);
+            var written = query.Kind == "table"
+                ? Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables[query.Id].Partitions).Source).Expression
+                : database.Model.Expressions[query.Id].Expression;
+            Assert.Equal(query.Expression, written.ReplaceLineEndings("\n"));
         }
     }
 
@@ -117,7 +121,7 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
             Assert.IsType<TOM.MPartitionSource>(partition.Source).Expression.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
-    /// <summary>示例基础度量引用刷新表, 即使未手动选中也保留其必要依赖.</summary>
+    /// <summary>未手动选中刷新表时仍安装必要字段, 源模型中的相关度量均应保留.</summary>
     [Theory]
     [InlineData("blank")]
     public async Task SampleKeepsRequiredRefreshTime(string kind)
@@ -128,8 +132,10 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
             TemplateQueries = [],
             Sample = new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42)
         });
-        Assert.NotNull(database.Model.Tables.Find("RefreshTime"));
-        Assert.Contains("RefreshTime[RefreshTime]", database.Model.Tables["Measure"].Measures["refresh.time"].Expression, StringComparison.Ordinal);
+        Assert.True(database.Model.Tables["RefreshTime"].Columns.ContainsName("RefreshTime"));
+        using var sample = SampleResources.LoadModel();
+        foreach (var measure in sample.Model.Tables["Measure"].Measures.Where(item => item.Expression.Contains("[RefreshTime]", StringComparison.OrdinalIgnoreCase)))
+            SampleModelAssert.CopiedMeasure(measure, database.Model.Tables["Measure"].Measures[measure.Name]);
     }
 
     /// <summary>四个固定目录项及其独立分组可一起冻结, 不因旧三项上限被拒绝.</summary>
@@ -250,14 +256,16 @@ public sealed class ScaffoldTemplateLoadingTests : IDisposable
     public async Task ExplicitMeasureConfigurationWinsOverSample(string kind, bool enabled)
     {
         using var source = NewDatabase();
+        using var sample = SampleResources.LoadModel();
+        var original = SampleModelAssert.ConflictMeasure(sample.Model);
         var template = kind == "user" ? UserTemplate(source) : await new ScaffoldTemplateCatalog(root).GetAsync("builtin:" + kind, default);
         using var database = await ComposeAsync(template, Request(template) with
         {
             Sample = new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42),
-            Measures = [new("销售金额.单位", "用户显式配置", "Uncategorized", enabled, "用户说明", "用户目录")]
+            Measures = [new(original.Name, "用户显式配置", "Uncategorized", enabled, "用户说明", "用户目录")]
         });
-        var measure = database.Model.Tables["Measure"].Measures["销售金额.单位"];
-        Assert.Equal(enabled ? "\"用户显式配置\"" : "SUM ( 'T05_订单子表'[F_06_产品销售金额] )", measure.Expression.Trim());
+        var measure = database.Model.Tables["Measure"].Measures[original.Name];
+        Assert.Equal(enabled ? "\"用户显式配置\"" : original.Expression.Trim().ReplaceLineEndings("\n"), measure.Expression.Trim().ReplaceLineEndings("\n"));
         Assert.Equal(!enabled, measure.IsHidden);
         if (enabled)
         {

@@ -20,7 +20,6 @@ using PbiUtils.Infrastructure.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
 using PbiUtils.Infrastructure.Calendar;
 using PbiUtils.Infrastructure.Models.Configuration;
-using PbiUtils.Infrastructure.TemplateMeasures;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
 
@@ -142,7 +141,7 @@ public sealed partial class SampleDataTests : IDisposable
         Assert.True(dataset.Districts.Count > 2500);
     }
 
-    /// <summary>全量生成十一 BOM CSV 和全部 PBIP 资源, 回读动态路径、分区、日期、文化、度量与归属, 核对完成进度.</summary>
+    /// <summary>全量生成十一 BOM CSV 和完整 PBIP, 回读动态路径、分区和日期归属, 其余文件逐字节核对.</summary>
     [Fact]
     public async Task FullGenerationMatchesLayoutStatisticsAndFinishStages()
     {
@@ -162,24 +161,16 @@ public sealed partial class SampleDataTests : IDisposable
             Assert.Equal(Utf8Bom, File.ReadAllBytes(path)[..3]);
             Assert.Equal(new SampleCsvStorage(Path.Combine(root, "data")).Read(table.Name + ".csv").LongCount(), table.Rows);
         }
-        var expression = File.ReadAllText(Expression(root));
-        Assert.Contains("expression Path = \"" + Path.Combine(root, "data") + "\"", expression);
-        Assert.Contains("meta [IsParameterQuery=true", expression);
-        Assert.Contains("\r\n", expression);
-        AssertCalendarYears(Path.Combine(root, "pbip"), 2021, 2025);
-        Assert.Equal(50, Directory.EnumerateFiles(Path.Combine(root, "pbip"), "*", SearchOption.AllDirectories).Count());
-        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(root, "pbip", "demo.SemanticModel", "definition"));
+        var pbip = Path.Combine(root, "pbip");
+        PbipTemplateFiles.AssertMatches("PbiUtils.Sample/pbip/demo/", pbip,
+            "demo.SemanticModel/definition/expressions.tmdl", SampleResources.CalendarPath);
+        AssertCalendarYears(pbip, 2021, 2025);
+        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(pbip, "demo.SemanticModel", "definition"));
+        var pathParameter = database.Model.Expressions["Path"].Expression;
+        Assert.StartsWith($"\"{Path.Combine(root, "data")}\"", pathParameter.TrimStart(), StringComparison.Ordinal);
+        Assert.Matches(@"\bIsParameterQuery\s*=\s*true\b", pathParameter);
         SampleModelAssert.CsvPartitions(database.Model, SampleTables.AllFiles.Where(file => file != SampleTables.FileDistrict));
-        Assert.Null(database.Model.Cultures["zh-CN"].LinguisticMetadata);
-        var measureTable = database.Model.Tables["Measure"];
-        Assert.NotNull(measureTable.Measures.Find("客户数量.单位"));
-        var author = measureTable.Measures["author"];
-        Assert.Equal("\n\"jiaopengzi\"", author.Expression);
-        var configuration = TemplateMeasureConfigurationStorage.Read(database.Model);
-        Assert.NotNull(configuration);
-        Assert.Equal("jiaopengzi", Assert.Single(configuration.Measures, measure => measure.Name == author.Name).Value);
-        Assert.True(ModelConfigurationOwnership.IsOwned(measureTable, measureTable.Annotations));
-        Assert.True(ModelConfigurationOwnership.IsOwned(author, author.Annotations));
+        Assert.Equal("calendar", ModelConfigurationOwnership.ReadRoles(database.Model).Roles["Calendar"]);
         var project = await new ProjectService(new ProjectReader()).InspectAsync(Path.Combine(root, "pbip", "demo.pbip"), CancellationToken.None);
         Assert.Equal("TMDL", project.ModelFormat);
         Assert.Equal("PBIR", project.ReportFormat);
@@ -719,10 +710,12 @@ public sealed partial class SampleDataTests : IDisposable
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(pbip, "demo.SemanticModel", "definition"));
         var table = database.Model.Tables["Calendar"];
         Assert.True(ScaffoldCalendarWriter.IsSelfContained(table));
-        var options = ScaffoldCalendarWriter.ReadOptions(table);
+        var (options, _, functionName) = ScaffoldCalendarWriter.ReadConfiguration(table);
         Assert.Equal((start, end), (options.StartYear, options.EndYear));
-        Assert.Equal($"PbiUtilsCalendar({start}, {end}, {{0, 1, 2, 3, 4}}, {{}})",
-            Assert.IsType<TOM.MPartitionSource>(Assert.Single(table.Partitions).Source).Expression);
+        var invocation = Assert.IsType<TOM.MPartitionSource>(Assert.Single(table.Partitions).Source).Expression;
+        Assert.StartsWith($"{functionName}({start}, {end},", invocation, StringComparison.Ordinal);
+        var function = database.Model.Expressions[functionName];
+        Assert.True(ModelConfigurationOwnership.IsOwned(function, function.Annotations));
     }
     /// <summary>返回生成目录内固定参数路径.</summary>
     private static string Expression(string root) => Path.Combine(root, "pbip", "demo.SemanticModel", "definition", "expressions.tmdl");

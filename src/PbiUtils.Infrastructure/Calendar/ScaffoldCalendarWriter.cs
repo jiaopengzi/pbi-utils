@@ -180,7 +180,10 @@ internal static partial class ScaffoldCalendarWriter
         {
             var selected = calendar?.TableName == existing.Name ? calendar : null;
             var (Start, End) = DefaultYears(existing, calendar, sampleOptions, sample, token);
-            var options = selected ?? new ScaffoldCalendarOptions("full", Start, End, existing.Name);
+            // 复用已生成的工程时仅扩展年份, 保持字段选集及编号与原关系、计算组的实际引用一致.
+            var options = selected ?? (HasOptions(existing)
+                ? ReadOptions(existing) with { StartYear = Start, EndYear = End }
+                : new ScaffoldCalendarOptions("full", Start, End, existing.Name));
             if (builtin && selected is not null) ScaffoldTemplateCalendarShape.Apply(model, existing, selected, model.Tables.ContainsName("CalendarMirror"));
             Write(existing, options, selected is not null, stage, results, warnings, token, locale);
         }

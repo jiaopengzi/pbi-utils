@@ -18,6 +18,23 @@ namespace PbiUtils.UnitTests;
 /// <summary>复用当前报表绑定, 只为真实安全边界添加调用方明确拥有的模型定义.</summary>
 internal static class BlankTemplateFixture
 {
+    /// <summary>直接从空白模板的唯一冻结 TMDL 定义读取原始兼容级别和查询, 不依赖本轮组合产物.</summary>
+    /// <param name="template">由目录核验的空白模板快照.</param>
+    /// <returns>由调用方释放的源模型. 缺少唯一数据库定义或 TMDL 解析失败时直接报错.</returns>
+    public static TOM.Database ReadSource(ResolvedPbipTemplate template)
+    {
+        var database = template.Files.Single(file => file.RelativePath.EndsWith("/definition/database.tmdl", StringComparison.OrdinalIgnoreCase));
+        var prefix = database.RelativePath[..^"database.tmdl".Length];
+        var context = TOM.Serialization.MetadataSerializationContext.Create(TOM.Serialization.MetadataSerializationStyle.Tmdl);
+        foreach (var file in template.Files.Where(file => file.RelativePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && file.RelativePath.EndsWith(".tmdl", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var content = new MemoryStream(file.Content, writable: false);
+            context.ReadFromDocument(file.RelativePath[prefix.Length..^".tmdl".Length], content);
+        }
+        return context.ToDatabase();
+    }
+
     /// <summary>将调用方模型序列化为独立用户模板快照, 不模拟已移除的内置来源.</summary>
     /// <param name="root">测试独占目录, 序列化材料仅位于其 fixture-source 下.</param>
     /// <param name="database">调用方拥有并负责释放的最小模型.</param>

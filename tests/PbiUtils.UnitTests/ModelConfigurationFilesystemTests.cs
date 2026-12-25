@@ -12,6 +12,7 @@ using PbiUtils.Application.Models.Editing;
 using PbiUtils.Infrastructure.Models.Configuration;
 using PbiUtils.Infrastructure.Models.Pbip;
 using PbiUtils.Infrastructure.Projects;
+using PbiUtils.Infrastructure.SampleData;
 using PbiUtils.Infrastructure.Scaffolding;
 using TOM = Microsoft.AnalysisServices.Tabular;
 using Xunit;
@@ -158,27 +159,25 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
         using var workspace = new ChangeWorkspace(user);
         using var edits = new ModelEditService(reader, workspace);
         edits.Select(baseline);
+        using var sample = SampleResources.LoadModel();
+        var original = SampleModelAssert.ConflictMeasure(sample.Model);
         var request = new ModelConfigurationRequest(
             Sample: new("zh-cn", 2, 1, 7, "2024-01-01", "2024-04-01", 42),
             Calendar: new("full", 2024, 2024, TableName: "营业 日期", NumberedColumns: true, Fields: ["Dates", "Year", "Status", "Description"]),
-            Measures: [new("销售金额.单位", "", "Uncategorized", false, "", ""), new("Caption", "门店", "Uncategorized", true, "", "")],
+            Measures: [new(original.Name, "", "Uncategorized", false, "", ""), new("Caption", "门店", "Uncategorized", true, "", "")],
             MeasuresMode: "config");
         var prepared = await compiler.PrepareAsync(request, baseline, default);
         var saved = await edits.EditConfigurationAndSaveAsync(prepared, default, beforeCommit: token => compiler.VerifyAsync(prepared, token));
         compiler.Release(prepared);
         Assert.Equal(saved.BaselineId, (await reader.ReadAsync(entry, default)).BaselineId);
         using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(project, "pbip", "project.SemanticModel", "definition"));
-        var relations = database.Model.Relationships.OfType<TOM.SingleColumnRelationship>().ToArray();
-        Assert.Equal(17, relations.Length);
-        var orderDate = Assert.Single(relations, relation => relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_03_下单日期");
-        Assert.True(orderDate.IsActive);
-        Assert.Same(database.Model.Tables["营业 日期"].Columns["C01_Dates"], orderDate.ToColumn);
-        Assert.Contains(relations, relation => relation.FromTable.Name == "T05_订单子表" && relation.ToTable.Name == "T04_订单主表");
+        SampleModelAssert.Relationships(sample.Model, database.Model, request.Calendar!);
         var measures = database.Model.Tables["Measure"].Measures;
-        Assert.Equal(20, measures.Count);
-        Assert.True(measures["销售金额.单位"].IsHidden);
-        Assert.Contains("T05_订单子表", measures["销售金额.单位"].Expression, StringComparison.Ordinal);
+        Assert.True(measures[original.Name].IsHidden);
+        SampleModelAssert.CopiedMeasure(original, measures[original.Name]);
         Assert.Contains("Caption", measures["Caption"].Expression, StringComparison.Ordinal);
+        foreach (var measure in measures.Where(item => item.Name != "Caption" && item.Name != original.Name))
+            SampleModelAssert.CopiedMeasure(sample.Model.Tables["Measure"].Measures[measure.Name], measure);
         Assert.True(database.Model.Tables.ContainsName("RefreshTime"));
     }
 
@@ -189,11 +188,13 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
         var project = Path.Combine(root, "project");
         var entry = PbipFixture.Create(project);
         var modelFile = Path.Combine(project, "model", "model.bim");
+        using var sample = SampleResources.LoadModel();
+        var name = SampleModelAssert.ConflictMeasure(sample.Model).Name;
         using (var original = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile)))
         {
             var userTable = new TOM.Table { Name = "Measure" };
             original.Model.Tables.Add(userTable);
-            userTable.Measures.Add(new TOM.Measure { Name = "销售金额.单位", Expression = "42", Description = "用户定义" });
+            userTable.Measures.Add(new TOM.Measure { Name = name, Expression = "42", Description = "用户定义" });
             await File.WriteAllTextAsync(modelFile, TOM.JsonSerializer.SerializeDatabase(original));
         }
         var reader = new ProjectReader();
@@ -210,9 +211,12 @@ public sealed class ModelConfigurationFilesystemTests : IDisposable
             using var saved = TOM.JsonSerializer.DeserializeDatabase(await File.ReadAllTextAsync(modelFile));
             SampleModelAssert.CsvPartitions(saved.Model, SampleTables.AllFiles);
             var table = saved.Model.Tables["Measure"];
-            Assert.Equal(19, table.Measures.Count);
-            Assert.Equal("42", table.Measures["销售金额.单位"].Expression);
-            Assert.Equal("用户定义", table.Measures["销售金额.单位"].Description);
+            var copied = table.Measures.Where(item => item.Name != name).ToArray();
+            Assert.NotEmpty(copied);
+            foreach (var measure in copied)
+                SampleModelAssert.CopiedMeasure(sample.Model.Tables["Measure"].Measures[measure.Name], measure);
+            Assert.Equal("42", table.Measures[name].Expression);
+            Assert.Equal("用户定义", table.Measures[name].Description);
             Assert.False(ModelConfigurationOwnership.IsOwned(table, table.Annotations));
         }
     }

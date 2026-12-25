@@ -2,33 +2,40 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 验证当前随包示例的全部 DAX 表达式使用共享排版和变量命名约定.
+// Description : 用独立 DAX 输入和产品生成的度量核对字面量、TMDL 持久化和变量命名.
 
-using PbiUtils.Application.Code.Dax;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
-using PbiUtils.Application;
-using TOM = Microsoft.AnalysisServices.Tabular;
+using PbiUtils.Application.Calendar.TimeIntelligence;
+using PbiUtils.Application.Code.Dax;
 using Xunit;
+using TOM = Microsoft.AnalysisServices.Tabular;
 
 namespace PbiUtils.UnitTests;
 
-/// <summary>直接回读发布所嵌入的示例 TMDL 来源, 枚举其实际 DAX 槽位, 不执行数据源.</summary>
+/// <summary>格式化规则只约束工具生成的代码, 不把手工维护的报表当作格式基准.</summary>
 public sealed partial class EmbeddedDaxStyleTests
 {
-    /// <summary>固定已核验的所有活动 DAX 字符串的多重集合, 保护作者署名、多行 SVG、业务键值与格式串的逐字符语义.</summary>
-    [Theory]
-    [InlineData("SampleData/Assets/pbip/demo/demo.SemanticModel", "32e60f7504ad2710d26b3074d3d2b1a837d917c45d4a21da180e933d94c47833")]
-    public void FormattingPreservesEveryBusinessLiteral(string model, string expected)
+    /// <summary>验证含引号、注释符号、重复文本及多行 SVG 的 DAX 在排版后保持全部字面量及顺序.</summary>
+    [Fact]
+    public void FormattingPreservesEveryBusinessLiteral()
     {
-        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));
-        var literals = ReadExpressions(database.Model)
-            .SelectMany(slot => BusinessLiteralPattern().Matches(WithoutComments(slot.Expression.Replace("\r\n", "\n", StringComparison.Ordinal))))
-            .Select(match => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(match.Value))))
-            .Order(StringComparer.Ordinal);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', literals))));
-        Assert.Equal(expected, hash);
+        const string source = """
+            VAR Svg="<svg xmlns=""http://www.w3.org/2000/svg"">
+              <text>  // -- /* */  </text>
+            </svg>"
+            // "注释" 不参与计算
+            VAR Result=IF([Value]>0,Svg&" 业务键 "&FORMAT([Value],"#,0.00")," 业务键 ")
+            RETURN Result
+            """;
+        var formatted = DaxFormatter.FormatMeasure(source);
+        Assert.NotEqual(source, formatted.TrimStart());
+        var original = Literals(source);
+        Assert.Equal(4, original.Length);
+        Assert.Equal(original, Literals(formatted));
+        Assert.Equal(formatted, DaxFormatter.FormatMeasure(formatted));
+
+        static string[] Literals(string text) => [.. LiteralOrCommentPattern().Matches(text)
+            .Where(match => match.Value[0] == '"').Select(match => match.Value)];
     }
 
     /// <summary>Calendar 与内置函数同名, 即使仅有字母也必须保留表标识符引号.</summary>
@@ -45,90 +52,55 @@ public sealed partial class EmbeddedDaxStyleTests
         Assert.Equal("'Calendar'", Assert.IsType<TOM.CalculatedPartitionSource>(partition.Source).Expression);
     }
 
-    /// <summary>真实度量正文持久化首个换行与顶格正文, 保证 Desktop 的定义头后不把 VAR 挤在同一行.</summary>
+    /// <summary>通过 TOM 序列化及回读独立模型, 保证 Desktop 定义头与正文分行且首行顶格.</summary>
+    /// <param name="source">原始常量、函数或变量表达式.</param>
     [Theory]
-    [InlineData("SampleData/Assets/pbip/demo/demo.SemanticModel")]
-    public void MeasureBodiesPersistDefinitionHeaderLineBreak(string model)
+    [InlineData("\"作者\"")]
+    [InlineData("SUM('订单'[金额])")]
+    [InlineData("VAR Amount=SUM('订单'[金额]) VAR Result=Amount*2 RETURN Result")]
+    public void MeasureBodiesPersistDefinitionHeaderLineBreak(string source)
     {
-        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));
-        var measures = ReadExpressions(database.Model).Where(slot => slot.IsMeasure).ToArray();
-        Assert.NotEmpty(measures);
-        foreach (var (rawExpression, _) in measures)
+        using var database = new TOM.Database { Name = "format", CompatibilityLevel = 1606, Model = new TOM.Model() };
+        var table = new TOM.Table { Name = "指标" };
+        database.Model.Tables.Add(table);
+        var body = DaxFormatter.FormatMeasure(source);
+        table.Measures.Add(new TOM.Measure { Name = "结果", Expression = body });
+        var directory = Directory.CreateTempSubdirectory("pbi-format-");
+        try
         {
-            var expression = rawExpression.Replace("\r\n", "\n", StringComparison.Ordinal);
-            Assert.StartsWith("\n", expression, StringComparison.Ordinal);
-            Assert.False(char.IsWhiteSpace(expression[1]));
-            Assert.Equal(expression, DaxFormatter.FormatMeasure(expression, DaxFormattingStyle.Long));
+            TOM.TmdlSerializer.SerializeDatabaseToFolder(database, directory.FullName);
+            using var saved = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(directory.FullName);
+            var expression = Assert.Single(saved.Model.Tables["指标"].Measures).Expression;
+            Assert.Matches(@"^\n\S", expression);
+            Assert.Equal(body, expression);
+            Assert.Equal(body, DaxFormatter.FormatMeasure(expression));
         }
+        finally { directory.Delete(true); }
     }
 
-    /// <summary>内置表达式与共享格式化器幂等一致, 活动变量使用 PascalCase, 最终均返回 Result.</summary>
-    [Theory]
-    [InlineData("SampleData/Assets/pbip/demo/demo.SemanticModel")]
-    public void EmbeddedExpressionsFollowSharedStyle(string model)
+    /// <summary>对独立生成的期间度量检查 Long 布局、PascalCase 变量及最终返回值.</summary>
+    [Fact]
+    public void GeneratedExpressionsFollowSharedStyle()
     {
-        using var database = TOM.TmdlSerializer.DeserializeDatabaseFromFolder(Path.Combine(RepositoryRoot(), "src/PbiUtils.Infrastructure", model, "definition"));
-        var expressions = ReadExpressions(database.Model).ToArray();
-        Assert.NotEmpty(expressions);
-        foreach (var (rawExpression, isMeasure) in expressions)
+        var generated = ScaffoldTimeIntelligence.Generate("销售", new("日期", "日期", "指标", ["销售"],
+            [.. ScaffoldTimeIntelligence.Templates.Select(t => t.Id)]));
+        Assert.NotEmpty(generated);
+        foreach (var measure in generated)
         {
-            var normalized = rawExpression.Replace("\r\n", "\n", StringComparison.Ordinal);
-            Assert.Equal(normalized, isMeasure ? DaxFormatter.FormatMeasure(normalized, DaxFormattingStyle.Long) : DaxFormatter.Format(normalized, DaxFormattingStyle.Long));
-            var active = WithoutComments(normalized);
+            Assert.Equal(measure.Expression, DaxFormatter.FormatMeasure(measure.Expression));
+            var active = LiteralOrCommentPattern().Replace(measure.Expression, " ");
             var variables = VariableDeclarationPattern().Matches(active);
             foreach (Match variable in variables)
                 Assert.Matches("^[A-Z][A-Za-z0-9]*$", variable.Groups[1].Value);
-            if (variables.Count > 0)
-                Assert.Matches(@"\bRETURN\s+Result\s*$", active);
+            if (variables.Count > 0) Assert.Matches(@"\bRETURN\s+Result\s*$", active);
         }
     }
 
-    /// <summary>枚举 TOM 中活动 DAX 槽位; M 分区、模型注解、报表与注释均不作为 DAX 重写.</summary>
-    private static IEnumerable<(string Expression, bool IsMeasure)> ReadExpressions(TOM.Model model)
-    {
-        foreach (var table in model.Tables)
-        {
-            foreach (var measure in table.Measures)
-            {
-                yield return (measure.Expression, true);
-                if (measure.FormatStringDefinition is not null) yield return (measure.FormatStringDefinition.Expression, false);
-            }
-            foreach (var column in table.Columns.OfType<TOM.CalculatedColumn>()) yield return (column.Expression, false);
-            foreach (var partition in table.Partitions)
-                if (partition.Source is TOM.CalculatedPartitionSource calculated) yield return (calculated.Expression, false);
-            if (table.CalculationGroup is null) continue;
-            foreach (var item in table.CalculationGroup.CalculationItems)
-            {
-                yield return (item.Expression, false);
-                if (item.FormatStringDefinition is not null) yield return (item.FormatStringDefinition.Expression, false);
-            }
-        }
-        foreach (var role in model.Roles)
-            foreach (var permission in role.TablePermissions)
-                if (!string.IsNullOrWhiteSpace(permission.FilterExpression)) yield return (permission.FilterExpression, false);
-    }
-
-    /// <summary>只移除注释, 跳过字符串和转义标识符中的注释样式文字, 避免检查停用的原作者示例.</summary>
-    private static string WithoutComments(string expression) => CommentOrLiteralPattern().Replace(expression, match => match.Value.StartsWith("//", StringComparison.Ordinal) || match.Value.StartsWith("--", StringComparison.Ordinal)
-            || match.Value.StartsWith("/*", StringComparison.Ordinal) ? " " : match.Value);
-
-    /// <summary>由测试输出位置向上定位真实仓库; 缺少根标记时明确失败, 不读取其他工程.</summary>
-    private static string RepositoryRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) return directory.FullName;
-        throw new DirectoryNotFoundException("未找到 pbi-utils 仓库根目录");
-    }
-
-    /// <summary>匹配注释及需要保护的字面量, 供注释剥离时原样保留字符串和标识符.</summary>
+    /// <summary>跳过注释和转义标识符, 使字符串内部的引号和注释标记保持原样.</summary>
     [GeneratedRegex("\"(?:\"\"|[^\"])*\"|'(?:''|[^'])*'|\\[(?:\\]\\]|[^\\]])*\\]|//[^\\r\\n]*|--[^\\r\\n]*|/\\*[\\s\\S]*?\\*/")]
-    private static partial Regex CommentOrLiteralPattern();
+    private static partial Regex LiteralOrCommentPattern();
 
-    /// <summary>提取业务文本字面量, 用于比较迁移前后的完整字符串多重集合.</summary>
-    [GeneratedRegex("\"(?:\"\"|[^\"])*\"")]
-    private static partial Regex BusinessLiteralPattern();
-
-    /// <summary>提取活动 VAR 声明, 不把注释中的停用示例当作生成变量.</summary>
+    /// <summary>提取活动 VAR 声明.</summary>
     [GeneratedRegex(@"\bVAR\s+([A-Za-z_]\w*)", RegexOptions.IgnoreCase)]
     private static partial Regex VariableDeclarationPattern();
 }

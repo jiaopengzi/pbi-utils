@@ -184,7 +184,7 @@ export class ScaffoldMock {
                 outputPath: this.output,
                 request,
                 entryFile: `pbip/${request.projectName}.pbip`,
-                compatibilityLevel: request.udfs?.length ? 1702 : 1606,
+                compatibilityLevel: request.sample || request.udfs?.length ? 1702 : 1606,
                 files: [
                     {
                         path: "Model/definition/model.tmdl",

@@ -648,6 +648,7 @@ const zh = {
     selectedVersion: "函数版本 (tag)",
     latest: "最新稳定版",
     sampleHint: "在目标工程生成模拟数据; 用户模板不自动适配未知数据源。",
+    sampleDependencies: "新项目会按需补齐 Calendar 日期表、Unit 和 DWMQHY 计算组及所需函数，优先采用你指定的配置。模型兼容级别至少为 1702。",
     templateWarnings: "模板提示",
     fullRange: "复杂日期范围必须为 2000–2099, 简单日期范围为 1900–2100。",
     columns: "列",
@@ -1372,6 +1373,8 @@ const en: typeof zh = {
     selectedVersion: "Function version (tag)",
     latest: "Latest stable",
     sampleHint: "Generates sample data in the target project. Unknown data sources in user templates are not automatically adapted.",
+    sampleDependencies:
+        "The new project adds Calendar, the Unit and DWMQHY calculation groups, and required functions as needed. Your settings take precedence. The model uses compatibility level 1702 or higher.",
     templateWarnings: "Template warnings",
     fullRange: "Full calendar years: 2000–2099. Simple calendar years: 1900–2100.",
     columns: "Columns",

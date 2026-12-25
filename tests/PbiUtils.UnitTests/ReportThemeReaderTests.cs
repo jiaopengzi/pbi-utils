@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 用随仓库报表、独立主题和异常绑定验证颜色模板来源及安全边界.
+// Description : 用临时报表、独立主题和异常绑定验证颜色模板来源及安全边界.
 
 using PbiUtils.Application.TemplateMeasures;
 using PbiUtils.Core;
@@ -20,34 +20,46 @@ public sealed class ReportThemeReaderTests
         "#188818", "#DD8800", "#BB1818", "#276EDF", "#7DA8EE", "#DDEEFF", "#DDEEFF"
     ];
 
-    /// <summary>直接读取随仓库示例的两份主题, 再从 PBIP 入口验证活动的自定义资源覆盖全部十五项.</summary>
+    /// <summary>通过四种本地入口读取同一份临时报表, 验证自定义资源覆盖全部十五个基础主题槽位.</summary>
     [Fact]
-    public async Task DemoUsesRegisteredThemeOverFluentBase()
+    public async Task AllReportEntriesUseRegisteredThemeOverFluentBase()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) directory = directory.Parent;
-        var demo = Path.Combine(directory!.FullName, "src/PbiUtils.Infrastructure/SampleData/Assets/pbip/demo");
-        var report = Path.Combine(demo, "demo.Report");
-        var resources = Path.Combine(report, "StaticResources");
-        var basis = ReportThemeReader.Parse(await File.ReadAllTextAsync(Path.Combine(resources, "SharedResources/BaseThemes/Fluent2-CY26SU11.json")));
-        var custom = ReportThemeReader.Parse(await File.ReadAllTextAsync(Path.Combine(resources, "RegisteredResources/jiaopengzi7131206860418096.json")));
+        const string basis = """{"name":"Fluent2-CY26SU11","visualStyles":{}}""";
+        const string overlay = """
+            {
+              "dataColors":["#110001","#110002","#110003","#110004","#110005","#110006","#110007","#110008"],
+              "good":"#220001","neutral":"#220002","bad":"#220003",
+              "maximum":"#330001","center":"#330002","minimum":"#330003","null":"#440001"
+            }
+            """;
         string[] fluent =
         [
             "#118DFF", "#12239E", "#E66C37", "#6B007B", "#E044A7", "#744EC2", "#D9B300", "#D64550",
             "#9FD89F", "#FDCFB4", "#EEACB2", "#D4EDFC", "#FAFAFA", "#FCE4D6", "#FF7F48"
         ];
-        Assert.Equal(fluent, basis.Measures.Select(m => m.Value));
-        Assert.Equal(Defaults, custom.Measures.Select(m => m.Value));
+        Assert.Equal(fluent, ReportThemeReader.Parse(basis).Measures.Select(m => m.Value));
+        var custom = ReportThemeReader.Parse(overlay);
+        Assert.Equal(["#110001", "#110002", "#110003", "#110004", "#110005", "#110006", "#110007", "#110008",
+            "#220001", "#220002", "#220003", "#330001", "#330002", "#330003", "#440001"], custom.Measures.Select(m => m.Value));
         Assert.Empty(custom.Defaulted);
-        foreach (var path in new[] { demo, Path.Combine(demo, "demo.pbip"), report, Path.Combine(report, "definition.pbir") })
+        var root = Directory.CreateTempSubdirectory();
+        try
         {
-            var actual = await ReportThemeReader.ReadAsync(path, default);
-            Assert.Equal("report", actual.Source);
-            Assert.Equal("Fluent2-CY26SU11", actual.BaseTheme);
-            Assert.Empty(actual.Defaulted);
-            Assert.Equal(custom.Measures, actual.Measures);
-            Assert.Equal(custom.AlternateMeasures, actual.AlternateMeasures);
+            var entry = Path.Combine(root.FullName, "Palette.pbip");
+            File.WriteAllText(entry, """{"artifacts":[{"report":{"path":"Bound.Report"}}]}""");
+            var report = root.CreateSubdirectory("Bound.Report");
+            WriteReport(report, "Fluent2-CY26SU11", basis, overlay);
+            foreach (var path in new[] { root.FullName, entry, report.FullName, Path.Combine(report.FullName, "definition.pbir") })
+            {
+                var actual = await ReportThemeReader.ReadAsync(path, default);
+                Assert.Equal("report", actual.Source);
+                Assert.Equal("Fluent2-CY26SU11", actual.BaseTheme);
+                Assert.Empty(actual.Defaulted);
+                Assert.Equal(custom.Measures, actual.Measures);
+                Assert.Equal(custom.AlternateMeasures, actual.AlternateMeasures);
+            }
         }
+        finally { root.Delete(true); }
     }
 
     /// <summary>无模型和 PBIX 都直接提供普通文本, 无需访问 PBIX 文件.</summary>
@@ -145,36 +157,43 @@ public sealed class ReportThemeReaderTests
         try
         {
             var report = root.FullName;
-            File.WriteAllText(Path.Combine(report, "definition.pbir"), "{}");
-            var definition = Path.Combine(root.CreateSubdirectory("definition").FullName, "report.json");
-            var shared = root.CreateSubdirectory("StaticResources/SharedResources");
-            var registered = root.CreateSubdirectory("StaticResources/RegisteredResources");
-            File.WriteAllText(Path.Combine(shared.FullName, "base.json"), """{"bad":"#123456"}""");
-            File.WriteAllText(Path.Combine(registered.FullName, "chosen.json"), """{"good":"#456789"}""");
-            const string manifest = """
-                {
-                  "themeCollection":{
-                    "baseTheme":{"type":"SharedResources","name":"CY18SU07"},
-                    "customTheme":{"type":"RegisteredResources","name":"chosen"}
-                  },
-                  "resourcePackages":[
-                    {"name":"SharedResources","type":"SharedResources","items":[{"type":"BaseTheme","name":"CY18SU07","path":"base.json"}]},
-                    {"name":"RegisteredResources","type":"RegisteredResources","items":[
-                      {"type":"CustomTheme","name":"unused","path":"other.json"},
-                      {"type":"CustomTheme","name":"chosen","path":"chosen.json"}
-                    ]}
-                  ]
-                }
-                """;
-            File.WriteAllText(definition, manifest);
+            var definition = WriteReport(root, "CY18SU07", """{"bad":"#123456"}""", """{"good":"#456789"}""");
             var preview = await ReportThemeReader.ReadAsync(report, default);
             Assert.Equal("#01B8AA", preview.Measures[0].Value);
             Assert.Equal("#456789", preview.Measures[8].Value);
             Assert.Equal("#123456", preview.Measures[10].Value);
-            File.WriteAllText(definition, manifest.Replace("chosen.json", "../SharedResources/base.json", StringComparison.Ordinal));
+            var manifest = File.ReadAllText(definition);
+            File.WriteAllText(definition, manifest.Replace("chosen.json", "../SharedResources/BaseThemes/base.json", StringComparison.Ordinal));
             Assert.Equal("THEME_UNAVAILABLE", (await Assert.ThrowsAsync<AppException>(() => ReportThemeReader.ReadAsync(report, default))).Code);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReportThemeReader.ReadAsync(report, new CancellationToken(true)));
         }
         finally { root.Delete(true); }
+    }
+
+    /// <summary>在临时报表目录写入指定基础主题和自定义主题, 返回可用于异常绑定测试的报表清单路径. 写入失败直接传播.</summary>
+    private static string WriteReport(DirectoryInfo report, string baseName, string basis, string overlay)
+    {
+        File.WriteAllText(Path.Combine(report.FullName, "definition.pbir"), "{}");
+        var definition = Path.Combine(report.CreateSubdirectory("definition").FullName, "report.json");
+        var shared = report.CreateSubdirectory("StaticResources/SharedResources/BaseThemes");
+        var registered = report.CreateSubdirectory("StaticResources/RegisteredResources");
+        File.WriteAllText(Path.Combine(shared.FullName, "base.json"), basis);
+        File.WriteAllText(Path.Combine(registered.FullName, "chosen.json"), overlay);
+        File.WriteAllText(definition, $$"""
+            {
+              "themeCollection":{
+                "baseTheme":{"type":"SharedResources","name":"{{baseName}}"},
+                "customTheme":{"type":"RegisteredResources","name":"chosen"}
+              },
+              "resourcePackages":[
+                {"name":"SharedResources","type":"SharedResources","items":[{"type":"BaseTheme","name":"{{baseName}}","path":"BaseThemes/base.json"}]},
+                {"name":"RegisteredResources","type":"RegisteredResources","items":[
+                  {"type":"CustomTheme","name":"unused","path":"other.json"},
+                  {"type":"CustomTheme","name":"chosen","path":"chosen.json"}
+                ]}
+              ]
+            }
+            """);
+        return definition;
     }
 }

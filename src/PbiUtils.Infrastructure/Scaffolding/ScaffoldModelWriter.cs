@@ -29,6 +29,7 @@ using PbiUtils.Infrastructure.Calendar.TimeIntelligence;
 using PbiUtils.Infrastructure.Models;
 
 using PbiUtils.Application.TemplateMeasures;
+using PbiUtils.Application.Calendar.TimeIntelligence;
 
 namespace PbiUtils.Infrastructure.Scaffolding;
 
@@ -52,7 +53,8 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
         var resolution = request.Udfs is { Length: > 0 }
             ? await (udfResolver ?? throw new AppException("UDF_PROVIDER_UNAVAILABLE", "未配置函数来源", 3)).ResolveAsync(request.Udfs, cancellationToken).ConfigureAwait(false)
             : new UdfResolution([], []);
-        var selectedUdfs = resolution;
+        var previews = resolution.Functions.Select(item => new ScaffoldUdfPreview(item.Function.Name, item.Source, item.PackageId,
+            item.Version, item.IsDependency, item.Baseline, item.SourceBaseline)).ToList();
         foreach (var file in template.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -108,23 +110,36 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             LocalizeExpressions(model, builtin, output, generated, templateMeasures: request.Measures is not null);
             warnings.Add("移动工程后需更新 PbiUtilsProjectRoot 参数为新的项目绝对目录");
         }
+        using var demo = request.Sample is null ? null : SampleResources.LoadModel();
         SampleCsvStorage? sample = null;
+        var calendarOptions = request.Calendar;
+        var queries = request.TemplateQueries;
         if (request.Sample is { } sampleOptions)
         {
             sample = ScaffoldDataWriter.Generate(staging, sampleOptions, budget, cancellationToken, progress, replaceExisting: true);
             foreach (var file in SampleTables.AllFiles) generatedAssets.Add("data/" + file);
             ScaffoldSampleModel.ApplyTables(model, roles, warnings);
+            if (calendarOptions is null && !roles.ContainsValue("calendar") && !model.Tables.ContainsName("Calendar"))
+                calendarOptions = ScaffoldSampleDependencies.Calendar(demo!.Model, sampleOptions, sample, cancellationToken);
+            queries = ScaffoldSampleDependencies.Queries(model, demo!.Model, queries);
         }
-        if (builtin || request.Calendar is not null || request.Sample is not null)
-            ScaffoldCalendarWriter.Apply(model, request.Calendar, request.Sample, request.Locale, builtin, staging, results, warnings, cancellationToken, sample,
-                roles.FirstOrDefault(role => role.Value == "calendar" && (request.Calendar is null || role.Key == request.Calendar.TableName)).Key);
-        if (request.Calendar is { } calendar) roles[calendar.TableName] = "calendar";
-        ScaffoldTemplateQueryWriter.Apply(model, request.TemplateQueries, builtin, request.TemplateQueryGroups,
-            unitMarker: request.UnitMarker, calendarTable: request.Calendar?.TableName, dwmqhyMarkers: request.DwmqhyMarkers,
-            dwmqhyDate: request.DwmqhyDate, calculationGroupPrecedences: request.CalculationGroupPrecedences);
-        var sampleCalendar = sample is null ? null : model.Tables.Find(request.Calendar?.TableName
+        if (builtin || calendarOptions is not null || request.Sample is not null)
+            ScaffoldCalendarWriter.Apply(model, calendarOptions, request.Sample, request.Locale, builtin, staging, results, warnings, cancellationToken, sample,
+                roles.FirstOrDefault(role => role.Value == "calendar" && (calendarOptions is null || role.Key == calendarOptions.TableName)).Key);
+        if (calendarOptions is { } calendar) roles[calendar.TableName] = "calendar";
+        var sampleCalendar = sample is null ? null : model.Tables.Find(calendarOptions?.TableName
             ?? roles.FirstOrDefault(role => role.Value == "calendar").Key ?? "Calendar");
-        if (sample is not null) ScaffoldSampleModel.ApplyDefinitions(model, roles, sampleCalendar, warnings);
+        var writeTooltips = queries?.Contains(DwmqhyCalculationGroup.Id, StringComparer.Ordinal) == true;
+        var periodDate = request.DwmqhyDate;
+        // 模板可能另有 Calendar[Dates]. 未指定其他绑定时, 计算组与实际生成的样例关系使用同一个日期键.
+        if (writeTooltips && periodDate is null && sampleCalendar?.Columns.FirstOrDefault(column => column.IsKey
+            && column.DataType == TOM.DataType.DateTime) is { } key)
+            periodDate = new(sampleCalendar.Name, key.Name);
+        ScaffoldTemplateQueryWriter.Apply(model, queries, builtin, request.TemplateQueryGroups,
+            unitMarker: request.UnitMarker, calendarTable: calendarOptions?.TableName ?? sampleCalendar?.Name, dwmqhyMarkers: request.DwmqhyMarkers,
+            dwmqhyDate: periodDate, calculationGroupPrecedences: request.CalculationGroupPrecedences);
+        if (demo is not null)
+            ScaffoldSampleModel.ApplyDefinitions(model, demo.Model, roles, sampleCalendar, warnings, cancellationToken, writeTooltips: writeTooltips);
         // 模板和样例先合并基础度量, 用户本次显式配置最后覆盖或隐藏同表对象.
         var measureDefinitions = request.Measures ?? (builtin && roles.Any(pair => pair.Value == "measure-config") ? TemplateMeasureValidation.DefaultMeasures() : null);
         var measureMode = request.Measures is null ? "tmdl" : request.MeasuresMode;
@@ -151,7 +166,7 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
                 else generatedAssets.Add(asset.RelativePath);
             }
         }
-        if (request.TemplateQueries?.Contains("DWMQHY", StringComparer.Ordinal) == true)
+        if (writeTooltips)
             CalculationGroupMeasures.WriteTooltips(model, allowOverwrite: false);
         progress?.Report(new(80, "scaffold.preparing"));
         var pageRows = PageConfiguration(template, reportDirectory, staging);
@@ -225,10 +240,19 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
             ModelConfigurationUdfLocks.PersistModel(model, resolution);
             warnings.Add("UDF 输出副本兼容级别至少 1702; 元数据已解析不表示函数已在 Desktop 执行");
         }
+        if (demo is not null)
+        {
+            var functions = ScaffoldSampleDependencies.AddFunctions(model, demo.Model, cancellationToken);
+            foreach (var name in functions)
+                previews.Add(new(name, "embedded", "demo", Product.ReleaseTag, true, ModelConfigurationOwnership.Fingerprint(model.Functions[name])));
+            if (functions.Count > 0)
+                warnings.Add($"模拟数据已添加内嵌函数 {string.Join(", ", functions)}, 输出兼容级别为 {database.CompatibilityLevel}");
+        }
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new(90, "scaffold.preparing"));
-        if (sample is not null) ScaffoldSampleDiagramLayout.Write(modelDirectory, model, sampleCalendar, budget, cancellationToken);
         ModelConfigurationOwnership.StampCreated(database, roles, previousOwnership.Retail, builtin, request, resolution, preservedTables);
+        // 表的最终 lineage 由 StampCreated 分配, 关系视图必须引用保存时的同一身份.
+        if (sample is not null) ScaffoldSampleDiagramLayout.Write(modelDirectory, model, sampleCalendar, budget, cancellationToken);
         var originalAssets = template.Files.Select(file => file.RelativePath).Where(path => !generatedAssets.Contains(path));
         ModelConfigurationOwnership.SetRoles(model, ModelConfigurationOwnership.ReadRoles(model) with { Assets = previousOwnership.Assets });
         ModelConfigurationOwnership.CaptureCreatedAssets(staging, model, originalAssets, cancellationToken);
@@ -255,8 +279,7 @@ public sealed class ScaffoldModelWriter(UdfDependencyResolver? udfResolver = nul
         if (Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length) > maximumBytes)
             throw new AppException("SCAFFOLD_SIZE_LIMIT", "脚手架产物超过允许的总大小", 3);
         if (Fingerprint(sourceTemplate) != initial) throw new AppException("TEMPLATE_CHANGED", "模板冻结内容在组合时发生变化", 3);
-        return new ScaffoldComposition(template.EntryFile, results, warnings.Distinct(StringComparer.Ordinal).ToArray(), database.CompatibilityLevel,
-            selectedUdfs.Functions.Select(item => new ScaffoldUdfPreview(item.Function.Name, item.Source, item.PackageId, item.Version, item.IsDependency, item.Baseline, item.SourceBaseline)).ToArray());
+        return new ScaffoldComposition(template.EntryFile, results, warnings.Distinct(StringComparer.Ordinal).ToArray(), database.CompatibilityLevel, previews);
     }, cancellationToken);
 
     /// <summary>内置角色来自受版本管理的 manifest; 用户只消费明确且完整匹配实际 schema 的业务映射.</summary>

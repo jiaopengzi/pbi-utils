@@ -21,6 +21,28 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "pbi-template-query-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>模板可带或不带优先级. 默认绑定后仍能显式改为零, 不改写计算项内的文本.</summary>
+    /// <param name="existing">带换行的原始属性或空串.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\t\tprecedence: 90\n")]
+    [InlineData("\t\tprecedence: 17\n")]
+    public void UnitPrecedenceIsBoundOnce(string existing)
+    {
+        const string header = "table Unit\n\tcalculationGroup\n";
+        const string body = "\n\t\tcalculationItem Label = \"precedence: 90\"\n";
+        var catalog = ScaffoldTemplateQueries.BindUnitPrecedence(header + existing + body, 90);
+        Assert.Equal(header + "\t\tprecedence: 90\n" + body, catalog);
+        Assert.Equal(header + "\t\tprecedence: 0\n" + body, ScaffoldTemplateQueries.BindUnitPrecedence(catalog, 0));
+    }
+
+    /// <summary>缺失计算组或多次声明优先级属于损坏的模板, 不能静默采用其中一项.</summary>
+    [Theory]
+    [InlineData("table Unit\n")]
+    [InlineData("table Unit\n\tcalculationGroup\n\t\tprecedence: 90\n\t\tprecedence: 8\n")]
+    public void InvalidUnitGroupIsRejected(string definition) =>
+        Assert.Throws<InvalidOperationException>(() => ScaffoldTemplateQueries.BindUnitPrecedence(definition, 90));
+
     /// <summary>新建和模型配置共享标记的非空、单行文字约束, 在写入前拒绝.</summary>
     [Theory]
     [InlineData("")]
@@ -45,7 +67,7 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
     public async Task SelectedQueriesRoundTripThroughEveryBuiltin(string kind)
     {
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:" + kind, default);
-        using var original = ReadSource(template);
+        using var original = BlankTemplateFixture.ReadSource(template);
         var stage = Path.Combine(root, "stage");
         Directory.CreateDirectory(stage);
         var request = Request(template, "[\"Hour24\",\"MQHY\",\"RefreshTime\",\"TypeDetails\",\"Unit\"]");
@@ -266,23 +288,6 @@ public sealed class ScaffoldTemplateQueryTests : IDisposable
     {
         return new ScaffoldRequest(1, template.Info.Id, template.Info.Baseline, "project", "zh-cn", null, null, null, null, null)
         { TemplateQueries = JsonSerializer.Deserialize<string[]>(selection)! };
-    }
-
-    /// <summary>将冻结内置定义字节复制到测试独占目录, 用官方 TOM 读取原查询基线.</summary>
-    /// <param name="template">已经目录核验的内置模板快照.</param>
-    /// <returns>调用方负责释放的完整源模型; 缺少合法定义时直接使测试失败.</returns>
-    private TOM.Database ReadSource(ResolvedPbipTemplate template)
-    {
-        var definitionFile = template.Files.First(file => file.RelativePath.Contains(".SemanticModel/definition/", StringComparison.Ordinal)).RelativePath;
-        var prefix = definitionFile[..(definitionFile.IndexOf("/definition/", StringComparison.Ordinal) + "/definition/".Length)];
-        var source = Path.Combine(root, "source");
-        foreach (var file in template.Files.Where(file => file.RelativePath.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            var path = Path.Combine(source, file.RelativePath[prefix.Length..]);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllBytes(path, file.Content);
-        }
-        return TOM.TmdlSerializer.DeserializeDatabaseFromFolder(source);
     }
 
     /// <summary>最小自包含用户模板只包含测试拥有的模型, 不依赖原资源或真实 Desktop.</summary>

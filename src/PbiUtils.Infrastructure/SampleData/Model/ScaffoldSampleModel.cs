@@ -5,6 +5,8 @@
 // Description : 复用内嵌样例关系和基础度量, 按新建与首次配置各自的范围组合模型.
 
 using PbiUtils.Application.SampleData;
+using PbiUtils.Application.Calendar.TimeIntelligence;
+using PbiUtils.Application.Udf;
 using PbiUtils.Core;
 using PbiUtils.Infrastructure.SampleData;
 using TOM = Microsoft.AnalysisServices.Tabular;
@@ -78,30 +80,38 @@ internal static class ScaffoldSampleModel
 
     /// <summary>读取固定资源定义, 关系只绑定真实端点; 基础度量同表覆盖、跨表同名拒绝, 缺少日期字段在摘要说明.</summary>
     /// <param name="model">已完成日期字段规划的隔离模型.</param>
+    /// <param name="source">本次读取的内嵌示例模型, 供关系和度量共用.</param>
     /// <param name="roles">记录辅助表与度量值表的生成角色.</param>
     /// <param name="calendar">与关系视图共享的实际日期表, 缺失时省略相关关系.</param>
     /// <param name="warnings">关系缺失及覆盖摘要.</param>
+    /// <param name="token">检查样例度量依赖时响应取消.</param>
     /// <param name="onlyAddMissing">已有模型首次配置仅补缺失项, 保留既有度量、关系和父表归属.</param>
-    internal static void ApplyDefinitions(TOM.Model model, Dictionary<string, string> roles, TOM.Table? calendar, List<string> warnings, bool onlyAddMissing = false)
+    /// <param name="writeTooltips">本次新建计算组由共享写入器生成工具提示, 避免从示例重复复制.</param>
+    /// <param name="installation">已有模型同批显式安装的已冻结函数.</param>
+    internal static void ApplyDefinitions(TOM.Model model, TOM.Model source, Dictionary<string, string> roles, TOM.Table? calendar,
+        List<string> warnings, CancellationToken token, bool onlyAddMissing = false, bool writeTooltips = false, UdfResolution? installation = null)
     {
-        using var source = SampleResources.LoadModel();
         var measures = model.Tables.Find("Measure");
         var newMeasureTable = measures is null;
-        var measureNames = source.Model.Tables["Measure"].Measures.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var definitions = source.Tables["Measure"].Measures
+            .Where(measure => !writeTooltips || !DwmqhyCalculationGroup.Tooltips.ContainsKey(measure.Name)).ToArray();
+        if (onlyAddMissing)
+            definitions = ScaffoldSampleDependencies.AvailableMeasures(model, source, definitions, warnings, token, installation);
+        var measureNames = definitions.Select(measure => measure.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (model.Tables.Where(table => table != measures).SelectMany(table => table.Measures).Any(measure => measureNames.Contains(measure.Name)))
             throw new AppException("SCAFFOLD_OBJECT_CONFLICT", "模拟数据基础度量值名称与其他表已有对象冲突, 未发布工程", 2);
-        AddAuxiliary(model, source.Model.Tables["MQHY"], roles);
-        AddAuxiliary(model, source.Model.Tables["RefreshTime"], roles);
+        AddAuxiliary(model, source.Tables["MQHY"], roles);
+        AddAuxiliary(model, source.Tables["RefreshTime"], roles);
+        // 两份日历可独立编号或改名. 先由源模型列还原字段标识, 再定位本次选择的目标列.
+        var sourceFields = ScaffoldCalendarWriter.ReadConfiguration(source.Tables["Calendar"]).Fields;
+        var targetFields = calendar is not null && ScaffoldCalendarWriter.HasOptions(calendar)
+            ? ScaffoldCalendarWriter.ReadConfiguration(calendar).Fields : null;
         TOM.Column? CalendarColumn(string name)
         {
-            if (calendar is null) return null;
-            var field = name == "dates" ? "Dates" : name;
-            if (ScaffoldCalendarWriter.HasOptions(calendar))
-            {
-                var mapping = ScaffoldCalendarWriter.ReadMapping(calendar).FirstOrDefault(value => value.Field == field);
-                return mapping is null ? null : calendar.Columns.OfType<TOM.DataColumn>().FirstOrDefault(column => column.SourceColumn == mapping.Name);
-            }
-            return calendar.Columns.FirstOrDefault(column => column.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+            if (calendar is null || !sourceFields.TryGetValue(name, out var field)) return null;
+            if (targetFields is not null)
+                return calendar.Columns.OfType<TOM.DataColumn>().FirstOrDefault(column => targetFields.GetValueOrDefault(column.Name) == field);
+            return calendar.Columns.FirstOrDefault(column => column.Name.Equals(field, StringComparison.OrdinalIgnoreCase)
                 || ScaffoldCalendarWriter.Semantic(column.Name) == field);
         }
         // 样例内部关系及其日期绑定整体采用固定资源, 避免保留旧区县链后再增加城市直连产生重复活动路径.
@@ -111,7 +121,7 @@ internal static class ScaffoldSampleModel
                 || Tables.Contains(relation.ToTable.Name) && relation.FromTable == calendar).ToArray()) model.Relationships.Remove(relation);
         var installed = 0;
         var skipped = 0;
-        foreach (var original in source.Model.Relationships.OfType<TOM.SingleColumnRelationship>())
+        foreach (var original in source.Relationships.OfType<TOM.SingleColumnRelationship>())
         {
             TOM.Column? Resolve(TOM.Column column) => column.Table.Name == "Calendar"
                 ? CalendarColumn(column.Name) : model.Tables.Find(column.Table.Name)?.Columns.Find(column.Name);
@@ -134,7 +144,7 @@ internal static class ScaffoldSampleModel
             model.Tables.Add(measures);
             ModelImportPartition.Set(measures, "#table({}, {})");
         }
-        foreach (var original in source.Model.Tables["Measure"].Measures)
+        foreach (var original in definitions)
         {
             if (measures.Measures.Find(original.Name) is { } existing)
             {

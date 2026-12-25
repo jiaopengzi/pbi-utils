@@ -131,6 +131,15 @@ export function hostText(value: string | null | undefined): string {
         const appendRecovery = "部分追加文件无法安全恢复, 请核对当前文件、变更清单和本轮原件: "
         if (value.startsWith(appendRecovery))
             return `Some sample files could not be restored. Compare the current files with the change list and original copies in ${value.slice(appendRecovery.length)}`
+        const sampleFunctions = value.match(/^模拟数据已添加内嵌函数 (.+), 输出兼容级别为 (\d+)$/)
+        if (sampleFunctions)
+            return `Added embedded functions ${sampleFunctions[1]} for the sample data. The new model uses compatibility level ${sampleFunctions[2]}.`
+        const skippedMeasures = value.match(/^未安装所需计算组或函数, 已略过模拟度量值: (.+)$/)
+        if (skippedMeasures) return `Skipped ${skippedMeasures[1]} because a required calculation group or function is missing.`
+        const sampleGroup = value.match(/^模拟数据所需的计算组 (Unit|DWMQHY) 与模板对象冲突$/)
+        if (sampleGroup) return `The ${sampleGroup[1]} calculation group required by the sample data conflicts with a template object.`
+        const sampleFunction = value.match(/^模拟数据所需函数 (.+) 与模板已有定义冲突$/)
+        if (sampleFunction) return `The template defines ${sampleFunction[1]} differently from the function required by the sample data.`
         const auxiliary = value.match(/^(Hour24|MQHY|RefreshTime|TypeDetails|Unit|DWMQHY) 待更换的定义仍有模型引用(?: \((.*)\))?, 请先处理依赖后再覆盖$/s)
         if (auxiliary) {
             const owner = auxiliary[2]?.replace(/^关系 /, "relationship ")

@@ -9,6 +9,7 @@ using PbiUtils.Infrastructure.SampleData.Model;
 using PbiUtils.Infrastructure.Calendar;
 using System.Text;
 using System.Text.Json;
+using PbiUtils.Application.Calendar.TimeIntelligence;
 using PbiUtils.Application.SampleData;
 using PbiUtils.Application.Scaffolding;
 using PbiUtils.Infrastructure.SampleData;
@@ -30,7 +31,9 @@ public sealed class ScaffoldSampleModelTests : IDisposable
     public async Task EnabledSampleInstallsRelationshipsAndBaseMeasures(string kind)
     {
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:" + kind, default);
-        var stage = await Compose(template, SampleRequest(template) with { Calendar = new("full", 2024, 2024, NumberedColumns: true) });
+        var request = SampleRequest(template) with { Calendar = new("full", 2024, 2024, NumberedColumns: true) };
+        var stage = await Compose(template, request);
+        using var sample = SampleResources.LoadModel();
         using var database = ReadDatabase(stage);
         var model = database.Model;
         SampleModelAssert.CsvPartitions(model, SampleTables.AllFiles);
@@ -44,41 +47,29 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         var dailyTarget = targetTable.Columns["F_04_每日目标"];
         Assert.Equal(TOM.DataType.DateTime, targetDate.DataType);
         Assert.Equal(TOM.DataType.Double, dailyTarget.DataType);
-        Assert.Equal("\nSUM ( 'T06_销售目标表'[F_04_每日目标] )", model.Tables["Measure"].Measures["销售目标.单位"].Expression);
         var targetPartition = Assert.IsType<TOM.MPartitionSource>(Assert.Single(targetTable.Partitions).Source);
         Assert.Contains("PbiUtilsProjectRoot", targetPartition.Expression, StringComparison.Ordinal);
         Assert.Contains("F_06_目标截止日期", targetPartition.Expression, StringComparison.Ordinal);
-        var targetCalendar = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation => relation.FromColumn == targetDate);
-        Assert.True(targetCalendar.IsActive);
-        Assert.Same(model.Tables["Calendar"].Columns["C01_Dates"], targetCalendar.ToColumn);
-        var sale = model.Tables["Measure"].Measures["销售金额.单位"];
-        Assert.Equal("\nSUM ( 'T05_订单子表'[F_06_产品销售金额] )", sale.Expression);
-        Assert.Equal(19, model.Tables["Measure"].Measures.Count);
-        Assert.Equal("ImageUrl", model.Tables["Measure"].Measures["大区idphotoURL"].DataCategory);
-        Assert.Equal("0.00%;-0.00%;0.00%", model.Tables["Measure"].Measures["毛利率.%"].FormatString);
+        var source = sample.Model.Tables["Measure"].Measures;
+        var measures = model.Tables["Measure"].Measures;
+        Assert.NotEmpty(source);
+        var generateTooltips = sample.Model.Tables.Find(DwmqhyCalculationGroup.Id)?.CalculationGroup is not null;
+        var copied = source.Where(item => !generateTooltips || !DwmqhyCalculationGroup.Tooltips.ContainsKey(item.Name)).ToArray();
+        var expectedNames = copied.Select(item => item.Name).ToList();
+        if (generateTooltips)
+        {
+            foreach (var (name, expression) in DwmqhyCalculationGroup.Tooltips)
+            {
+                expectedNames.Add(name);
+                DaxAssert.Contains(expression, measures[name].Expression);
+            }
+        }
+        Assert.Equal(expectedNames.Order(StringComparer.Ordinal), measures.Select(item => item.Name).Order(StringComparer.Ordinal));
+        foreach (var original in copied)
+            SampleModelAssert.CopiedMeasure(original, measures[original.Name]);
         Assert.True(model.Tables["RefreshTime"].Columns.ContainsName("RefreshTime"));
         Assert.True(model.Tables["MQHY"].Columns.ContainsName("MQHY"));
-        var details = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
-            relation.FromTable.Name == "T05_订单子表" && relation.ToTable.Name == "T00_产品表");
-        Assert.Equal("F_02_产品编号", details.FromColumn.Name);
-        Assert.Equal("F_01_产品编号", details.ToColumn.Name);
-        var target = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
-            relation.FromTable.Name == "T06_销售目标表" && relation.ToTable.Name == "T01_门店表");
-        Assert.True(target.IsActive);
-        Assert.Equal("F_01_门店编号", target.FromColumn.Name);
-        Assert.Equal("F_01_门店编号", target.ToColumn.Name);
-        var delivery = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
-            relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_04_送货日期");
-        Assert.False(delivery.IsActive);
-        Assert.Equal("Calendar", delivery.ToTable.Name);
-        Assert.Equal("C01_Dates", delivery.ToColumn.Name);
-        Assert.Equal(21, model.Relationships.OfType<TOM.SingleColumnRelationship>().Count(relation =>
-            IsSample(relation.FromTable.Name) || relation.ToTable.Name == "MQHY"));
-        Assert.All(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
-        {
-            Assert.Same(model.Tables[relation.FromTable.Name].Columns[relation.FromColumn.Name], relation.FromColumn);
-            Assert.Same(model.Tables[relation.ToTable.Name].Columns[relation.ToColumn.Name], relation.ToColumn);
-        });
+        SampleModelAssert.Relationships(sample.Model, model, request.Calendar!);
     }
 
     /// <summary>回读生成布局及 TOM 日期关系, 验证各页按示例定位实际表, 保留视口和节点几何.</summary>
@@ -93,36 +84,44 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         };
         var stage = await Compose(template, request);
         using var database = ReadDatabase(stage);
-        var model = database.Model;
-        var delivery = Assert.Single(model.Relationships.OfType<TOM.SingleColumnRelationship>(), relation =>
-            relation.FromTable.Name == "T04_订单主表" && relation.FromColumn.Name == "F_04_送货日期");
-        Assert.Same(model.Tables["订单日历"].Columns["C01_Dates"], delivery.ToColumn);
+        using var sample = SampleResources.LoadModel();
+        SampleModelAssert.Relationships(sample.Model, database.Model, request.Calendar!);
+        AssertSampleDiagrams(stage, database.Model, request.Calendar!.TableName);
+    }
+
+    /// <summary>对照源视图逐页核对实际存在的表及其几何, 不用固定页号、节点数量或样例视图名称定位.</summary>
+    /// <param name="stage">新工程暂存目录.</param>
+    /// <param name="model">落盘回读后用于检查名称及标记的模型.</param>
+    /// <param name="calendar">样例日历在本轮的实际表名.</param>
+    private static void AssertSampleDiagrams(string stage, TOM.Model model, string calendar)
+    {
         using var expected = JsonDocument.Parse(SampleResources.Read("pbip/demo/demo.SemanticModel/diagramLayout.json"));
-        using var actual = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
-        Assert.Equal(expected.RootElement.GetProperty("defaultDiagram").GetString(), actual.RootElement.GetProperty("defaultDiagram").GetString());
-        Assert.Equal(expected.RootElement.GetProperty("selectedDiagram").GetString(), actual.RootElement.GetProperty("selectedDiagram").GetString());
+        using var actual = JsonDocument.Parse(File.ReadAllBytes(LayoutPath(stage)));
+        foreach (var property in expected.RootElement.EnumerateObject().Where(property => property.Name != "diagrams"))
+            Assert.True(JsonElement.DeepEquals(property.Value, actual.RootElement.GetProperty(property.Name)));
         var reference = expected.RootElement.GetProperty("diagrams");
         var diagrams = actual.RootElement.GetProperty("diagrams");
+        Assert.NotEmpty(reference.EnumerateArray());
         Assert.Equal(reference.GetArrayLength(), diagrams.GetArrayLength());
         foreach (var (source, output) in reference.EnumerateArray().Zip(diagrams.EnumerateArray()))
         {
             foreach (var property in source.EnumerateObject().Where(property => property.Name != "nodes"))
                 Assert.True(JsonElement.DeepEquals(property.Value, output.GetProperty(property.Name)));
-            var nodes = output.GetProperty("nodes");
-            Assert.Equal(source.GetProperty("nodes").GetArrayLength(), nodes.GetArrayLength());
-            foreach (var (original, node) in source.GetProperty("nodes").EnumerateArray().Zip(nodes.EnumerateArray()))
+            var nodes = output.GetProperty("nodes").EnumerateArray().ToArray();
+            var index = 0;
+            foreach (var original in source.GetProperty("nodes").EnumerateArray())
             {
-                var name = original.GetProperty("nodeIndex").GetString() switch
-                {
-                    "Calendar" => "订单日历",
-                    var other => other!
-                };
-                Assert.Equal(model.Tables[name].Name, node.GetProperty("nodeIndex").GetString());
-                if (node.TryGetProperty("nodeLineageTag", out var tag)) Assert.Equal(model.Tables[name].LineageTag, tag.GetString());
-                Assert.True(JsonElement.DeepEquals(original.GetProperty("location"), node.GetProperty("location")));
-                Assert.True(JsonElement.DeepEquals(original.GetProperty("size"), node.GetProperty("size")));
-                Assert.Equal(original.GetProperty("zIndex").GetInt32(), node.GetProperty("zIndex").GetInt32());
+                var name = original.GetProperty("nodeIndex").GetString()!;
+                var table = model.Tables.Find(name == "Calendar" ? calendar : name);
+                if (table is null) continue;
+                Assert.True(index < nodes.Length, $"关系视图缺少表 {table.Name}");
+                var node = nodes[index++];
+                Assert.Equal(table.Name, node.GetProperty("nodeIndex").GetString());
+                Assert.Equal(table.LineageTag, node.TryGetProperty("nodeLineageTag", out var tag) ? tag.GetString() : null);
+                foreach (var property in original.EnumerateObject().Where(property => property.Name is not ("nodeIndex" or "nodeLineageTag")))
+                    Assert.True(JsonElement.DeepEquals(property.Value, node.GetProperty(property.Name)));
             }
+            Assert.Equal(index, nodes.Length);
         }
     }
 
@@ -170,9 +169,7 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         using var database = ReadDatabase(stage);
         Assert.Equal(SampleTables.HeaderProduct.Count, database.Model.Tables[name].Columns.Count);
         Assert.Equal("F_05_产品成本价格", database.Model.Tables[name].Columns[0].Name);
-        using var layout = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
-        Assert.Contains(layout.RootElement.GetProperty("diagrams")[1].GetProperty("nodes").EnumerateArray(),
-            node => node.GetProperty("nodeIndex").GetString() == name);
+        AssertSampleDiagrams(stage, database.Model, "Calendar");
         Assert.Contains("PbiUtilsProjectRoot", Assert.IsType<TOM.MPartitionSource>(Assert.Single(database.Model.Tables[name].Partitions).Source).Expression, StringComparison.Ordinal);
     }
 
@@ -191,13 +188,17 @@ public sealed class ScaffoldSampleModelTests : IDisposable
     }
 
     /// <summary>基础度量跨表同名按全模型大小写不敏感规则拒绝, 不发布重名模型.</summary>
+    /// <param name="changeCase">是否优先使用名称的另一种大小写拼写.</param>
     [Theory]
-    [InlineData("销售金额.单位")]
-    [InlineData("大区idphotourl")]
-    public async Task BaseMeasureNameInAnotherTableFailsBeforePublishing(string name)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BaseMeasureNameInAnotherTableFailsBeforePublishing(bool changeCase)
     {
+        using var sample = SampleResources.LoadModel();
+        var name = SampleModelAssert.ConflictMeasure(sample.Model).Name;
+        if (changeCase) name = name.Any(char.IsLower) ? name.ToUpperInvariant() : name.ToLowerInvariant();
         var builtin = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
-        var content = Encoding.UTF8.GetBytes($"table ExistingMeasures\n\tmeasure '{name}' = 123\n");
+        var content = Encoding.UTF8.GetBytes($"table ExistingMeasures\n\tmeasure '{name.Replace("'", "''", StringComparison.Ordinal)}' = 123\n");
         var template = builtin with
         {
             Info = builtin.Info with { Id = "user:measure-conflict", Source = "user" },
@@ -214,23 +215,26 @@ public sealed class ScaffoldSampleModelTests : IDisposable
     [Fact]
     public async Task BaseMeasureNameInTargetTableIsReplaced()
     {
+        using var sample = SampleResources.LoadModel();
+        var original = SampleModelAssert.ConflictMeasure(sample.Model);
+        var name = original.Name.Replace("'", "''", StringComparison.Ordinal);
         var builtin = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         var template = builtin with
         {
             Info = builtin.Info with { Id = "user:measure-replace", Source = "user" },
             Files = [.. builtin.Files.Where(file => file.RelativePath != "pbi-utils.template.json"),
                 new("blank.SemanticModel/definition/tables/Measure.tmdl",
-                    Encoding.UTF8.GetBytes("table Measure\n\tmeasure '销售金额.单位' = 123\n\tmeasure ExistingCustom = 456\n"))]
+                    Encoding.UTF8.GetBytes($"table Measure\n\tmeasure '{name}' = 123\n\tmeasure ExistingCustom = 456\n"))]
         };
         var stage = await Compose(template, SampleRequest(template));
         using var database = ReadDatabase(stage);
-        Assert.Equal("\nSUM ( 'T05_订单子表'[F_06_产品销售金额] )", database.Model.Tables["Measure"].Measures["销售金额.单位"].Expression);
+        SampleModelAssert.CopiedMeasure(original, database.Model.Tables["Measure"].Measures[original.Name]);
         Assert.Equal("456", database.Model.Tables["Measure"].Measures["ExistingCustom"].Expression.Trim());
     }
 
-    /// <summary>缺少可选日期表时仍生成业务关系并报告省略项, 不加入悬挂关系.</summary>
+    /// <summary>仅选择部分日期字段时仍生成可绑定关系, 如实报告省略项且视图没有悬挂节点.</summary>
     [Fact]
-    public async Task MissingOptionalCalendarReportsSkippedRelationships()
+    public async Task PartialCalendarReportsSkippedRelationships()
     {
         var builtin = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         var template = builtin with
@@ -239,16 +243,15 @@ public sealed class ScaffoldSampleModelTests : IDisposable
             Files = builtin.Files.Where(file => file.RelativePath != "pbi-utils.template.json").ToArray()
         };
         var stage = Path.Combine(root, "stage"); Directory.CreateDirectory(stage);
-        var result = await new ScaffoldModelWriter().ComposeAsync(template, SampleRequest(template), stage, Path.Combine(root, "final"), null, default);
+        var request = SampleRequest(template) with { Calendar = new("full", 2024, 2024, Fields: ["Dates", "Year"]) };
+        var result = await new ScaffoldModelWriter().ComposeAsync(template, request, stage, Path.Combine(root, "final"), null, default);
         using var database = ReadDatabase(stage);
-        Assert.Equal(10, database.Model.Relationships.Count);
-        Assert.Contains(result.Warnings, warning => warning.Contains("11 条关系未生成", StringComparison.Ordinal));
-        using var layout = JsonDocument.Parse(await File.ReadAllBytesAsync(LayoutPath(stage)));
-        var diagrams = layout.RootElement.GetProperty("diagrams").EnumerateArray().ToArray();
-        Assert.All(diagrams.SelectMany(view => view.GetProperty("nodes").EnumerateArray()),
-            node => Assert.True(database.Model.Tables.ContainsName(node.GetProperty("nodeIndex").GetString())));
-        var period = Assert.Single(diagrams, view => view.GetProperty("name").GetString() == "MQHY");
-        Assert.Equal("MQHY", Assert.Single(period.GetProperty("nodes").EnumerateArray()).GetProperty("nodeIndex").GetString());
+        using var sample = SampleResources.LoadModel();
+        var skipped = SampleModelAssert.Relationships(sample.Model, database.Model, request.Calendar!);
+        var warnings = result.Warnings.Where(warning => warning.Contains("条关系未生成", StringComparison.Ordinal));
+        if (skipped == 0) Assert.Empty(warnings);
+        else Assert.Contains($" {skipped} 条关系未生成", Assert.Single(warnings), StringComparison.Ordinal);
+        AssertSampleDiagrams(stage, database.Model, request.Calendar!.TableName);
     }
 
     /// <summary>未知同名辅助对象缺少真实端点时明确失败, 不生成无法计算的基础度量.</summary>
@@ -279,8 +282,10 @@ public sealed class ScaffoldSampleModelTests : IDisposable
         var before = template.Files.ToDictionary(file => file.RelativePath, file => file.Content.ToArray());
         var stage = await Compose(template, SampleRequest(template) with { Sample = new("zh-cn", 2, 1, 7, "2026-01-01", "2026-04-01", 43) });
         using var database = ReadDatabase(stage);
-        Assert.True(ScaffoldCalendarWriter.ReadOptions(database.Model.Tables["Calendar"]).EndYear >= 2026);
-        Assert.Equal(21, database.Model.Relationships.Count);
+        var calendar = ScaffoldCalendarWriter.ReadOptions(database.Model.Tables["Calendar"]);
+        Assert.True(calendar.EndYear >= 2026);
+        using var sample = SampleResources.LoadModel();
+        SampleModelAssert.Relationships(sample.Model, database.Model, calendar);
         foreach (var file in before) Assert.Equal(file.Value, await File.ReadAllBytesAsync(Path.Combine(source, file.Key)));
     }
 
@@ -302,9 +307,6 @@ public sealed class ScaffoldSampleModelTests : IDisposable
     /// <summary>使用官方反序列化器回读测试唯一语义模型.</summary>
     private static TOM.Database ReadDatabase(string stage) => TOM.TmdlSerializer.DeserializeDatabaseFromFolder(
         Path.Combine(Directory.GetDirectories(stage, "*.SemanticModel", System.IO.SearchOption.AllDirectories).Single(), "definition"));
-
-    /// <summary>识别固定十一张样例表名, 不以任意前缀猜测归属.</summary>
-    private static bool IsSample(string name) => SampleTables.AllFiles.Any(file => Path.GetFileNameWithoutExtension(file) == name);
 
     /// <summary>仅删除测试自行分配的临时根目录.</summary>
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
