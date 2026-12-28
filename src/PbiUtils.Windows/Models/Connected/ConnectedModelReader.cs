@@ -6,6 +6,7 @@
 
 using PbiUtils.Windows.Models.Statistics;
 using PbiUtils.Windows.Desktop.Discovery;
+using PbiUtils.Windows.Desktop.Files;
 using PbiUtils.Windows.Desktop;
 using PbiUtils.Windows.Connections.Ssas;
 using PbiUtils.Windows.Connections.PowerBiService;
@@ -90,6 +91,24 @@ public sealed partial class ConnectedModelReader(IProjectReader files, IPowerBiS
                 throw new AppException("POWER_BI_INSTANCE_CLOSED", "实例已关闭或重启, 请重新连接", 3);
         }
     }
+    /// <summary>只为主题预览定位 Desktop 自带的基础资源. 已连接时使用本会话绑定的进程, 不混用其他安装.</summary>
+    /// <param name="handle">已连接 Desktop 的宿主句柄, 离线工程或无 Desktop 连接时为空.</param>
+    /// <param name="token">在同步进程和安装信息查询前后检查取消.</param>
+    /// <returns>核验后的 BaseThemes 目录, 安装不可用时返回 null. 不向客户端返回此路径.</returns>
+    public Task<string?> ResolveDesktopThemesAsync(string? handle, CancellationToken token) => Task.Run(() =>
+    {
+        token.ThrowIfCancellationRequested();
+        PowerBiEndpoint? endpoint = null;
+        if (handle is not null)
+        {
+            if (!targets.TryGetValue(handle, out var target) || target.Endpoint is null) return null;
+            endpoint = target.Endpoint;
+        }
+        var directory = DesktopInstallation.ResolveBaseThemes(endpoint);
+        token.ThrowIfCancellationRequested();
+        return directory;
+    }, token);
+
     /// <summary>允许原生授权的 SSAS 身份或官方 XMLA URL; 不接受连接串属性.</summary>
     public string RegisterRemote(RemoteModelAddress address)
     {

@@ -45,6 +45,7 @@ internal static class DesktopCommands
         desktop_documentation_export 需要 --allow-write. 导出参数示例:
         {"name":"desktop_documentation_export","arguments":{"parameters":{"outputPath":"C:\\Docs","allowOverwrite":false}}}
         只读预览主题颜色度量值. kind=json 接收导出的主题文本. kind=model 使用同一会话 desktop_configuration_context 返回的 targetId 和 project.baselineId.
+        PBIP 或导入主题指定基础版本时, 缺色按需从本机 Desktop 的同版本主题补齐. 无需传安装路径. defaulted 列出使用产品默认色的项.
         三种来源都可传 namingLanguage. 默认 zh 生成 主题/颜色.1 等, en 生成 Theme/Color.1 等, 说明同步切换. alternateMeasures 按相同顺序返回另一种命名.
         {"name":"desktop_configuration_themeColors","arguments":{"parameters":{"kind":"defaults","namingLanguage":"en"}}}
         时间智能验证工程在 desktop session --allow-write 中依次发送如下请求（将路径改为实际目录）:

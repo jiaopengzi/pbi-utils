@@ -57,6 +57,7 @@ namespace PbiUtils.Host.Bridge.Session;
 /// <param name="externalToolTarget">仅已认证 GUI 启动上下文注入的一次性 Desktop 候选, 网页不能提供.</param>
 /// <param name="documentation">随包文档目录的查询与导出服务.</param>
 /// <param name="chooseDocumentationDirectory">仅当前 GUI 可以使用的本地文档导出目录选择器.</param>
+/// <param name="resolveDesktopThemes">由宿主根据当前 Desktop 句柄或本机安装解析基础主题目录, 不接收前端路径.</param>
 public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doctor,
     Action<string> send, string runtime, TimeSpan? timeout = null, PowerBiService? powerBi = null,
     ProjectService? projects = null, Func<CancellationToken, Task<string?>>? selectProject = null,
@@ -81,7 +82,8 @@ public sealed partial class BridgeSession(OriginPolicy origin, DoctorService doc
     IBusinessHostMcpConnections? mcpConnections = null,
     ProductUpdateService? productUpdates = null, Func<Uri, CancellationToken, Task>? openUpdateLink = null,
     ExternalToolLaunchTarget? externalToolTarget = null, DocumentationService? documentation = null,
-    Func<string, CancellationToken, Task<string?>>? chooseDocumentationDirectory = null) : IDisposable
+    Func<string, CancellationToken, Task<string?>>? chooseDocumentationDirectory = null,
+    Func<string?, CancellationToken, Task<string?>>? resolveDesktopThemes = null) : IDisposable
 {
     private static readonly JsonSerializerOptions StrictJson = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private static readonly JsonSerializerOptions SampleJson = new(StrictJson) { PropertyNameCaseInsensitive = false };

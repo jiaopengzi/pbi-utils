@@ -5,6 +5,8 @@
 // Description : 从 Windows 官方应用注册和当前用户 Store 包解析可验证的 Power BI Desktop 安装.
 
 using PbiUtils.Infrastructure.Storage;
+using PbiUtils.Windows.Desktop.Discovery;
+using PbiUtils.Application.Connections;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Xml;
@@ -30,6 +32,33 @@ public static partial class DesktopInstallation
         foreach (var path in RegisteredCandidates().Concat(StoreCandidates().Select(target => target.Executable)).Concat(TraditionalCandidates()).Distinct(StringComparer.OrdinalIgnoreCase))
             if (IsDesktopExecutable(path)) return Path.GetFullPath(path);
         throw new AppException("DESKTOP_NOT_INSTALLED", "未找到可用的 Power BI Desktop, 请安装 Microsoft 官方版本后重试", 3);
+    }
+
+    /// <summary>从已核验的 Desktop 进程或本机安装定位固定基础主题目录. 进程失效、无安装或权限不足时返回 null.</summary>
+    /// <param name="endpoint">宿主绑定的引擎端点, 为空时复用 Store 与传统安装发现.</param>
+    /// <returns>相对于实际程序的本机目录. 资源文件由共享读取器按活动版本单独验证.</returns>
+    internal static string? ResolveBaseThemes(PowerBiEndpoint? endpoint)
+    {
+        try
+        {
+            string executable;
+            if (endpoint is null) executable = Resolve();
+            else
+            {
+                using var desktop = Process.GetProcessById(endpoint.ProcessId);
+                using var self = Process.GetCurrentProcess();
+                // 本会话发现的 Desktop 必须早于其子引擎启动, 防止进程退出后重用 PID.
+                if (endpoint.EngineStarted is not { } started || desktop.StartTime.ToUniversalTime().Ticks > started
+                    || NativeDiscovery.GetSessionId(desktop) != NativeDiscovery.GetSessionId(self)
+                    || desktop.MainModule?.FileName is not { } path || !IsDesktopExecutable(path) || desktop.HasExited) return null;
+                executable = path;
+            }
+            return Path.Combine(Path.GetDirectoryName(executable)!, "WebView2Resources", "minerva", "sharedresources", "BaseThemes");
+        }
+        catch (AppException error) when (error.Code == "DESKTOP_NOT_INSTALLED") { return null; }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception
+            or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { return null; }
     }
 
     /// <summary>将已核验的 EXE 与真实 Store 包清单匹配, 传统安装返回纯 EXE 启动目标.</summary>

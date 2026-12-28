@@ -21,8 +21,21 @@ internal sealed class ThemeMeasurePalette
 
     private readonly string?[] colors = new string?[Defaults.Length];
 
-    /// <summary>按 Desktop 2.160.1151 的基础资源和内置默认色补齐独立 JSON.
-    /// 经典 2018 的 CY18SU07 仅声明样式, 继承引擎默认色. PBIR 实际资源始终优先于快照.
+    /// <summary>所有槽位均有真实来源时无需继续查找安装资源.</summary>
+    public bool IsComplete => !colors.Contains(null);
+
+    /// <summary>至少有一个可用颜色才允许预览报表或导入文件.</summary>
+    public bool HasColors => colors.Any(color => color is not null);
+
+    /// <summary>只补齐尚未指定的槽位, 保留报表或用户主题更高优先级的颜色.</summary>
+    public void FillMissing(ThemeMeasurePalette source)
+    {
+        for (var i = 0; i < colors.Length; i++)
+            colors[i] ??= source.colors[i];
+    }
+
+    /// <summary>安装资源缺失或不完整时使用已核实的备用色板, 也用于用户手选的三种基础配色.
+    /// 经典 2018 的 CY18SU07 仅声明样式, 继承引擎默认色. 新版本从安装目录读取, 无需在此登记.
     /// 未核实的版本不猜配色, 返回 false 以便逐项披露缺失.</summary>
     public bool ApplyBase(string? name)
     {
@@ -40,8 +53,8 @@ internal sealed class ThemeMeasurePalette
         // 同一系列早期版本的语义色与渐变色会变化, 以已核实的资源名区分.
         var profile = name switch
         {
-            "classic2026" or "CY26SU08" or "CY26SU09" or "CY26SU10" or "CY26SU11" => (Modern: true, Fluent: false),
-            "fluent2" or "Fluent2-CY26SU08" or "Fluent2-CY26SU09" or "Fluent2-CY26SU10" or "Fluent2-CY26SU11"
+            "classic2026" or "CY26SU08" or "CY26SU09" or "CY26SU10" or "CY26SU11" or "CY26SU12" => (Modern: true, Fluent: false),
+            "fluent2" or "Fluent2-CY26SU08" or "Fluent2-CY26SU09" or "Fluent2-CY26SU10" or "Fluent2-CY26SU11" or "Fluent2-CY26SU12"
                 => (Modern: true, Fluent: true),
             "Fluent2-CY26SU04" or "Fluent2-CY26SU05" or "Fluent2-CY26SU06" or "Fluent2-CY26SU07"
                 => (Modern: false, Fluent: true),
@@ -67,26 +80,20 @@ internal sealed class ThemeMeasurePalette
         return true;
     }
 
-    /// <summary>仅覆盖 JSON 明确给出的槽位. 返回是否提供了颜色, 类型或色值不合法则抛出 JSON 错误.</summary>
-    public bool Overlay(JsonElement theme)
+    /// <summary>仅覆盖 JSON 明确给出的槽位. 类型或色值不合法则抛出 JSON 错误.</summary>
+    public void Overlay(JsonElement theme)
     {
-        var supplied = false;
         if (theme.TryGetProperty("dataColors", out var series))
         {
             var index = 0;
             foreach (var item in series.EnumerateArray().Take(8))
-            {
                 colors[index++] = Hex(item);
-                supplied = true;
-            }
         }
         for (var index = 0; index < Keys.Length; index++)
         {
             if (!theme.TryGetProperty(Keys[index], out var item)) continue;
             colors[8 + index] = Hex(item);
-            supplied = true;
         }
-        return supplied;
     }
 
     /// <summary>将 #RGB 或 #RRGGBB 规范化为色盘和文本模板共用的六位大写色值, 无效输入报错.</summary>

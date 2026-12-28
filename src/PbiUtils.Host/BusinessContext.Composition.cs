@@ -102,7 +102,8 @@ internal sealed partial class BusinessContext
                 mcpConnections: mcpConnections, productUpdates: ProductUpdateFactory.Create(userData),
                 openUpdateLink: gui is null ? null : HostPlatformActions.OpenUpdateLinkAsync,
                 externalToolTarget: gui is null ? null : registration.Options.ExternalToolTarget,
-                documentation: new(), chooseDocumentationDirectory: gui is null ? null : gui.SelectDocumentationAsync);
+                documentation: new(), chooseDocumentationDirectory: gui is null ? null : gui.SelectDocumentationAsync,
+                resolveDesktopThemes: reader.ResolveDesktopThemesAsync);
             pendingWorkspace = null;
             pendingEdits = null;
             pendingScaffold = null;

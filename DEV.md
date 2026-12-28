@@ -68,6 +68,8 @@ C# 目标框架见 [Directory.Build.props](Directory.Build.props)，NuGet 依赖
 - 跨工程偏好过滤[固定主题度量值名称](src/PbiUtils.Application/TemplateMeasures/ThemeMeasureNames.cs)。`scaffold.preview` 可用 `projectOnlyMeasureIndexes` 标记本次不记忆的行，索引从完整度量值草稿的第 0 行开始。重命名后的主题颜色也通过这组索引排除，当前项目的冻结计划仍包含这些行。读取模型时按实际度量值和显式 Config 条目回填。
 - 导入主题时将 `kind` 设为 `json`，在 `parameters.json` 传主题 JSON 字符串，最多 524288 个 UTF-16 代码单元。可指定 `baseTheme` 为 `fluent2`、`classic2026` 或 `classic2018`。
 - 当前报表使用 `kind=model`，同时传 `targetId` 和 `baselineId`，取自同一会话 `desktop_configuration_context` 返回的 `targetId` 和 `project.baselineId`。建立连接需要启动写权限。已核验的 PBIX 返回默认配色，PBIP 按已保存的报表资源清单解析。见[示例报表与覆盖测试](tests/PbiUtils.UnitTests/ReportThemeReaderTests.cs)。
+- 报表自定义主题覆盖工程中的基础文件。有缺项且报表引用共享基础主题，或导入的 JSON 声明了基础版本时，宿主按资源标识精确读取 `PBIDesktop.exe` 同目录下的 `WebView2Resources/minerva/sharedresources/BaseThemes/<资源标识>.json`。只使用文件名匹配，文件内的显示名可能与版本不同。已连接 Desktop 时定位本会话绑定的进程，离线时复用 [DesktopInstallation](src/PbiUtils.Windows/Desktop/Files/DesktopInstallation.cs) 的安装发现。工具参数不接受安装路径。
+- 每次预览按需读文件，不按文件顺序或相近版本替代。安装文件不存在、损坏或只含样式时，读取器继续使用已核实的备用色板和 `defaulted`。报表自身的无效绑定或损坏资源仍会报错。新版本沿用同一资源目录和颜色字段时无需更新备用映射。参见[模拟安装及未来版本测试](tests/PbiUtils.UnitTests/InstalledThemeTests.cs)。
 
 ## 检查、测试与构建
 

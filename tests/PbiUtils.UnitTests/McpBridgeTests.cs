@@ -173,19 +173,21 @@ public sealed class McpBridgeTests : IDisposable
         Assert.Equal("completed", Assert.Single(journal.List(), item => item.Record.Method == "model.edit").Record.State);
     }
 
-    /// <summary>仅核验过的 Desktop PBIX 使用默认值. 同一连接无法核验文件时明确失败, 不伪装为已读报表.</summary>
+    /// <summary>仅核验过的 Desktop PBIX 使用默认值. 无法核验文件时明确失败, 两种情况都不探测安装目录.</summary>
     [Fact]
     public async Task ThemePreviewUsesDefaultsOnlyForVerifiedDesktopPbix()
     {
         var target = new ModelTarget(root, false);
         var connection = new ModelConnectionInfo("desktop", "Desktop", FilePath: Path.Combine(root, "report.PBIX"), FileIdentityStatus: "verified");
         target.Snapshot = target.Snapshot with { ProjectPath = "model://theme", Connection = connection };
+        var lookups = 0;
         using var compiler = new ModelConfigurationCompiler();
         using var configuration = new ModelConfigurationBridge(target, target, compiler);
         using var edits = new ModelEditService(target, target);
         using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
             projects: new(edits), edits: edits, selectProject: _ => Task.FromResult<string?>(target.Snapshot.ProjectPath),
-            connections: new TestLocalFileConnection(target).Service(), configuration: configuration);
+            connections: new TestLocalFileConnection(target).Service(), configuration: configuration,
+            resolveDesktopThemes: (_, _) => { lookups++; return Task.FromResult<string?>(null); });
         await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = "connect", method = "project.open", @params = new { } }));
         long revision = -1;
         var context = Assert.IsType<ModelConfigurationContext>(await session.InvokeMcpAsync("configuration.context", Json(new { target = "current" }), default,
@@ -197,10 +199,116 @@ public sealed class McpBridgeTests : IDisposable
         target.Snapshot = target.Snapshot with { Connection = connection with { FileIdentityStatus = "unavailable" } };
         var error = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync("configuration.themeColors", request, default, revision));
         Assert.Equal("THEME_UNAVAILABLE", error.Code);
+        Assert.Equal(0, lookups);
         Assert.Equal(0, target.Writes);
     }
 
-    /// <summary>只读主题预览绑定已观察连接和配置基线, 不能用额外路径读取文件或在过期后继续返回旧结果.</summary>
+    /// <summary>未连接时按 JSON 声明的精确版本读取本机安装资源, 保留用户提供的颜色.</summary>
+    [Fact]
+    public async Task ThemePreviewImportsFutureBaseWithoutModel()
+    {
+        var installed = Directory.CreateDirectory(Path.Combine(root, "BaseThemes")).FullName;
+        File.WriteAllText(Path.Combine(installed, "CY99SU01.json"), """{"dataColors":["#102030"],"good":"#ABCDEF"}""");
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
+            resolveDesktopThemes: (handle, _) =>
+            {
+                Assert.Null(handle);
+                return Task.FromResult<string?>(installed);
+            });
+        var request = Json(new { kind = "json", json = """{"baseTheme":"CY99SU01","good":"#123456"}""" });
+        var preview = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync("configuration.themeColors", request, default));
+        Assert.Equal("json", preview.Source);
+        Assert.Equal("CY99SU01", preview.BaseTheme);
+        Assert.Equal("#102030", preview.Measures[0].Value);
+        Assert.Equal("#123456", preview.Measures[8].Value);
+        Assert.Equal(13, preview.Defaulted.Length);
+    }
+
+    /// <summary>导入期间切换连接不阻塞模型操作, 但不能把旧实例的安装配色返回到新工作区.</summary>
+    [Fact]
+    public async Task ThemePreviewRejectsLateInstalledColorsAfterDisconnect()
+    {
+        var target = new ModelTarget(root, false);
+        target.Snapshot = target.Snapshot with { ProjectPath = "model://theme", Connection = new("desktop", "Desktop") };
+        var started = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
+            projects: new(target), selectProject: _ => Task.FromResult<string?>(target.Snapshot.ProjectPath),
+            connections: new TestLocalFileConnection(target).Service(),
+            resolveDesktopThemes: (handle, token) =>
+            {
+                started.SetResult(handle);
+                return release.Task.WaitAsync(token);
+            });
+        await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = "connect", method = "project.open", @params = new { } }));
+        var request = Json(new { kind = "json", json = """{"baseTheme":"CY26SU12","good":"#123"}""" });
+        var pending = session.InvokeMcpAsync("configuration.themeColors", request, default);
+        try
+        {
+            Assert.Equal("model://theme", await started.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+            await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new
+            {
+                protocolVersion = 1,
+                id = "disconnect",
+                method = "project.disconnect",
+                connectionRevision = 1,
+                @params = new { }
+            }));
+        }
+        finally { release.TrySetResult(null); }
+        var stale = await Assert.ThrowsAsync<AppException>(() => pending);
+        Assert.Equal("STALE_CONNECTION", stale.Code);
+    }
+
+    /// <summary>安装资源定位使用已核验 Desktop 的内部连接句柄. 定位期间另存为其他报表时拒绝返回旧预览.</summary>
+    [Fact]
+    public async Task ThemePreviewUsesBoundDesktopAndRevalidatesReportAfterLookup()
+    {
+        const string method = "configuration.themeColors";
+        var file = PbipFixture.Create(root);
+        File.WriteAllText(Path.Combine(root, "report", "definition", "report.json"), """
+            {
+              "themeCollection":{"baseTheme":{"name":"Fluent2-CY99SU01","type":"SharedResources"}},
+              "resourcePackages":[{"name":"SharedResources","type":"SharedResources","items":[
+                {"name":"Fluent2-CY99SU01","path":"BaseThemes/Fluent2-CY99SU01.json","type":"BaseTheme"}
+              ]}]
+            }
+            """);
+        var installed = Directory.CreateDirectory(Path.Combine(root, "BaseThemes")).FullName;
+        File.WriteAllText(Path.Combine(installed, "Fluent2-CY99SU01.json"), """{"dataColors":["#456789"]}""");
+        var target = new ModelTarget(root, false);
+        var connection = new ModelConnectionInfo("desktop", "Desktop", InstanceId: new string('a', 64), FilePath: file, FileIdentityStatus: "verified");
+        target.Snapshot = target.Snapshot with { ProjectPath = "model://theme", Connection = connection };
+        var changeReport = false;
+        using var compiler = new ModelConfigurationCompiler();
+        using var configuration = new ModelConfigurationBridge(target, target, compiler);
+        using var edits = new ModelEditService(target, target);
+        using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
+            projects: new(edits), edits: edits, selectProject: _ => Task.FromResult<string?>(target.Snapshot.ProjectPath),
+            connections: new TestLocalFileConnection(target).Service(), configuration: configuration,
+            resolveDesktopThemes: (handle, _) =>
+            {
+                Assert.Equal("model://theme", handle);
+                if (changeReport)
+                    target.Snapshot = target.Snapshot with { Connection = connection with { FilePath = Path.Combine(root, "other.pbip") } };
+                return Task.FromResult<string?>(installed);
+            });
+        await session.ReceiveAsync(OriginPolicy.Production, JsonSerializer.Serialize(new { protocolVersion = 1, id = "connect", method = "project.open", @params = new { } }));
+        long revision = -1;
+        var context = Assert.IsType<ModelConfigurationContext>(await session.InvokeMcpAsync("configuration.context", Json(new { target = "current" }), default,
+            observeConnectionRevision: value => revision = value));
+        var request = Json(new { kind = "model", targetId = context.TargetId, baselineId = context.Project.BaselineId });
+        var preview = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync(method, request, default, revision));
+        Assert.Equal("report", preview.Source);
+        Assert.Equal("Fluent2-CY99SU01", preview.BaseTheme);
+        Assert.Equal("#456789", preview.Measures[0].Value);
+        changeReport = true;
+        var stale = await Assert.ThrowsAsync<AppException>(() => session.InvokeMcpAsync(method, request, default, revision));
+        Assert.Equal("STALE_CONFIGURATION_TARGET", stale.Code);
+        Assert.Equal(0, target.Writes);
+    }
+
+    /// <summary>离线报表按本机安装资源补缺, 不借用连接句柄. 拒绝外部路径和过期请求.</summary>
     [Fact]
     public async Task ThemePreviewReadsOnlyBoundReportAndRejectsStaleRequests()
     {
@@ -209,6 +317,8 @@ public sealed class McpBridgeTests : IDisposable
         var report = Path.Combine(root, "report");
         var resources = Directory.CreateDirectory(Path.Combine(report, "StaticResources", "SharedResources", "BaseThemes"));
         File.WriteAllText(Path.Combine(resources.FullName, "CY26SU11.json"), """{"dataColors":["#543210"]}""");
+        var installed = Directory.CreateDirectory(Path.Combine(root, "BaseThemes")).FullName;
+        File.WriteAllText(Path.Combine(installed, "CY26SU11.json"), """{"dataColors":["#112233","#445566"]}""");
         File.WriteAllText(Path.Combine(report, "definition", "report.json"), """
             {
               "themeCollection":{"baseTheme":{"name":"CY26SU11","type":"SharedResources"}},
@@ -224,7 +334,12 @@ public sealed class McpBridgeTests : IDisposable
         using var edits = new ModelEditService(reader, workspace);
         using var session = new BridgeSession(new(false, null), new(new RuntimeEnvironment()), _ => { }, "test",
             projects: new(edits), edits: edits, selectProject: _ => Task.FromResult<string?>(file),
-            connections: new TestLocalFileConnection(reader).Service(), configuration: configuration);
+            connections: new TestLocalFileConnection(reader).Service(), configuration: configuration,
+            resolveDesktopThemes: (handle, _) =>
+            {
+                Assert.Null(handle);
+                return Task.FromResult<string?>(installed);
+            });
         var defaults = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync(method, Json(new { kind = "defaults" }), default));
         Assert.Equal("#1E2F56", defaults.Measures[0].Value);
         Assert.Equal("颜色.1", defaults.Measures[0].Name);
@@ -244,6 +359,7 @@ public sealed class McpBridgeTests : IDisposable
         var preview = Assert.IsType<ThemeMeasurePreview>(await session.InvokeMcpAsync(method, request, default, revision));
         Assert.Equal("report", preview.Source);
         Assert.Equal("#543210", preview.Measures[0].Value);
+        Assert.Equal("#445566", preview.Measures[1].Value);
         Assert.Equal("Color.1", preview.Measures[0].Name);
         Assert.Equal("Theme", preview.Measures[0].DisplayFolder);
         Assert.False(edits.HasPendingChanges);

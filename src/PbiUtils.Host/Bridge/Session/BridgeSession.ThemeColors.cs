@@ -39,9 +39,26 @@ public sealed partial class BridgeSession
                 ? ["kind", "json", "baseTheme"] : ["kind", "json"], 524288);
             var basis = input.GetValueOrDefault("baseTheme");
             if (basis is not (null or "fluent2" or "classic2026" or "classic2018") || input["json"].Length == 0) throw Invalid();
-            var parsed = await Task.Run(() => ReportThemeReader.Parse(input["json"], basis, englishNames), token);
+            var handle = DesktopHandle();
+            var lookedUp = false;
+            var parsed = await Task.Run(() => ReportThemeReader.ParseAsync(input["json"], basis, englishNames,
+                resolveDesktopThemes is null ? null : ResolveImportAsync, token), token);
             token.ThrowIfCancellationRequested();
+            if (lookedUp && handle != DesktopHandle())
+                throw new AppException("STALE_CONNECTION", "连接已改变, 请确认当前连接后重试", 3);
             return parsed;
+
+            // 导入本身不持有模型门闩. 仅实际依赖安装资源时才检查连接切换, 禁止返回前一实例的补色.
+            string? DesktopHandle()
+            {
+                lock (sync) return connectionKind == "desktop" ? projectPath : null;
+            }
+
+            Task<string?> ResolveImportAsync(CancellationToken cancellation)
+            {
+                lookedUp = true;
+                return resolveDesktopThemes!(handle, cancellation);
+            }
         }
         if (source != "model") throw Invalid();
 
@@ -55,20 +72,28 @@ public sealed partial class BridgeSession
         {
             lock (sync) RequireConnectionRevision(flight);
             var entry = await ResolveAsync();
-            var preview = await ReportThemeReader.ReadAsync(entry, token, englishNames);
-            if (!entry.Equals(await ResolveAsync(), StringComparison.OrdinalIgnoreCase))
+            var preview = await ReportThemeReader.ReadAsync(entry.Path, token, englishNames, ThemesFor(entry.Handle));
+            var current = await ResolveAsync();
+            if (!entry.Path.Equals(current.Path, StringComparison.OrdinalIgnoreCase)
+                || entry.Handle != current.Handle || entry.InstanceId != current.InstanceId)
                 throw new AppException("STALE_CONFIGURATION_TARGET", "报表入口已变化, 请重新读取", 3);
             return preview;
         }
         finally { projectGate.Release(); }
 
         // 当前快照包含官方 Desktop Bridge 核验的文件身份. 已创建工程独立复核, 不读取无关连接.
-        async Task<string> ResolveAsync()
+        async Task<(string Path, string? Handle, string? InstanceId)> ResolveAsync()
         {
             var snapshot = !configuration.IsCreatedTargetId(target) && edits is not null && projectPath is { } path
                 ? await edits.ReadAsync(path, token) : null;
-            return await configuration.ResolveThemeEntryAsync(target, baseline, snapshot, token);
+            var entry = await configuration.ResolveThemeEntryAsync(target, baseline, snapshot, token);
+            return snapshot?.Connection is { Kind: "desktop" } desktop
+                ? (entry, snapshot.ProjectPath, desktop.InstanceId) : (entry, null, null);
         }
+
+        // 只向读取器提供绑定本次目标的目录解析能力. 新建或离线工程不借用另一个已连接模型的安装.
+        Func<CancellationToken, Task<string?>>? ThemesFor(string? handle) =>
+            resolveDesktopThemes is null ? null : cancellation => resolveDesktopThemes(handle, cancellation);
 
         // 三种来源仅共用命名选项, 各自必填字段及长度上限仍由严格解析器检查.
         Dictionary<string, string> Fields(string[] required, int limit) =>
