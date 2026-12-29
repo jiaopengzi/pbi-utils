@@ -113,7 +113,7 @@ function Show-PbiHelp {
     Write-Host '  有差异时用 prepareDocumentation 生成 catalog.review.json，人工核对 changes、填写待补的 summaryZh 和 summaryEn 后，再用 mergeDocumentation 写入随包 catalog.json。'
     Write-Host ''
     Write-Host '生成安装包'
-    Write-Host '  .\run.ps1 -Choice release                              # 检查、测试各一次，依次生成轻量版和自带 .NET 版'
+    Write-Host '  .\run.ps1 -Choice release                              # 检查、测试各一次，串行生成两包。本机并行门禁先生成自带 .NET 版，其他环境先生成轻量版'
     Write-Host '  .\run.ps1 -Choice release -DotNetMode without-dotnet    # 只生成轻量版'
     Write-Host '  .\run.ps1 -Choice release -DotNetMode with-dotnet       # 只生成自带 .NET 版'
     Write-Host '  .\run.ps1 -Choice package -DotNetMode without-dotnet    # 使用已有产物'
@@ -477,13 +477,16 @@ function Invoke-PbiInstallerStep([hashtable]$Options, [hashtable]$Context) {
 
 <#
 .SYNOPSIS 共用一次 Release/All 检查、测试与 Vue 构建, 按部署模式分别发布 C#、生成并交付安装包.
-.PARAMETER Options 已规范化的发布选项. 省略 DotNetMode 时先生成轻量版, 再生成自包含版.
-.NOTES 首个模式保留门禁等待期间预生成安装包的流程. 只有全部通道和首包交付成功后才启动下一模式.
+.PARAMETER Options 已规范化的发布选项. 省略 DotNetMode 时串行生成两包.
+.NOTES 本机并行门禁先压缩自包含版, 利用其余通道仍在执行的时间. 串行门禁先交付轻量版.
+       只有全部通道通过且首包交付成功后才启动下一模式.
        失败或取消时释放本轮资源, 保留原始退出码和已交付产物. 不跨入口复用验证结果.
 #>
 function Invoke-PbiRelease([hashtable]$Options) {
     Import-Module (Join-Path $PSScriptRoot 'InstallerMetadata.psm1') -Force
-    [string[]]$releaseModes = if ($Options.ContainsKey('DotNetMode')) { $Options.DotNetMode } else { 'without-dotnet', 'with-dotnet' }
+    [string[]]$releaseModes = if ($Options.ContainsKey('DotNetMode')) { $Options.DotNetMode }
+    elseif (Test-PbiParallelGate) { 'with-dotnet', 'without-dotnet' }
+    else { 'without-dotnet', 'with-dotnet' }
     $releaseShared = if ($releaseModes.Count -gt 1) {
         @{ Inputs = Get-PbiReleaseInputFingerprint; Frontend = $null; Metadata = @{} }
     }

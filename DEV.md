@@ -123,7 +123,7 @@ pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode with-dotne
 .\run.ps1 -Choice package -DotNetMode without-dotnet
 ```
 
-`release` 默认先生成 `without-dotnet`，再生成 `with-dotnet`。两种模式共用一轮 Release/All 检查和测试，`checkC#`、`testC#`、`checkVue`、`testVue` 各执行一次，Vue 也只构建一次。两个包共用本轮读取的官方 .NET 元数据，分别核验所需的运行时版本。每种模式分别发布 C# 程序、生成第三方许可和文件清单，并用 NSIS 打包。失败或取消时命令停止，保留已交付的产物。
+`release` 默认逐个生成两包。使用本机并行门禁时，先生成 `with-dotnet`，利用其余检查和测试尚未结束的时间压缩自包含包。CI/CD 和低于 16 个可用逻辑处理器的本机先生成 `without-dotnet`。首包交付后才开始第二包。两种模式共用一轮 Release/All 检查和测试，`checkC#`、`testC#`、`checkVue`、`testVue` 各执行一次，Vue 也只构建一次。两个包共用本轮读取的官方 .NET 元数据，分别核验所需的运行时版本。每种模式分别发布 C# 程序、生成第三方许可和文件清单，并用 NSIS 打包。失败或取消时命令停止，保留已交付的产物。
 
 显式指定 `-DotNetMode` 时，`release` 只生成所选模式。`package` 仅重打已有的同模式 Release/All 产物，默认使用 `without-dotnet`。
 

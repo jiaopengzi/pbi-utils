@@ -39,8 +39,8 @@
 
 ## 安装与更新职责
 
-- `release` 默认先生成 `without-dotnet`, 再生成 `with-dotnet`. 两种模式共用一轮 Release/All 门禁, `checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次. 指定 `-DotNetMode` 时仅执行所选模式.
-- CI/CD 串行运行门禁, 首包打包时按需同步读取 .NET 运行时元数据. 本机保留后台预取和按可用逻辑处理器数决定的门禁并行策略. 同轮两包共用同一官方地址的响应, 分别验证运行时基线和 SDK 对应的补丁. 判定条件和各阶段顺序见 [门禁编排](gate-performance.md#当前编排).
+- `release` 默认串行生成两包. 本机并行门禁先生成 `with-dotnet`, CI/CD 与低核本机先生成 `without-dotnet`. 首包交付后才启动另一模式. 两种模式共用一轮 Release/All 门禁, `checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次. 指定 `-DotNetMode` 时仅执行所选模式.
+- CI/CD 按阶段串行运行门禁, 首包打包时按需同步读取 .NET 运行时元数据. 本机保留后台预取和按可用逻辑处理器数决定的门禁并行策略. 同轮两包共用同一官方地址的响应, 分别验证运行时基线和 SDK 对应的补丁. 判定条件和各阶段顺序见 [门禁编排](gate-performance.md#当前编排).
 - 每种模式分别执行 C# 发布、许可生成和清单校验, 从对应的私有 staging 预先生成 NSIS 安装包. 全部通道通过且该模式发布目录交付后, 再交付对应安装包. 失败或取消时停止后续步骤, 丢弃未交付的安装包并保留已交付的产物.
 - `package` 只使用同版本已验证 Release/All 产物, 默认 `without-dotnet`, 可选择 `with-dotnet`. 两种本地动作均不签名、运行安装器或上传. 输出位于 `artifacts/release/win-x64/<模式>`.
 - package 在独立副本中按当前许可来源重新生成许可与清单, 保持原构建目录不变. `release` 的本轮 staging 中根许可文档、来源清单及清单原文与仓库一致时沿用同轮生成的许可, 否则同样完整刷新. 向导在同一许可页展示项目及第三方许可全文. 实际依赖或资源身份变化需重新构建; 不用旧许可掩盖缺失或 hash 不一致. 许可维护入口为 `licenses/README.md`.

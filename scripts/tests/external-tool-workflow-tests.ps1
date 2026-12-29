@@ -115,20 +115,22 @@ $module = Get-Module CommandRegistry
     # 在两种调度策略下走真实默认 release, 逐项核对四个通道、唯一 Vue 构建和两个独立安装包.
     foreach ($parallel in $true, $false) {
         $script:ParallelWorkflow = $parallel
-        $shared = if ($parallel) { 'checkC#,testC#,checkVue,testVue,buildC#[without-dotnet],buildVue' }
+        # 本机并行门禁让耗时较长的自包含包先进入预生成, 两种策略都要等首包完整交付后再生成次包.
+        $firstMode, $secondMode = if ($parallel) { 'with-dotnet', 'without-dotnet' } else { 'without-dotnet', 'with-dotnet' }
+        $shared = if ($parallel) { 'checkC#,testC#,checkVue,testVue,buildC#[with-dotnet],buildVue' }
         else { 'checkC#,testC#,buildC#[without-dotnet],checkVue,testVue,buildVue' }
-        $firstBuild = "$shared,prepare[without-dotnet],deliverBuild[without-dotnet]"
-        $first = "$firstBuild,deliverPackage[without-dotnet]"
-        $second = "$first,buildC#[with-dotnet],prepare[with-dotnet]"
+        $firstBuild = "$shared,prepare[$firstMode],deliverBuild[$firstMode]"
+        $first = "$firstBuild,deliverPackage[$firstMode]"
+        $second = "$first,buildC#[$secondMode],prepare[$secondMode]"
         foreach ($case in @(
-            @{ Failure = ''; Expected = "$second,deliverBuild[with-dotnet],deliverPackage[with-dotnet]" },
+            @{ Failure = ''; Expected = "$second,deliverBuild[$secondMode],deliverPackage[$secondMode]" },
             @{ Failure = 'checkC#'; Expected = 'checkC#' },
             @{ Failure = 'buildVue'; Expected = $shared },
-            @{ Failure = 'prepare[without-dotnet]'; Expected = "$shared,prepare[without-dotnet]" },
-            @{ Failure = 'deliverBuild[without-dotnet]'; Expected = "$firstBuild,discard[without-dotnet]" },
-            @{ Failure = 'buildC#[with-dotnet]'; Expected = "$first,buildC#[with-dotnet]" },
-            @{ Failure = 'prepare[with-dotnet]'; Expected = $second },
-            @{ Failure = 'deliverBuild[with-dotnet]'; Expected = "$second,deliverBuild[with-dotnet],discard[with-dotnet]" }
+            @{ Failure = "prepare[$firstMode]"; Expected = "$shared,prepare[$firstMode]" },
+            @{ Failure = "deliverBuild[$firstMode]"; Expected = "$firstBuild,discard[$firstMode]" },
+            @{ Failure = "buildC#[$secondMode]"; Expected = "$first,buildC#[$secondMode]" },
+            @{ Failure = "prepare[$secondMode]"; Expected = $second },
+            @{ Failure = "deliverBuild[$secondMode]"; Expected = "$second,deliverBuild[$secondMode],discard[$secondMode]" }
         )) {
             Reset-Workflow
             $script:WorkflowFailure = $case.Failure

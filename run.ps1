@@ -10,7 +10,8 @@
 显示声明式菜单或一次执行指定动作, 返回产品约定退出码.
 .DESCRIPTION
 使用 -List 或 -Help 查看动作与参数. Debug 构建默认 with-dotnet, Release 构建和 package 默认 without-dotnet.
-release 默认先生成 without-dotnet, 再生成 with-dotnet. 两种模式共用一轮 Release/All 检查与测试和一次 Vue 构建.
+release 默认逐个生成两种安装包, 本机并行门禁先生成 with-dotnet, CI/CD 与低核本机先生成 without-dotnet.
+两种模式共用一轮 Release/All 检查与测试和一次 Vue 构建.
 每种模式分别发布 C# 程序、生成许可和清单并用 NSIS 打包. 显式指定 -DotNetMode 时只生成所选模式.
 package 仅使用已验证的同模式 Release/All 产物重新打包.
 维护随包文档时, 先检查差异. 有差异时再生成审阅文件, 人工确认变动并补齐双语简介后合并.

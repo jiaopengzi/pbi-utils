@@ -19,7 +19,7 @@
 ## 当前编排
 
 - 启动前: 主流程核验所需工具与含测试项目的 C# 依赖资产 (release 按 All 范围), 前置不足立即以 3 结束, 不启动通道、预取或编译. 通道内仍会复核, 但不能代替这一步.
-- `release` 默认先交付 `without-dotnet`, 再交付 `with-dotnet`. 两种模式共用一轮 Release/All 门禁, `checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次. 显式选择 `-DotNetMode` 时只执行所选模式. `package` 仍从已有产物打包, 默认 `without-dotnet`.
+- `release` 默认串行生成双包. 本机并行门禁先生成 `with-dotnet`, 让自包含包的 NSIS 编译与仍在运行的其他通道重叠. CI/CD 和低核本机先生成 `without-dotnet`. 首包交付后才启动第二包. 两种模式共用一轮 Release/All 门禁, `checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次. 显式选择 `-DotNetMode` 时只执行所选模式. `package` 仍从已有产物打包, 默认 `without-dotnet`.
 - `CI` 或 `GITHUB_ACTIONS` 任一环境变量去掉首尾空白后非空且不等于 `0` 或 `false` (忽略大小写) 即启用 CI/CD 策略. CI/CD 始终逐个执行, 不随运行器的逻辑处理器数变化.
 - 仅在本机进程可用逻辑处理器不少于 16 个时采用并行模式. 先启动 checkC# 与 testC# 通道, 取得前端输入指纹后启动 checkVue 与 testVue, 同时执行首个模式的 C# 发布. 发布和共享布局完成后等待两个 Vue 通道, 指纹一致才复用本轮 lint 执行前端构建.
 - CI/CD 和可用逻辑处理器少于 16 个的本机逐个执行 checkC#、testC#、首个模式的 C# 发布与共享布局、checkVue、testVue 和前端构建. 失败、取消与交付语义和并行模式相同.

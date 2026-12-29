@@ -35,7 +35,7 @@
 
 - `-Scope` 默认为 `All`。选 `Core` 时，C# 范围包含共享业务、CLI、Host、Windows 适配和相应测试。`All` 还覆盖桌面项目及其测试。单独的 Vue 动作没有 `-Scope` 参数。
 - `-Configuration` 默认为 `Debug`，产物在 `artifacts/build/debug/win-x64`。选 `Release` 后，产物在 `artifacts/build/release/win-x64/<模式>`。
-- 显式指定 `-DotNetMode` 时只执行所选模式。省略时，`release` 依次生成 `without-dotnet` 和 `with-dotnet` 两种安装包。Debug 构建默认 `with-dotnet`，Release 构建和 `package` 默认 `without-dotnet`。
+- 显式指定 `-DotNetMode` 时只执行所选模式。省略时，`release` 逐个生成两种安装包。Debug 构建默认 `with-dotnet`，Release 构建和 `package` 默认 `without-dotnet`。
 - `.\run.ps1 -Choice clean -WhatIf` 可预览要清理的生成目录。
 
 ### 脚本回归与验收
@@ -48,7 +48,7 @@
 
 ### 生成两种安装包
 
-从仓库根运行以下命令，先生成轻量版，再生成自带 .NET 版。两种模式共用一轮 Release/All 门禁，`checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次。每种模式分别执行 C# 发布、许可与清单生成和 NSIS 打包。失败或取消时停止，保留已交付的产物。
+从仓库根运行以下命令，本机并行门禁先生成自带 .NET 版，CI/CD 和可用逻辑处理器少于 16 个的本机先生成轻量版。首包交付后才启动第二包。两种模式共用一轮 Release/All 门禁，`checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次。每种模式分别执行 C# 发布、许可与清单生成和 NSIS 打包。失败或取消时停止，保留已交付的产物。
 
 ```powershell
 .\run.ps1 -Choice release

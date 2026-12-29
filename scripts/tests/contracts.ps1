@@ -1145,6 +1145,9 @@ $script:Calls.Add('deliver')
     & $module {
         # 走真实参数解析、动作分发与双包编排, 隔离外部工具和耗时的构建.
         $script:Modes = [Collections.Generic.List[string]]::new()
+        # 将可见处理器门槛固定在本机可达值, 让真实的 CI 判定独立于测试宿主核数.
+        $savedThreshold = $script:ParallelGateMinProcessors
+        $script:ParallelGateMinProcessors = 1
         <# .SYNOPSIS 隔离测试不检查本机工具安装. #>
         function Assert-PbiTools([string[]]$Tools) { }
         <# .SYNOPSIS 发布入口一次核验测试资产, 单独编译只复核产品项目. #>
@@ -1172,7 +1175,7 @@ $script:Calls.Add('deliver')
             }
             $script:Modes.Add($Options.DotNetMode)
             if ($Context.ContainsKey('MetadataCache')) {
-                if ($Options.DotNetMode -ceq 'without-dotnet') {
+                if ($script:Modes.Count -eq 1) {
                     Assert ($Context.MetadataCache.Count -eq 0) '元数据不得跨发布复用'
                     $Context.MetadataCache['fixture'] = 'same-release'
                 } else {
@@ -1212,24 +1215,26 @@ $script:Calls.Add('deliver')
         $savedActions = $env:GITHUB_ACTIONS
         try {
             @'
-Assert ($PbiInvocation.Options.Configuration -ceq 'Release' -and $PbiInvocation.Options.DotNetMode -ceq 'with-dotnet') '第二个模式应使用自包含 Release 构建'
+Assert ($PbiInvocation.Options.Configuration -ceq 'Release' -and $PbiInvocation.Options.DotNetMode -cne $script:Modes[0]) '第二个模式须独立执行另一份 Release 构建'
 & $PbiInvocation.AfterCompile
 & $PbiInvocation.BeforeDelivery $script:ReleaseStage
 '@ | Set-Content -LiteralPath $buildPath
             foreach ($scenario in @(
-                @{ Arguments = @('release'); Modes = 'without-dotnet,with-dotnet'; Code = 0 },
+                @{ Arguments = @('release'); Modes = 'with-dotnet,without-dotnet'; Code = 0 },
+                @{ Arguments = @('release'); Actions = 'true'; Modes = 'without-dotnet,with-dotnet'; Code = 0 },
                 @{ Arguments = @('release', '-NonInteractive'); Ci = 'true'; Modes = 'without-dotnet,with-dotnet'; Code = 0 },
                 @{ Arguments = @('release', '-DotNetMode', 'with-dotnet'); Actions = 'true'; Modes = 'with-dotnet'; Code = 0 },
                 @{ Arguments = @('release', '-DotNetMode', 'without-dotnet'); Ci = '1'; Modes = 'without-dotnet'; Code = 0 },
-                @{ Arguments = @($releaseId, '-NonInteractive'); Modes = 'without-dotnet,with-dotnet'; Code = 0 },
+                @{ Arguments = @($releaseId, '-NonInteractive'); Modes = 'with-dotnet,without-dotnet'; Code = 0 },
                 @{ Arguments = @('release', '-DotNetMode', 'WITH-DOTNET'); Modes = 'with-dotnet'; Code = 0 },
                 @{ Arguments = @('release', '-DotNetMode', 'without-dotnet'); Modes = 'without-dotnet'; Code = 0 },
-                @{ Arguments = @('release'); Fail = 'without-dotnet'; Modes = 'without-dotnet'; Code = 47 },
-                @{ Arguments = @('release'); Fail = 'without-dotnet'; Modes = 'without-dotnet'; Code = 130 },
-                @{ Arguments = @('release'); Fail = 'with-dotnet'; Modes = 'without-dotnet,with-dotnet'; Code = 48 },
-                @{ Arguments = @('release'); Fail = 'with-dotnet'; Modes = 'without-dotnet,with-dotnet'; Code = 130 },
-                @{ Arguments = @('release'); Drift = 'source'; Modes = 'without-dotnet'; Code = 3 },
-                @{ Arguments = @('release'); Drift = 'web'; Modes = 'without-dotnet'; Code = 3 }
+                @{ Arguments = @('release'); Fail = 'with-dotnet'; Modes = 'with-dotnet'; Code = 47 },
+                @{ Arguments = @('release'); Fail = 'with-dotnet'; Modes = 'with-dotnet'; Code = 130 },
+                @{ Arguments = @('release'); Fail = 'without-dotnet'; Modes = 'with-dotnet,without-dotnet'; Code = 48 },
+                @{ Arguments = @('release'); Fail = 'without-dotnet'; Modes = 'with-dotnet,without-dotnet'; Code = 130 },
+                @{ Arguments = @('release'); Drift = 'source'; Modes = 'with-dotnet'; Code = 3 },
+                @{ Arguments = @('release'); Drift = 'web'; Modes = 'with-dotnet'; Code = 3 },
+                @{ Arguments = @('release'); Ci = '1'; Drift = 'web'; Modes = 'without-dotnet'; Code = 3 }
             )) {
                 $script:Modes.Clear()
                 $script:ExpectDual = $scenario.Arguments -notcontains '-DotNetMode'
@@ -1249,6 +1254,7 @@ Assert ($PbiInvocation.Options.Configuration -ceq 'Release' -and $PbiInvocation.
             }
         }
         finally {
+            $script:ParallelGateMinProcessors = $savedThreshold
             $env:CI = $savedCi
             $env:GITHUB_ACTIONS = $savedActions
             Set-Content -LiteralPath $buildPath -Value $originalBuild
