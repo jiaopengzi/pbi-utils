@@ -15,7 +15,7 @@ function Get-TestProjectGraphFixture([string]$File, [string[]]$Arguments) {
     $serial = $parallelOptions.Count -gt 0 -or $settings.Count -gt 0
     if ($serial) {
         if ($Arguments -cnotcontains '-maxcpucount:1' -or ($parallelOptions -join ',') -cne '-p:BuildInParallel=false' -or
-            ($settings -join ',') -cne '-p:VSTestSetting=../ci.runsettings') { throw 'CI 必须同时限制编译节点、项目与 xUnit 集合' }
+            ($settings -join ',') -cne '-p:VSTestSetting=../ci.runsettings') { throw 'CI 必须使用单节点、串行项目和受限的 xUnit 集合并发' }
     } elseif ($Arguments -cnotcontains "-maxcpucount:$([Math]::Min(2, [Environment]::ProcessorCount))") {
         throw '本机应保留受限的测试项目并发'
     }

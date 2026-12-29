@@ -91,8 +91,8 @@ pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration
 `verifyAndBuild` 与 `release` 启动前先核验所需工具与含测试项目的 C# 依赖资产（`release` 按 All 范围），缺失时立即以 3 结束，不启动任何通道、预取或编译。各通道输出带阶段前缀。环境变量 `CI` 或 `GITHUB_ACTIONS` 任一值去掉首尾空白后非空且不等于 `0` 或 `false`（忽略大小写），即按 CI/CD 运行。
 
 - 本机进程可用逻辑处理器不少于 16 个（计入亲和性与作业限制）时，`checkC#`、`testC#`、`checkVue`、`testVue` 四个子进程通道与 C# 编译同时运行。本机 `release` 保留后台预取官方 .NET 元数据的流程。
-- CI/CD 始终串行，本机可用逻辑处理器少于 16 个时也串行。两者均按 `checkC#`、`testC#`、C# 编译、`checkVue`、`testVue` 顺序逐个执行并保持正常优先级。CI/CD 的 `release` 在打包阶段同步读取所需元数据，不启动后台预取。
-- CI/CD 还原、测试和发布使用单节点 MSBuild，关闭项目并行。`tests/ci.runsettings` 限制 VSTest 单宿主和 xUnit 测试集合串行执行。Vitest 使用一个 worker，测试文件和显式并发用例逐个执行。CSS 预处理也不启用 worker。本机保留单元与 CLI 测试项目有限并发和 Vitest 最多 4 个 worker 的策略。
+- CI/CD 各阶段始终串行，本机可用逻辑处理器少于 16 个时也串行。两者均按 `checkC#`、`testC#`、C# 编译、`checkVue`、`testVue` 顺序逐个执行并保持正常优先级。CI/CD 的 `release` 在打包阶段同步读取所需元数据，不启动后台预取。
+- CI/CD 还原、测试和发布使用单节点 MSBuild，关闭项目并行。`tests/ci.runsettings` 限制 VSTest 单宿主，最多并行 4 个独立 xUnit 集合。Vitest 使用一个 worker，测试文件和显式并发用例逐个执行。CSS 预处理也不启用 worker。本机保留单元与 CLI 测试项目有限并发和 Vitest 最多 4 个 worker 的策略。
 
 `checkVue` 和 `testVue` 通过且同轮前端输入未变后执行 `buildVue`，全部通道通过后才交付发布目录。`verifyAndBuild -Scope All` 在交付成功后注册开发外部工具。需要生成 NSIS 安装包时，使用 `package` 或 `release`。任一阶段以非取消失败结束时，独立看护立即终止其余在途通道及主流程在途原生命令的进程树，不等待其他阶段完成，也不再开始新阶段。被终止的阶段单独列出，真实失败按 checkC#、testC#、buildC#、checkVue、testVue、buildVue、package 的顺序报告首个失败阶段、原因和退出码。主流程正在执行 PowerShell 步骤（如许可生成）时，在该步骤结束后的下一个检查点退出。真实 Ctrl+C 同时到达各通道，入口与各通道响应取消后以 130 结束，脚本约定见下方 PowerShell 条目。调整编排、并行阈值、优先级、挂起保护或构建耗时前阅读 [gate-performance.md](gate-performance.md)。`Scope` 和 `Configuration` 按各动作支持范围传递，`check` 动作只接收适用的 `Scope`。
 

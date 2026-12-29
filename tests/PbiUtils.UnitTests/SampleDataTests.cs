@@ -26,6 +26,7 @@ using Xunit;
 namespace PbiUtils.UnitTests;
 
 /// <summary>从共享服务实际写入临时文件, 不将浏览器模拟视为数据生成验证.</summary>
+[Collection(nameof(SampleDataTests))]
 public sealed partial class SampleDataTests : IDisposable
 {
     private readonly string workspace = Path.Combine(Path.GetTempPath(), "pbi-utils-sample-tests-" + Guid.NewGuid().ToString("N"));

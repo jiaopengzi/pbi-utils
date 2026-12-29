@@ -32,14 +32,14 @@ $testRuns = foreach ($project in $testProjects) {
     if (Test-Path -LiteralPath $reportPath) { Stop-Pbi 1 '本轮 C# 测试报告路径已经存在, 未消费历史报告' }
     @{ Project = $project; Name = $projectName; ReportPath = $reportPath }
 }
-$serialTests = Test-PbiCiEnvironment
-$nodes = if ($serialTests) { 1 } else { [Math]::Min(2, [Environment]::ProcessorCount) }
+$serialProjects = Test-PbiCiEnvironment
+$nodes = if ($serialProjects) { 1 } else { [Math]::Min(2, [Environment]::ProcessorCount) }
 $startedAt = [DateTimeOffset]::UtcNow
 try {
-    # 相同配置的依赖只由一个构建图编译. 本机允许单元和 CLI 并行, CI 按项目和测试集合逐个执行.
+    # 依赖只由一个图编译. CI 按项目顺序运行, 仅在单个测试宿主内调度有限个独立集合.
     $testArguments = @('msbuild', (Join-Path $PSScriptRoot 'CSharpTestProjects.proj'), '-nologo', '-tl:off', '-verbosity:minimal', "-maxcpucount:$nodes", '-nodeReuse:false',
         "-p:Configuration=$($options.Configuration)", "-p:PbiTestProjects=$($testRuns.Name -join '|')", "-p:PbiTestLogFile=$reportName")
-    if ($serialTests) {
+    if ($serialProjects) {
         # VSTest 从每个测试项目的目录读取同一份配置, 不改写本地 xunit.runner.json.
         $testArguments += @('-p:BuildInParallel=false', '-p:VSTestSetting=../ci.runsettings')
     }

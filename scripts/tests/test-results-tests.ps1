@@ -85,7 +85,7 @@ function New-ProbeReport([string]$Scenario) {
 <# .SYNOPSIS 模拟工具 exit0 并写本轮指定报告, 可控注入缺失、过期和结构化失败; 非零不产回执. #>
 function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
     $graph = Get-TestProjectGraphFixture $File $Arguments
-    Assert ($graph.Serial -eq $script:CiTests) 'CI 必须逐项测试, 本机不得强制串行'
+    Assert ($graph.Serial -eq $script:CiTests) 'CI 必须逐个执行测试项目, 本机不得强制串行'
     Assert (($graph.Projects -join ',') -ceq 'Audit.Tests,Second.Tests') '完整图须包含所选范围内的全部项目'
     if ($script:Scenario -eq 'nativeFailure') { Stop-Pbi 47 'native failure wins' }
     $script:ReportNames.Add($graph.Name)
