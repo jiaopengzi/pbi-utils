@@ -44,9 +44,6 @@ function New-ReleaseFixture([string]$Name, [string]$Branch = 'v2', [string]$Tag 
     $null = New-Item -ItemType Directory -Path $repository -Force
     $null = Invoke-RequiredGit $directory @('init', '--quiet', '--bare', "--template=$template", $remote)
     $null = Invoke-RequiredGit $directory @('init', '--quiet', "--initial-branch=$Branch", "--template=$template", $repository)
-    foreach ($setting in @(@('user.name', 'Release Test'), @('user.email', 'release-test@example.invalid'), @('core.autocrlf', 'false'), @('alias.savetag', '!bash ./.gitalias/savetag.sh'))) {
-        $null = Invoke-RequiredGit $repository @('config', '--local', $setting[0], $setting[1])
-    }
     $null = New-Item -ItemType Directory -Path (Join-Path $repository '.gitalias'), (Join-Path $repository 'scripts')
     Copy-Item -LiteralPath $source -Destination (Join-Path $repository '.gitalias/savetag.sh')
     Copy-Item -LiteralPath (Join-Path $root 'scripts/ReleaseAutomation.psm1') -Destination (Join-Path $repository 'scripts/ReleaseAutomation.psm1')
@@ -248,8 +245,18 @@ try {
     $null = New-Item -ItemType Directory -Path $template
     # 隔离继承的仓库、索引、模板、凭据和全局配置, 所有推送仅指向本次创建的 bare origin.
     foreach ($name in $savedGitEnvironment.Keys) { Remove-Item -LiteralPath "Env:$name" }
-    $env:GIT_CONFIG_GLOBAL = Join-Path $sandbox 'empty-gitconfig'
-    [IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, '')
+    # 本次脚本内的独立仓库共用只读测试配置, 不为每个夹具重复启动四次 git config.
+    # 特定场景的覆盖仍只写入对应仓库的本地配置.
+    $env:GIT_CONFIG_GLOBAL = Join-Path $sandbox 'fixture.gitconfig'
+    [IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, @'
+[user]
+    name = Release Test
+    email = release-test@example.invalid
+[core]
+    autocrlf = false
+[alias]
+    savetag = !bash ./.gitalias/savetag.sh
+'@)
     $env:GIT_CONFIG_NOSYSTEM = '1'
     $env:GIT_TERMINAL_PROMPT = '0'
 

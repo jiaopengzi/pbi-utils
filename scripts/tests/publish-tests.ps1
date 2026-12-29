@@ -165,6 +165,61 @@ function Assert-TestPublishedPackage([string]$Path, [string]$Configuration, [str
     Assert ((Test-Path -LiteralPath (Join-Path $Path 'coreclr.dll')) -eq ($DotNetMode -eq 'with-dotnet')) '核心运行时文件仅在选择 with-dotnet 时交付'
 }
 
+<#
+.SYNOPSIS 用单节点 MSBuild 顺序执行一组同类版本用例, 组退出码或任一项目的真实结果不符时抛错.
+.PARAMETER Group 隔离的批次目录名.
+.PARAMETER Cases 每项指定原始版本文件内容, 可选全局属性覆盖及预期值或错误原文.
+.PARAMETER Reject 该组所有项目都应被真实 RequireWindowsHost 目标拒绝.
+#>
+function Assert-VersionBatch([string]$Group, [hashtable[]]$Cases, [switch]$Reject) {
+    $root = Join-Path $sandbox $Group
+    $projects = for ($i = 0; $i -lt $Cases.Count; $i++) {
+        # 每项都有独立的导入文件与 version 所在目录, 避免复用前一项已经求值的属性.
+        $folder = [IO.Directory]::CreateDirectory((Join-Path $root $i)).FullName
+        foreach ($name in 'Directory.Build.props', 'Directory.Build.targets') {
+            [IO.File]::Copy((Join-Path $sourceRoot $name), (Join-Path $folder $name))
+        }
+        $case = $Cases[$i]
+        if ($case.ContainsKey('Text')) { [IO.File]::WriteAllText((Join-Path $folder 'version'), $case.Text) }
+        [IO.File]::WriteAllText((Join-Path $folder 'CheckVersion.proj'), @'
+<Project>
+  <Import Project="Directory.Build.props" />
+  <Import Project="Directory.Build.targets" />
+  <Target Name="Report" AfterTargets="RequireWindowsHost">
+    <WriteLinesToFile File="actual.txt" Lines="$(Version)|$(PbiReleaseTag)|$(InformationalVersion)" Overwrite="true" />
+  </Target>
+</Project>
+'@)
+        $properties = if ($case.ContainsKey('Override')) { ' AdditionalProperties="' + $case.Override + '"' }
+        "<Case Include=`"$i/CheckVersion.proj`"$properties />"
+    }
+    # 负向组完整执行, 逐项按子项目路径核对诊断, 防止仅第一项失败就判整组通过.
+    $graph = Join-Path $root 'Batch.proj'
+    [IO.File]::WriteAllText($graph, @"
+<Project>
+  <ItemGroup>$($projects -join "`n")</ItemGroup>
+  <Target Name="Check">
+    <MSBuild Projects="@(Case)" Targets="RequireWindowsHost" BuildInParallel="false" StopOnFirstFailure="false" />
+  </Target>
+</Project>
+"@)
+    $output = @(& dotnet msbuild $graph -nologo -maxcpucount:1 -tl:off -verbosity:minimal '-clp:NoSummary;ForceNoAlign;DisableConsoleColor' 2>&1)
+    Assert (($LASTEXITCODE -ne 0) -eq $Reject.IsPresent) "MSBuild $Group 退出码异常: $LASTEXITCODE $output"
+    for ($i = 0; $i -lt $Cases.Count; $i++) {
+        $folder = Join-Path $root $i
+        $actual = Join-Path $folder 'actual.txt'
+        $case = $Cases[$i]
+        if ($Reject) {
+            $target = Join-Path $folder 'Directory.Build.targets'
+            $project = Join-Path $folder 'CheckVersion.proj'
+            $errors = @($output | Where-Object { $_.ToString().Contains($target) -and $_.ToString().Contains("[$project]") })
+            Assert (![IO.File]::Exists($actual) -and $errors.Count -eq 1 -and $errors[0].ToString().Contains($case.Error)) "MSBuild $Group/$i 必须报告 $($case.Error): $output"
+        } else {
+            Assert ([IO.File]::ReadAllText($actual).TrimEnd("`r", "`n") -ceq $case.Expected) "MSBuild $Group/$i 版本、发布标签或显示版本错误"
+        }
+    }
+}
+
 try {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'scripts') -Force
@@ -176,45 +231,33 @@ try {
     Set-Content -LiteralPath (Join-Path $sandbox 'web/dist/index.html') -Value 'synthetic web'
     $versionPath = Join-Path $sandbox 'version'
     [IO.File]::WriteAllText($versionPath, "v1.2.3-rc4`n")
+    # 从仓库根按实际绑定的 SDK 求值, 隔离工程不需要 SDK 工程引用、包安装或 CHANGELOG.
+    Set-Location -LiteralPath $sourceRoot
+    Assert-VersionBatch 'valid' @(
+        @{ Text = "v1.2.3-rc4`n"; Expected = '1.2.3|v1.2.3-rc4|v1.2.3-rc4' }
+        @{ Text = "v1.2.3-alpha1`n"; Expected = '1.2.3|v1.2.3-alpha1|v1.2.3-alpha1' }
+        @{ Text = "v1.2.3-beta12`n"; Expected = '1.2.3|v1.2.3-beta12|v1.2.3-beta12' }
+        @{ Text = "v65534.65534.65534-rc2147483647`r`n"; Expected = '65534.65534.65534|v65534.65534.65534-rc2147483647|v65534.65534.65534-rc2147483647' }
+        @{ Text = 'v1.2.3'; Expected = '1.2.3|v1.2.3|v1.2.3' }
+    )
+    Assert-VersionBatch 'override' -Reject @(
+        foreach ($argument in 'Version=2.2.3', 'PbiReleaseTag=v1.2.3-rc5', 'PbiReleaseTag=V1.2.3-RC4', 'InformationalVersion=v1.2.3-rc5') {
+            @{ Text = "v1.2.3-rc4`n"; Override = $argument; Error = '与 version 不一致' }
+        }
+    )
+    Assert-VersionBatch 'invalid' -Reject @(
+        foreach ($tag in 'v65535.2.3', 'v1.65535.3', 'v1.2.65535') {
+            @{ Text = $tag; Error = 'version 的数字版本各段最多为 65534' }
+        }
+        @{ Text = 'v1.2.3-rc2147483648'; Error = 'version 的预发布轮次最多为 2147483647' }
+        foreach ($tag in "v1.2.3`n`n", ' v1.2.3', 'v01.2.3', 'v1.2.3-rc0', 'v1.2.3%0A') {
+            @{ Text = $tag; Error = 'version 必须只包含单行完整标签' }
+        }
+    )
+    Assert-VersionBatch 'missing' -Reject @(@{ Error = '缺少根目录 version 文件' })
+    # 合成 SDK 版本仅用于下面的模拟发布清单, 不参与真实 dotnet 的 SDK 选择.
     Set-Content -LiteralPath (Join-Path $sandbox 'global.json') -Value '{"sdk":{"version":"10.0.403"}}'
     Set-Location -LiteralPath $sandbox
-
-    # 使用真实 MSBuild 求值, 隔离工程不需要 SDK 工程引用、包安装或 CHANGELOG.
-    foreach ($name in @('Directory.Build.props', 'Directory.Build.targets')) {
-        Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination $sandbox
-    }
-    $versionProject = Join-Path $sandbox 'CheckVersion.proj'
-    Set-Content -LiteralPath $versionProject -Value '<Project><Import Project="Directory.Build.props" /><Import Project="Directory.Build.targets" /></Project>'
-    $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost -getProperty:Version,PbiReleaseTag,InformationalVersion
-    Assert ($LASTEXITCODE -eq 0) "MSBuild 应只从 version 读取当前版本: $evaluated"
-    $properties = ($evaluated -join "`n" | ConvertFrom-Json).Properties
-    Assert ($properties.Version -ceq '1.2.3' -and $properties.PbiReleaseTag -ceq 'v1.2.3-rc4' -and $properties.InformationalVersion -ceq 'v1.2.3-rc4') 'MSBuild 必须从同一个完整标签取得数字版本和显示版本'
-    foreach ($argument in @('-p:Version=2.2.3', '-p:PbiReleaseTag=v1.2.3-rc5', '-p:PbiReleaseTag=V1.2.3-RC4', '-p:InformationalVersion=v1.2.3-rc5')) {
-        $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost $argument 2>&1
-        Assert ($LASTEXITCODE -ne 0 -and ($evaluated -join "`n") -cmatch '与 version 不一致') "MSBuild 必须拒绝与 version 不一致的发布参数: $argument"
-    }
-    foreach ($tag in @('v1.2.3-alpha1', 'v1.2.3-beta12')) {
-        [IO.File]::WriteAllText($versionPath, "$tag`n")
-        $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost -getProperty:Version,PbiReleaseTag,InformationalVersion
-        Assert ($LASTEXITCODE -eq 0) "MSBuild 必须接受 $tag"
-        $properties = ($evaluated -join "`n" | ConvertFrom-Json).Properties
-        Assert ($properties.Version -ceq '1.2.3' -and $properties.PbiReleaseTag -ceq $tag -and $properties.InformationalVersion -ceq $tag) '预发布标签和数字版本分别保留'
-    }
-    [IO.File]::WriteAllText($versionPath, "v65534.65534.65534-rc2147483647`r`n")
-    $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost -getProperty:PbiReleaseTag
-    Assert ($LASTEXITCODE -eq 0 -and ($evaluated -join "`n") -ceq 'v65534.65534.65534-rc2147483647') 'MSBuild 必须接受版本范围上限和 CRLF 行尾'
-    [IO.File]::WriteAllText($versionPath, 'v1.2.3')
-    $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost -getProperty:PbiReleaseTag
-    Assert ($LASTEXITCODE -eq 0 -and ($evaluated -join "`n") -ceq 'v1.2.3') 'MSBuild 必须接受没有行尾的正式标签'
-    foreach ($invalidVersion in @('v65535.2.3', 'v1.65535.3', 'v1.2.65535', 'v1.2.3-rc2147483648', "v1.2.3`n`n", ' v1.2.3', 'v01.2.3', 'v1.2.3-rc0', 'v1.2.3%0A')) {
-        [IO.File]::WriteAllText($versionPath, $invalidVersion)
-        $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost 2>&1
-        Assert ($LASTEXITCODE -ne 0 -and ($evaluated -join "`n") -cmatch 'version') "MSBuild 必须明确拒绝无效版本: $invalidVersion"
-    }
-    Remove-Item -LiteralPath $versionPath
-    $evaluated = & dotnet msbuild $versionProject -nologo -target:RequireWindowsHost 2>&1
-    Assert ($LASTEXITCODE -ne 0 -and ($evaluated -join "`n") -cmatch '缺少根目录 version 文件') 'MSBuild 必须报告缺失的版本文件'
-    [IO.File]::WriteAllText($versionPath, "v1.2.3-rc4`n")
     $script:FailPublish = $false
     $script:ConflictingDependency = $false
     $script:ConflictingFrameworkDependency = $false
