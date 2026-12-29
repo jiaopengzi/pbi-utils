@@ -75,7 +75,7 @@
 - 同一发布标签分发两份 `pbi-utils-<发布标签>-win-x64-<模式>.zip`, 模式分别为 `without-dotnet` 和 `with-dotnet`. 每个 ZIP 根仅包含对应的 `pbi-utils-<发布标签>-win-x64-<模式>-setup.exe`. 本地 JSON、SHA256 侧文件、锁与中间产物不入包. 归档前后核验真实 EXE 字节, 发布说明依次列出两份 EXE 的 SHA256.
 - `build.yaml` 按标签格式单独匹配标签推送, 核验标签与目标提交中的 `version` 和 CHANGELOG 最新章节一致, 并核验目标提交属于该标签允许的来源分支. 面向 `main` 或版本分支的 PR 和未指定标签的手动运行执行构建验证. 分支和路径筛选适用于普通分支推送. `main` 或版本分支修改 `.github/**` 的提交可通过精确 `[release-retry: <预发布标签>]` 标记触发附件复验.
 - `build.yaml`、`sync_gitee.yaml` 和 `daxlib_mirror_gitee.yaml` 共用仓库并发组 `pbi-utils-ci-cd`, 均配置 `queue: max`. 标签发布、手动重试、代码同步和 DAXLib 镜像同步在同一队列中逐个运行.
-- 正常标签发布按 `test-distribution`、`build`、`push-github`、`prepare-gitee`、`upload-gitee`、`push-gitee` 顺序执行. 两端 Bash 离线回归通过后, Windows 构建任务调用一次 `release`, 省略 `-DotNetMode` 生成双包, 再依次运行两种模式的 CLI/MCP smoke, 全部通过才归档. 两端复用同一组 ZIP、发布说明和完整性清单. 产物上传、远端公开附件回读与本地构建成功分开记录.
+- 正常标签发布按 `test-distribution`、`build`、`push-github`、`prepare-gitee`、`upload-gitee`、`push-gitee` 顺序执行. 两端 Bash 离线回归通过后, Windows 构建任务调用一次 `release`, 省略 `-DotNetMode` 生成双包, 再依次运行两种模式的 CLI/MCP smoke, 全部通过才归档. 两端复用同一组 ZIP、原始发布说明和完整性清单. Gitee 单独追加容量限制和 GitHub 历史版本下载链接, 不回写共享说明或旧发行记录. 产物上传、远端公开附件回读与本地构建成功分开记录.
 - GitHub 每次 `gh` 调用只上传一个附件. 新建时 `gh release create` 先带上轻量版 ZIP, 回读并核验后用 `gh release upload` 上传自包含版. 已有发行版先核对已有附件, 再逐个补传缺包并公开下载核验. 正常发布须等 GitHub 成功才启动 Gitee, 失败或取消时停止.
 - 在 `main` 或版本分支手动指定已有预发布 `release_tag` 可重试 Gitee 发布. 此时 `build` 从原标签读取精确发行章节, 按名称分别下载并校验 GitHub 已有的两份 ZIP 和 EXE 摘要. 缺少任一模式时停止, 不重建旧版本. 仅当 `build` 成功且按重试流程跳过 `push-github` 时, 才复用安装包执行 Gitee 复验和发布.
 - `prepare-gitee` 只准备一次标签和发行版, 输出发行版 ID 及缺少的 ZIP 文件名数组. 仅 `upload-gitee` 使用矩阵, `max-parallel: 2`, `fail-fast: false`. 每项先核对当前发行版和自身附件, 单独重跑也不盲目补传. 所有必需上传成功后由 `push-gitee` 统一验收. 明确无缺包时跳过矩阵并继续验收, 有更新版本、失败或取消时不清理. 各任务独立复验共享归档和标签提交.

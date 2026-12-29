@@ -3,7 +3,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 准备或复用 Gitee 双包发行版, 验证公开下载并在发布完成后清理旧版 v2 安装 ZIP.
+# Description : 准备或复用 Gitee 双包发行版, 核验公开下载及专属说明并清理旧版 v2 安装 ZIP.
 
 # prepare 输出待上传文件名数组, check-upload 只读复核矩阵项, verify 统一验收和清理.
 # 三阶段共用 RELEASE_TAG、PRERELEASE、RELEASE_COMMIT、GITEE_TOKEN、GITHUB_OUTPUT 及已核验的双包和说明.
@@ -42,6 +42,12 @@ done
 [[ -s release-notes.md ]] || reject_input 'release notes file is missing or empty'
 state="$(mktemp -d "$RUNNER_TEMP/pbi-utils-gitee-release.XXXXXX")"
 trap 'code=$?; if (( code != 0 )); then echo "::error::Gitee synchronization failed (method=${request_method:-unavailable}, path=${request_path:-unavailable}, HTTP ${status:-unavailable}); inspect remote state before rerunning only the failed job."; fi; rm -rf -- "$state"; exit "$code"' EXIT
+
+# 每次都从已核验的共享说明生成 Gitee 正文, 保留原文和两份 EXE 的 SHA256.
+# 不修改 GitHub 使用的文件, 也不从远端旧正文追加, 确保重复发布只出现一次容量说明.
+gitee_notes="$state/gitee-notes.md"
+cat release-notes.md > "$gitee_notes"
+printf '\n%s\n' '受存储容量限制，Gitee 仅保留 v2 最新版的安装包 ZIP。v1 发行版及其附件不受影响。历史版本的安装包可从 [GitHub Releases](https://github.com/jiaopengzi/pbi-utils/releases) 下载。' >> "$gitee_notes"
 
 # 参数为固定的响应分类原因, 只输出当前方法、路径和状态, 不输出令牌或远端正文; 总是明确失败.
 reject_response() {
@@ -95,9 +101,9 @@ verify_asset() {
   cmp --silent "$path" "$state/verified.zip" || reject_response 'public attachment differs from the verified archive'
 }
 
-# 只有完整的两份公开包才可更新已有说明. 仅忽略末尾 LF, 其他正文差异需按本轮说明同步.
+# 比较当前发行版与本轮 Gitee 专属说明, 仅忽略末尾 LF. 有差异返回非零, 两包均核验后才可更新.
 matches_notes() {
-  jq -e --rawfile notes release-notes.md '(.body | sub("\n+$"; "")) == ($notes | sub("\n+$"; ""))' \
+  jq -e --rawfile notes "$gitee_notes" '(.body | sub("\n+$"; "")) == ($notes | sub("\n+$"; ""))' \
     "$state/release.json" >/dev/null
 }
 
@@ -113,7 +119,7 @@ if [[ "$status" == 404 && "$phase" == prepare ]]; then
   jq -e --arg tag "$RELEASE_TAG" 'all(.[]; .tag_name != $tag)' "$state/releases.json" >/dev/null \
     || reject_response 'release list conflicts with lookup'
   # 正式版在附件核验前以预发布创建, 避免暴露一个缺包的正式发行版.
-  jq -n --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_COMMIT" --rawfile body release-notes.md \
+  jq -n --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_COMMIT" --rawfile body "$gitee_notes" \
     '{tag_name:$tag,name:$tag,body:$body,target_commitish:$commit,prerelease:true}' > "$state/create.json"
   request POST '/releases' "$state/release.json" "$state/create.json"
   [[ "$status" == 200 || "$status" == 201 ]] || reject_response 'release creation failed'
@@ -155,7 +161,7 @@ fi
 
 # Gitee PATCH 要求 tag/name/body. 正文已一致时保留原始行尾, 然后独立回读身份、说明及附件.
 if ! matches_notes || ! jq -e --argjson preview "$PRERELEASE" '.prerelease == $preview' "$state/release.json" >/dev/null; then
-  jq --argjson preview "$PRERELEASE" --rawfile notes release-notes.md \
+  jq --argjson preview "$PRERELEASE" --rawfile notes "$gitee_notes" \
     '{tag_name,name,body:(if (.body | sub("\n+$"; "")) == ($notes | sub("\n+$"; "")) then .body else $notes end),
       prerelease:$preview}' "$state/release.json" > "$state/final.json"
   request PATCH "/releases/$release_id" "$state/final-response.json" "$state/final.json"

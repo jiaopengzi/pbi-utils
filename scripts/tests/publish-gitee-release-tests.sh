@@ -3,7 +3,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 用隔离的 Gitee API 和公开下载替身验证双包发布、迟到任务和旧附件清理.
+# Description : 用隔离的 Gitee API 和公开下载替身验证双包发布、专属说明、迟到任务和旧附件清理.
 
 set -euo pipefail
 publisher="$PWD/.github/scripts/publish-gitee-release.sh"
@@ -17,7 +17,10 @@ light="pbi-utils-$tag-win-x64-without-dotnet.zip"
 bundled="pbi-utils-$tag-win-x64-with-dotnet.zip"
 printf 'light' > "release-zip/$light"
 printf 'bundled' > "release-zip/$bundled"
-printf 'Release notes\n' > release-notes.md
+printf '### Changed\n\n- 发布说明\n\n### Setup SHA256\n\n```text\n%064d\n```\n' 1 > release-notes.md
+cp release-notes.md shared-notes.md
+cp release-notes.md expected-gitee-notes.md
+printf '\n%s\n' '受存储容量限制，Gitee 仅保留 v2 最新版的安装包 ZIP。v1 发行版及其附件不受影响。历史版本的安装包可从 [GitHub Releases](https://github.com/jiaopengzi/pbi-utils/releases) 下载。' >> expected-gitee-notes.md
 
 # 替身仅处理本脚本约定的请求, 参数使用 curl 的选项, 写响应文件并输出 HTTP 状态码.
 # 未识别的目标、写入重试和公开下载携带令牌均为测试自身失败, 即使产品预期失败也不能通过.
@@ -61,7 +64,9 @@ mock_curl() {
     if [[ "$FAULT" == patch ]]; then
       status=503
     else
-      jq --slurpfile update "$payload" '(.[] | select(.id == 201)) += $update[0]' remote.json > next.json
+      # 模拟服务端接受发布状态但遗漏新说明. 必须以随后独立回读的正文为准.
+      jq --slurpfile update "$payload" --arg fault "$FAULT" '
+        (.[] | select(.id == 201)) += ($update[0] | if $fault == "notes" then del(.body) else . end)' remote.json > next.json
       mv next.json remote.json
       jq '.[] | select(.id == 201)' remote.json > "$output"
     fi
@@ -126,7 +131,7 @@ run_phase() {
   if (( code == 2 )); then result=rejected; elif (( code != 0 )); then result=failure; fi
   if [[ "$result" != "$expected" || -e mock.failed || ( "$result" == rejected && -s requests ) ||
         ( "$result" != rejected && ! -s requests ) ]] ||
-    grep -q 'offline-test-token' log outputs; then
+    grep -q 'offline-test-token' log outputs || ! cmp --silent shared-notes.md release-notes.md; then
     cat log requests >&2
     echo "FAIL $phase, expected $expected, got $result" >&2
     exit 1
@@ -150,6 +155,7 @@ jq 'map(select(.id != 201))' baseline.json > remote.json
 run_phase prepare success
 expect_uploads "$light" "$bundled"
 [[ "$(grep -Fxc 'POST /releases' requests)" == 1 ]]
+jq -e --rawfile notes expected-gitee-notes.md 'any(.[]; .id == 201 and .body == $notes)' remote.json >/dev/null
 for archive in "$light" "$bundled"; do
   run_phase check-upload success '' '' "$archive"
   grep -Fxq 'upload=true' outputs
@@ -203,9 +209,12 @@ expect_read_only
 run_phase verify failure
 expect_read_only
 cp baseline.json remote.json
-run_phase verify failure patch
-[[ "$(grep -c '^PATCH ' requests)" == 1 && "$(grep -c '^DELETE ' requests)" == 0 ]]
-echo 'PASS Gitee upload integrity, release identity and finalization protect old assets'
+for fault in patch notes; do
+  run_phase verify failure "$fault"
+  [[ "$(grep -c '^PATCH ' requests)" == 1 && "$(grep -c '^DELETE ' requests)" == 0 ]]
+done
+grep -q 'final release notes do not match' log
+echo 'PASS Gitee upload integrity, release identity and verified notes protect old assets'
 
 # 第二页才出现较高版本, 旧任务不得复活已删除的安装包或误删新版.
 jq '. + [range(1;96) as $n | {id:(1000+$n), tag_name:"v2.0.\($n)", name:"v2.0.\($n)", prerelease:false, assets:[]}]
@@ -237,7 +246,7 @@ echo 'PASS Gitee deletion failure is not retried and false success fails read-ba
 jq '(.[] | select(.id == 103) | .assets) |=
     ([range(100) as $n | {id:(3000+$n), name:"notes-\($n).txt", size:1,
       browser_download_url:"https://gitee.com/jiaopengzi/pbi-utils/releases/download/v2.10.0-rc10/notes-\($n).txt"}] + .)' baseline.json > remote.json
-jq '(.[] | select(.id == 201) | .prerelease) = false |
+jq --rawfile notes expected-gitee-notes.md '(.[] | select(.id == 201)) += {prerelease:false,body:$notes} |
     .[].assets |= map(select(.id != 501 and .id != 502 and .id != 601))' remote.json > expected.json
 run_phase verify success
 grep -Fxq "DOWNLOAD $light" requests
@@ -259,7 +268,13 @@ jq 'map(select(.id == 103 or .id == 201)) | .[] |=
 tag=v2.10.0-rc10
 run_phase verify success
 grep -Fxq 'DELETE /releases/103/attach_files/601' requests
-if grep -q '^PATCH ' requests; then exit 1; fi
+# 已有预发布版只缺 Gitee 专属说明. 复验后补一次, 再次重试不得重复追加或改写历史说明.
+[[ "$(grep -Fxc 'PATCH /releases/201' requests)" == 1 ]]
+run_phase verify success
+expect_read_only
+jq -e --rawfile notes expected-gitee-notes.md --rawfile shared shared-notes.md '
+  any(.[]; .id == 201 and .body == $notes and .prerelease) and any(.[]; .id == 103 and .body == $shared)' remote.json >/dev/null
+echo 'PASS Gitee-only capacity notice is idempotent and leaves shared and historical release notes unchanged'
 tag=v2.10.0-rc2
 cp "release-zip/$light" "release-zip/pbi-utils-$tag-win-x64-without-dotnet.zip"
 cp "release-zip/$bundled" "release-zip/pbi-utils-$tag-win-x64-with-dotnet.zip"

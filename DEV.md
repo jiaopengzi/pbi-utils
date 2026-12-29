@@ -135,7 +135,7 @@ pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode with-dotne
 
 两种安装包仍串行构建。Gitee 只准备一次发行版，使用 GitHub Actions 矩阵并行上传缺少的 ZIP，最多同时上传两份。重跑失败任务时先核对远端已有附件。两份都已存在时直接复验。只有两份 ZIP 均通过公开下载比对，发行说明和附件信息回读一致后，才清理旧 v2 的安装 ZIP。任一上传失败或取消都不清理。
 
-GitHub 保留全部历史安装包。Gitee 保留 v1 全部附件、其他文件、标签和发行记录。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
+Gitee 发行说明会标注容量限制，并提供 [GitHub 历史版本](https://github.com/jiaopengzi/pbi-utils/releases)下载链接。Gitee 保留 v1 全部附件、其他文件、标签和发行记录。GitHub 保留全部历史安装包。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
 
 ## 更新依赖与随包资源
 
