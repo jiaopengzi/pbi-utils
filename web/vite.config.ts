@@ -27,6 +27,7 @@ const editorStyleNonce = randomBytes(16).toString("base64")
 /** 配置生产 CSP 与仅开发使用的 HMR 例外, mock 仅由显式模式开启. */
 export default defineConfig(({ command, mode }) => {
     const ci = isCiEnvironment()
+    const processors = availableParallelism()
     // 正式构建是独立Vite CLI; 诊断直接标记进程失败, 不让通用横幅覆盖原始异常.
     const buildLogger = command === "build" ? createBuildLogger() : undefined
     return {
@@ -158,8 +159,9 @@ export default defineConfig(({ command, mode }) => {
         // 每个 worker 复用 jsdom 加载, 每个测试文件仍创建独立 VM 和窗口.
         test: {
             pool: "vmThreads",
-            // CI 串行运行文件和显式并发用例, 首个失败后停止. 本机限制重型 Vue/Element Plus 用例的资源争用.
-            ...(ci ? { maxWorkers: 1, fileParallelism: false, maxConcurrency: 1, bail: 1 } : { maxWorkers: Math.min(4, availableParallelism()) }),
+            // CI 仅并行独立文件, 文件内仍串行, 首错后停止派发. 高核本机提前完成 Vue 通道以便预生成安装包.
+            maxWorkers: Math.min(processors, ci ? 3 : processors >= 24 ? 6 : 4),
+            ...(ci ? { maxConcurrency: 1, bail: 1 } : {}),
             // 测试文件之间检查堆用量并按阈值回收 worker; 进程实际驻留内存另计.
             vmMemoryLimit: "768MiB",
             // 完整门禁中与 C# 测试并行时单条用例耗时会成倍增加; 统一超时只用于防止挂起, 不作为性能断言.
@@ -172,6 +174,29 @@ export default defineConfig(({ command, mode }) => {
             passWithNoTests: false,
             dangerouslyIgnoreUnhandledErrors: false,
             reporters: ["default", createTestResultsReporter()],
+            // jsdom 预打包使用 async-validator 自带的浏览器 ESM 入口. Node 的 CJS 默认导出会多一层 default,
+            // 导致 Element Plus 表单无法构造校验器, 也不会产生应由诊断守卫精确核对的警告.
+            alias: [{ find: /^async-validator$/, replacement: "async-validator/dist-web/index.js" }],
+            // 仅在测试中预打包依赖, 每个 VM 仍独立求值. 模板与显式导入共用 Element Plus 实例,
+            // 编辑器和语言扩展也须一起解析, 避免重复加载 EditorState 或高亮标签导致身份判断失败.
+            deps: {
+                optimizer: {
+                    client: {
+                        enabled: true,
+                        include: [
+                            "element-plus",
+                            "element-plus/es",
+                            "@codemirror/commands",
+                            "@codemirror/lang-markdown",
+                            "@codemirror/language",
+                            "@codemirror/search",
+                            "@codemirror/state",
+                            "@codemirror/view",
+                            "@lezer/highlight",
+                        ],
+                    },
+                },
+            },
             server: { deps: { inline: ["element-plus"] } },
         },
     }

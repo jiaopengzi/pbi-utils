@@ -94,7 +94,7 @@ pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration
 
 `verifyAndBuild` 和 `release` 在本机可用逻辑处理器不少于 16 个时并行检查、测试和编译，低于 16 个时逐项执行。环境变量 `CI` 和 `GITHUB_ACTIONS` 中任一项去掉首尾空白后非空，且值不是 `0` 或 `false`（忽略大小写），就启用 CI/CD 的分阶段串行策略，无论运行器有多少个处理器。
 
-CI/CD 按 `checkC#`、`testC#`、C# 发布、`checkVue`、`testVue`、`buildVue` 的顺序执行。MSBuild 使用单节点，C# 测试项目逐个运行。每个宿主最多同时运行 4 个独立的 xUnit 集合，同一集合内的用例串行。前端检查中的 oxfmt 和 oxlint 各用一个线程，Vitest 只启用一个 worker。`release` 到打包时才读取所需的 .NET 运行时元数据，不启动后台预取。
+CI/CD 按 `checkC#`、`testC#`、C# 发布、`checkVue`、`testVue`、`buildVue` 的顺序执行。MSBuild 使用单节点，C# 测试项目逐个运行。每个宿主最多同时运行 4 个独立的 xUnit 集合，同一集合内的用例串行。前端检查中的 oxfmt 和 oxlint 各用一个线程，Vitest 最多使用 3 个 worker 并行运行不同文件，文件内的用例串行。`release` 到打包时才读取所需的 .NET 运行时元数据，不启动后台预取。
 
 CI/CD 中 xUnit 和 Vitest 启用首错停止，已经启动的测试可能继续完成。C# 项目编译或测试失败后，MSBuild 也停止后续项目。未运行的用例不计入通过数。本机保留原有的失败报告方式。
 

@@ -3,7 +3,7 @@
  * Author      : jiaopengzi
  * Blog        : https://jiaopengzi.com
  * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
- * Description : 从实际 Vite 配置核对 CI 串行规则与本机并发上限.
+ * Description : 从实际 Vite 配置核对 CI 和本机测试并发上限与 CI 构建约束.
  */
 
 import { spawnSync } from "node:child_process"
@@ -38,7 +38,7 @@ const probe = `
     console.log(JSON.stringify(results))
 `
 
-it("CI 或 GITHUB_ACTIONS 有效时串行运行测试和样式预处理, 本机按可用处理器数限制并发", () => {
+it("CI 或 GITHUB_ACTIONS 有效时仅并行测试文件, 保留首错停止和串行样式预处理", () => {
     const result = spawnSync(process.execPath, ["--input-type=module", "-e", probe, JSON.stringify(scenarios)], {
         encoding: "utf8",
         windowsHide: true,
@@ -51,8 +51,8 @@ it("CI 或 GITHUB_ACTIONS 有效时串行运行测试和样式预处理, 本机�
     for (const [index, { ci, github, serial }] of scenarios.entries()) {
         expect(results[index], `CI=${ci}, GITHUB_ACTIONS=${github}`).toEqual(
             serial
-                ? { pool: "vmThreads", maxWorkers: 1, fileParallelism: false, maxConcurrency: 1, bail: 1, preprocessorMaxWorkers: 0 }
-                : { pool: "vmThreads", maxWorkers: Math.min(4, availableParallelism()) },
+                ? { pool: "vmThreads", maxWorkers: Math.min(3, availableParallelism()), maxConcurrency: 1, bail: 1, preprocessorMaxWorkers: 0 }
+                : { pool: "vmThreads", maxWorkers: availableParallelism() >= 24 ? 6 : Math.min(4, availableParallelism()) },
         )
     }
 })
