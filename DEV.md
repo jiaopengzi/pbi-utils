@@ -133,7 +133,9 @@ pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode with-dotne
 
 发布、[代码同步](.github/workflows/sync_gitee.yaml)和 [DAXLib 镜像同步](.github/workflows/daxlib_mirror_gitee.yaml)共用 `pbi-utils-ci-cd` 队列（`queue: max`），三个工作流逐个运行。正常发布时，`gh` 每次上传一个附件，GitHub 发布和公开下载核验成功后才开始 Gitee 发布。重试已有预发布版的 Gitee 分发时，构建任务从 GitHub 下载并校验两份原始 ZIP，跳过重新构建和 GitHub 发布。
 
-GitHub 保留全部历史安装包。Gitee 先公开下载并核验最新版两份 ZIP，再清理旧 v2 的安装 ZIP。v1 全部附件、其他文件、标签和发行记录保留。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
+两种安装包仍串行构建。Gitee 只准备一次发行版，使用 GitHub Actions 矩阵并行上传缺少的 ZIP，最多同时上传两份。重跑失败任务时先核对远端已有附件。两份都已存在时直接复验。只有两份 ZIP 均通过公开下载比对，发行说明和附件信息回读一致后，才清理旧 v2 的安装 ZIP。任一上传失败或取消都不清理。
+
+GitHub 保留全部历史安装包。Gitee 保留 v1 全部附件、其他文件、标签和发行记录。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
 
 ## 更新依赖与随包资源
 

@@ -75,9 +75,10 @@
 - 同一发布标签分发两份 `pbi-utils-<发布标签>-win-x64-<模式>.zip`, 模式分别为 `without-dotnet` 和 `with-dotnet`. 每个 ZIP 根仅包含对应的 `pbi-utils-<发布标签>-win-x64-<模式>-setup.exe`. 本地 JSON、SHA256 侧文件、锁与中间产物不入包. 归档前后核验真实 EXE 字节, 发布说明依次列出两份 EXE 的 SHA256.
 - `build.yaml` 按标签格式单独匹配标签推送, 核验标签与目标提交中的 `version` 和 CHANGELOG 最新章节一致, 并核验目标提交属于该标签允许的来源分支. 面向 `main` 或版本分支的 PR 和未指定标签的手动运行执行构建验证. 分支和路径筛选适用于普通分支推送. `main` 或版本分支修改 `.github/**` 的提交可通过精确 `[release-retry: <预发布标签>]` 标记触发附件复验.
 - `build.yaml`、`sync_gitee.yaml` 和 `daxlib_mirror_gitee.yaml` 共用仓库并发组 `pbi-utils-ci-cd`, 均配置 `queue: max`. 标签发布、手动重试、代码同步和 DAXLib 镜像同步在同一队列中逐个运行.
-- 正常标签发布按 `test-distribution`、`build`、`push-github`、`push-gitee` 顺序执行. 两端 Bash 离线回归通过后, Windows 构建任务调用一次 `release`, 省略 `-DotNetMode` 生成双包, 再依次运行两种模式的 CLI/MCP smoke, 全部通过才归档. 两端复用同一组 ZIP、发布说明和完整性清单. 产物上传、远端公开附件回读与本地构建成功分开记录.
+- 正常标签发布按 `test-distribution`、`build`、`push-github`、`prepare-gitee`、`upload-gitee`、`push-gitee` 顺序执行. 两端 Bash 离线回归通过后, Windows 构建任务调用一次 `release`, 省略 `-DotNetMode` 生成双包, 再依次运行两种模式的 CLI/MCP smoke, 全部通过才归档. 两端复用同一组 ZIP、发布说明和完整性清单. 产物上传、远端公开附件回读与本地构建成功分开记录.
 - GitHub 每次 `gh` 调用只上传一个附件. 新建时 `gh release create` 先带上轻量版 ZIP, 回读并核验后用 `gh release upload` 上传自包含版. 已有发行版先核对已有附件, 再逐个补传缺包并公开下载核验. 正常发布须等 GitHub 成功才启动 Gitee, 失败或取消时停止.
 - 在 `main` 或版本分支手动指定已有预发布 `release_tag` 可重试 Gitee 发布. 此时 `build` 从原标签读取精确发行章节, 按名称分别下载并校验 GitHub 已有的两份 ZIP 和 EXE 摘要. 缺少任一模式时停止, 不重建旧版本. 仅当 `build` 成功且按重试流程跳过 `push-github` 时, 才复用安装包执行 Gitee 复验和发布.
+- `prepare-gitee` 只准备一次标签和发行版, 输出发行版 ID 及缺少的 ZIP 文件名数组. 仅 `upload-gitee` 使用矩阵, `max-parallel: 2`, `fail-fast: false`. 每项先核对当前发行版和自身附件, 单独重跑也不盲目补传. 所有必需上传成功后由 `push-gitee` 统一验收. 明确无缺包时跳过矩阵并继续验收, 有更新版本、失败或取消时不清理. 各任务独立复验共享归档和标签提交.
 - GitHub 保留所有版本安装包. Gitee 发布跨标签排队, 按数字版本、正式版、rc、beta、alpha 和轮次判断新旧. 已有更新版本时跳过旧任务的上传和清理. 当期两份 ZIP 都通过公开下载比对且发布信息、附件身份回读无误后, 仅移除更低 v2 版本中精确匹配所属标签、两种模式文件名及同源下载地址的 ZIP. 逐个删除后回读, 保留 v1 全部附件、其他文件、标签和发行记录.
 - Gitee 只读查询和公开下载可对暂时性网络故障有限重试. 创建、修改、上传和删除不自动重试, 超时后先核对远端事实. 已有相同附件校验后复用, 缺哪份补哪份, 冲突明确失败. 不用令牌探测或无限网络重试替代实际发布证据.
 - `.github/workflows/sync_gitee.yaml` 仅从 main 同步代码分支, 不负责标签或 Release. 非 main 手动运行跳过, 不使用同步密钥. 工作流网页手动入口可见性取决于默认分支登记, 本地 YAML 存在不代表网页已经可用.

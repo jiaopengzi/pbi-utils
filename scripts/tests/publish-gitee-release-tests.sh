@@ -114,31 +114,30 @@ jq -n --arg tag "$tag" --arg light "$light" --arg bundled "$bundled" --rawfile n
    release(104; "v1.1.0"; [asset(701; "pbi-utils-v1.1.0-win-x64-with-dotnet.zip"; 7)]),
    release(201; $tag; [asset(802; $bundled; 7), asset(801; $light; 5)])]' > baseline.json
 
-# 由阶段、预期状态及可选的故障和损坏文件名运行真实发布脚本. 提供请求记录和日志, 结果不符立即停止.
+# 由阶段、预期状态及可选的故障、损坏文件名和矩阵文件名运行真实脚本. 入参错误必须在请求前被拒绝.
 run_phase() {
-  local phase="$1" expected="$2" result=success preview=false
+  local phase="$1" expected="$2" result=success preview=false code=0
   if [[ "$tag" == *-* ]]; then preview=true; fi
   : > outputs
   : > requests
-  if ! env -i PATH="$PATH" BASH_ENV="$PWD/test-env.sh" GITEE_TOKEN=offline-test-token GITHUB_OUTPUT="$PWD/outputs" RUNNER_TEMP="$PWD" \
+  env -i PATH="$PATH" BASH_ENV="$PWD/test-env.sh" GITEE_TOKEN=offline-test-token GITHUB_OUTPUT="$PWD/outputs" RUNNER_TEMP="$PWD" \
     RELEASE_TAG="$tag" RELEASE_COMMIT=0123456789abcdef0123456789abcdef01234567 PRERELEASE="$preview" \
-    PREPARED_RELEASE_ID=201 FAULT="${3:-}" CORRUPT="${4:-}" bash "$publisher" "$phase" > log 2>&1; then
-    result=failure
-  fi
-  if [[ "$result" != "$expected" || -e mock.failed || ! -s requests ]] || grep -q 'offline-test-token' log outputs; then
+    PREPARED_RELEASE_ID=201 FAULT="${3:-}" CORRUPT="${4:-}" UPLOAD_ARCHIVE="${5:-}" bash "$publisher" "$phase" > log 2>&1 || code=$?
+  if (( code == 2 )); then result=rejected; elif (( code != 0 )); then result=failure; fi
+  if [[ "$result" != "$expected" || -e mock.failed || ( "$result" == rejected && -s requests ) ||
+        ( "$result" != rejected && ! -s requests ) ]] ||
+    grep -q 'offline-test-token' log outputs; then
     cat log requests >&2
     echo "FAIL $phase, expected $expected, got $result" >&2
     exit 1
   fi
 }
 
-# 核验 prepare 只请求缺少的包. 参数依次为轻量版、自包含版是否需要补传, 不允许清理旧附件.
+# 按实际矩阵输入核对缺包列表. 参数为本轮应上传的文件名, 无参数时不得启动上传任务.
 expect_uploads() {
   grep -Fxq 'release_id=201' outputs
-  grep -Fxq "upload_without_dotnet=$1" outputs
-  grep -Fxq "upload_with_dotnet=$2" outputs
-  grep -Fxq "without_dotnet_name=$light" outputs
-  grep -Fxq "with_dotnet_name=$bundled" outputs
+  sed -n 's/^upload_archives=//p' outputs | jq -e --args '. == $ARGS.positional' "$@" >/dev/null
+  [[ "$(wc -l < outputs)" == 2 ]]
   if grep -q '^DELETE ' requests; then exit 1; fi
 }
 
@@ -149,21 +148,47 @@ expect_read_only() {
 
 jq 'map(select(.id != 201))' baseline.json > remote.json
 run_phase prepare success
-expect_uploads true true
+expect_uploads "$light" "$bundled"
 [[ "$(grep -Fxc 'POST /releases' requests)" == 1 ]]
+for archive in "$light" "$bundled"; do
+  run_phase check-upload success '' '' "$archive"
+  grep -Fxq 'upload=true' outputs
+  expect_read_only
+done
+for invalid in '' "../$light" "pbi-utils-v2.9.0-win-x64-with-dotnet.zip"; do
+  run_phase check-upload rejected '' '' "$invalid"
+  [[ ! -s outputs ]]
+done
 for missing in 801 802; do
   jq --argjson missing "$missing" '(.[] | select(.id == 201) | .assets) |= map(select(.id != $missing))' baseline.json > remote.json
   run_phase prepare success
-  if [[ "$missing" == 801 ]]; then expect_uploads true false; else expect_uploads false true; fi
+  if [[ "$missing" == 801 ]]; then archive="$light"; else archive="$bundled"; fi
+  expect_uploads "$archive"
   [[ "$(grep -c '^DOWNLOAD ' requests)" == 1 ]]
+  run_phase check-upload success '' '' "$archive"
+  grep -Fxq 'upload=true' outputs
+  expect_read_only
   run_phase verify failure
   expect_read_only
 done
 cp baseline.json remote.json
 run_phase prepare success
-expect_uploads false false
+expect_uploads
 expect_read_only
 echo 'PASS Gitee prepare creates once and resumes each missing upload'
+
+# 单独重跑超时的矩阵项时, 原上传可能已成功. 仅回读自己的 ZIP, 另一项可同时上传.
+for archive in "$light" "$bundled"; do
+  run_phase check-upload success '' '' "$archive"
+  grep -Fxq 'upload=false' outputs
+  [[ "$(grep -c '^DOWNLOAD ' requests)" == 1 ]]
+  grep -Fxq "DOWNLOAD $archive" requests
+  expect_read_only
+  run_phase check-upload failure '' "$archive" "$archive"
+  [[ ! -s outputs ]]
+  expect_read_only
+done
+echo 'PASS Gitee matrix retries verify their own ZIP and reject inconsistent bytes'
 
 for corrupt in "$light" "$bundled"; do
   for phase in prepare verify; do
@@ -173,6 +198,8 @@ for corrupt in "$light" "$bundled"; do
   done
 done
 jq '(.[] | select(.id == 201) | .id) = 299' baseline.json > remote.json
+run_phase check-upload failure '' '' "$light"
+expect_read_only
 run_phase verify failure
 expect_read_only
 cp baseline.json remote.json
@@ -186,6 +213,8 @@ jq '. + [range(1;96) as $n | {id:(1000+$n), tag_name:"v2.0.\($n)", name:"v2.0.\(
 run_phase prepare success
 grep -Fxq 'skip=true' outputs
 grep -Fxq 'GET /releases?per_page=100&page=2' requests
+expect_read_only
+run_phase check-upload failure '' '' "$bundled"
 expect_read_only
 run_phase verify failure
 expect_read_only

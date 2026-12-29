@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 串行验证并构建两种 Windows 安装包, 依次发布到 GitHub 与 Gitee.
+# Description : 串行构建两种 Windows 安装包, GitHub 发布后并行上传 Gitee 缺包, 统一核验并清理旧附件.
 
 name: Build pbi-utils
 
@@ -226,8 +226,8 @@ jobs:
         run: ./.github/scripts/release-bundle.ps1 -Mode Verify -Directory ./release-zip
       - uses: ./.github/actions/push-github
 
-  push-gitee:
-    name: push-gitee
+  prepare-gitee:
+    name: prepare-gitee
     needs: [build, push-github]
     # 正常发布等待 GitHub 成功. 已有预发布版的重试会主动跳过 GitHub, 仍需核验 build 成功.
     if: >-
@@ -236,28 +236,112 @@ jobs:
        (needs.build.outputs.reuse == 'true' && needs.push-github.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 135
-    permissions:
+    outputs:
+      skip: ${{ steps.prepare.outputs.skip }}
+      release_id: ${{ steps.prepare.outputs.release_id }}
+      upload_archives: ${{ steps.prepare.outputs.upload_archives }}
+    permissions: &gitee-permissions
       contents: read
       actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
+    env: &gitee-env
       RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
       PRERELEASE: ${{ needs.build.outputs.prerelease }}
       REUSE_RELEASE: ${{ needs.build.outputs.reuse }}
     steps:
-      - uses: actions/checkout@v7
+      # 各 job 的工作区独立, 只有通过本轮共享包复验的文件才能用于远端操作.
+      - &gitee-checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Download shared verified release bundle
+      - &gitee-download
+        name: Download shared verified release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: gh run download "$GITHUB_RUN_ID" --name "pbi-utils-windows-$GITHUB_RUN_ID" --dir release-zip --repo "$GITHUB_REPOSITORY"
-      - name: Verify shared release bundle
+      - &gitee-verify-bundle
+        name: Verify shared release bundle and resolve tag commit
         shell: pwsh
-        run: ./.github/scripts/release-bundle.ps1 -Mode Verify -Directory ./release-zip -Reuse:($env:REUSE_RELEASE -ceq 'true')
+        run: |
+          ./.github/scripts/release-bundle.ps1 -Mode Verify -Directory ./release-zip -Reuse:($env:REUSE_RELEASE -ceq 'true')
+          $manifest = Get-Content ./release-zip/release-manifest.json -Raw | ConvertFrom-Json
+          "RELEASE_COMMIT=$($manifest.commit)" >> $env:GITHUB_ENV
       - uses: ./.github/actions/push-gitee
-        # 曾实测 7 MB 上传近 9 分钟, 为两份安装包的慢速上传和公开回读留出时间.
+        id: prepare
         timeout-minutes: 125
         with:
           token: ${{ secrets.GITEE_TOKEN }}
           ssh-key: ${{ secrets.GITEE_SSH_PRIVATE_KEY }}
+
+  upload-gitee:
+    name: Upload Gitee / ${{ matrix.archive }}
+    needs: [build, prepare-gitee]
+    # job 条件先于矩阵展开. 两包都已验证时无需启动上传 runner.
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.prepare-gitee.result == 'success' &&
+      needs.prepare-gitee.outputs.skip != 'true' && needs.prepare-gitee.outputs.upload_archives != '[]'
+    strategy:
+      # 不因一项失败取消另一笔在途写入. 任一项失败仍阻止最终清理.
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        archive: ${{ fromJSON(needs.prepare-gitee.outputs.upload_archives) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    permissions: *gitee-permissions
+    env: *gitee-env
+    steps:
+      - *gitee-checkout
+      - *gitee-download
+      - *gitee-verify-bundle
+      - name: Check this upload against the prepared Gitee release
+        id: check
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          PREPARED_RELEASE_ID: ${{ needs.prepare-gitee.outputs.release_id }}
+          UPLOAD_ARCHIVE: ${{ matrix.archive }}
+        run: bash ./.github/scripts/publish-gitee-release.sh check-upload
+      - uses: actions/setup-python@v7.1.0
+        if: steps.check.outputs.upload == 'true'
+        with:
+          python-version: '3.12'
+      - name: Upload the missing installer ZIP
+        if: steps.check.outputs.upload == 'true'
+        uses: nICEnnnnnnnLee/action-gitee-release@v2.0.0
+        timeout-minutes: 125
+        with:
+          gitee_action: upload_asset
+          gitee_owner: jiaopengzi
+          gitee_repo: pbi-utils
+          gitee_token: ${{ secrets.GITEE_TOKEN }}
+          gitee_release_id: ${{ needs.prepare-gitee.outputs.release_id }}
+          gitee_file_name: ${{ matrix.archive }}
+          gitee_file_path: release-zip/${{ matrix.archive }}
+          gitee_upload_retry_times: '0'
+
+  push-gitee:
+    name: Verify Gitee release and prune old v2 ZIPs
+    needs: [build, prepare-gitee, upload-gitee]
+    # 预发布重试会跳过 push-github. 只有明确无缺包时才接受上传被跳过.
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.prepare-gitee.result == 'success' &&
+      needs.prepare-gitee.outputs.skip != 'true' && needs.prepare-gitee.outputs.upload_archives != '' &&
+      ((needs.prepare-gitee.outputs.upload_archives == '[]' && needs.upload-gitee.result == 'skipped') ||
+       (needs.prepare-gitee.outputs.upload_archives != '[]' && needs.upload-gitee.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    permissions: *gitee-permissions
+    env: *gitee-env
+    steps:
+      - *gitee-checkout
+      - *gitee-download
+      - *gitee-verify-bundle
+      - name: Verify both public ZIPs, finalize and prune older v2 installers
+        timeout-minutes: 125
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          PREPARED_RELEASE_ID: ${{ needs.prepare-gitee.outputs.release_id }}
+        shell: bash
+        run: bash ./.github/scripts/publish-gitee-release.sh verify

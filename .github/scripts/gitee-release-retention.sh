@@ -44,7 +44,7 @@ release_key() {
   printf '%05d%05d%05d%d%010d' "$major" "$minor" "$patch" "$stage" "$revision"
 }
 
-# 准备时跳过迟到的旧标签, 最终核验时要求当前标签和 ID 仍唯一且没有更高版本.
+# 准备时跳过迟到的旧标签, 上传前与最终核验时要求当前标签和 ID 仍唯一且没有更高版本.
 # 历史清理候选只收集更低 v2 发行版, 不接触 v1、草稿、源码或其他命名的附件.
 inspect_releases() {
   local current key id tag candidate
@@ -53,7 +53,7 @@ inspect_releases() {
   jq -e 'all(.[]; (.tag_name | type == "string") and (.draft == null or (.draft | type == "boolean")))
     and (unique_by(.tag_name) | length) == length' "$state/releases.json" >/dev/null \
     || reject_response 'invalid or duplicate release tags'
-  if [[ "$phase" == verify ]]; then
+  if [[ "$phase" != prepare ]]; then
     jq -e --arg tag "$RELEASE_TAG" --argjson id "$PREPARED_RELEASE_ID" \
       'any(.[]; .tag_name == $tag and .id == $id and .draft != true)' "$state/releases.json" >/dev/null \
       || reject_response 'verified release missing from release list'
@@ -68,7 +68,7 @@ inspect_releases() {
   while IFS=$'\t' read -r id tag candidate; do
     key="$(release_key "$tag")" || continue
     if [[ "$key" > "$current" ]]; then
-      [[ "$phase" == prepare ]] || reject_response 'newer release found during verification'
+      [[ "$phase" == prepare ]] || reject_response 'newer release found after preparation'
       printf 'skip=true\n' >> "$GITHUB_OUTPUT"
       echo "Skipping Gitee upload for $RELEASE_TAG; newer release $tag exists."
       exit 0

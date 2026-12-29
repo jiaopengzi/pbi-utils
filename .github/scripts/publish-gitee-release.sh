@@ -5,15 +5,16 @@
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 # Description : 准备或复用 Gitee 双包发行版, 验证公开下载并在发布完成后清理旧版 v2 安装 ZIP.
 
-# 唯一参数为 prepare 或 verify; 共同输入为 RELEASE_TAG、PRERELEASE、RELEASE_COMMIT、GITEE_TOKEN、GITHUB_OUTPUT.
-# verify 还要求 PREPARED_RELEASE_ID; 当前目录必须有两份精确 ZIP 和 release-notes.md. 写入失败不自动重试.
+# prepare 输出待上传文件名数组, check-upload 只读复核矩阵项, verify 统一验收和清理.
+# 三阶段共用 RELEASE_TAG、PRERELEASE、RELEASE_COMMIT、GITEE_TOKEN、GITHUB_OUTPUT 及已核验的双包和说明.
+# 后两阶段绑定 PREPARED_RELEASE_ID, 矩阵项还需 UPLOAD_ARCHIVE. 写入失败不自动重试.
 set -euo pipefail
 
 # 参数为固定输入错误原因; 不回显凭据或任意输入值, 以退出码 2 在请求前明确失败.
 reject_input() { echo "::error::Gitee release input rejected: $1."; exit 2; }
-[[ "$#" == 1 ]] || reject_input 'exactly one prepare or verify phase is required'
+[[ "$#" == 1 ]] || reject_input 'exactly one phase is required'
 phase="$1"
-[[ "$phase" == prepare || "$phase" == verify ]] || reject_input 'phase must be prepare or verify'
+[[ "$phase" == prepare || "$phase" == check-upload || "$phase" == verify ]] || reject_input 'unknown release phase'
 # CI 已核验完整发布规范, 附件使用完整标签.
 current_tag='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)([1-9][0-9]*))?$'
 [[ "${RELEASE_TAG:-}" =~ $current_tag ]] || reject_input 'release tag is invalid'
@@ -23,12 +24,16 @@ if [[ "$RELEASE_TAG" == *-* ]]; then preview=true; fi
 [[ "${RELEASE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] || reject_input 'release commit must be a resolved commit SHA'
 [[ -n "${GITEE_TOKEN:-}" ]] || reject_input 'Gitee token is missing'
 [[ -n "${GITHUB_OUTPUT:-}" && -f "$GITHUB_OUTPUT" && -w "$GITHUB_OUTPUT" && ! -L "$GITHUB_OUTPUT" ]] || reject_input 'GitHub output must be an existing writable regular file'
-if [[ "$phase" == verify ]]; then
-  [[ "${PREPARED_RELEASE_ID:-}" =~ ^[1-9][0-9]*$ ]] || reject_input 'prepared release id is required for verification'
+if [[ "$phase" != prepare ]]; then
+  [[ "${PREPARED_RELEASE_ID:-}" =~ ^[1-9][0-9]*$ ]] || reject_input 'prepared release id is required'
 fi
 api='https://gitee.com/api/v5/repos/jiaopengzi/pbi-utils'
 download_root='https://gitee.com/jiaopengzi/pbi-utils/releases/download'
 archives=("pbi-utils-$RELEASE_TAG-win-x64-without-dotnet.zip" "pbi-utils-$RELEASE_TAG-win-x64-with-dotnet.zip")
+if [[ "$phase" == check-upload ]]; then
+  [[ "${UPLOAD_ARCHIVE:-}" == "${archives[0]}" || "${UPLOAD_ARCHIVE:-}" == "${archives[1]}" ]] \
+    || reject_input 'matrix archive does not match this release'
+fi
 for name in "${archives[@]}"; do
   archive="release-zip/$name"
   [[ -f "$archive" && -s "$archive" && ! -L "$archive" ]] || reject_input 'verified archive file is missing or empty'
@@ -69,7 +74,7 @@ validate_release() {
     || reject_response 'release identity or metadata is invalid'
   release_id="$(jq -r '.id' "$state/release.json")"
   [[ "$release_id" =~ ^[1-9][0-9]*$ ]] || reject_response 'invalid release id'
-  if [[ "$phase" == verify && "$release_id" != "$PREPARED_RELEASE_ID" ]]; then
+  if [[ "$phase" != prepare && "$release_id" != "$PREPARED_RELEASE_ID" ]]; then
     reject_response 'release id changed after preparation'
   fi
 }
@@ -121,25 +126,30 @@ jq -e --arg light "${archives[0]}" --arg full "${archives[1]}" \
   'all(.[]; .name == $light or .name == $full) and (unique_by(.name) | length) == length' \
   "$state/assets.json" >/dev/null || reject_response 'unexpected or duplicate release attachments'
 
-# 任一已存在的附件冲突时, 整次准备失败, 不向后续 Action 发出补传指令.
+# GitHub 可只重跑失败的矩阵项, 此时 prepare 的旧结果不能证明附件仍然缺失.
+# 只核验自己的文件, 不等待另一个并发上传. 全部缺包判断通过后才输出, 查询出错不能按缺包处理.
+if [[ "$phase" == check-upload ]]; then
+  archives=("$UPLOAD_ARCHIVE")
+fi
+missing=()
 for name in "${archives[@]}"; do
-  if jq -e --arg name "$name" 'any(.[]; .name == $name)' "$state/assets.json" >/dev/null; then
+  exists="$(jq -r --arg name "$name" 'any(.[]; .name == $name)' "$state/assets.json")"
+  if [[ "$exists" == true ]]; then
     verify_asset "$name"
-    upload=false
-  elif [[ "$phase" == prepare ]]; then
-    upload=true
+  elif [[ "$phase" != verify && "$exists" == false ]]; then
+    missing+=("$name")
   else
     reject_response 'one or both installer ZIPs are missing'
   fi
-  if [[ "$phase" == prepare ]]; then
-    if [[ "$name" == "${archives[0]}" ]]; then mode=without_dotnet; else mode=with_dotnet; fi
-    printf 'upload_%s=%s\n%s_name=%s\n' "$mode" "$upload" "$mode" "$name" >> "$state/outputs"
-  fi
 done
 if [[ "$phase" == prepare ]]; then
-  printf 'release_id=%s\n' "$release_id" >> "$state/outputs"
-  cat "$state/outputs" >> "$GITHUB_OUTPUT"
+  upload_archives="$(jq -cn --args '$ARGS.positional' "${missing[@]}")"
+  printf 'release_id=%s\nupload_archives=%s\n' "$release_id" "$upload_archives" >> "$GITHUB_OUTPUT"
   echo "Prepared Gitee release: release_id=$release_id"
+  exit 0
+elif [[ "$phase" == check-upload ]]; then
+  if (( ${#missing[@]} )); then upload=true; else upload=false; fi
+  printf 'upload=%s\n' "$upload" >> "$GITHUB_OUTPUT"
   exit 0
 fi
 
