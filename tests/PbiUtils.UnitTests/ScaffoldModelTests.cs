@@ -180,14 +180,17 @@ public sealed class ScaffoldModelTests : IDisposable
     }
 
     /// <summary>本地函数使输出兼容级别至少为 1702, 不降低已有级别, 在 TMDL 保存归属并冻结基线, 源模板保持不变.</summary>
-    [Fact]
-    public async Task LocalUdfIsFrozenAndDoesNotMutateSource()
+    /// <param name="expression">应原样保留的常量或嵌套视觉计算定义, 仅核对生成的模型元数据.</param>
+    [Theory]
+    [InlineData("() => 1")]
+    [InlineData("( visualAxis : ANYREF ) => COLLAPSE ( COUNTROWS ( WINDOW ( 1, ABS, -1, ABS, visualAxis, NONE ) ), visualAxis )")]
+    public async Task LocalUdfIsFrozenAndDoesNotMutateSource(string expression)
     {
         var template = await new ScaffoldTemplateCatalog(root).GetAsync("builtin:blank", default);
         using var original = BlankTemplateFixture.ReadSource(template);
         var source = template.Files.Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f.Content))).ToArray();
         var local = new LocalUdfStore(root);
-        var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t() => 1", "说明", []), default);
+        var entry = await local.CreateAsync(new(1, "Local.One", "1.0.0", "function 'Local.One' =\n\t\t" + expression, "说明", []), default);
         using var sources = new UdfSourceProvider(root, _ => throw new InvalidOperationException("Local-only resolution must not request HTTP"));
         var provider = sources.DefaultProvider;
         var resolver = new UdfDependencyResolver(provider, local);
@@ -202,7 +205,7 @@ public sealed class ScaffoldModelTests : IDisposable
         Assert.Equal(Math.Max(original.CompatibilityLevel, 1702), db.CompatibilityLevel);
         Assert.Equal(db.CompatibilityLevel, result.CompatibilityLevel);
         var function = db.Model.Functions["Local.One"];
-        Assert.Equal("() => 1", function.Expression);
+        Assert.Equal(expression, function.Expression);
         Assert.DoesNotContain(function.Annotations, annotation => annotation.Name is "PbiUtils.Configuration.v1" or "PbiUtils.Configuration.v2");
         Assert.Equal(Product.ReleaseTag, function.Annotations["PbiUtils.Version"].Value);
         var fingerprint = function.Annotations["PbiUtils.UDF.SHA-256"].Value;

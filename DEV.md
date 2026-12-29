@@ -121,7 +121,9 @@ pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode without-do
 - 修改第三方依赖、锁文件或资源时，同步维护对应版本的许可、版权声明与清单。先安装受影响的依赖，再运行 `.\run.ps1 -Choice setupLicense`，按 [许可维护说明](licenses/README.md)审阅。
 - 保存或更换随包示例后，执行 `.\run.ps1 -Choice updateSampleManifest` 同步资源清单，再执行 `.\run.ps1 -Choice 'testC#'`。参见 [示例资源说明](src/PbiUtils.Infrastructure/SampleData/README.md)。
 
-更新随包 DAX 与 M 函数目录时，先运行第一条命令。若 `catalog.diff.json` 中的 `changes` 非空，执行第二条命令并核对审阅文件，填写待补的 `summaryZh` 和 `summaryEn`，再执行第三条命令。 [更新随包 DAX 与 M 简介](.agents/skills/pbi-utils-development/references/release-and-updates.md#更新随包-dax-与-m-简介)
+更新随包 DAX 与 M 函数目录时，先运行第一条命令。检查会合并 Microsoft Learn 的导航目录和分类表，并从英文 DAX 与 Power Query M 站点地图补查独立函数页。M 函数按英文调用签名核名，保留大小写和 `#table` 等构造器。
+
+若 `catalog.diff.json` 中的 `changes` 非空，执行第二条命令并核对审阅文件，填写待补的 `summaryZh` 和 `summaryEn`，再执行第三条命令。增删 DAX 函数时一并核对 [内置函数清单](contracts/dax-builtins.txt)。详见[更新随包 DAX 与 M 简介](.agents/skills/pbi-utils-development/references/release-and-updates.md#更新随包-dax-与-m-简介)。
 
 ```powershell
 .\run.ps1 -Choice checkDocumentation -ShowProgress

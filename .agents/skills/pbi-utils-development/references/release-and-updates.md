@@ -26,6 +26,13 @@
 
 三项命令均可用 `-DiffPath` 指定差异文件，相对路径以调用目录为准。零差异时检查即可结束。有差异时，从准备到合并使用同一份差异文件。重新检查会刷新差异，随后应根据新的差异重新生成审阅文件。配合 `-ShowProgress` 可查看处理阶段及累计耗时（`HH:mm:ss`）。在线检查还会显示实际采集进度与限流等待。
 
+检查从 [Microsoft Learn 站点地图索引](https://learn.microsoft.com/_sitemaps/sitemapindex.xml) 读取全部英文 DAX 与 Power Query M 分片，按规范路径合并导航目录、分类表和独立详情。官方归类优先。独立函数按用途或命名空间归入现有分类，未归类的新函数先进入“其他函数”。必要分片缺失、解析失败或函数签名与标题冲突时停止检查，保留已有差异文件。附加的 DAX Guide 链接仍允许暂时无法核验。
+
+- DAX 取 `*-function-dax` 详情，目录外的函数按英文标题和语法核名。保留 DISTINCT 的列和表两页。
+- M 页面没有统一的函数后缀。检查会逐页核对英文标题与 `Syntax` 的调用名，保留大小写、点号和 `#` 前缀。站点地图中没有调用语法的常量、动态值、枚举和语言说明不纳入函数目录。不要按 `-type` 后缀排除页面，[Value.Type](https://learn.microsoft.com/en-us/powerquery-m/value-type) 是可调用函数。已列入函数分类的页面若丢失语法则检查失败。
+
+审阅新增或删除的 DAX 页面时，同步核对 `contracts/dax-builtins.txt` 中的实际调用名。离线测试会双向核对随包文档和内置函数。DISTINCT 在清单中只记一个调用名。表构造器使用花括号，IN 属于运算符。
+
 采集器向 Microsoft Learn 发出的并行请求最多为 6 个，每个请求最多尝试 3 次（含首次）。收到 HTTP 429 时，同一轮 Microsoft Learn 请求共享冷却时间，优先使用 `Retry-After`，缺少有效值时按约 15 秒、30 秒退避。重试后仍被限流时，命令报告 HTTP 429。在线采集完整后才会比对并写入差异文件。
 
 合并后执行 `git diff -- src/PbiUtils.Infrastructure/Documentation/catalog.json` 核对结果。差异文件和审阅文件是本地维护输入，将核对后的随包目录变更纳入提交。若只修订自编简介，继续保留相应的官方来源指纹。产品查询和 HTML 导出读取随包目录的 `version` 及双语 `attribution`，分别用于页脚更新时间和来源说明。

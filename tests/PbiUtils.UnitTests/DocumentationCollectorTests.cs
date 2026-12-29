@@ -4,6 +4,7 @@
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
 // Description : 验证官方双语目录与用途指纹、待审简介、可取消的受限网络读取和完整性拒绝.
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -19,6 +20,25 @@ namespace PbiUtils.UnitTests;
 public sealed class DocumentationCollectorTests
 {
     private const string FirstLearnToc = "/en-us/dax/toc.json";
+    private const string LearnIndex = "/_sitemaps/sitemapindex.xml";
+    private const string FirstDaxMap = "/_sitemaps/dax_en-us_1.xml";
+    private const string SecondDaxMap = "/_sitemaps/dax_en-us_2.xml";
+    private const string FirstMMap = "/_sitemaps/powerquery-m_en-us_1.xml";
+    private const string SecondMMap = "/_sitemaps/powerquery-m_en-us_2.xml";
+    private const string IndexStart = "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
+    private const string DaxIndexEntry = "<sitemap><loc>https://learn.microsoft.com" + FirstDaxMap + "</loc></sitemap>";
+    private const string MIndexEntry = "<sitemap><loc>https://learn.microsoft.com" + FirstMMap + "</loc></sitemap>";
+    private const string UrlSetStart = "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
+    private const string MSlug = "future-table-operation";
+    private const string MEn = "/en-us/powerquery-m/" + MSlug;
+    private const string MZh = "/zh-cn/powerquery-m/" + MSlug;
+    private const string MTitle = "# Table.Future - PowerQuery M\n\n## Syntax\n\n```\n";
+    private const string MDetail = MTitle + "Table.Future(\n    source as table\n) as table\n```\n\n## About\n\n";
+    private const string IndependentSlug = "future-metadata-function-dax";
+    private const string IndependentEn = "/en-us/dax/" + IndependentSlug;
+    private const string IndependentZh = "/zh-cn/dax/" + IndependentSlug;
+    private const string IndependentTitle = "# INFO.NEW function (DAX) - DAX\n\n";
+    private const string IndependentSyntax = "\n\n## Syntax\n\n```dax\ninfo.new ( ... )\n```";
 
     /// <summary>忽略节点位置、保留 INFO 和多重归类; 审阅草案不携带 Learn 用途或语法正文.</summary>
     [Fact]
@@ -55,13 +75,134 @@ public sealed class DocumentationCollectorTests
         Assert.Equal(progress.Order(), progress);
     }
 
+    /// <summary>从后一分片补录独立详情, 按英文标题与语法核名, 已在目录或分类发现的页面每种语言只请求一次.</summary>
+    [Fact]
+    public async Task DiscoversStandaloneDaxDetailsAcrossSitemapsWithoutDuplicatingKnownPages()
+    {
+        using var handler = new SourceHandler();
+        using var client = new HttpClient(handler);
+        var snapshot = await new DocumentationCollector(client).CollectForReviewAsync(null, default);
+
+        var added = Assert.Single(snapshot.Entries, entry => entry.Slug == IndependentSlug);
+        Assert.Equal("dax", added.Language);
+        Assert.Equal("INFO.NEW", added.Name);
+        Assert.False(string.IsNullOrWhiteSpace(added.CategoryEn));
+        Assert.False(string.IsNullOrWhiteSpace(added.CategoryZh));
+        Assert.Single(snapshot.Entries, entry => entry.Name == "SUM");
+        Assert.Single(snapshot.Entries, entry => entry.Name == "FUTURE");
+        Assert.DoesNotContain("/en-us/dax/dax-overview", handler.Paths);
+        foreach (var path in new[] { LearnIndex, FirstDaxMap, SecondDaxMap })
+            Assert.Single(handler.Paths, requested => requested == path);
+        foreach (var slug in new[] { "sum-function-dax", "future-function-dax", "info-columns-function-dax", IndependentSlug })
+        {
+            Assert.Single(handler.Paths, path => path == "/en-us/dax/" + slug);
+            Assert.Single(handler.Paths, path => path == "/zh-cn/dax/" + slug);
+        }
+    }
+
+    /// <summary>官方分类后续补上独立函数时只保留官方归类, 同一页面跨分片重复出现也不重复读取.</summary>
+    [Fact]
+    public async Task PrefersPublishedCategoryWhenAnIndependentPageIsListedLater()
+    {
+        const string category = "| [SUM](sum-function-dax) | total |\n| [FUTURE](future-function-dax) | more |\n"
+            + "| [INFO.NEW](" + IndependentSlug + ") | published |";
+        using var handler = new SourceHandler("/en-us/dax/aggregation-functions-dax", category);
+        using var client = new HttpClient(handler);
+        var snapshot = await new DocumentationCollector(client).CollectForReviewAsync(null, default);
+
+        var entry = Assert.Single(snapshot.Entries, row => row.Slug == IndependentSlug);
+        Assert.Equal("aggregation-functions-dax", entry.Category);
+        Assert.Equal("聚合测试", entry.CategoryZh);
+        Assert.Single(handler.Paths, path => path == IndependentEn);
+        Assert.Single(handler.Paths, path => path == IndependentZh);
+    }
+
+    /// <summary>M 按区分大小写的调用名和规范路径补齐独立函数, 不把带点号的常量、枚举和说明页误当作函数.</summary>
+    [Fact]
+    public async Task DiscoversOnlyCallableMPagesAndReusesExistingMemberships()
+    {
+        using var handler = new SourceHandler();
+        using var client = new HttpClient(handler);
+        var snapshot = await new DocumentationCollector(client).CollectForReviewAsync(null, default);
+
+        var added = Assert.Single(snapshot.Entries, entry => entry.Language == "m" && entry.Slug == MSlug);
+        Assert.Equal("Table.Future", added.Name);
+        Assert.Equal("table-functions", added.Category);
+        Assert.Null(added.GuideSlug);
+        Assert.Equal("#date", Assert.Single(snapshot.Entries, entry => entry.Slug == "sharpdate").Name);
+        Assert.Equal("Value.Type", Assert.Single(snapshot.Entries, entry => entry.Slug == "value-type").Name);
+        // 微软目录拼作 Table.PartionKey, 分类表和实际签名均为 Table.PartitionKey.
+        Assert.Equal("Table.PartitionKey", Assert.Single(snapshot.Entries, entry => entry.Slug == "table-partitionkey").Name);
+        foreach (var path in new[] { FirstMMap, SecondMMap, MEn, MZh, "/en-us/powerquery-m/table-functions" })
+            Assert.Single(handler.Paths, requested => requested == path);
+        Assert.Single(handler.Paths, path => path == "/en-us/powerquery-m/table-partitionvalues");
+        Assert.Single(handler.Paths, path => path == "/zh-cn/powerquery-m/table-partitionvalues");
+        foreach (var slug in new[] { "number-pi", "joinkind-type", "m-spec-functions" })
+        {
+            Assert.DoesNotContain(snapshot.Entries, entry => entry.Slug == slug);
+            Assert.DoesNotContain("/zh-cn/powerquery-m/" + slug, handler.Paths);
+        }
+    }
+
+    /// <summary>实际 M 分片解压后超过普通页面上限, 较大地图仍应读取完整内容, 超出地图上限则拒绝采集.</summary>
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(8, false)]
+    public async Task AppliesSeparateResponseLimitToLearnMaps(int paddingMiB, bool allowed)
+    {
+        var xml = UrlSetStart + new string(' ', paddingMiB * 1024 * 1024)
+            + "<url><loc>https://learn.microsoft.com" + MEn + "</loc></url></urlset>";
+        using var client = new HttpClient(new SourceHandler(SecondMMap, xml));
+        var collection = new DocumentationCollector(client).CollectForReviewAsync(null, default);
+        if (allowed)
+            Assert.Contains((await collection).Entries, entry => entry.Name == "Table.Future");
+        else
+            Assert.Equal("DOCUMENTATION_INCOMPLETE", (await Assert.ThrowsAsync<AppException>(() => collection)).Code);
+    }
+
+    /// <summary>索引中任一语言缺少可信英文分片或编号断档时拒绝采集, 不跟随不可信地址或猜测分片.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(MIndexEntry)]
+    [InlineData(MIndexEntry + "<sitemap><loc>https://learn.microsoft.com/_sitemaps/dax_zh-cn_1.xml</loc></sitemap>")]
+    [InlineData(MIndexEntry + "<sitemap><loc>https://example.invalid/_sitemaps/dax_en-us_1.xml</loc></sitemap>")]
+    [InlineData(MIndexEntry + DaxIndexEntry + "<sitemap><loc>https://learn.microsoft.com/_sitemaps/dax_en-us_3.xml</loc></sitemap>")]
+    [InlineData(DaxIndexEntry)]
+    [InlineData(DaxIndexEntry + "<sitemap><loc>https://learn.microsoft.com/_sitemaps/powerquery-m_zh-cn_1.xml</loc></sitemap>")]
+    [InlineData(DaxIndexEntry + "<sitemap><loc>https://example.invalid/_sitemaps/powerquery-m_en-us_1.xml</loc></sitemap>")]
+    [InlineData(DaxIndexEntry + MIndexEntry + "<sitemap><loc>https://learn.microsoft.com/_sitemaps/powerquery-m_en-us_3.xml</loc></sitemap>")]
+    public async Task RejectsMissingOrUnsafeMapsBeforeRequestingAnyShard(string entries)
+    {
+        using var handler = new SourceHandler(LearnIndex, IndexStart + entries + "</sitemapindex>");
+        using var client = new HttpClient(handler);
+        var error = await Assert.ThrowsAsync<AppException>(() => new DocumentationCollector(client).CollectForReviewAsync(null, default));
+        Assert.Equal("DOCUMENTATION_INCOMPLETE", error.Code);
+        Assert.Equal(LearnIndex, Assert.Single(handler.Paths, path => path.StartsWith("/_sitemaps/", StringComparison.Ordinal)));
+    }
+
+    /// <summary>官方站点地图缺失与附加链接暂不可用分开处理, 任何一个必需来源下线均不得交付部分结果.</summary>
+    [Theory]
+    [InlineData(LearnIndex)]
+    [InlineData(SecondDaxMap)]
+    [InlineData(IndependentEn)]
+    [InlineData(SecondMMap)]
+    [InlineData(MEn)]
+    public async Task RejectsUnavailableDiscoverySource(string path)
+    {
+        using var handler = new SourceHandler(path, "404");
+        using var client = new HttpClient(handler);
+        var error = await Assert.ThrowsAsync<AppException>(() => new DocumentationCollector(client).CollectForReviewAsync(null, default));
+        Assert.Equal("DOCUMENTATION_SOURCE_UNAVAILABLE", error.Code);
+        Assert.Equal(1, handler.TargetCalls);
+    }
+
     /// <summary>附加站点超时、限流、无效响应或下线时仍完成官方采集, 沿用最后核实的链接.</summary>
     [Theory]
     [InlineData("timeout")]
     [InlineData("404")]
     [InlineData("429")]
     [InlineData("<wrong>")]
-    public async Task KeepsVerifiedGuideLinksWhenOnlySitemapFails(string failure)
+    public async Task KeepsVerifiedGuideLinksWhenOnlyGuideSitemapFails(string failure)
     {
         using var client = new HttpClient(new SourceHandler("/wp-sitemap-posts-post-1.xml", failure));
         var current = await new DocumentationCollector(client).CollectForReviewAsync(null, default);
@@ -94,8 +235,13 @@ public sealed class DocumentationCollectorTests
     [InlineData("/en-us/dax/sum-function-dax", "# SUM\n\nRevised operation.\n\n## Syntax", "dax", "sum-function-dax", false)]
     [InlineData("/zh-cn/dax/sum-function-dax", "# SUM\n\n修订后的用途。\n\n## 语法", "dax", "sum-function-dax", true)]
     [InlineData("/zh-cn/dax/sum-function-dax", "404", "dax", "sum-function-dax", true)]
+    [InlineData(IndependentEn, IndependentTitle + "Updated operation." + IndependentSyntax, "dax", IndependentSlug, false)]
+    [InlineData(IndependentZh, "404", "dax", IndependentSlug, true)]
+    [InlineData(IndependentZh, "---\nlocale: en-us\n---\n" + IndependentTitle + "English purpose." + IndependentSyntax, "dax", IndependentSlug, true)]
     [InlineData("/en-us/dax/aggregation-functions-dax", "| [SUM](sum-function-dax) | revised description |\n| [FUTURE](future-function-dax) | more |", "dax", "sum-function-dax", false)]
-    [InlineData("/zh-cn/powerquery-m/sharptable", "# M\n\n## 简介\n\n更新构表规则。\n\n## 示例", "m", "sharptable", true)]
+    [InlineData("/zh-cn/powerquery-m/sharptable", "# #table - PowerQuery M\n\n## 简介\n\n更新构表规则。\n\n## 示例", "m", "sharptable", true)]
+    [InlineData(MEn, MDetail + "Changed operation.", "m", MSlug, false)]
+    [InlineData(MZh, "404", "m", MSlug, true)]
     public async Task ChangesOnlyTheAffectedSourceFingerprint(string path, string changed, string language, string slug, bool chinese)
     {
         using var baseline = new HttpClient(new SourceHandler());
@@ -110,12 +256,27 @@ public sealed class DocumentationCollectorTests
             updated.Entries.Where(entry => (entry.Language, entry.Slug) != (language, slug)));
     }
 
-    /// <summary>空目录、没有函数行的分类页和超限传输均禁止产生部分快照.</summary>
+    /// <summary>空目录、损坏的站点地图、无法核名的详情、没有函数行的分类页和超限传输均禁止产生部分快照.</summary>
     [Theory]
     [InlineData("/en-us/powerquery-m/toc.json", "{\"items\":[]}")]
     [InlineData("/en-us/dax/aggregation-functions-dax", "# New upstream layout")]
     [InlineData("/en-us/powerquery-m/table-functions", "oversize")]
+    [InlineData("/en-us/powerquery-m/sharptable", "# #table - PowerQuery M\n\n## About\n\nMissing syntax for a listed function.")]
     [InlineData("/en-us/dax/sum-function-dax", "# SUM\n\n## Syntax\n\nSUM(column)")]
+    [InlineData(LearnIndex, "<sitemapindex>")]
+    [InlineData(SecondDaxMap, "")]
+    [InlineData(SecondDaxMap, UrlSetStart + "</urlset>")]
+    [InlineData(SecondDaxMap, "<!DOCTYPE urlset>" + UrlSetStart +
+        "<url><loc>https://learn.microsoft.com" + IndependentEn + "</loc></url></urlset>")]
+    [InlineData(SecondDaxMap, UrlSetStart + "<url><loc>https://example.invalid" + IndependentEn + "</loc></url></urlset>")]
+    [InlineData(IndependentEn, IndependentTitle + "English purpose.\n\n## Syntax\n\n```dax\nINFO.OTHER ( ... )\n```")]
+    [InlineData(IndependentEn, IndependentTitle + "English purpose.\n\n## Examples\n\n```dax\nINFO.NEW ( ... )\n```")]
+    [InlineData(SecondMMap, UrlSetStart + "</urlset>")]
+    [InlineData(SecondMMap, "<!DOCTYPE urlset>" + UrlSetStart + "<url><loc>https://learn.microsoft.com" + MEn + "</loc></url></urlset>")]
+    [InlineData(SecondMMap, UrlSetStart + "<url><loc>https://example.invalid" + MEn + "</loc></url></urlset>")]
+    [InlineData(MEn, MTitle + "Table.future() as table\n```\n\n## About\n\nWrong case.")]
+    [InlineData(MEn, MTitle + "```\n\n## Example\n\n```\nTable.Future()\n```")]
+    [InlineData(MEn, MTitle + "not a call\n```\n\n## About\n\nNo signature.")]
     public async Task RejectsIncompleteSources(string path, string value)
     {
         using var client = new HttpClient(new SourceHandler(path, value));
@@ -335,23 +496,23 @@ public sealed class DocumentationCollectorTests
         }
     }
 
-    /// <summary>返回顺序不同的中英文目录、跨表分类页及受限的 SQLBI 站点地图.</summary>
+    /// <summary>返回顺序不同的中英文目录、跨表分类页、Learn 分片及受限的 SQLBI 站点地图.</summary>
     private sealed class SourceHandler(string? replacementPath = null, string? replacement = null, CancellationTokenSource? cancelGuide = null,
         int rateLimitedResponses = 0, RetryConditionHeaderValue? retryAfter = null) : HttpMessageHandler
     {
-        private int calls;
         private int targetCalls;
-        internal int Calls => calls;
+        internal ConcurrentQueue<string> Paths { get; } = new();
+        internal int Calls => Paths.Count;
         internal int TargetCalls => targetCalls;
 
         /// <summary>只处理预期的固定来源; 可针对一个路径模拟失败响应.</summary>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Interlocked.Increment(ref calls);
             var uri = request.RequestUri!;
             Assert.True(uri.Scheme == "https" && uri.Host is "learn.microsoft.com" or "dax.guide");
             var path = uri.AbsolutePath;
+            Paths.Enqueue(path);
             if (path == replacementPath)
             {
                 var targetCall = Interlocked.Increment(ref targetCalls);
@@ -375,24 +536,81 @@ public sealed class DocumentationCollectorTests
                     <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
                     <url><loc>https://dax.guide/sum/</loc></url><url><loc>https://example.invalid/future/</loc></url></urlset>
                     """,
+                LearnIndex => "\uFEFF" + """
+                    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                      <sitemap><loc>https://learn.microsoft.com/_sitemaps/dax_zh-cn_1.xml</loc></sitemap>
+                      <sitemap><loc>https://learn.microsoft.com/_sitemaps/dax_en-us_1.xml</loc></sitemap>
+                      <sitemap><loc>https://learn.microsoft.com/_sitemaps/dax_en-us_2.xml</loc></sitemap>
+                      <sitemap><loc>https://learn.microsoft.com/_sitemaps/powerquery-m_zh-cn_1.xml</loc></sitemap>
+                      <sitemap><loc>https://learn.microsoft.com/_sitemaps/powerquery-m_en-us_1.xml</loc></sitemap>
+                      <sitemap><loc>https://learn.microsoft.com/_sitemaps/powerquery-m_en-us_2.xml</loc></sitemap>
+                    </sitemapindex>
+                    """,
+                FirstDaxMap => """
+                    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                      <url><loc>https://learn.microsoft.com/en-us/dax/dax-overview</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/dax/sum-function-dax</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/dax/future-function-dax</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/dax/info-columns-function-dax</loc></url>
+                    </urlset>
+                    """,
+                SecondDaxMap => "\uFEFF" + $"""
+                    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                      <url><loc>https://learn.microsoft.com/en-us/dax/sum-function-dax</loc></url>
+                      <url><loc>https://learn.microsoft.com{IndependentEn}</loc></url>
+                    </urlset>
+                    """,
+                FirstMMap => """
+                    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/table-functions</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/table-partitionvalues</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/sharptable</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/sharpdate</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/number-pi</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/joinkind-type</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/m-spec-functions</loc></url>
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/value-type</loc></url>
+                    </urlset>
+                    """,
+                SecondMMap => $"""
+                    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                      <url><loc>https://learn.microsoft.com/en-us/powerquery-m/table-partitionvalues</loc></url>
+                      <url><loc>https://learn.microsoft.com{MEn}</loc></url>
+                    </urlset>
+                    """,
+                IndependentEn => IndependentTitle + "English purpose." + IndependentSyntax,
                 "/en-us/dax/aggregation-functions-dax" => "| [SUM](sum-function-dax#purpose) | unlicensed text |\n| [FUTURE](future-function-dax) | more |",
                 "/zh-cn/dax/aggregation-functions-dax" => "| [SUM](sum-function-dax) | 中文说明 |\n| [FUTURE](future-function-dax) | 新函数 |",
                 "/en-us/dax/info-functions-dax" => "| INFO.COLUMNS | detail without hyperlink |",
                 "/zh-cn/dax/info-functions-dax" => "| 函数 | 描述 |\n| --- | --- |\n| 信息列 | 无法按译名推断的说明 |",
-                "/en-us/powerquery-m/table-functions" => "| [#table](sharptable) | table |\n\n## Next\n| [Table.PartitionValues](table-partitionvalues) | values |",
+                "/en-us/powerquery-m/table-functions" => "| [#table](sharptable) | table |\n\n## Next\n"
+                    + "| [Table.PartitionValues](table-partitionvalues) | values |\n| [Table.PartitionKey](table-partitionkey) | key |",
                 "/en-us/powerquery-m/binary-functions" => "| [Table.PartitionValues](table-partitionvalues) | values |",
                 "/zh-cn/powerquery-m/table-functions" => "| [#table](sharptable) | 创建表 |\n| [Table.PartitionValues](table-partitionvalues) | 读取值 |",
                 "/zh-cn/powerquery-m/binary-functions" => "| [Table.PartitionValues](table-partitionvalues) | 读取值 |",
                 _ when path.EndsWith("/toc.json", StringComparison.Ordinal) => Toc(path),
                 _ when path.StartsWith("/en-us/dax/", StringComparison.Ordinal) => "# Function\n\nEnglish purpose.\n\n## Syntax\n\n\x60\x60\x60",
                 _ when path.StartsWith("/zh-cn/dax/", StringComparison.Ordinal) => "# 函数\n\n中文功能。\n\n## 语法",
-                _ when path.StartsWith("/en-us/powerquery-m/", StringComparison.Ordinal) => "# M\n\n## Syntax\n\nM()\n\n## About\n\nEnglish purpose.\n\n## Example",
-                _ when path.StartsWith("/zh-cn/powerquery-m/", StringComparison.Ordinal) => "# M\n\n## 语法\n\nM()\n\n## 简介\n\n中文功能。\n\n## 示例",
+                MEn => MDetail + "English purpose.",
+                "/en-us/powerquery-m/sharptable" => MFunction("#table", "columns as any, rows as any", "any"),
+                "/en-us/powerquery-m/sharpdate" => MFunction("#date", "year as number, month as number, day as number", "date"),
+                "/en-us/powerquery-m/table-partitionvalues" => MFunction("Table.PartitionValues", "table as table", "table"),
+                "/en-us/powerquery-m/table-partitionkey" => MFunction("Table.PartitionKey", "table as table", "nullable list"),
+                "/en-us/powerquery-m/value-type" => MFunction("Value.Type", "value as any", "type"),
+                "/en-us/powerquery-m/number-pi" => "# Number.PI - PowerQuery M\n\n## About\n\nA constant.",
+                "/en-us/powerquery-m/joinkind-type" => "# JoinKind.Type - PowerQuery M\n\n## About\n\nAn enumeration.\n\n## Allowed values",
+                "/en-us/powerquery-m/m-spec-functions" => "# Functions - PowerQuery M\n\n## Example\n\n```\nDemo(42)\n```",
+                _ when path.StartsWith("/zh-cn/powerquery-m/", StringComparison.Ordinal) => "# 函数\n\n## 简介\n\n中文功能。\n\n## 示例",
                 _ => throw new InvalidOperationException(path)
             };
             if (content == "oversize") content = new string('a', 2 * 1024 * 1024 + 1);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) });
         }
+
+        /// <summary>根据 M 名称、形参和返回类型构造英文详情, 保留 # 前缀、点号和大小写.</summary>
+        private static string MFunction(string name, string parameters, string result) =>
+            $"# {name} - PowerQuery M\n\n## Syntax\n\n```\n{name}({parameters}) as {result}\n```\n\n## About\n\nEnglish purpose.";
 
         /// <summary>模拟服务器无响应, 仅在产品传入的取消令牌触发后结束请求.</summary>
         private static async Task<HttpResponseMessage> BlockUntilCancelled(CancellationToken token)
@@ -412,7 +630,7 @@ public sealed class DocumentationCollectorTests
             object[] groups = dax
                 ? [Group(english ? "Aggregation" : "聚合测试", "aggregation-functions-dax", "SUM", "sum-function-dax"),
                     Group("Info", "info-functions-dax", "INFO.COLUMNS", "info-columns-function-dax")]
-                : [Group("Table", "table-functions", "#table", "sharptable"),
+                : [Group("Table", "table-functions", "Table.PartionKey", "table-partitionkey"),
                     Group("Binary", "binary-functions", "Table.PartitionValues", "table-partitionvalues")];
             if (!english) Array.Reverse(groups);
             var reference = Leaf(dax ? "dax-function-reference" : "power-query-m-function-reference", "Overview");

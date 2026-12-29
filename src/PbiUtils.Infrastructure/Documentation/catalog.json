@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01T08:42:31.1800950+00:00",
+  "version": "2026-12-29T02:53:05.1299319+00:00",
   "entries": [
     {
       "language": "dax",
@@ -8,11 +8,11 @@
       "category": "aggregation-functions-dax",
       "categoryEn": "Aggregation functions",
       "categoryZh": "聚合函数",
-      "summaryEn": "Estimates how many different column values occur through a supported DirectQuery source.",
-      "summaryZh": "在支持近似计数的 DirectQuery 数据源上，估算列中不同值的个数。",
+      "summaryEn": "Estimates the number of distinct values in a column in Import mode, Direct Lake, or DirectQuery with a supported data source.",
+      "summaryZh": "在导入模式、Direct Lake 或支持此操作的 DirectQuery 数据源中，估算一列中不同值的数量。",
       "guideSlug": "approximatedistinctcount",
-      "sourceHashEn": "72D248E2307647ED1880A57E774283D9B5B2991525ACF6D24E1911FBA4BC82AB",
-      "sourceHashZh": "C1E1A4CD326EB7125F8163AD99BE5C75AB8CA8615AD90825EF2F6A9227082D73"
+      "sourceHashEn": "A411948CF2A5B9A866FA5EDF033258DDC1AB8590AA747FC2310DB6B5D541B518",
+      "sourceHashZh": "103414BFEB342338097C9451DD46D8D6C60C0EBB05D4BDB44A046529CB2EF139"
     },
     {
       "language": "dax",
@@ -666,6 +666,45 @@
     },
     {
       "language": "dax",
+      "name": "ALLSELECTEDAPPLY",
+      "slug": "allselectedapply-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "In GROUPCROSSAPPLY or GROUPCROSSAPPLYTABLE, defers a table filter until CALCULATE or CALCULATETABLE invokes ALLSELECTED.",
+      "summaryZh": "在 GROUPCROSSAPPLY 或 GROUPCROSSAPPLYTABLE 中暂时隐藏表筛选，直到 CALCULATE 或 CALCULATETABLE 使用 ALLSELECTED 时才启用。",
+      "guideSlug": "allselectedapply",
+      "sourceHashEn": "0350BDE9DDD307BD24F936B3B4B8CDBB4481A84CF1B93DBB98A9541075A3ED23",
+      "sourceHashZh": "387D820939EC41E77AFBE9E9B284D8CA37484D13EEC86A0A54670DBD16FCCE4B"
+    },
+    {
+      "language": "dax",
+      "name": "ALLSELECTEDREMOVE",
+      "slug": "allselectedremove-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "In GROUPCROSSAPPLY or GROUPCROSSAPPLYTABLE, lets ALLSELECTED ignore filters from one table expression on selected columns while keeping other filters on those columns.",
+      "summaryZh": "在 GROUPCROSSAPPLY 或 GROUPCROSSAPPLYTABLE 中，让 ALLSELECTED 忽略当前表表达式对指定列的筛选，保留其他表表达式对同列的筛选。",
+      "guideSlug": "allselectedremove",
+      "sourceHashEn": "0350BDE9DDD307BD24F936B3B4B8CDBB4481A84CF1B93DBB98A9541075A3ED23",
+      "sourceHashZh": "387D820939EC41E77AFBE9E9B284D8CA37484D13EEC86A0A54670DBD16FCCE4B"
+    },
+    {
+      "language": "dax",
+      "name": "ALWAYSAPPLY",
+      "slug": "alwaysapply-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "Forces GROUPCROSSAPPLY or GROUPCROSSAPPLYTABLE to apply a value filter to measures even when the filter table is empty and leaves the context unchanged.",
+      "summaryZh": "在 GROUPCROSSAPPLY 或 GROUPCROSSAPPLYTABLE 中强制将值筛选应用于度量值，即使筛选表为空且未改变筛选上下文。",
+      "guideSlug": "alwaysapply",
+      "sourceHashEn": "0350BDE9DDD307BD24F936B3B4B8CDBB4481A84CF1B93DBB98A9541075A3ED23",
+      "sourceHashZh": "387D820939EC41E77AFBE9E9B284D8CA37484D13EEC86A0A54670DBD16FCCE4B"
+    },
+    {
+      "language": "dax",
       "name": "CALCULATE",
       "slug": "calculate-function-dax",
       "category": "filter-functions-dax",
@@ -692,6 +731,32 @@
     },
     {
       "language": "dax",
+      "name": "COLLAPSE",
+      "slug": "collapse-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "Moves a visual calculation up the hierarchy, by one level by default, and optionally evaluates an expression there.",
+      "summaryZh": "在视觉计算中沿层次结构向上汇总，默认上移一级，可在目标层级计算表达式。",
+      "guideSlug": "collapse",
+      "sourceHashEn": "40616A597F4FB526145CCEBE7B5C66A6012665AEF837FAAE3E7B37CA76C3046E",
+      "sourceHashZh": "CD2B6F827AAFF48D50B05B53858B918912FBC053C35585860E2572B8F5AA0CC3"
+    },
+    {
+      "language": "dax",
+      "name": "COLLAPSEALL",
+      "slug": "collapseall-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "Moves a visual calculation to the grand total of the specified axis and optionally evaluates an expression there.",
+      "summaryZh": "在视觉计算中切换到指定轴的总计层级，可在该层级计算表达式。",
+      "guideSlug": "collapseall",
+      "sourceHashEn": "1A627612D3DEDAADD35F953F7E24A26CD2F2A1C64596F9C440C2AC816CC7D71E",
+      "sourceHashZh": "AD319139C1934BDDFF6ABB56895A3C33C1740315F79D3D5CA9F412D1EA0FBE01"
+    },
+    {
+      "language": "dax",
       "name": "EARLIER",
       "slug": "earlier-function-dax",
       "category": "filter-functions-dax",
@@ -715,6 +780,32 @@
       "guideSlug": "earliest",
       "sourceHashEn": "AB1DC5B098FA9EF78299F4C4603DF45A29976B00D84D1B9A1F3894ED22E52706",
       "sourceHashZh": "CA821994B203433973321F2AA2754C2A8D24FAD35622CF4070277E379B133C7F"
+    },
+    {
+      "language": "dax",
+      "name": "EXPAND",
+      "slug": "expand-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "Moves a visual calculation down the hierarchy, by one level by default, so an expression can aggregate the child cells.",
+      "summaryZh": "在视觉计算中沿层次结构向下展开，默认下移一级，可对下级单元格的值进行聚合。",
+      "guideSlug": "expand",
+      "sourceHashEn": "18FCB2269C8F24DC8E0015DB85BADEC921F73FCF274418ABECE4E7647C3B3F59",
+      "sourceHashZh": "4B420AD7C26A2A73E1CE531D7864FFE8DC8B487821EC06BBB5BDFBB4732548A3"
+    },
+    {
+      "language": "dax",
+      "name": "EXPANDALL",
+      "slug": "expandall-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "Moves a visual calculation to the most detailed level of the specified axis so an expression can aggregate the leaf cells.",
+      "summaryZh": "在视觉计算中展开到指定轴的最明细层级，可对叶级单元格的值进行聚合。",
+      "guideSlug": "expandall",
+      "sourceHashEn": "B2B23E1A5BAEC2FB43DE04FB2C6977FDBE5BCD3F18E49E9E824601B83822C444",
+      "sourceHashZh": "9F897BC910947295710E18FC0ABB6B5D796D5751ECE69FE28101227516D6C81E"
     },
     {
       "language": "dax",
@@ -913,6 +1004,19 @@
     },
     {
       "language": "dax",
+      "name": "NONFILTER",
+      "slug": "nonfilter-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "In GROUPCROSSAPPLY or GROUPCROSSAPPLYTABLE, keeps a table expression out of the filter context even when its columns retain data lineage.",
+      "summaryZh": "在 GROUPCROSSAPPLY 或 GROUPCROSSAPPLYTABLE 中始终将表表达式排除在筛选上下文之外，即使其列保留了数据沿袭。",
+      "guideSlug": "nonfilter",
+      "sourceHashEn": "0350BDE9DDD307BD24F936B3B4B8CDBB4481A84CF1B93DBB98A9541075A3ED23",
+      "sourceHashZh": "387D820939EC41E77AFBE9E9B284D8CA37484D13EEC86A0A54670DBD16FCCE4B"
+    },
+    {
+      "language": "dax",
       "name": "OFFSET",
       "slug": "offset-function-dax",
       "category": "filter-functions-dax",
@@ -1040,6 +1144,19 @@
       "guideSlug": "selectedvalue",
       "sourceHashEn": "45AA7629E20C537879D45B9A34CFB48F404CD89A6A51B4664D7A6615A4B4FDEA",
       "sourceHashZh": "26043B81A0913C69BE6BCA2B27EA9BD93A67C7F32E3A3DDD9278E00CDCA2B47F"
+    },
+    {
+      "language": "dax",
+      "name": "SHADOWCLUSTER",
+      "slug": "shadowcluster-function-dax",
+      "category": "filter-functions-dax",
+      "categoryEn": "Filter functions",
+      "categoryZh": "筛选器函数",
+      "summaryEn": "Marks a table expression in GROUPCROSSAPPLY or GROUPCROSSAPPLYTABLE as a shadow filter that becomes active only under ALLSELECTED.",
+      "summaryZh": "在 GROUPCROSSAPPLY 或 GROUPCROSSAPPLYTABLE 中将表表达式标为影子筛选，仅在 ALLSELECTED 上下文中生效。",
+      "guideSlug": "shadowcluster",
+      "sourceHashEn": "0350BDE9DDD307BD24F936B3B4B8CDBB4481A84CF1B93DBB98A9541075A3ED23",
+      "sourceHashZh": "387D820939EC41E77AFBE9E9B284D8CA37484D13EEC86A0A54670DBD16FCCE4B"
     },
     {
       "language": "dax",
@@ -2769,6 +2886,19 @@
       "guideSlug": "isafter",
       "sourceHashEn": "9305D00209FD81A786B7D749BB70462B1EF4E631915D8FED616661861219EBB1",
       "sourceHashZh": "FC96E40885132937BB9A43A13A9C5450E5378CDD98566FAFCEDC5F6930B7D010"
+    },
+    {
+      "language": "dax",
+      "name": "ISATLEVEL",
+      "slug": "isatlevel-function-dax",
+      "category": "information-functions-dax",
+      "categoryEn": "Information functions",
+      "categoryZh": "信息函数",
+      "summaryEn": "Tests whether the current level of a visual calculation includes a grouping column, including after navigation with EXPAND or COLLAPSE.",
+      "summaryZh": "判断视觉计算的当前层级是否包含指定分组列，也可检查 EXPAND 或 COLLAPSE 切换后的层级。",
+      "guideSlug": "isatlevel",
+      "sourceHashEn": "8E0C46B4FEE61C3EC47B68A410416CAE8A2791BFA297D67245E96B140D6E3E1B",
+      "sourceHashZh": "EA8D8A029C1DC77DC8F12D208E5B34D0422B1CCD224A46D32E1864D95D33942D"
     },
     {
       "language": "dax",
@@ -4657,6 +4787,19 @@
     },
     {
       "language": "dax",
+      "name": "SAMPLEAXISWITHLOCALMINMAX",
+      "slug": "sampleaxiswithlocalminmax-function-dax",
+      "category": "statistical-functions-dax",
+      "categoryEn": "Statistical functions",
+      "categoryZh": "统计函数",
+      "summaryEn": "Samples a line chart by dividing a numeric or date axis into equal intervals and keeping local highs and lows for each series.",
+      "summaryZh": "将数值或日期时间轴划成等宽区间，对折线图数据抽样，保留各序列在每个区间内的峰值和谷值。",
+      "guideSlug": "sampleaxiswithlocalminmax",
+      "sourceHashEn": "07896AFE3D4A4C7A1A32C265ACA8210EEBA0E5FEEBA2EC6510532DE83BDB185E",
+      "sourceHashZh": "F6506BE850AAEAF6401DCD0B5680339E05B88D2693C081654A7F543311E0BC2A"
+    },
+    {
+      "language": "dax",
       "name": "SAMPLECARTESIANPOINTSBYCOVER",
       "slug": "samplecartesianpointsbycover-function-dax",
       "category": "statistical-functions-dax",
@@ -4904,6 +5047,19 @@
     },
     {
       "language": "dax",
+      "name": "DEPENDON",
+      "slug": "dependon-function-dax",
+      "category": "table-manipulation-functions-dax",
+      "categoryEn": "Table manipulation functions",
+      "categoryZh": "表操作函数",
+      "summaryEn": "Matches the leading columns of a table expression to outer columns so each group sees only its matching rows.",
+      "summaryZh": "将表表达式的前几列与外层列按顺序匹配，使每个分组只使用与其列值相符的行。",
+      "guideSlug": "dependon",
+      "sourceHashEn": "83E3128D53028BED64A24DCE0EAF34C6E65F6074067CC55BD53F6C308188410A",
+      "sourceHashZh": "D8DF45BB59C5852E2C4A9230BB0CA9C4849A158CF86DA2887393C06BD2AA1722"
+    },
+    {
+      "language": "dax",
       "name": "DETAILROWS",
       "slug": "detailrows-function-dax",
       "category": "table-manipulation-functions-dax",
@@ -4953,6 +5109,19 @@
       "guideSlug": "except",
       "sourceHashEn": "788617DAD9F58CB2EA153812DC85FD620F10A100E6B66865DF12B3A0FA3C5490",
       "sourceHashZh": "4BECAA186151AEECDAA70464CABD9322461D3E7E540DB305FB28167051F201EF"
+    },
+    {
+      "language": "dax",
+      "name": "FILTERCLUSTER",
+      "slug": "filtercluster-function-dax",
+      "category": "table-manipulation-functions-dax",
+      "categoryEn": "Table manipulation functions",
+      "categoryZh": "表操作函数",
+      "summaryEn": "Within GROUPCROSSAPPLY or GROUPCROSSAPPLYTABLE, applies a natural join to the filters and scanned tables, then returns distinct combinations of the grouping columns.",
+      "summaryZh": "在 GROUPCROSSAPPLY 或 GROUPCROSSAPPLYTABLE 中，对筛选表和扫描表做自然联接，再返回指定分组列的唯一值组合。",
+      "guideSlug": "filtercluster",
+      "sourceHashEn": "AF0E134D1CB5FBE5AF22387577EEC7F10968752C2CA8F7586DFEADFA6E110846",
+      "sourceHashZh": "0C6A1B7AAA928E754686E7BECC532C02A79489551A707F7DF02B38ECAF67D7DA"
     },
     {
       "language": "dax",
@@ -5018,6 +5187,32 @@
       "guideSlug": "groupby",
       "sourceHashEn": "03E535BB21F93935A5F6D97BBB69965B9799A9EF39CD5A007C7135B639F61185",
       "sourceHashZh": "C99CCEE3BD4D863BC6F63E934154511DBBEB43FA01B2523F36CAF14B217F183E"
+    },
+    {
+      "language": "dax",
+      "name": "GROUPCROSSAPPLY",
+      "slug": "groupcrossapply-function-dax",
+      "category": "table-manipulation-functions-dax",
+      "categoryEn": "Table manipulation functions",
+      "categoryZh": "表操作函数",
+      "summaryEn": "Cross-joins filter tables and evaluates scalar expressions by group. It omits groups whose results are all blank.",
+      "summaryZh": "对筛选表做交叉联接，按组计算标量表达式，并排除所有表达式结果均为空白的组。",
+      "guideSlug": "groupcrossapply",
+      "sourceHashEn": "1AB20E2DF185B859281D17E7AB1396E3FA1C11FF45A2CB30300C51C7EBDCE437",
+      "sourceHashZh": "54AC9C1E7CFC95653E3224F927CE00B09FBD16C312D06C178003267795B3CD29"
+    },
+    {
+      "language": "dax",
+      "name": "GROUPCROSSAPPLYTABLE",
+      "slug": "groupcrossapplytable-function-dax",
+      "category": "table-manipulation-functions-dax",
+      "categoryEn": "Table manipulation functions",
+      "categoryZh": "表操作函数",
+      "summaryEn": "Evaluates a table expression in each group’s filter context and joins its rows to the grouping columns.",
+      "summaryZh": "在各组的筛选上下文中计算表表达式，将结果行与分组列联接后返回。",
+      "guideSlug": "groupcrossapplytable",
+      "sourceHashEn": "1AB20E2DF185B859281D17E7AB1396E3FA1C11FF45A2CB30300C51C7EBDCE437",
+      "sourceHashZh": "54AC9C1E7CFC95653E3224F927CE00B09FBD16C312D06C178003267795B3CD29"
     },
     {
       "language": "dax",
@@ -5200,6 +5395,19 @@
       "guideSlug": "topn",
       "sourceHashEn": "9E9AD81EA488326A40F2794F66C4870D4037DD273ADD9CAEA937D1D25780AB22",
       "sourceHashZh": "CE3D2C5865D29F71B8293C1CBACF6FFDE86AA444D595040E077BC22241B1B3FC"
+    },
+    {
+      "language": "dax",
+      "name": "TOPNSKIP",
+      "slug": "topnskip-function-dax",
+      "category": "table-manipulation-functions-dax",
+      "categoryEn": "Table manipulation functions",
+      "categoryZh": "表操作函数",
+      "summaryEn": "Skips a specified number of ranked rows and takes the next N, including ties at the cutoff. The output order is not guaranteed.",
+      "summaryZh": "按排序条件跳过指定行数，再取接下来的 N 行。边界处的并列行也会保留，结果不保证按该顺序排列。",
+      "guideSlug": "topnskip",
+      "sourceHashEn": "C3A56E86C51D57B49F3C0F9A9A8D1F2BC85A1E3EC9BFD53B1063FBAF680F9D53",
+      "sourceHashZh": "852B6CB16990BE877675713798204CEAAF550A2D9D94DE4023B3A3501EE29FD3"
     },
     {
       "language": "dax",
@@ -14771,7 +14979,8 @@
     }
   ],
   "schemaVersion": 2,
-  "reviewedVersion": "2026-12-01T08:42:31.1800950+00:00",
+  "reviewedVersion": "2026-12-29T02:53:05.1299319+00:00",
+  "guideVerified": true,
   "attribution": {
     "zh": "函数目录来自 Microsoft Learn，双语简介由 pbi-utils 编写",
     "en": "Function catalog from Microsoft Learn. Bilingual summaries by pbi-utils."

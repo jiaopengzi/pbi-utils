@@ -146,6 +146,7 @@ internal static class Program
             {
                 < 10 => "读取 Microsoft Learn 目录与 DAX Guide 链接",
                 < 20 => "读取 DAX 与 M 函数分类",
+                < 25 => "核对 Microsoft Learn 站点地图中的 DAX 与 M 函数页",
                 < 100 => "读取双语函数详情并计算指纹",
                 _ => "官方资料采集完成"
             };

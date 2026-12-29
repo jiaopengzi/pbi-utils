@@ -2,7 +2,7 @@
 // Author      : jiaopengzi
 // Blog        : https://jiaopengzi.com
 // Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-// Description : 按稳定链接解析 Learn 函数目录、分类成员及 DAX Guide 站点地图.
+// Description : 按稳定链接解析 Learn 函数目录、分类成员及站点地图.
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -100,18 +100,28 @@ internal static partial class DocumentationSource
         return matched || (!discover && hasRows) ? members : throw Incomplete();
     }
 
-    /// <summary>只从函数站点地图读取同域的单段路径, 拒绝空清单、DTD 和任意外部地址.</summary>
-    internal static HashSet<string> GuidePaths(string xml)
+    /// <summary>仅提取站点地图索引或分片的直接 loc, 忽略本地化备用链接. 拒绝 DTD、错误根节点及缺失的位置.</summary>
+    internal static IEnumerable<string> SitemapLocations(string xml, bool index)
     {
-        using var source = new StringReader(xml);
+        using var source = new StringReader(xml.TrimStart('\uFEFF'));
         using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         XNamespace sitemap = "http://www.sitemaps.org/schemas/sitemap/0.9";
         var root = XDocument.Load(reader).Root;
-        if (root?.Name != sitemap + "urlset") throw Incomplete();
-        var paths = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var location in root.Elements(sitemap + "url").Elements(sitemap + "loc"))
+        if (root?.Name != sitemap + (index ? "sitemapindex" : "urlset")) throw Incomplete();
+        foreach (var item in root.Elements(sitemap + (index ? "sitemap" : "url")))
         {
-            var match = GuideLink().Match(location.Value);
+            var value = item.Element(sitemap + "loc")?.Value.Trim();
+            yield return string.IsNullOrEmpty(value) ? throw Incomplete() : value;
+        }
+    }
+
+    /// <summary>只从函数站点地图读取同域的单段路径, 拒绝空清单和任意外部地址.</summary>
+    internal static HashSet<string> GuidePaths(string xml)
+    {
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var location in SitemapLocations(xml, index: false))
+        {
+            var match = GuideLink().Match(location);
             if (match.Success) paths.Add(match.Groups[1].Value);
         }
         return paths.Count != 0 ? paths : throw Incomplete();

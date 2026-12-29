@@ -6,6 +6,7 @@
 
 using PbiUtils.Application.Udf;
 using PbiUtils.Core;
+using PbiUtils.Infrastructure.Documentation;
 using PbiUtils.Infrastructure.Udf;
 using Xunit;
 
@@ -14,6 +15,26 @@ namespace PbiUtils.UnitTests;
 /// <summary>通过真实扫描器与包依赖解析器复现批量选择, 不执行 DAX 或写入模型.</summary>
 public sealed class UdfReferenceScannerTests
 {
+    /// <summary>双向核验随包 DAX 函数页与内置清单, 确保已收录函数既可检索又不会产生伪依赖.</summary>
+    [Fact]
+    public void BundledDaxFunctionsDoNotBecomeUdfDependencies()
+    {
+        // 表构造器使用花括号, DISTINCT 的列与表重载共用同一调用名.
+        var names = DocumentationService.Bundled.Entries
+            .Where(entry => entry.Language == "dax" && entry.Slug != "table-constructor")
+            .Select(entry => entry.Slug is "distinct-function-dax" or "distinct-table-function-dax" ? "DISTINCT" : entry.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+            Assert.Empty(UdfReferenceScanner.References($"() => {name} ()"));
+
+        // IN 是运算符, 没有独立的函数详情页. 其余内置调用应在目录中有对应的双语简介.
+        using var resource = typeof(UdfDependencyResolver).Assembly.GetManifestResourceStream("PbiUtils.Dax.Builtins");
+        Assert.NotNull(resource);
+        using var reader = new StreamReader(resource);
+        var builtins = reader.ReadToEnd().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Empty(builtins.Except(names.Append("IN"), StringComparer.OrdinalIgnoreCase));
+    }
+
     /// <summary>微软明确列出的 INFO.VIEW 和相邻元数据函数均按完整名称识别, 大小写不影响结果.</summary>
     [Theory]
     [InlineData("INFO.VIEW.MEASURES")]
@@ -29,8 +50,12 @@ public sealed class UdfReferenceScannerTests
     public void MetadataBuiltinsDoNotBecomeUdfDependencies(string name) =>
         Assert.Empty(UdfReferenceScanner.References("() => COUNTROWS(" + name + "())"));
 
-    /// <summary>同一白名单遗漏还影响 DAXLib 使用的标准标量、表和点分统计调用, 不能逐个报错后才修补.</summary>
+    /// <summary>覆盖 DAXLib 的标准调用及微软仅在独立函数页列出的名称, 不依赖随包目录是否收录.</summary>
+    /// <param name="name">需要按完整名称忽略大小写识别的内置函数.</param>
     [Theory]
+    [InlineData("ALLSELECTEDAPPLY")]
+    [InlineData("ALLSELECTEDREMOVE")]
+    [InlineData("ALWAYSAPPLY")]
     [InlineData("BITAND")]
     [InlineData("BITLSHIFT")]
     [InlineData("BITOR")]
@@ -41,16 +66,23 @@ public sealed class UdfReferenceScannerTests
     [InlineData("CURRENTGROUP")]
     [InlineData("DATATABLE")]
     [InlineData("DATEADD")]
+    [InlineData("DependOn")]
     [InlineData("DISTINCTCOUNTNOBLANK")]
+    [InlineData("FILTERCLUSTER")]
+    [InlineData("FIRSTNONBLANKVALUE")]
     [InlineData("GEOMEANX")]
     [InlineData("GROUPBY")]
+    [InlineData("GROUPCROSSAPPLY")]
+    [InlineData("GROUPCROSSAPPLYTABLE")]
     [InlineData("INDEX")]
     [InlineData("ISCROSSFILTERED")]
     [InlineData("ISDATETIME")]
     [InlineData("ISNUMERIC")]
     [InlineData("ISODD")]
-    [InlineData("NAMEOF")]
     [InlineData("LASTNONBLANK")]
+    [InlineData("LASTNONBLANKVALUE")]
+    [InlineData("NAMEOF")]
+    [InlineData("NONFILTER")]
     [InlineData("NORM.DIST")]
     [InlineData("NORM.S.DIST")]
     [InlineData("ORDERBY")]
@@ -59,21 +91,40 @@ public sealed class UdfReferenceScannerTests
     [InlineData("PERCENTILEX.INC")]
     [InlineData("RANK")]
     [InlineData("ROWNUMBER")]
+    [InlineData("SAMPLEAXISWITHLOCALMINMAX")]
+    [InlineData("SAMPLECARTESIANPOINTSBYCOVER")]
+    [InlineData("SHADOWCLUSTER")]
     [InlineData("STDEV.S")]
     [InlineData("STDEVX.P")]
     [InlineData("STDEVX.S")]
     [InlineData("T.INV.2T")]
     [InlineData("TABLEOF")]
     [InlineData("TOCSV")]
+    [InlineData("TOPNSKIP")]
     [InlineData("VAR.S")]
     [InlineData("WINDOW")]
     public void OtherDocumentedBuiltinsDoNotBecomeUdfDependencies(string name) =>
         Assert.Empty(UdfReferenceScanner.References("() => " + name + "(1)"));
 
+    /// <summary>视觉计算的层级调用不产生依赖, 嵌套的自定义函数仍须解析.</summary>
+    /// <param name="expression">使用不同层级和大小写的 DAX 表达式.</param>
+    [Theory]
+    [InlineData("Collapse ( Example.Amount (), ROWS )")]
+    [InlineData("COLLAPSEALL ( Example.Amount (), ROWS )")]
+    [InlineData("EXPAND ( Example.Amount (), COLUMNS )")]
+    [InlineData("EXPANDALL ( Example.Amount (), COLUMNS )")]
+    [InlineData("IF ( ISATLEVEL ( [Year] ), Example.Amount () )")]
+    public void VisualCalculationsPreserveNestedUdfReferences(string expression) =>
+        Assert.Equal(["Example.Amount"], UdfReferenceScanner.References("() => " + expression));
+
     /// <summary>未知的 INFO 和点分名称继续作为必须证明的依赖, 不按命名空间或内置名称前缀放行.</summary>
     [Theory]
     [InlineData("INFO.VIEW.MEASUREZ")]
     [InlineData("INFO.NOTAREALFUNCTION")]
+    [InlineData("COLLAPSEX")]
+    [InlineData("COLLAPSE.Custom")]
+    [InlineData("TOPNSKIP.Custom")]
+    [InlineData("GROUPCROSSAPPLYTABLEX")]
     [InlineData("NORM.Custom")]
     [InlineData("ISUNKNOWN")]
     [InlineData("Example.Library.Helper")]

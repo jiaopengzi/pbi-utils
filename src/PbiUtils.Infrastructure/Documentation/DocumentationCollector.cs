@@ -17,8 +17,10 @@ namespace PbiUtils.Infrastructure.Documentation;
 public sealed class DocumentationCollector(HttpClient client)
 {
     private const int MaxResponseBytes = 2 * 1024 * 1024;
+    // 多语言备用链接使 M 分片解压后超过 2 MiB. 仅官方站点地图允许更大响应.
+    private const int MaxSitemapBytes = 8 * 1024 * 1024;
     private const int MaxAttempts = 3;
-    private const string Sitemap = "https://dax.guide/wp-sitemap-posts-post-1.xml";
+    private const string GuideSitemap = "https://dax.guide/wp-sitemap-posts-post-1.xml";
     private static readonly TimeSpan CollectionTimeout = TimeSpan.FromMinutes(12);
     private readonly TimeProvider clock = TimeProvider.System;
     private sealed record Group(string Language, SourceCategory Category, SourceCategory? Chinese);
@@ -37,7 +39,7 @@ public sealed class DocumentationCollector(HttpClient client)
         return current with { Entries = entries };
     }
 
-    /// <summary>从官方双语目录、分类与详情生成审阅输入, 通过可选回调报告进度和新的限流等待. 失败或取消不写文件.</summary>
+    /// <summary>从官方双语目录、分类、站点地图与详情生成审阅输入, 通过可选回调报告进度和新的限流等待. 失败或取消不写文件.</summary>
     public async Task<DocSnapshot> CollectForReviewAsync(Action<int, int>? progress, CancellationToken token, Action<TimeSpan>? rateLimitWait = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -90,44 +92,39 @@ public sealed class DocumentationCollector(HttpClient client)
                 }
             }).ConfigureAwait(false);
 
-            var functions = rows.GroupBy(row => (row.Group.Language, row.Slug)).ToArray();
-            var hashes = new Dictionary<(string Language, string Slug), (string English, string Chinese)>();
+            // 分类成员保留全部归属, 再按路径并入站点地图发现的候选页. 已读取的分类概览不重复抓取.
+            var categories = groups.ToDictionary(group => (group.Language, group.Category.Slug));
+            var functions = rows.GroupBy(row => (row.Group.Language, row.Slug)).ToDictionary(group => group.Key, group => group.ToArray());
+            var index = await ReadAsync(LearnDocumentationSitemap.Index, deadline.Token, cooldown, MaxSitemapBytes).ConfigureAwait(false);
+            foreach (var (language, address) in LearnDocumentationSitemap.Shards(index))
+            {
+                var xml = await ReadAsync(address, deadline.Token, cooldown, MaxSitemapBytes).ConfigureAwait(false);
+                foreach (var slug in LearnDocumentationSitemap.CandidateSlugs(xml, language))
+                    if (!categories.ContainsKey((language, slug))) functions.TryAdd((language, slug), []);
+            }
+
+            var collected = new List<DocEntry>();
             done = 0;
-            var lastProgress = 20;
+            var lastProgress = 25;
+            progress?.Invoke(lastProgress, 100);
             await Parallel.ForEachAsync(functions, options, async (function, ct) =>
             {
-                var (language, slug) = function.Key;
-                var path = slug + "?accept=text/markdown";
-                var english = await ReadAsync(Learn(language, "en-us", path), ct, cooldown).ConfigureAwait(false);
-                var chinese = await ReadTranslationAsync(language, path, cooldown, ct).ConfigureAwait(false);
-                var en = DocumentationDescription.Hash(DocumentationDescription.Detail(english, language, "en-us"), function.Select(row => row.DescriptionEn));
-                var zh = DocumentationDescription.Hash(chinese is null ? null : DocumentationDescription.Detail(chinese, language, "zh-cn"),
-                    function.Select(row => row.DescriptionZh));
-                lock (hashes)
+                var entries = await ReadEntriesAsync(function.Key, function.Value, categories, guide, cooldown, ct).ConfigureAwait(false);
+                lock (collected)
                 {
-                    hashes.Add(function.Key, (en, zh));
-                    int percent = 20 + 79 * ++done / functions.Length;
+                    collected.AddRange(entries);
+                    int percent = 25 + 74 * ++done / functions.Count;
                     if (percent > lastProgress) progress?.Invoke(percent, 100);
                     lastProgress = percent;
                 }
             }).ConfigureAwait(false);
 
-            var entries = rows.OrderBy(row => row.Group.Language, StringComparer.Ordinal)
-                .ThenBy(row => row.Group.Category.Slug, StringComparer.Ordinal)
-                .ThenBy(row => row.Name, StringComparer.Ordinal).Select(row =>
-                {
-                    var group = row.Group;
-                    var name = row.Name;
-                    var (en, zh) = hashes[(group.Language, row.Slug)];
-                    var candidate = name.StartsWith("DISTINCT (", StringComparison.Ordinal) ? "distinct"
-                        : name.ToLowerInvariant().Replace('.', '-');
-                    return new DocEntry(group.Language, name, row.Slug, group.Category.Slug, group.Category.Title,
-                        group.Chinese is null ? group.Category.Title : DocumentationSource.ChineseTitle(group.Chinese),
-                        "", "", group.Language == "dax" && guide?.Contains(candidate) == true ? candidate : null, en, zh);
-                }).ToArray();
+            var sorted = collected.OrderBy(entry => entry.Language, StringComparer.Ordinal)
+                .ThenBy(entry => entry.Category, StringComparer.Ordinal)
+                .ThenBy(entry => entry.Name, StringComparer.Ordinal).ToArray();
             token.ThrowIfCancellationRequested();
             progress?.Invoke(100, 100);
-            return new(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), entries, DocSnapshot.CurrentSchema,
+            return new(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), sorted, DocSnapshot.CurrentSchema,
                 GuideVerified: guide is not null);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -138,6 +135,41 @@ public sealed class DocumentationCollector(HttpClient client)
         {
             throw DocumentationSource.Incomplete();
         }
+    }
+
+    /// <summary>对同一规范路径只读一次双语详情, 为所有分类生成共享指纹. 仅在地图发现的 M 非函数页返回空集.</summary>
+    private async Task<DocEntry[]> ReadEntriesAsync((string Language, string Slug) key, Row[] members,
+        Dictionary<(string Language, string Slug), Group> categories, HashSet<string>? guide,
+        DocumentationRequestCooldown cooldown, CancellationToken token)
+    {
+        var (language, slug) = key;
+        var path = slug + "?accept=text/markdown";
+        var english = await ReadAsync(Learn(language, "en-us", path), token, cooldown).ConfigureAwait(false);
+        // DAX 的 DISTINCT 重载沿用目录显示名. M 的目录可能拼错, 以英文标题与调用签名一致的名称为准.
+        var name = language == "dax" && members.Length > 0 ? members[0].Name : LearnDocumentationSitemap.FunctionName(english, language);
+        if (name is null)
+        {
+            if (members.Length != 0) throw DocumentationSource.Incomplete();
+            return [];
+        }
+        if (members.Length == 0)
+        {
+            var category = language == "m" ? LearnDocumentationSitemap.MCategory(name) : LearnDocumentationSitemap.DaxCategory(name);
+            var other = language == "m" ? "other-functions" : "other-functions-dax";
+            var group = categories.GetValueOrDefault((language, category)) ?? categories.GetValueOrDefault((language, other))
+                ?? new Group(language, new(other, "Other functions", []), new(other, "其他函数", []));
+            members = [new(group, slug, name, null, null)];
+        }
+
+        var chinese = await ReadTranslationAsync(language, path, cooldown, token).ConfigureAwait(false);
+        var en = DocumentationDescription.Hash(DocumentationDescription.Detail(english, language, "en-us"), members.Select(row => row.DescriptionEn));
+        var zh = DocumentationDescription.Hash(chinese is null ? null : DocumentationDescription.Detail(chinese, language, "zh-cn"),
+            members.Select(row => row.DescriptionZh));
+        var candidate = name.StartsWith("DISTINCT (", StringComparison.Ordinal) ? "distinct" : name.ToLowerInvariant().Replace('.', '-');
+        var guideSlug = language == "dax" && guide?.Contains(candidate) == true ? candidate : null;
+        return [.. members.Select(row => new DocEntry(language, name, slug, row.Group.Category.Slug, row.Group.Category.Title,
+            row.Group.Chinese is null ? row.Group.Category.Title : DocumentationSource.ChineseTitle(row.Group.Chinese),
+            "", "", guideSlug, en, zh))];
     }
 
     /// <summary>构造固定 Learn 来源地址; 路径来自已校验的目录单段或代码中的固定入口.</summary>
@@ -151,7 +183,7 @@ public sealed class DocumentationCollector(HttpClient client)
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            return DocumentationSource.GuidePaths(await ReadAsync(Sitemap, timeout.Token).ConfigureAwait(false));
+            return DocumentationSource.GuidePaths(await ReadAsync(GuideSitemap, timeout.Token).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is XmlException or AppException { Code: "DOCUMENTATION_INCOMPLETE" or "DOCUMENTATION_SOURCE_UNAVAILABLE" })
@@ -161,16 +193,18 @@ public sealed class DocumentationCollector(HttpClient client)
         }
     }
 
-    /// <summary>读取固定目录、英文详情或附加站点地图; Learn 请求传入本轮共享冷却, 失败时传播来源错误.</summary>
-    private async Task<string> ReadAsync(string address, CancellationToken token, DocumentationRequestCooldown? cooldown = null) =>
-        await ReadPageAsync(address, null, cooldown, token).ConfigureAwait(false) ?? throw DocumentationSource.Incomplete();
+    /// <summary>按来源的响应上限读取目录、详情或地图. Learn 请求传入本轮共享冷却, 失败时传播来源错误.</summary>
+    private async Task<string> ReadAsync(string address, CancellationToken token, DocumentationRequestCooldown? cooldown = null,
+        int maxBytes = MaxResponseBytes) =>
+        await ReadPageAsync(address, null, cooldown, token, maxBytes).ConfigureAwait(false) ?? throw DocumentationSource.Incomplete();
 
     /// <summary>仅将中文页明确的 404 或同一英文条目的重定向视为暂缺译文, 网络故障照常传播.</summary>
     private Task<string?> ReadTranslationAsync(string language, string path, DocumentationRequestCooldown cooldown, CancellationToken token) =>
         ReadPageAsync(Learn(language, "zh-cn", path), new Uri(Learn(language, "en-us", path)), cooldown, token);
 
     /// <summary>限量读取响应并有界重试; Learn 429 更新本轮共享冷却, 持续限流时报告明确错误.</summary>
-    private async Task<string?> ReadPageAsync(string address, Uri? fallback, DocumentationRequestCooldown? cooldown, CancellationToken token)
+    private async Task<string?> ReadPageAsync(string address, Uri? fallback, DocumentationRequestCooldown? cooldown, CancellationToken token,
+        int maxBytes = MaxResponseBytes)
     {
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
@@ -205,8 +239,8 @@ public sealed class DocumentationCollector(HttpClient client)
                     if (delay > TimeSpan.FromMinutes(1)) throw NetworkError();
                     throw new HttpRequestException();
                 }
-                if (response.Content.Headers.ContentLength > MaxResponseBytes) throw DocumentationSource.Incomplete();
-                await response.Content.LoadIntoBufferAsync(MaxResponseBytes, timeout.Token).ConfigureAwait(false);
+                if (response.Content.Headers.ContentLength > maxBytes) throw DocumentationSource.Incomplete();
+                await response.Content.LoadIntoBufferAsync(maxBytes, timeout.Token).ConfigureAwait(false);
                 return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { }

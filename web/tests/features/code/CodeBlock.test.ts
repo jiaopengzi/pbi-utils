@@ -178,11 +178,19 @@ it("嵌套 DAX 参数及下一个度量的同名未绑定标识不继承先前�
 
 it("TMDL 按内置完整名称区分函数和未绑定调用, 独立 DAX 继续按调用位置着色", () => {
     const node = document.createElement("code")
-    const expression = "aBs ( 1 ) + Stdev.P ( [Amount] ) + Local.Foo ( 2 ) + INFO.Missing ( 3 )"
+    const expression = "aBs ( 1 ) + Stdev.P ( [Amount] ) + Collapse ( Local.Foo ( 2 ), ROWS ) + INFO.Missing ( 3 ) + COLLAPSE.Custom ()"
     const functions = (selector: string) => Array.from(node.querySelectorAll(".pbi-code-function" + selector), (token) => token.textContent)
     paintCode(node, "measure Example = " + expression, "tmdl")
-    expect(functions(":not(.pbi-code-unresolved)")).toEqual(["aBs", "Stdev.P"])
-    expect(functions(".pbi-code-unresolved")).toEqual(["Local.Foo", "INFO.Missing"])
+    expect(functions(":not(.pbi-code-unresolved)")).toEqual(["aBs", "Stdev.P", "Collapse"])
+    expect(functions(".pbi-code-unresolved")).toEqual(["Local.Foo", "INFO.Missing", "COLLAPSE.Custom"])
     paintCode(node, expression, "dax")
-    expect(functions(":not(.pbi-code-unresolved)")).toEqual(["aBs", "Stdev.P", "Local.Foo", "INFO.Missing"])
+    expect(functions(":not(.pbi-code-unresolved)")).toEqual(["aBs", "Stdev.P", "Collapse", "Local.Foo", "INFO.Missing", "COLLAPSE.Custom"])
+})
+
+it("TMDL 识别独立函数页的内置调用, 仍标出嵌套的同前缀自定义函数", () => {
+    const node = document.createElement("code")
+    paintCode(node, "measure Example = COUNTROWS ( TopNSkip ( 5, 0, DEPENDON ( TopNSkip.Custom () ), [Amount] ) )", "tmdl")
+    const functions = Array.from(node.querySelectorAll(".pbi-code-function"))
+    expect(functions.map((token) => token.textContent)).toEqual(["COUNTROWS", "TopNSkip", "DEPENDON", "TopNSkip.Custom"])
+    expect(functions.filter((token) => token.classList.contains("pbi-code-unresolved")).map((token) => token.textContent)).toEqual(["TopNSkip.Custom"])
 })
