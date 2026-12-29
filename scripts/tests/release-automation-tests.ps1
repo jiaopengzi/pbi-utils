@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 在隔离目录验证发布标签、安装器摘要说明、单文件 ZIP 与校验和拒绝行为.
+# Description : 在隔离目录验证发布标签、双模式安装器摘要、单文件 ZIP 与校验和拒绝行为.
 
 <# .SYNOPSIS 不访问远端或执行安装, 任一发布行为断言不满足即失败. #>
 $ErrorActionPreference = 'Stop'
@@ -69,7 +69,7 @@ try {
     $branch = Get-PbiReleaseContext -RepositoryRoot $sandbox -Ref 'refs/heads/v12'
     Assert (!$branch.ReleaseTag -and !$branch.SourceBranchPattern) '版本分支构建只读 version'
     $pr = Get-PbiReleaseContext -RepositoryRoot $sandbox -Ref 'refs/pull/42/merge'
-    Assert (!$pr.ReleaseTag -and $pr.ArchiveName -ceq $branch.ArchiveName) 'PR 构建只读 version'
+    Assert (!$pr.ReleaseTag -and ($pr.Packages.ArchiveName -join ',') -ceq ($branch.Packages.ArchiveName -join ',')) 'PR 构建只读 version'
     Move-Item -LiteralPath (Join-Path $sandbox 'saved-notes.md') -Destination $changelogPath
     foreach ($invalidVersion in @('', " v0.1.0-rc1", 'v0.1.0-rc1 ', "v0.1.0-rc1`n`n", "v0.1.0-rc1`nv0.1.0-rc2", "v0.1.0-rc1`r", 'v65535.1.0', 'v0.1.0-rc2147483648')) {
         [IO.File]::WriteAllText($versionPath, $invalidVersion)
@@ -86,7 +86,7 @@ try {
     $stable = Initialize-PbiReleaseVersion -RepositoryRoot $sandbox -Branch main
     Assert ($stable.Version -ceq '0.2.0' -and !$stable.Prerelease) 'main 的发布准备从 CHANGELOG 生成正式版本'
     $stableBuild = Get-PbiReleaseContext -RepositoryRoot $sandbox -Ref 'refs/heads/main'
-    Assert ($stableBuild.ArchiveName -ceq 'pbi-utils-v0.2.0-win-x64-without-dotnet.zip') '正式版文件名必须带精确发布标签'
+    Assert (($stableBuild.Packages.ArchiveName -join ',') -ceq 'pbi-utils-v0.2.0-win-x64-without-dotnet.zip,pbi-utils-v0.2.0-win-x64-with-dotnet.zip') '正式版文件名必须带精确发布标签'
     # 分支与标签组合复用同一个发布规则. 各入口的 Git 读写由 release-alias-tests.ps1 验证.
     foreach ($case in @(
         @{ Branch = 'main'; Tag = 'v2.0.0-rc1' },
@@ -152,51 +152,75 @@ try {
     Assert ($tagged.Prerelease -and $tagged.ReleaseTag -ceq $preview.Tag) 'RC 标签应标记为预发布'
     Assert-PbiReleaseAncestry -RepositoryRoot $sandbox -Commit $head -SourceBranchPattern $tagged.SourceBranchPattern
     Assert-Rejected { Assert-PbiReleaseAncestry -RepositoryRoot $sandbox -Commit $head -SourceBranchPattern $legacy.Context.SourceBranchPattern }
-    Assert ($tagged.ArchiveName -ceq $branch.ArchiveName) '普通构建和标签构建使用相同的归档名称'
+    Assert (($tagged.Packages.ArchiveName -join ',') -ceq ($branch.Packages.ArchiveName -join ',')) '普通构建和标签构建使用相同的归档名称'
 
-    $package = Join-Path $sandbox 'artifacts/release/win-x64/without-dotnet'
-    $null = New-Item -ItemType Directory -Path $package -Force
-    $name = 'pbi-utils-v0.1.0-rc1-win-x64-without-dotnet-setup'
-    $exe = Join-Path $package "$name.exe"
-    [IO.File]::WriteAllBytes($exe, [byte[]](1, 4, 7, 11))
-    $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-    "$hash  $name.exe" | Set-Content -LiteralPath (Join-Path $package "$name.sha256") -Encoding ascii
-    @{ releaseTag = $preview.Tag; installer = "$name.exe"; sha256 = $hash } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package "$name.json")
-    foreach ($extra in @('.package.lock', 'old-setup.exe')) {
-        'excluded' | Set-Content -LiteralPath (Join-Path $package $extra)
+    $dist = Join-Path $sandbox 'dist'
+    $fixtures = foreach ($mode in 'without-dotnet', 'with-dotnet') {
+        $directory = Join-Path $sandbox "artifacts/release/win-x64/$mode"
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        $base = "pbi-utils-v0.1.0-rc1-win-x64-$mode"
+        $exe = Join-Path $directory "$base-setup.exe"
+        $bytes = if ($mode -ceq 'without-dotnet') { 1, 4, 7, 11 } else { 2, 8, 14, 22, 34 }
+        [IO.File]::WriteAllBytes($exe, [byte[]]$bytes)
+        $hash = (Get-FileHash -LiteralPath $exe).Hash
+        "$hash  $base-setup.exe" | Set-Content -LiteralPath (Join-Path $directory "$base-setup.sha256") -Encoding ascii
+        $record = @{ releaseTag = $preview.Tag; dotNetMode = $mode; installer = "$base-setup.exe"; sha256 = $hash }
+        $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory "$base-setup.json")
+        foreach ($extra in @('.package.lock', 'old-setup.exe')) { 'excluded' | Set-Content -LiteralPath (Join-Path $directory $extra) }
+        [pscustomobject]@{ Mode = $mode; Exe = $exe; Hash = $hash; Bytes = $bytes; Record = $record; ArchiveName = "$base.zip" }
     }
-    $zip = New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist')
-    Assert ([IO.Path]::GetFileName($zip) -ceq 'pbi-utils-v0.1.0-rc1-win-x64-without-dotnet.zip') '预发布 ZIP 名必须保留 v 前缀和 rc 轮次'
-    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-    try {
-        $entries = @($archive.Entries.FullName | Sort-Object)
-        Assert ($entries.Count -eq 1 -and $entries[0] -ceq "$name.exe") 'ZIP 根目录必须仅包含当前 EXE, 不含 SHA256 或其他文件'
-        $reader = [IO.BinaryReader]::new($archive.GetEntry("$name.exe").Open())
-        try { Assert (($reader.ReadBytes(4) -join ',') -ceq '1,4,7,11') 'ZIP 内容必须保持安装器原字节' } finally { $reader.Dispose() }
-    } finally { $archive.Dispose() }
-    $zipHash = (Get-FileHash -LiteralPath $zip).Hash
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') -ExpectedTag 'v0.1.0-rc2' }
-    @{ releaseTag = 'v0.1.0-rc2'; installer = "$name.exe"; sha256 = $hash } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package "$name.json")
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '版本标签不符时不得覆盖现有 ZIP'
-    @{ releaseTag = $preview.Tag; installer = "$name.exe"; sha256 = $hash } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package "$name.json")
-    Assert ($hash -cne $zipHash) '夹具必须区分安装器摘要与 ZIP 摘要'
-    Assert ((Get-Content -LiteralPath (Join-Path $package "$name.sha256") -Raw).Trim() -ceq "$hash  $name.exe") '本地 SHA256 侧文件仍保留且不加入 ZIP'
-    $hashNotes = Get-PbiReleaseNotes -RepositoryRoot $sandbox -Tag $preview.Tag -InstallerSha256 $hash.ToLowerInvariant()
-    $expectedHashNotes = $notes + "`n### $name.exe SHA256`n`n" + '```text' + "`n$hash`n" + '```' + "`n"
-    Assert ($hashNotes -ceq $expectedHashNotes) '发布说明必须以精确 EXE 名和 SHA256 为标题, text 代码块仅含大写 64 位摘要'
-    Assert (!$hashNotes.Contains($zipHash) -and !$hashNotes.Contains([IO.Path]::GetFileName($zip))) '安装器摘要说明不能混入 ZIP 哈希或 ZIP 文件名'
+    $zips = @(New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $dist)
+    Assert ($zips.Count -eq 2) '同一个发布版本必须交付两个独立 ZIP'
+    $expectedHashNotes = $notes
+    for ($index = 0; $index -lt $fixtures.Count; $index++) {
+        $fixture = $fixtures[$index]
+        $zip = $zips[$index]
+        $installer = $fixture.Record.installer
+        Assert ([IO.Path]::GetFileName($zip) -ceq $fixture.ArchiveName) '预发布 ZIP 名必须保留 v 前缀、rc 轮次和部署模式'
+        $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+        try {
+            Assert ($archive.Entries.Count -eq 1 -and $archive.Entries[0].FullName -ceq $installer) '每个 ZIP 根目录必须仅包含对应模式的 EXE'
+            $reader = [IO.BinaryReader]::new($archive.Entries[0].Open())
+            try { Assert (($reader.ReadBytes(100) -join ',') -ceq ($fixture.Bytes -join ',')) 'ZIP 内容必须保持安装器原字节' } finally { $reader.Dispose() }
+        } finally { $archive.Dispose() }
+        $hash = $fixture.Hash
+        $expectedHashNotes += "`n### $installer SHA256`n`n" + '```text' + "`n$hash`n" + '```' + "`n"
+        $checksum = [IO.Path]::ChangeExtension($fixture.Exe, 'sha256')
+        Assert ((Get-Content -LiteralPath $checksum -Raw).Trim() -ceq "$hash  $installer") '本地 SHA256 侧文件仍保留且不加入 ZIP'
+        Assert ($hash -cne (Get-FileHash -LiteralPath $zip).Hash) '夹具必须区分安装器摘要与 ZIP 摘要'
+    }
+    $zipHashes = (Get-FileHash -LiteralPath $zips).Hash
+    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $dist -ExpectedTag 'v0.1.0-rc2' }
+    # 第二包的记录不可与第一包混用, 拒绝时两份现有 ZIP 均应保留.
+    $recordPath = [IO.Path]::ChangeExtension($fixtures[1].Exe, 'json')
+    foreach ($change in @(@{releaseTag = 'v0.1.0-rc2'}, @{dotNetMode = 'without-dotnet'})) {
+        $badRecord = $fixtures[1].Record.Clone()
+        foreach ($key in $change.Keys) { $badRecord[$key] = $change[$key] }
+        $badRecord | ConvertTo-Json | Set-Content -LiteralPath $recordPath
+        Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $dist }
+        Assert (((Get-FileHash -LiteralPath $zips).Hash -join ',') -ceq ($zipHashes -join ',')) '任一记录错误不得覆盖现有 ZIP'
+    }
+    $fixtures[1].Record | ConvertTo-Json | Set-Content -LiteralPath $recordPath
+    # 用同名目录使第二份交付失败, 核验第一份已替换的文件被还原.
+    $rollback = Join-Path $sandbox 'rollback'
+    $null = New-Item -ItemType Directory -Path (Join-Path $rollback $fixtures[1].ArchiveName) -Force
+    $previousZip = Join-Path $rollback $fixtures[0].ArchiveName
+    [IO.File]::WriteAllText($previousZip, 'previous')
+    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $rollback }
+    Assert ([IO.File]::ReadAllText($previousZip) -ceq 'previous' -and @(Get-ChildItem $rollback -Force).Count -eq 2) '双包失败必须还原第一包并清理临时文件'
+
     # 使用隔离 Git 仓库和已有发行版夹具验证实际共享包脚本, 不访问远端.
     $bundleScript = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../.github/scripts/release-bundle.ps1'))
     & {
         $savedEnvironment = @{}
-        foreach ($key in @('RELEASE_TAG', 'ARCHIVE_NAME', 'GITHUB_REPOSITORY')) { $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key) }
+        foreach ($key in @('RELEASE_TAG', 'GITHUB_REPOSITORY')) { $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key) }
         <# .SYNOPSIS 返回封闭发行版夹具或复制测试 ZIP; 不允许其他外部请求. #>
         function gh {
             $global:LASTEXITCODE = 0
             if ($args[0] -ceq 'api') { return ($fixtureRelease | ConvertTo-Json -Depth 8) }
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
-                Copy-Item -LiteralPath $zip -Destination $args[[array]::IndexOf($args, '--dir') + 1]
+                $pattern = $args[[array]::IndexOf($args, '--pattern') + 1]
+                Copy-Item -LiteralPath (Join-Path $remoteDir $pattern) -Destination $args[[array]::IndexOf($args, '--dir') + 1]
                 return
             }
             throw '未预期的 gh 请求'
@@ -204,9 +228,8 @@ try {
         Push-Location $sandbox
         try {
             $env:RELEASE_TAG = $preview.Tag
-            $env:ARCHIVE_NAME = $branch.ArchiveName
             $env:GITHUB_REPOSITORY = 'fixture/repository'
-            $dist = Join-Path $sandbox 'dist'
+            $remoteDir = $dist
             # 同一 RC 标签也能从只有 main 包含发布提交的仓库生成和验证发布包.
             $previous = Invoke-FixtureGit @('rev-parse', 'HEAD^')
             Invoke-FixtureGit @('update-ref', 'refs/remotes/origin/v2', $previous)
@@ -226,32 +249,70 @@ try {
             [IO.File]::WriteAllText($notesPath, $originalNotes + 'tampered')
             Assert-Rejected { & $bundleScript -Mode Verify -Directory $dist }
             [IO.File]::WriteAllText($notesPath, $originalNotes)
+            Assert ($originalNotes -ceq $expectedHashNotes) '精确 EXE 名和 SHA256 为标题, 各 text 代码块仅含对应的大写摘要, 不混入 ZIP 哈希'
+            $manifestPath = Join-Path $dist 'release-manifest.json'
+            $originalManifest = [IO.File]::ReadAllText($manifestPath)
+            $manifest = $originalManifest | ConvertFrom-Json
+            Assert ($manifest.packages.Count -eq 2) '完整性清单必须包含两份记录'
+            foreach ($index in 0, 1) {
+                $item = $manifest.packages[$index]
+                $fixture = $fixtures[$index]
+                Assert ($item.dotNetMode -ceq $fixture.Mode -and $item.archive -ceq $fixture.ArchiveName -and $item.sha256 -ceq $zipHashes[$index] -and
+                    $item.installer -ceq $fixture.Record.installer -and $item.installerSha256 -ceq $fixture.Hash) '清单须逐包绑定部署模式、文件名、归档和安装器摘要'
+            }
+            [IO.File]::WriteAllText($manifestPath, $originalManifest.Replace($zipHashes[1], $zipHashes[0]))
+            Assert-Rejected { & $bundleScript -Mode Verify -Directory $dist }
+            [IO.File]::WriteAllText($manifestPath, $originalManifest)
+            $held = Join-Path $sandbox 'held.zip'
+            Move-Item -LiteralPath $zips[1] -Destination $held
+            Assert-Rejected { & $bundleScript -Mode Create -Directory $dist }
+            Copy-Item -LiteralPath $zips[0] -Destination $zips[1]
+            Assert-Rejected { & $bundleScript -Mode Create -Directory $dist }
+            Move-Item -LiteralPath $held -Destination $zips[1] -Force
+            Copy-Item -LiteralPath $zips[0] -Destination (Join-Path $dist 'unexpected.zip')
+            Assert-Rejected { & $bundleScript -Mode Verify -Directory $dist }
+            Remove-Item -LiteralPath (Join-Path $dist 'unexpected.zip')
+
+            <# .SYNOPSIS 从隔离夹具的 ZIP 构造远端附件元数据, 读取失败时终止测试. #>
+            function New-FixtureAsset([string]$Path) {
+                $file = Get-Item -LiteralPath $Path
+                @{ name = $file.Name; size = $file.Length; digest = 'sha256:' + (Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant()
+                    browser_download_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/$($file.Name)" }
+            }
             $fixtureRelease = @{
                 tag_name = $env:RELEASE_TAG; name = $env:RELEASE_TAG; draft = $false; prerelease = $true; body = $originalNotes
-                assets = @(@{ name = $env:ARCHIVE_NAME; size = (Get-Item $zip).Length; digest = 'sha256:' + $zipHash.ToLowerInvariant()
-                        browser_download_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/$env:ARCHIVE_NAME" })
+                assets = @((New-FixtureAsset $zips[1]), (New-FixtureAsset $zips[0]))
             }
-            & $bundleScript -Mode Download -Directory (Join-Path $sandbox 'download') | Out-Null
-            Assert ((Get-FileHash (Join-Path $sandbox "download/$env:ARCHIVE_NAME")).Hash -ceq $zipHash) '重试必须复用原 ZIP 字节'
-            & $bundleScript -Mode Verify -Directory (Join-Path $sandbox 'download') -Reuse | Out-Null
+            $download = Join-Path $sandbox 'download'
+            & $bundleScript -Mode Download -Directory $download | Out-Null
+            Assert ([IO.File]::ReadAllText((Join-Path $download 'release-manifest.json')) -ceq $originalManifest) '倒序附件重试仍须复用两个原 ZIP 字节和原始摘要顺序'
+            & $bundleScript -Mode Verify -Directory $download -Reuse | Out-Null
+            $fixtureRelease.body = $originalNotes.Replace($fixtures[1].Hash, $fixtures[0].Hash)
+            Assert-Rejected { & $bundleScript -Mode Download -Directory (Join-Path $sandbox 'bad-body') }
+            $fixtureRelease.body = $originalNotes
             $fixtureRelease.assets[0].digest = 'sha256:' + ('0' * 64)
             Assert-Rejected { & $bundleScript -Mode Download -Directory (Join-Path $sandbox 'bad-digest') }
-            $fixtureRelease.assets += $fixtureRelease.assets[0]
+            $fixtureRelease.assets = @((New-FixtureAsset $zips[0]), (New-FixtureAsset $zips[0]))
             Assert-Rejected { & $bundleScript -Mode Download -Directory (Join-Path $sandbox 'duplicate-asset') }
-            Assert (!(Test-Path (Join-Path $sandbox 'duplicate-asset'))) '重复附件必须在下载前拒绝'
+            $fixtureRelease.assets = @((New-FixtureAsset $zips[0]))
+            Assert-Rejected { & $bundleScript -Mode Download -Directory (Join-Path $sandbox 'missing-asset') }
+            Assert (!(Test-Path (Join-Path $sandbox 'duplicate-asset')) -and !(Test-Path (Join-Path $sandbox 'missing-asset'))) '重复或缺失附件必须在下载前拒绝'
 
             # 现行格式的历史预发布在原提交中也可能没有 version.
             $env:RELEASE_TAG = 'v0.1.0-rc9'
-            $old = Get-PbiTaggedReleaseSpec -RepositoryRoot $sandbox -Tag $env:RELEASE_TAG -InstallerSha256 $hash
-            $env:ARCHIVE_NAME = $old.Context.ArchiveName
-            $zip = Join-Path $sandbox $env:ARCHIVE_NAME
-            $oldExe = Join-Path $sandbox $old.Context.InstallerName
-            Copy-Item -LiteralPath $exe -Destination $oldExe
-            Compress-Archive -LiteralPath $oldExe -DestinationPath $zip
+            $old = Get-PbiTaggedReleaseSpec -RepositoryRoot $sandbox -Tag $env:RELEASE_TAG
             $fixtureRelease.tag_name = $fixtureRelease.name = $env:RELEASE_TAG
             $fixtureRelease.body = $old.Notes
-            $fixtureRelease.assets = @(@{ name = $env:ARCHIVE_NAME; size = (Get-Item $zip).Length; digest = 'sha256:' + (Get-FileHash $zip).Hash.ToLowerInvariant()
-                    browser_download_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/$env:ARCHIVE_NAME" })
+            $remoteDir = $sandbox
+            $fixtureRelease.assets = foreach ($index in 0, 1) {
+                $oldPackage = $old.Context.Packages[$index]
+                $oldExe = Join-Path $sandbox $oldPackage.InstallerName
+                $oldZip = Join-Path $sandbox $oldPackage.ArchiveName
+                Copy-Item -LiteralPath $fixtures[$index].Exe -Destination $oldExe
+                Compress-Archive -LiteralPath $oldExe -DestinationPath $oldZip
+                $fixtureRelease.body = Add-PbiInstallerHash $fixtureRelease.body $oldPackage.InstallerName $fixtures[$index].Hash.ToLowerInvariant()
+                New-FixtureAsset $oldZip
+            }
             $reuseDirectory = Join-Path $sandbox 'old-release'
             & $bundleScript -Mode Download -Directory $reuseDirectory | Out-Null
             & $bundleScript -Mode Verify -Directory $reuseDirectory -Reuse | Out-Null
@@ -265,31 +326,24 @@ try {
     }
     Assert ((Get-PbiReleaseNotes -RepositoryRoot $sandbox -Tag $preview.Tag) -ceq $notes) '构建前省略摘要时必须保持原 CHANGELOG 章节'
     foreach ($invalid in @('', ' ', ('A' * 63), ('A' * 65), ('g' * 64), "$hash`n", " $hash")) {
-        Assert-Rejected { Get-PbiReleaseNotes -RepositoryRoot $sandbox -Tag $preview.Tag -InstallerSha256 $invalid }
+        Assert-Rejected { Add-PbiInstallerHash $notes $installer $invalid }
     }
     Add-Content -LiteralPath (Join-Path $sandbox 'CHANGELOG.md') -Value "`n## [v0.2.0] - 2026-11-03`n- 其他产品版本."
-    Assert-Rejected { Get-PbiReleaseNotes -RepositoryRoot $sandbox -Tag 'v0.2.0' -InstallerSha256 $hash }
     Assert-Rejected { Get-PbiReleaseNotes -RepositoryRoot $sandbox -Tag 'v0.2.0' }
-    'invalid checksum' | Set-Content -LiteralPath (Join-Path $package "$name.sha256")
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '失败不得覆盖原 ZIP'
-    "$([string]::new('0', 64))  $name.exe" | Set-Content -LiteralPath (Join-Path $package "$name.sha256")
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '错误摘要不得覆盖原 ZIP'
-    "$hash  wrong.exe" | Set-Content -LiteralPath (Join-Path $package "$name.sha256")
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '错误安装器名不得覆盖原 ZIP'
-    Remove-Item -LiteralPath (Join-Path $package "$name.sha256")
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '缺少 SHA256 不得覆盖原 ZIP'
-    "$hash  $name.exe" | Set-Content -LiteralPath (Join-Path $package "$name.sha256")
-    [IO.File]::WriteAllBytes($exe, [byte[]]@())
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '空安装器不得覆盖原 ZIP'
-    Remove-Item -LiteralPath $exe
-    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination (Join-Path $sandbox 'dist') }
-    Assert ((Get-FileHash -LiteralPath $zip).Hash -ceq $zipHash) '缺少安装器不得覆盖原 ZIP'
-    Write-Output 'PASS release context, notes and exact ZIP archive'
+    $badInput = $fixtures[0]
+    $checksum = [IO.Path]::ChangeExtension($badInput.Exe, 'sha256')
+    foreach ($invalid in @('invalid checksum', "$('0' * 64)  $($badInput.Record.installer)", "$($badInput.Hash)  wrong.exe", $null)) {
+        if ($null -eq $invalid) { Remove-Item -LiteralPath $checksum }
+        else { $invalid | Set-Content -LiteralPath $checksum }
+        Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $dist }
+    }
+    "$($badInput.Hash)  $($badInput.Record.installer)" | Set-Content -LiteralPath $checksum
+    [IO.File]::WriteAllBytes($badInput.Exe, [byte[]]@())
+    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $dist }
+    Remove-Item -LiteralPath $badInput.Exe
+    Assert-Rejected { New-PbiReleaseArchive -RepositoryRoot $sandbox -Destination $dist }
+    Assert (((Get-FileHash -LiteralPath $zips).Hash -join ',') -ceq ($zipHashes -join ',')) '缺失或无效的校验文件和安装器不得覆盖已交付的双包'
+    Write-Output 'PASS release context, notes and exact ZIP archives for both deployment modes, including bundle reuse'
 } finally {
     foreach ($variable in @(Get-ChildItem Env: | Where-Object { $_.Name -like 'GIT_*' })) { Remove-Item -LiteralPath "Env:$($variable.Name)" }
     foreach ($name in $savedGitEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $savedGitEnvironment[$name], 'Process') }

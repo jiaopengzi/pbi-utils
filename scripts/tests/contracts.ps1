@@ -177,7 +177,8 @@ try {
     foreach ($action in @('package', 'release')) {
         $options = @{ Choice = $action }
         $entry = Resolve-PbiAction $options
-        Assert ($options.DotNetMode -ceq 'without-dotnet') '安装包动作默认只选择 without-dotnet'
+        if ($action -eq 'package') { Assert ($options.DotNetMode -ceq 'without-dotnet') 'package 默认只选择 without-dotnet' }
+        else { Assert (!$options.ContainsKey('DotNetMode')) 'release 未指定模式时不得被提前限定为单包' }
         Assert (($entry.Parameters -join ',') -ceq 'DotNetMode') '安装包动作只接受部署模式参数'
         $expectedTools = if ($action -eq 'package') { 'makensis' } else { 'dotnet,node,pnpm,makensis' }
         Assert (($entry.Requires -join ',') -ceq $expectedTools) 'package 不构建, release 完整构建后打包'
@@ -478,6 +479,35 @@ try {
             Assert ($script:VersionCalls -eq 3) '每个入口仅验证一次工具, 新入口必须重新验证'
         }
         finally { $script:ValidatedTools = $originalTools }
+    }
+    & $module {
+        # 保留生产门禁判定, 人为移动处理器阈值以覆盖小机器与高核 CI, 不改变本进程处理器数.
+        $previousLimit = $script:ParallelGateMinProcessors
+        $savedCi = $env:CI
+        $savedActions = $env:GITHUB_ACTIONS
+        try {
+            foreach ($case in @(
+                @{ Ci = $null; Actions = $null; Expected = $false },
+                @{ Ci = ' False '; Actions = '0'; Expected = $false },
+                @{ Ci = 'true'; Actions = $null; Expected = $true },
+                @{ Ci = '1'; Actions = 'false'; Expected = $true },
+                @{ Ci = 'false'; Actions = 'true'; Expected = $true },
+                @{ Ci = $null; Actions = 'TRUE'; Expected = $true }
+            )) {
+                $env:CI = $case.Ci
+                $env:GITHUB_ACTIONS = $case.Actions
+                $script:ParallelGateMinProcessors = [Environment]::ProcessorCount
+                Assert ((Test-PbiCiEnvironment) -eq $case.Expected) 'CI 与 GITHUB_ACTIONS 应分别识别启用值'
+                Assert ((Test-PbiParallelGate) -eq !$case.Expected) '只有本机达到核数阈值后可启动并行门禁'
+                $script:ParallelGateMinProcessors++
+                Assert (!(Test-PbiParallelGate)) '低核环境不得并行'
+            }
+        }
+        finally {
+            $env:CI = $savedCi
+            $env:GITHUB_ACTIONS = $savedActions
+            $script:ParallelGateMinProcessors = $previousLimit
+        }
     }
     & $module {
         . (Join-Path $PSScriptRoot 'InlineGateLanes.ps1')
@@ -937,7 +967,15 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
         function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
             $script:NativeCalls.Add($File)
             if ($File -eq 'pnpm' -and $Arguments[2] -eq 'install' -and (Test-Path Variable:script:ExpectedVueLockfileOption)) {
-                Assert (($Arguments -join ' ') -ceq "--dir web install $script:ExpectedVueLockfileOption") 'Vue 安装必须使用当前环境对应的锁文件策略'
+                $expected = "--dir web install $script:ExpectedVueLockfileOption"
+                if ($script:SerialInstall) { $expected += ' --network-concurrency=1 --workspace-concurrency=1 --config.child-concurrency=1' }
+                Assert (($Arguments -join ' ') -ceq $expected) 'Vue 安装必须使用对应的锁文件和并发策略'
+            }
+            if ($Arguments[0] -eq 'restore') {
+                Assert ($Arguments -ccontains '--locked-mode') 'C# 还原必须使用锁定模式'
+                foreach ($option in '--disable-parallel', '-maxcpucount:1', '-p:BuildInParallel=false') {
+                    Assert (($Arguments -ccontains $option) -eq (Test-PbiCiEnvironment)) "仅在 CI 串行还原时传入 $option"
+                }
             }
             if ($Arguments[0] -eq 'format') { Assert ($Arguments -contains '--no-restore') 'C# 日常检查不得隐式安装依赖' }
             if ($Arguments[0] -eq 'format') {
@@ -1001,16 +1039,24 @@ Export-ModuleMember -Function Update-PbiLicenseCatalog
             if (($script:NativeCalls -join ',') -ne 'pnpm') { throw 'buildVue 调用了 C#' }
             $script:NativeCalls.Clear()
             $savedGitHubActions = $env:GITHUB_ACTIONS
+            $savedCi = $env:CI
             try {
-                foreach ($gitHubActions in @($null, 'true')) {
-                    $env:GITHUB_ACTIONS = $gitHubActions
-                    $script:ExpectedVueLockfileOption = if ($gitHubActions) { '--frozen-lockfile' } else { '--no-frozen-lockfile' }
+                foreach ($context in @(
+                    @{ Ci = $null; Actions = $null; Serial = $false },
+                    @{ Ci = 'true'; Actions = $null; Serial = $true },
+                    @{ Ci = $null; Actions = 'true'; Serial = $true }
+                )) {
+                    $env:CI = $context.Ci
+                    $env:GITHUB_ACTIONS = $context.Actions
+                    $script:SerialInstall = $context.Serial
+                    $script:ExpectedVueLockfileOption = if ($context.Actions) { '--frozen-lockfile' } else { '--no-frozen-lockfile' }
+                    Invoke-PbiAction 'setupC#' @{ Scope = 'Core' }
                     $script:NativeCalls.Clear()
                     Invoke-PbiAction 'setupVue' @{}
                     Assert (($script:NativeCalls -join ',') -ceq 'pnpm') 'setupVue 只应运行一次 pnpm'
                 }
             }
-            finally { $env:GITHUB_ACTIONS = $savedGitHubActions }
+            finally { $env:GITHUB_ACTIONS = $savedGitHubActions; $env:CI = $savedCi }
             $script:NativeCalls.Clear()
             Invoke-PbiAction 'setupLicense' @{}
             Assert ($script:NativeCalls.Count -eq 0) 'setupLicense 不得调用依赖安装工具'
@@ -1097,6 +1143,120 @@ $script:Calls.Add('deliver')
         Assert (($script:PackageCalls -join ',') -ceq 'without-dotnet,with-dotnet') '独立 package 应直接分发选中模式, 不运行构建'
     }
     & $module {
+        # 走真实参数解析、动作分发与双包编排, 隔离外部工具和耗时的构建.
+        $script:Modes = [Collections.Generic.List[string]]::new()
+        <# .SYNOPSIS 隔离测试不检查本机工具安装. #>
+        function Assert-PbiTools([string[]]$Tools) { }
+        <# .SYNOPSIS 发布入口一次核验测试资产, 单独编译只复核产品项目. #>
+        function Assert-PbiDependencyAssets([string]$Scope, [bool]$IncludeTests = $true) {
+            Assert ($Scope -ceq 'All') 'release 必须核验 All 范围'
+            if ($IncludeTests) { $script:PreflightCount++ }
+        }
+        <# .SYNOPSIS 记录元数据预取次数, 不访问网络. #>
+        function Start-PbiReleaseMetadataPrefetch([string]$RepositoryRoot) { $script:PrefetchCount++; return 'local-prefetch' }
+        <# .SYNOPSIS 每轮预取只能清理一次. #>
+        function Stop-PbiReleaseMetadataPrefetch($Prefetch) { $script:StopCount++ }
+        <# .SYNOPSIS 模拟完成唯一一次检查、测试和首个模式的构建. #>
+        function Invoke-PbiVerifyAndBuild([hashtable]$Options, [bool]$RegisterExternalTool, [scriptblock]$BeforeDelivery) {
+            $script:GateCount++
+            Assert (!$RegisterExternalTool) '发布不注册开发工具'
+            & $BeforeDelivery $script:ReleaseStage
+        }
+        <# .SYNOPSIS 记录从真实编排进入预生成的模式, 模拟首包交付后输入变化及各模式失败或取消. #>
+        function Invoke-PbiInstallerStep([hashtable]$Options, [hashtable]$Context) {
+            if ($null -ne $Context.Pending) {
+                $Context.Pending.Closed = $true
+                if ($script:Drift -eq 'source') { Set-Content -LiteralPath $script:InputPath -Value 'changed' }
+                if ($script:Drift -eq 'web') { Write-TestReleaseManifest ('b' * 64) }
+                return
+            }
+            $script:Modes.Add($Options.DotNetMode)
+            if ($Context.ContainsKey('MetadataCache')) {
+                if ($Options.DotNetMode -ceq 'without-dotnet') {
+                    Assert ($Context.MetadataCache.Count -eq 0) '元数据不得跨发布复用'
+                    $Context.MetadataCache['fixture'] = 'same-release'
+                } else {
+                    Assert ($Context.MetadataCache['fixture'] -ceq 'same-release') '双包必须共用同轮元数据'
+                }
+            } else { Assert (!$script:ExpectDual) '双包缺少本轮元数据上下文' }
+            if ($Options.DotNetMode -ceq $script:FailedMode) {
+                if ($script:FailureCode -eq 130) { throw [OperationCanceledException]::new('测试取消发布') }
+                Stop-Pbi $script:FailureCode '模拟单模式发布失败'
+            }
+            $Context.Pending = @{ Closed = $false }
+        }
+        <# .SYNOPSIS 写入最小的前端交付清单, 用给定摘要模拟同名资源被覆盖. #>
+        function Write-TestReleaseManifest([string]$Hash) {
+            @{ releaseTag = 'v2.1.0'; sdkVersion = '10.0.100'; files = @(@{ file = 'web/index.html'; sha256 = $Hash }) } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $script:ReleaseStage 'manifest.json')
+        }
+        $script:ReleaseStage = [IO.Directory]::CreateDirectory((Join-Path $script:Root 'mock-release')).FullName
+        # 补齐独立仓库的发布输入. 复用前面准备的项目资产, 生成目录的变化不应让本轮指纹失效.
+        foreach ($dir in 'contracts', 'licenses', 'web/dist') { $null = [IO.Directory]::CreateDirectory((Join-Path $script:Root $dir)) }
+        foreach ($file in 'version', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props',
+            'pbi-utils.slnx', 'NuGet.config', '.editorconfig', '.gitignore', 'run.ps1', 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
+            $path = Join-Path $script:Root $file
+            if (![IO.File]::Exists($path)) { [IO.File]::WriteAllText($path, 'fixture') }
+        }
+        $script:InputPath = Join-Path $script:Root 'src/PbiUtils.Core/TestInput.cs'
+        $baseline = Get-PbiReleaseInputFingerprint
+        [IO.File]::WriteAllText((Join-Path $script:Root 'web/dist/index.html'), 'generated')
+        [IO.File]::WriteAllText((Join-Path $script:Root 'src/PbiUtils.Core/obj/generated.cs'), 'generated')
+        Assert ((Get-PbiReleaseInputFingerprint) -ceq $baseline) '构建生成文件不改变检查输入'
+        [IO.File]::WriteAllText($script:InputPath, 'source')
+        Assert ((Get-PbiReleaseInputFingerprint) -cne $baseline) '新增未提交源码必须使检查输入变化'
+        $buildPath = Join-Path $script:Root 'scripts/build.ps1'
+        $originalBuild = Get-Content -LiteralPath $buildPath -Raw
+        $releaseId = [string]($script:Registry | Where-Object Name -CEQ 'release').Id
+        $savedCi = $env:CI
+        $savedActions = $env:GITHUB_ACTIONS
+        try {
+            @'
+Assert ($PbiInvocation.Options.Configuration -ceq 'Release' -and $PbiInvocation.Options.DotNetMode -ceq 'with-dotnet') '第二个模式应使用自包含 Release 构建'
+& $PbiInvocation.AfterCompile
+& $PbiInvocation.BeforeDelivery $script:ReleaseStage
+'@ | Set-Content -LiteralPath $buildPath
+            foreach ($scenario in @(
+                @{ Arguments = @('release'); Modes = 'without-dotnet,with-dotnet'; Code = 0 },
+                @{ Arguments = @('release', '-NonInteractive'); Ci = 'true'; Modes = 'without-dotnet,with-dotnet'; Code = 0 },
+                @{ Arguments = @('release', '-DotNetMode', 'with-dotnet'); Actions = 'true'; Modes = 'with-dotnet'; Code = 0 },
+                @{ Arguments = @('release', '-DotNetMode', 'without-dotnet'); Ci = '1'; Modes = 'without-dotnet'; Code = 0 },
+                @{ Arguments = @($releaseId, '-NonInteractive'); Modes = 'without-dotnet,with-dotnet'; Code = 0 },
+                @{ Arguments = @('release', '-DotNetMode', 'WITH-DOTNET'); Modes = 'with-dotnet'; Code = 0 },
+                @{ Arguments = @('release', '-DotNetMode', 'without-dotnet'); Modes = 'without-dotnet'; Code = 0 },
+                @{ Arguments = @('release'); Fail = 'without-dotnet'; Modes = 'without-dotnet'; Code = 47 },
+                @{ Arguments = @('release'); Fail = 'without-dotnet'; Modes = 'without-dotnet'; Code = 130 },
+                @{ Arguments = @('release'); Fail = 'with-dotnet'; Modes = 'without-dotnet,with-dotnet'; Code = 48 },
+                @{ Arguments = @('release'); Fail = 'with-dotnet'; Modes = 'without-dotnet,with-dotnet'; Code = 130 },
+                @{ Arguments = @('release'); Drift = 'source'; Modes = 'without-dotnet'; Code = 3 },
+                @{ Arguments = @('release'); Drift = 'web'; Modes = 'without-dotnet'; Code = 3 }
+            )) {
+                $script:Modes.Clear()
+                $script:ExpectDual = $scenario.Arguments -notcontains '-DotNetMode'
+                $env:CI = $scenario['Ci']
+                $env:GITHUB_ACTIONS = $scenario['Actions']
+                $script:GateCount = $script:PreflightCount = $script:PrefetchCount = $script:StopCount = 0
+                $script:FailedMode = $scenario['Fail']
+                $script:FailureCode = $scenario.Code
+                $script:Drift = $scenario['Drift']
+                Set-Content -LiteralPath $script:InputPath -Value 'initial'
+                Write-TestReleaseManifest ('a' * 64)
+                $code = Invoke-PbiEntry -Arguments (@('-Choice') + $scenario.Arguments)
+                Assert ($code -eq $scenario.Code -and ($script:Modes -join ',') -ceq $scenario.Modes) 'release 默认顺序生成两包, 选定模式只运行一次, 失败或取消须停止并保留退出码'
+                Assert ($script:GateCount -eq 1 -and $script:PreflightCount -eq 1) '一次 release 只启动一次完整检查和测试'
+                $expectedPrefetch = if ($scenario['Ci'] -or $scenario['Actions']) { 0 } else { 1 }
+                Assert ($script:PrefetchCount -eq $expectedPrefetch -and $script:StopCount -eq $expectedPrefetch) '只有本机 release 预取并释放一次元数据'
+            }
+        }
+        finally {
+            $env:CI = $savedCi
+            $env:GITHUB_ACTIONS = $savedActions
+            Set-Content -LiteralPath $buildPath -Value $originalBuild
+        }
+    }
+    & $module {
+        <# .SYNOPSIS 在任意测试宿主上覆盖本机预取、失败与清理路径. #>
+        function Test-PbiCiEnvironment { return $false }
         $script:ReleaseCalls = [Collections.Generic.List[string]]::new()
         $script:ReleaseFailure = ''
         $script:ExpectedMode = ''

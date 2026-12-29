@@ -2,7 +2,7 @@
     "name": "pbi-utils-web",
     "private": true,
     "type": "module",
-    "packageManager": "pnpm@12.30.1",
+    "packageManager": "pnpm@12.31.0",
     "engines": {
         "node": "24.24.0"
     },
@@ -11,12 +11,12 @@
         "dev:mock": "vite --mode mock --host 127.0.0.1 --port 5173 --strictPort",
         "build": "pnpm lint && vite build",
         "typecheck": "vue-tsc --noEmit",
-        "lint": "pnpm format:check && oxlint --max-warnings 0 . && pnpm lint:templates && pnpm lint:styles && pnpm typecheck",
+        "lint": "pnpm format:check && node scripts/check-oxc.ts oxlint --max-warnings 0 . && pnpm lint:templates && pnpm lint:styles && pnpm typecheck",
         "lint:fix": "oxlint --fix --max-warnings 0 . && pnpm lint",
         "lint:templates": "node scripts/check-vue-templates.ts",
         "lint:styles": "node scripts/check-styles.ts",
         "format": "oxfmt --write .",
-        "format:check": "oxfmt --check .",
+        "format:check": "node scripts/check-oxc.ts oxfmt --check .",
         "test": "pnpm lint && vitest run",
         "test:watch": "pnpm lint && vitest"
     },

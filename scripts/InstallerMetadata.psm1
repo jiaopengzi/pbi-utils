@@ -115,7 +115,8 @@ function Stop-PbiReleaseMetadataPrefetch($Prefetch) {
 .PARAMETER RepositoryRoot 包含 global.json 的仓库根.
 .PARAMETER PublishRoot 已完成发布验证的完整 Release win-x64 包, 必须包含三个入口.
 .PARAMETER OutputPath 要写入的 schema 1 JSON; 仅在全部解析和验证成功后写入.
-.PARAMETER ReleaseMetadataPath 可选的本轮预取元数据文件; 为空时在线读取官方元数据.
+.PARAMETER ReleaseMetadataPath 可选的本轮预取元数据文件. 无可用数据时同步在线读取.
+.PARAMETER MetadataCache 双包共用的本轮响应, 仅按相同的官方元数据地址复用, 不复用任一模式的安装清单.
 .OUTPUTS 与输出文件一致的清单对象. 网络、记录缺失/歧义、版本不兼容和写入错误直接传播.
 .NOTES 轻量包按最低补丁查找微软 WindowsDesktop Runtime EXE, SDK 版本用于追溯构建.
 #>
@@ -125,7 +126,8 @@ function Export-PbiInstallerPrerequisites {
         [Parameter(Mandatory = $true)][string]$RepositoryRoot,
         [Parameter(Mandatory = $true)][string]$PublishRoot,
         [Parameter(Mandatory = $true)][string]$OutputPath,
-        [string]$ReleaseMetadataPath = ''
+        [string]$ReleaseMetadataPath = '',
+        [hashtable]$MetadataCache
     )
     $publish = Get-Content -LiteralPath (Join-Path $PublishRoot 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($publish.schemaVersion -ne 3 -or $publish.configuration -ne 'Release' -or $publish.scope -ne 'All' -or
@@ -152,7 +154,24 @@ function Export-PbiInstallerPrerequisites {
         $webViewMinimumVersion = [string]$baseline.webView2MinimumVersion
     }
     $metadataUrl = Get-PbiReleaseMetadataUri $RepositoryRoot
-    $metadata = if ($ReleaseMetadataPath) { Get-Content -LiteralPath $ReleaseMetadataPath -Raw -Encoding UTF8 | ConvertFrom-Json } else { Invoke-RestMethod -Uri $metadataUrl -TimeoutSec 60 }
+    if ($null -ne $MetadataCache -and $MetadataCache.ContainsKey($metadataUrl)) {
+        Write-Host '复用本轮已读取的 .NET 发布元数据.'
+        $metadata = $MetadataCache[$metadataUrl]
+    } elseif ($ReleaseMetadataPath) {
+        $metadata = Get-Content -LiteralPath $ReleaseMetadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } else {
+        # 网络读取中断时只顺序重试公开 GET. HTTP 错误及下方版本、来源和摘要校验失败直接传播.
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $metadata = Invoke-RestMethod -Uri $metadataUrl -TimeoutSec 60
+                break
+            } catch [IO.IOException] {
+                if ($attempt -ge 3) { throw }
+                Write-Warning ".NET 发布元数据读取中断, 准备第 $($attempt + 1) 次请求."
+                Start-Sleep -Seconds $attempt
+            }
+        }
+    }
     if ($mode -eq 'without-dotnet') {
         $desktopMatches = @($metadata.releases | Where-Object {
             $_.PSObject.Properties['windowsdesktop'] -and $_.windowsdesktop.version -ceq $minimumVersion
@@ -185,6 +204,7 @@ function Export-PbiInstallerPrerequisites {
     $null = New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($fullOutput)) -Force
     $json = $result | ConvertTo-Json -Depth 8
     [IO.File]::WriteAllText($fullOutput, $json + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
+    if ($null -ne $MetadataCache) { $MetadataCache[$metadataUrl] = $metadata }
     return $result
 }
 

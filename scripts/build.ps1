@@ -54,6 +54,7 @@ try {
         $selfContained = if ($mode -eq 'self-contained') { 'true' } else { 'false' }
         # 由 SDK 生成选中模式的真实依赖闭包, 不删除运行时文件伪造框架依赖包.
         $publishArguments = @('publish', $entry[0], '--no-restore', '--nologo', '-c', $options.Configuration, '-r', 'win-x64', '--self-contained', $selfContained, "-p:Version=$($release.Version)", "-p:PbiReleaseTag=$($release.Tag)", '-p:PublishSingleFile=false', '-p:PublishTrimmed=false', '-p:PublishAot=false', '-o', $output)
+        if (Test-PbiCiEnvironment) { $publishArguments += @('-maxcpucount:1', '-p:BuildInParallel=false') }
         if ($afterCompile) { $publishArguments += '-p:IncludePbiFrontend=false' }
         Invoke-PbiNative dotnet $publishArguments
     }

@@ -92,12 +92,19 @@ pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration
 
 该命令检查、测试并构建应用。`-Scope All` 交付成功后会更新 Power BI 的 `pbi-utils (开发)` 外部工具登记，可能需要管理员权限。也可用 `registerExternalTool` 从已有桌面产物登记，或用 `cleanExternalTool` 移除当前仓库的开发登记。登记完成后重启 Power BI Desktop。开发外部工具与安装器登记的入口分别维护。
 
-Debug 产物位于 `artifacts/build/debug/win-x64`，Release 产物位于 `artifacts/build/release/win-x64/<模式>`。Release 默认 `without-dotnet`，Debug 默认 `with-dotnet`。`All` 产物中的 CLI、Host、Desktop 三个 EXE 与 `web/` 同级。
+`verifyAndBuild` 和 `release` 在本机可用逻辑处理器不少于 16 个时并行检查、测试和编译，低于 16 个时逐项执行。环境变量 `CI` 和 `GITHUB_ACTIONS` 中任一项去掉首尾空白后非空，且值不是 `0` 或 `false`（忽略大小写），就启用 CI/CD 串行策略，无论运行器有多少个处理器。
+
+CI/CD 按 `checkC#`、`testC#`、C# 发布、`checkVue`、`testVue`、`buildVue` 的顺序执行。MSBuild 使用单节点，C# 测试项目和 xUnit 集合逐个运行。前端检查中的 oxfmt 和 oxlint 各用一个线程，Vitest 只启用一个 worker。`release` 到打包时才读取所需的 .NET 运行时元数据，不启动后台预取。
+
+CI/CD 中 xUnit 和 Vitest 在首个用例失败后停止后续测试。C# 项目编译或测试失败后，MSBuild 也停止后续项目。未运行的用例不计入通过数。本机保留原有的测试调度和失败报告方式。
+
+Debug 产物位于 `artifacts/build/debug/win-x64`，Release 产物位于 `artifacts/build/release/win-x64/<模式>`。`verifyAndBuild`、`buildAll` 和 `buildC#` 每次只构建一种模式，Release 默认 `without-dotnet`，Debug 默认 `with-dotnet`。`All` 产物中的 CLI、Host、Desktop 三个 EXE 与 `web/` 同级。
 
 影响发布产物时，可用 [发布 smoke 脚本](scripts/tests/published-smoke.ps1)核对文件清单、运行时及 CLI/MCP 启动。
 
 ```powershell
 pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode without-dotnet
+pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode with-dotnet
 ```
 
 实际安装、WebView2 交互、Power BI 模型提交与报表保存、外部 MCP 客户端以及云端连接各自取证。定向测试示例、门禁行为和验收范围见 [验证、发布与交付](.agents/skills/pbi-utils-development/references/validation-and-delivery.md)。
@@ -105,16 +112,28 @@ pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode without-do
 ## 打包与发布
 
 ```powershell
-# 对当前源码执行完整 Release/All 门禁并生成安装器
+# 默认依次生成两种安装包，与 CI 使用相同的发布入口
+.\run.ps1 -Choice release
+
+# 只需要一种时，选择对应的命令
 .\run.ps1 -Choice release -DotNetMode without-dotnet
+.\run.ps1 -Choice release -DotNetMode with-dotnet
 
 # 用已有的同模式 Release/All 产物重新打包
 .\run.ps1 -Choice package -DotNetMode without-dotnet
 ```
 
+`release` 默认先生成 `without-dotnet`，再生成 `with-dotnet`。两种模式共用一轮 Release/All 检查和测试，`checkC#`、`testC#`、`checkVue`、`testVue` 各执行一次，Vue 也只构建一次。两个包共用本轮读取的官方 .NET 元数据，分别核验所需的运行时版本。每种模式分别发布 C# 程序、生成第三方许可和文件清单，并用 NSIS 打包。失败或取消时命令停止，保留已交付的产物。
+
+显式指定 `-DotNetMode` 时，`release` 只生成所选模式。`package` 仅重打已有的同模式 Release/All 产物，默认使用 `without-dotnet`。
+
 两种动作均把安装器及校验文件写入 `artifacts/release/win-x64/<模式>`。仅 `without-dotnet` 编入运行环境页和检测脚本，按 [global.json](global.json) 的下限检查 x64 .NET Desktop Runtime 和 Evergreen WebView2，并在安装前复检。`with-dotnet` 随包提供 .NET，许可页后直接进入目录页，交互和静默安装均跳过运行环境检测。两种模式的桌面界面都依赖系统 WebView2。本地打包的交付物是安装器，实际安装及远端分发由独立入口执行。
 
-远端发布前，在 [CHANGELOG.md](CHANGELOG.md) 顶部填写本次变更，运行 `git savetag --prepare` 生成 [version](version)，再审阅两份文件。提交发布准备后，`git savetag --dry-run` 可在干净工作区核对 HEAD 与发布标签。实际执行 `git savetag` 会创建注释标签并推送，随后由 [发布工作流](.github/workflows/build.yaml)构建并向 GitHub、Gitee 分发。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
+远端发布前，在 [CHANGELOG.md](CHANGELOG.md) 顶部填写本次变更，运行 `git savetag --prepare` 生成 [version](version)，再审阅两份文件。提交发布准备后，`git savetag --dry-run` 可在干净工作区核对 HEAD 与发布标签。实际执行 `git savetag` 会创建注释标签并推送，随后由 [发布工作流](.github/workflows/build.yaml)构建同一标签的两份 ZIP。发布说明分别列出两个 EXE 的 SHA256。
+
+发布、[代码同步](.github/workflows/sync_gitee.yaml)和 [DAXLib 镜像同步](.github/workflows/daxlib_mirror_gitee.yaml)共用 `pbi-utils-ci-cd` 队列（`queue: max`），三个工作流逐个运行。正常发布时，`gh` 每次上传一个附件，GitHub 发布和公开下载核验成功后才开始 Gitee 发布。重试已有预发布版的 Gitee 分发时，构建任务从 GitHub 下载并校验两份原始 ZIP，跳过重新构建和 GitHub 发布。
+
+GitHub 保留全部历史安装包。Gitee 先公开下载并核验最新版两份 ZIP，再清理旧 v2 的安装 ZIP。v1 全部附件、其他文件、标签和发行记录保留。维护标签、发布附件和失败后的重试方式见 [安装器、软件更新与远端发布](.agents/skills/pbi-utils-development/references/release-and-updates.md)。
 
 ## 更新依赖与随包资源
 

@@ -26,13 +26,20 @@ if (Invoke-PbiGroup 'setup' $action $options) { return }
 if ($action -eq 'setupVue') {
     # 本地按 package.json 安装并同步锁文件, GitHub Actions 严格使用已提交的锁文件.
     $lockfileOption = if ($env:GITHUB_ACTIONS -eq 'true') { '--frozen-lockfile' } else { '--no-frozen-lockfile' }
-    Invoke-PbiNative pnpm @('--dir', 'web', 'install', $lockfileOption)
+    $installArguments = @('--dir', 'web', 'install', $lockfileOption)
+    if (Test-PbiCiEnvironment) {
+        $installArguments += @('--network-concurrency=1', '--workspace-concurrency=1', '--config.child-concurrency=1')
+    }
+    Invoke-PbiNative pnpm $installArguments
     return
 }
 # 完整范围一次安装解决方案所需的依赖, 避免逐项目重复遍历同一依赖图; Core 保持项目隔离.
 $dependencyTargets = if ($options.Scope -eq 'All') { @('pbi-utils.slnx') } else { @(Get-PbiProjects 'Core') }
 foreach ($project in $dependencyTargets) {
-    Invoke-PbiNative dotnet @('restore', $project, '--locked-mode', '--nologo')
+    $restoreArguments = @('restore', $project, '--locked-mode', '--nologo')
+    # NuGet 包还原与 MSBuild 项目遍历各有并发开关, CI 同时关闭.
+    if (Test-PbiCiEnvironment) { $restoreArguments += @('--disable-parallel', '-maxcpucount:1', '-p:BuildInParallel=false') }
+    Invoke-PbiNative dotnet $restoreArguments
 }
 if ($options.Scope -eq 'All') {
     $runtime = Get-PbiWebViewRuntime

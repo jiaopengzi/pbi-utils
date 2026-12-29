@@ -32,12 +32,17 @@ $testRuns = foreach ($project in $testProjects) {
     if (Test-Path -LiteralPath $reportPath) { Stop-Pbi 1 '本轮 C# 测试报告路径已经存在, 未消费历史报告' }
     @{ Project = $project; Name = $projectName; ReportPath = $reportPath }
 }
-$nodes = [Math]::Min(2, [Environment]::ProcessorCount)
+$serialTests = Test-PbiCiEnvironment
+$nodes = if ($serialTests) { 1 } else { [Math]::Min(2, [Environment]::ProcessorCount) }
 $startedAt = [DateTimeOffset]::UtcNow
 try {
-    # 相同配置的依赖只由一个构建图编译, 单元和 CLI 可并行, Windows 桌面验证独立执行.
+    # 相同配置的依赖只由一个构建图编译. 本机允许单元和 CLI 并行, CI 按项目和测试集合逐个执行.
     $testArguments = @('msbuild', (Join-Path $PSScriptRoot 'CSharpTestProjects.proj'), '-nologo', '-tl:off', '-verbosity:minimal', "-maxcpucount:$nodes", '-nodeReuse:false',
         "-p:Configuration=$($options.Configuration)", "-p:PbiTestProjects=$($testRuns.Name -join '|')", "-p:PbiTestLogFile=$reportName")
+    if ($serialTests) {
+        # VSTest 从每个测试项目的目录读取同一份配置, 不改写本地 xunit.runner.json.
+        $testArguments += @('-p:BuildInParallel=false', '-p:VSTestSetting=../ci.runsettings')
+    }
     # 定向入口复用 CLI 项目的脚本用例和本轮 TRX, 完整测试仍执行项目中的全部用例.
     if ($scriptTestsOnly) { $testArguments += '-p:VSTestTestCaseFilter=FullyQualifiedName~PbiUtils.ScriptTests.' }
     Invoke-PbiNative dotnet $testArguments

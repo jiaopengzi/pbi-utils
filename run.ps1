@@ -9,8 +9,15 @@
 .SYNOPSIS
 显示声明式菜单或一次执行指定动作, 返回产品约定退出码.
 .DESCRIPTION
-使用 -List 或 -Help 查看动作与参数. 构建通过 -DotNetMode 选择一种部署模式, Debug 默认 with-dotnet, Release 默认 without-dotnet. package 从已有 Release 产物生成安装包, release 完整验证后打包; 不安装工具或执行任意字符串.
+使用 -List 或 -Help 查看动作与参数. Debug 构建默认 with-dotnet, Release 构建和 package 默认 without-dotnet.
+release 默认先生成 without-dotnet, 再生成 with-dotnet. 两种模式共用一轮 Release/All 检查与测试和一次 Vue 构建.
+每种模式分别发布 C# 程序、生成许可和清单并用 NSIS 打包. 显式指定 -DotNetMode 时只生成所选模式.
+package 仅使用已验证的同模式 Release/All 产物重新打包.
 维护随包文档时, 先检查差异. 有差异时再生成审阅文件, 人工确认变动并补齐双语简介后合并.
+.EXAMPLE
+.\run.ps1 -Choice release
+
+生成轻量版和自带 .NET 版安装包. 任一模式失败或取消时停止, 保留已交付产物.
 .EXAMPLE
 .\run.ps1 -Choice checkDocumentation -ShowProgress
 

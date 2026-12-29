@@ -15,8 +15,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: daxlib-mirror-gitee
-  cancel-in-progress: false
+  group: pbi-utils-ci-cd
+  queue: max
 
 jobs:
   mirror:

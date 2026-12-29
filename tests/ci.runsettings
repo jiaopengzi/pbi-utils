@@ -1,0 +1,17 @@
+<!--
+ * FilePath    : pbi-utils\tests\ci.runsettings
+ * Author      : jiaopengzi
+ * Blog        : https://jiaopengzi.com
+ * Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
+ * Description : CI 的 VSTest 仅启动一个测试宿主, xUnit 在宿主内按集合串行运行.
+-->
+<RunSettings>
+  <RunConfiguration>
+    <MaxCpuCount>1</MaxCpuCount>
+  </RunConfiguration>
+  <xUnit>
+    <ParallelizeTestCollections>false</ParallelizeTestCollections>
+    <MaxParallelThreads>1</MaxParallelThreads>
+    <StopOnFail>true</StopOnFail>
+  </xUnit>
+</RunSettings>

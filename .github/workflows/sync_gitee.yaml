@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: sync-gitee-main
-  cancel-in-progress: false
+  group: pbi-utils-ci-cd
+  queue: max
 
 jobs:
   branch-policy:

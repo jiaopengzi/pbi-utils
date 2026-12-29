@@ -13,6 +13,7 @@ $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('pbi-utils-test-results-' + [Gu
 $savedLocation = Get-Location
 $savedEncoding = [Console]::OutputEncoding
 $script:Scenario = 'pass'
+$script:CiTests = $false
 $script:Messages = [Collections.Generic.List[object]]::new()
 $script:ReportNames = [Collections.Generic.List[string]]::new()
 $script:Failures = [Collections.Generic.List[string]]::new()
@@ -26,6 +27,8 @@ function Get-PbiProjects([string]$Scope) {
 }
 <# .SYNOPSIS 让真实 test.ps1 执行 C# 单语言分支. #>
 function Invoke-PbiGroup { return $false }
+<# .SYNOPSIS 独立点源测试入口时, 由场景明确选择本机或 CI 调度策略. #>
+function Test-PbiCiEnvironment { return $script:CiTests }
 <# .SYNOPSIS 保留实际消息等级和覆盖事实. #>
 function Write-PbiMessage([string]$Message, [string]$Level = 'Info') { $script:Messages.Add(@{ Message = $Message; Level = $Level }) }
 <# .SYNOPSIS 复用正式异常退出码契约, 原生非零必须优先. #>
@@ -82,6 +85,7 @@ function New-ProbeReport([string]$Scenario) {
 <# .SYNOPSIS 模拟工具 exit0 并写本轮指定报告, 可控注入缺失、过期和结构化失败; 非零不产回执. #>
 function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
     $graph = Get-TestProjectGraphFixture $File $Arguments
+    Assert ($graph.Serial -eq $script:CiTests) 'CI 必须逐项测试, 本机不得强制串行'
     Assert (($graph.Projects -join ',') -ceq 'Audit.Tests,Second.Tests') '完整图须包含所选范围内的全部项目'
     if ($script:Scenario -eq 'nativeFailure') { Stop-Pbi 47 'native failure wins' }
     $script:ReportNames.Add($graph.Name)
@@ -120,6 +124,10 @@ try {
     $null = New-Item -ItemType Directory -Path $sandbox
     Set-Location -LiteralPath $sandbox
     foreach ($scenario in @('pass', 'textError', 'mixed')) { Test-Scenario $scenario $false }
+    $script:CiTests = $true
+    Test-Scenario 'pass' $false
+    Test-Scenario 'failed' $true
+    $script:CiTests = $false
     foreach ($scenario in @('zero', 'skip', 'failed', 'adapter', 'platformWarning', 'fakeSkipWarning', 'mismatchedSkipWarning', 'missing', 'stale', 'malformed', 'wrongNamespace', 'missingSummary', 'duplicateSummary', 'duplicateCounters', 'negative', 'notNumber', 'inconsistent', 'badOutcome', 'summaryFailure', 'inProgress', 'resultError', 'dtd', 'nativeFailure', 'emptyProjects')) {
         Test-Scenario $scenario $true
     }

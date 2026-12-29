@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 读取构建版本, 准备并核验发布身份与说明, 生成单文件 ZIP.
+# Description : 读取构建版本, 准备并核验发布身份与说明, 为两种部署模式分别生成单文件 ZIP.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -144,7 +144,7 @@ function Get-PbiCommitReleaseSpec([string]$RepositoryRoot, [string]$Commit, [str
 .SYNOPSIS 将 Git ref 映射到构建或发布策略; 只有新标签发布读取对应提交中的 CHANGELOG.
 .PARAMETER RepositoryRoot 仓库根目录; 标签发布需要对应的 Git 标签及检出提交.
 .PARAMETER Ref GitHub 完整 ref; PR merge ref 仅构建, 标签发布返回允许的来源分支.
-.OUTPUTS 包含 Version、ArchiveName、InstallerName、ReleaseTag、Prerelease、SourceBranchPattern 的对象; 未知 ref 或版本不符抛错.
+.OUTPUTS 包含 Version、Packages、ReleaseTag、Prerelease、SourceBranchPattern 的对象; 未知 ref 或版本不符抛错.
 .NOTES 标签发布调用者仍须通过 Assert-PbiReleaseAncestry 核验提交归属.
 #>
 function Get-PbiReleaseContext([string]$RepositoryRoot, [string]$Ref) {
@@ -193,12 +193,15 @@ function Get-PbiPackageBaseName($Release, [ValidateSet('with-dotnet', 'without-d
 .SYNOPSIS 将已核验的发布身份映射到归档、安装器名称及发布分支.
 .PARAMETER Release 已核验的发布身份.
 .PARAMETER Tagged 表示已选定 Git 发布标签, 启用发布所需标签和分支信息.
-.OUTPUTS 构建或发布上下文.
+.OUTPUTS 构建或发布上下文, Packages 同时确定归档和发布说明的顺序.
 #>
 function New-PbiReleaseContext($Release, [switch]$Tagged) {
-    $baseName = Get-PbiPackageBaseName $Release 'without-dotnet'
+    $packages = foreach ($mode in 'without-dotnet', 'with-dotnet') {
+        $baseName = Get-PbiPackageBaseName $Release $mode
+        [pscustomobject]@{ DotNetMode = $mode; ArchiveName = "$baseName.zip"; InstallerName = "$baseName-setup.exe" }
+    }
     [pscustomobject]@{
-        Version = $Release.Version; ArchiveName = "$baseName.zip"; InstallerName = "$baseName-setup.exe"
+        Version = $Release.Version; Packages = $packages
         ReleaseTag = if ($Tagged) { $Release.Tag } else { '' }
         Prerelease = $Tagged -and $Release.Prerelease
         SourceBranchPattern = if ($Tagged) { Get-PbiReleaseSourceBranchPattern $Release } else { '' }
@@ -244,19 +247,15 @@ function Add-PbiInstallerHash([string]$Notes, [string]$InstallerName, [string]$I
 }
 
 <#
-.SYNOPSIS 输出当前精确发布章节及可选的安装器摘要.
+.SYNOPSIS 输出当前精确发布章节, 安装器摘要在双包校验后追加.
 .PARAMETER RepositoryRoot 包含 version 和 CHANGELOG.md 的仓库根目录.
 .PARAMETER Tag 当前精确发布标签.
-.PARAMETER InstallerSha256 可选的实际 EXE 摘要.
-.OUTPUTS 正文; 标签、章节或摘要无效时抛错.
+.OUTPUTS 正文; 标签或章节无效时抛错.
 #>
-function Get-PbiReleaseNotes([string]$RepositoryRoot, [string]$Tag, [string]$InstallerSha256) {
+function Get-PbiReleaseNotes([string]$RepositoryRoot, [string]$Tag) {
     $release = Get-PbiCurrentRelease $RepositoryRoot
     $changelog = Get-PbiChangelogReleaseSpec ([IO.File]::ReadAllLines((Join-Path $RepositoryRoot 'CHANGELOG.md')))
     if ($Tag -cne $release.Tag -or $Tag -cne $changelog.Release.Tag) { throw '发布标签与 version 或 CHANGELOG 最新章节不一致' }
-    if ($PSBoundParameters.ContainsKey('InstallerSha256')) {
-        return Add-PbiInstallerHash $changelog.Notes (New-PbiReleaseContext $release -Tagged).InstallerName $InstallerSha256
-    }
     return $changelog.Notes
 }
 
@@ -264,10 +263,9 @@ function Get-PbiReleaseNotes([string]$RepositoryRoot, [string]$Tag, [string]$Ins
 .SYNOPSIS 从不可变的原发布标签读取版本和说明, 避免运行分支升级影响已有发行版复验.
 .PARAMETER RepositoryRoot 含原发布标签的 Git 仓库目录.
 .PARAMETER Tag 精确发布标签.
-.PARAMETER InstallerSha256 可选的实际 EXE SHA256, 不得传 ZIP 摘要.
 .OUTPUTS Context 和 Notes; 标签读取或原发布规范无效时抛错.
 #>
-function Get-PbiTaggedReleaseSpec([string]$RepositoryRoot, [string]$Tag, [string]$InstallerSha256) {
+function Get-PbiTaggedReleaseSpec([string]$RepositoryRoot, [string]$Tag) {
     $release = ConvertFrom-PbiReleaseTag $Tag
     $PSNativeCommandUseErrorActionPreference = $false
     $commit = & git --no-replace-objects -C $RepositoryRoot rev-parse --verify "refs/tags/${Tag}^{commit}" 2>$null
@@ -275,24 +273,37 @@ function Get-PbiTaggedReleaseSpec([string]$RepositoryRoot, [string]$Tag, [string
     $lines = (Read-PbiCommitFile $RepositoryRoot $commit 'CHANGELOG.md') -split '\r\n|\r|\n'
     $context = New-PbiReleaseContext $release -Tagged
     $notes = Get-PbiReleaseSection $lines $Tag
-    if ($PSBoundParameters.ContainsKey('InstallerSha256')) { $notes = Add-PbiInstallerHash $notes $context.InstallerName $InstallerSha256 }
     [pscustomobject]@{ Context = $context; Notes = $notes }
 }
 
 <#
-.SYNOPSIS 用本地 SHA256 侧文件校验当前 without-dotnet 安装器, 创建仅含 EXE 的 ZIP 并核对归档原字节.
-.PARAMETER RepositoryRoot 仓库根目录, 安装器必须已由现有 package/release 成功生成.
-.PARAMETER Destination ZIP 输出目录; 临时归档校验完成后才替换本版本 ZIP.
-.PARAMETER ExpectedTag 可选的已核验 Git 发布标签, 必须与 version 一致.
-.OUTPUTS ZIP 的绝对路径; 缺失、空安装器、错误校验和、归档写入/校验失败时抛错, 不交付半包.
+.SYNOPSIS 核验 ZIP 根目录仅含指定的非空 EXE, 从解压流读取真实字节.
+.PARAMETER Path 已生成或下载的 ZIP 路径.
+.PARAMETER InstallerName 当前标签和部署模式对应的完整 EXE 文件名.
+.OUTPUTS EXE 的大写 SHA256; 归档无效或内容不符时抛错.
 #>
-function New-PbiReleaseArchive([string]$RepositoryRoot, [string]$Destination, [string]$ExpectedTag) {
-    $release = Get-PbiCurrentRelease $RepositoryRoot
-    if ($ExpectedTag -and $ExpectedTag -cne $release.Tag) { throw '归档 Git 标签与 version 不一致' }
-    $context = New-PbiReleaseContext $release -Tagged
-    $installerName = $context.InstallerName
+function Get-PbiArchivedInstallerHash([string]$Path, [string]$InstallerName) {
+    $archive = [IO.Compression.ZipFile]::OpenRead((Get-Item -LiteralPath $Path).FullName)
+    try {
+        if ($archive.Entries.Count -ne 1 -or $archive.Entries[0].FullName -cne $InstallerName -or $archive.Entries[0].Length -le 0) {
+            throw "ZIP 根目录必须仅包含非空的 $InstallerName"
+        }
+        $stream = $archive.Entries[0].Open()
+        try { return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) } finally { $stream.Dispose() }
+    } finally { $archive.Dispose() }
+}
+
+<#
+.SYNOPSIS 核对打包记录和本地校验文件, 侧文件不随安装器分发.
+.PARAMETER RepositoryRoot 仓库根目录.
+.PARAMETER Tag 已核验的完整发布标签.
+.PARAMETER Package 从当前发布上下文取得的部署模式和文件名.
+.OUTPUTS 安装器路径和 SHA256; 输入缺失或内容不一致时抛错.
+#>
+function Get-PbiInstallerInput([string]$RepositoryRoot, [string]$Tag, $Package) {
+    $installerName = $Package.InstallerName
     $baseName = [IO.Path]::GetFileNameWithoutExtension($installerName)
-    $packageRoot = Join-Path $RepositoryRoot 'artifacts/release/win-x64/without-dotnet'
+    $packageRoot = Join-Path $RepositoryRoot "artifacts/release/win-x64/$($Package.DotNetMode)"
     $exe = Join-Path $packageRoot $installerName
     $checksum = Join-Path $packageRoot "$baseName.sha256"
     $record = Get-Content -LiteralPath (Join-Path $packageRoot "$baseName.json") -Raw | ConvertFrom-Json -AsHashtable
@@ -300,30 +311,59 @@ function New-PbiReleaseArchive([string]$RepositoryRoot, [string]$Destination, [s
         if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -le 0) { throw '缺少非空的当前版本安装器或 SHA256' }
     }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-    if ($record.releaseTag -cne $release.Tag -or $record.installer -cne $installerName -or $record.sha256 -cne $hash) { throw '安装包记录的发布标签、文件名或 SHA256 与当前归档输入不一致' }
+    if ($record.releaseTag -cne $Tag -or $record.dotNetMode -cne $Package.DotNetMode -or $record.installer -cne $installerName -or $record.sha256 -cne $hash) {
+        throw "安装包记录的标签、部署模式、文件名或 SHA256 不符: $installerName"
+    }
     $expectedChecksum = "$hash  $installerName"
     if ((Get-Content -LiteralPath $checksum -Raw).Trim() -cne $expectedChecksum) { throw '安装器 SHA256 或文件名不匹配' }
-    $null = New-Item -ItemType Directory -Path $Destination -Force
-    $destinationRoot = (Get-Item -LiteralPath $Destination).FullName
-    $archivePath = Join-Path $destinationRoot $context.ArchiveName
-    $temporary = Join-Path $destinationRoot ('.release-' + [Guid]::NewGuid().ToString('N') + '.zip')
+    [pscustomobject]@{ Path = $exe; Hash = $hash }
+}
+
+<#
+.SYNOPSIS 为两种部署模式分别创建单 EXE 归档, 全部校验通过后才交付.
+.PARAMETER RepositoryRoot 仓库根目录, 安装器必须已由现有 package/release 成功生成.
+.PARAMETER Destination ZIP 输出目录, 保留不属于本次交付的文件.
+.PARAMETER ExpectedTag 可选的已核验 Git 发布标签, 必须与 version 一致.
+.OUTPUTS 两个 ZIP 的绝对路径; 输入或归档校验失败时抛错, 交付中断时恢复原文件.
+#>
+function New-PbiReleaseArchive([string]$RepositoryRoot, [string]$Destination, [string]$ExpectedTag) {
+    $release = Get-PbiCurrentRelease $RepositoryRoot
+    if ($ExpectedTag -and $ExpectedTag -cne $release.Tag) { throw '归档 Git 标签与 version 不一致' }
+    $destinationRoot = (New-Item -ItemType Directory -Path $Destination -Force).FullName
+    $archives = foreach ($package in (New-PbiReleaseContext $release -Tagged).Packages) {
+        $temporary = Join-Path $destinationRoot ('.release-' + [Guid]::NewGuid().ToString('N') + '.zip')
+        [pscustomobject]@{
+            Package = $package; Source = Get-PbiInstallerInput $RepositoryRoot $release.Tag $package
+            Path = Join-Path $destinationRoot $package.ArchiveName
+            Temporary = $temporary; Backup = "$temporary.bak"; Delivered = $false
+        }
+    }
+    $completed = $false
     try {
-        Compress-Archive -LiteralPath $exe -DestinationPath $temporary -CompressionLevel Optimal
-        $archive = [IO.Compression.ZipFile]::OpenRead($temporary)
-        try {
-            if ($archive.Entries.Count -ne 1 -or $archive.Entries[0].FullName -cne $installerName) { throw 'ZIP 必须在根目录仅包含当前安装器 EXE' }
-            $stream = $archive.GetEntry($installerName).Open()
-            try { $actualHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) } finally { $stream.Dispose() }
-            if ($actualHash -cne $hash) { throw '归档期间安装器发生变化' }
-            if ($actualHash -cne (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash) { throw 'ZIP 内容与当前安装器不一致' }
-            # 侧文件只用于本地输入与并发校验, 不作为 ZIP 条目分发; 摘要由发布说明单独呈现.
-            if ((Get-Content -LiteralPath $checksum -Raw).Trim() -cne $expectedChecksum) { throw '归档期间 SHA256 发生变化' }
-        } finally { $archive.Dispose() }
-        Move-Item -LiteralPath $temporary -Destination $archivePath -Force
-        return $archivePath
+        foreach ($item in $archives) {
+            Compress-Archive -LiteralPath $item.Source.Path -DestinationPath $item.Temporary -CompressionLevel Optimal
+            if ((Get-PbiArchivedInstallerHash $item.Temporary $item.Package.InstallerName) -cne $item.Source.Hash) { throw 'ZIP 内容与安装器不一致' }
+        }
+        # 第二包压缩期间第一包可能被重新生成, 交付前统一复核两个安装器及侧文件.
+        if ((Get-PbiCurrentRelease $RepositoryRoot).Tag -cne $release.Tag) { throw '归档期间 version 发生变化' }
+        foreach ($item in $archives) {
+            if ((Get-PbiInstallerInput $RepositoryRoot $release.Tag $item.Package).Hash -cne $item.Source.Hash) { throw '归档期间安装器发生变化' }
+        }
+        foreach ($item in $archives) {
+            if ([IO.File]::Exists($item.Path)) { [IO.File]::Replace($item.Temporary, $item.Path, $item.Backup) }
+            else { [IO.File]::Move($item.Temporary, $item.Path) }
+            $item.Delivered = $true
+        }
+        $completed = $true
+        return $archives.Path
     } finally {
-        if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force }
+        foreach ($item in $archives) {
+            if ($completed) { [IO.File]::Delete($item.Backup) }
+            elseif ([IO.File]::Exists($item.Backup)) { [IO.File]::Move($item.Backup, $item.Path, $true) }
+            elseif ($item.Delivered) { [IO.File]::Delete($item.Path) }
+            [IO.File]::Delete($item.Temporary)
+        }
     }
 }
 
-Export-ModuleMember -Function Get-PbiCurrentRelease, Initialize-PbiReleaseVersion, Get-PbiCommitReleaseSpec, Get-PbiPackageBaseName, Get-PbiReleaseContext, Assert-PbiReleaseAncestry, Get-PbiReleaseNotes, Get-PbiTaggedReleaseSpec, Add-PbiInstallerHash, New-PbiReleaseArchive
+Export-ModuleMember -Function Get-PbiCurrentRelease, Initialize-PbiReleaseVersion, Get-PbiCommitReleaseSpec, Get-PbiPackageBaseName, Get-PbiReleaseContext, Assert-PbiReleaseAncestry, Get-PbiReleaseNotes, Get-PbiTaggedReleaseSpec, Add-PbiInstallerHash, Get-PbiArchivedInstallerHash, New-PbiReleaseArchive

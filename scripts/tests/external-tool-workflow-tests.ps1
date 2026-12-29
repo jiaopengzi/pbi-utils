@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 隔离验证开发外部工具的独立命令、门禁注册顺序和首错边界, 不操作系统登记.
+# Description : 隔离验证开发外部工具的独立命令、门禁注册顺序和双包发布边界, 不操作系统登记.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -15,37 +15,65 @@ $module = Get-Module CommandRegistry
     $script:WorkflowFailure = ''
     $script:RegistrationOptions = $null
     $script:Delivered = $false
+    $script:ParallelWorkflow = $true
 
     <# .SYNOPSIS 断言真实编排结果, 条件不满足时抛错. #>
     function Assert-Workflow([bool]$Condition, [string]$Message) { if (!$Condition) { throw $Message } }
 
+    <# .SYNOPSIS 按测试场景选择通道调度顺序, 不依赖运行机器的逻辑处理器数. #>
+    function Test-PbiParallelGate { return $script:ParallelWorkflow }
+
     <# .SYNOPSIS 固定前端输入指纹, 编排测试不读取真实依赖树. #>
     function Get-PbiFrontendInputFingerprint { return ('a' * 64) }
+    <# .SYNOPSIS 模拟本轮两次发布读取同一批源码, 返回稳定的输入指纹. #>
+    function Get-PbiReleaseInputFingerprint { return ('b' * 64) }
+    <# .SYNOPSIS 模拟指定临时目录内的 Vue 文件集合, 两种模式均返回相同的内容摘要. #>
+    function Get-PbiReleaseFrontendIdentity([string]$Staging) { return ('c' * 64) }
 
     <# .SYNOPSIS 替换官方元数据预取, 编排测试不访问网络. #>
     function Start-PbiReleaseMetadataPrefetch([string]$RepositoryRoot) { return $null }
     <# .SYNOPSIS 与预取替身配对, 不清理任何真实目录. #>
     function Stop-PbiReleaseMetadataPrefetch($Prefetch) { }
 
-    <# .SYNOPSIS 记录 release 安装包的预先生成与交付, 交付前必须已完成发布目录交付; 不启动 NSIS. #>
+    <# .SYNOPSIS 记录选中模式的预先生成与交付, 核验来源和交付顺序, 注入打包错误时返回 47. #>
     function Invoke-PbiInstallerStep([hashtable]$Options, [hashtable]$Context) {
+        $packageMode = $Options.DotNetMode
+        Assert-Workflow ($Context.Source -ceq "isolated-$packageMode") '安装器必须读取本轮同模式的 staging'
         if ($null -eq $Context.Pending) {
-            $script:WorkflowEvents.Add('package')
-            $Context.Pending = @{ Closed = $false }
+            Assert-Workflow ($Context.DeferDelivery -and !$script:Delivered) '预先生成必须早于本模式发布目录交付'
+            $script:WorkflowEvents.Add("prepare[$packageMode]")
+            if ($script:WorkflowFailure -ceq "prepare[$packageMode]") { Stop-Pbi 47 'isolated package failure' }
+            $Context.Pending = @{ Closed = $false; Mode = $packageMode }
             return
         }
-        Assert-Workflow $script:Delivered '安装包只能在发布目录交付后交付'
-        $script:WorkflowEvents.Add('deliverPackage')
+        Assert-Workflow ($Context.Pending.Mode -ceq $packageMode -and !$Context.Pending.Closed) '只能结束当前模式尚未交付的安装包'
+        if ($Context.ContainsKey('Discard') -and $Context.Discard) {
+            $script:WorkflowEvents.Add("discard[$packageMode]")
+        } else {
+            Assert-Workflow ($script:Delivered -and !$Context.DeferDelivery) '安装包只能在本模式发布目录交付后交付'
+            $script:WorkflowEvents.Add("deliverPackage[$packageMode]")
+        }
         $Context.Pending.Closed = $true
     }
 
     <# .SYNOPSIS 仅替换工具动作边界, 保留真实 verifyAndBuild/release 编排; 参数为动作、选项和两个内部回调, 指定阶段失败返回 47. #>
     function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$AfterCompile, [scriptblock]$BeforeDelivery) {
-        $script:WorkflowEvents.Add($Name)
-        if ($Name -ceq $script:WorkflowFailure) { Stop-Pbi 47 'isolated upstream failure' }
+        $stage = $Name
+        if ($Name -ceq 'buildC#') {
+            $script:Delivered = $false
+            $stage = "buildC#[$($Options.DotNetMode)]"
+            Assert-Workflow ($null -ne $AfterCompile -and $null -ne $BeforeDelivery) '门禁构建必须提供编译后和交付前回调'
+        }
+        $script:WorkflowEvents.Add($stage)
+        if ($script:WorkflowFailure -cin @($Name, $stage)) { Stop-Pbi 47 'isolated upstream failure' }
         if ($AfterCompile) { & $AfterCompile }
-        if ($BeforeDelivery) { & $BeforeDelivery 'isolated-staging' }
-        if ($Name -ceq 'buildC#') { $script:Delivered = $true }
+        if ($BeforeDelivery) { & $BeforeDelivery "isolated-$($Options.DotNetMode)" }
+        if ($Name -ceq 'buildC#') {
+            $delivery = "deliverBuild[$($Options.DotNetMode)]"
+            $script:WorkflowEvents.Add($delivery)
+            if ($script:WorkflowFailure -ceq $delivery) { Stop-Pbi 47 'isolated build delivery failure' }
+            $script:Delivered = $true
+        }
     }
 
     <# .SYNOPSIS 模拟系统注册边界并核验必须已交付, 返回空值; 指定失败返回 3, 不改真实注册目录. #>
@@ -69,7 +97,7 @@ $module = Get-Module CommandRegistry
             Reset-Workflow
             $options = @{ Scope = 'All'; Configuration = $configuration; DotNetMode = $mode; NonInteractive = $true }
             Invoke-PbiVerifyAndBuild $options
-            Assert-Workflow (($script:WorkflowEvents -join ',') -ceq 'checkC#,testC#,checkVue,testVue,buildC#,buildVue,register') '完整 verifyAndBuild 在全部通道和交付之后注册且只注册一次'
+            Assert-Workflow (($script:WorkflowEvents -join ',') -ceq "checkC#,testC#,checkVue,testVue,buildC#[$mode],buildVue,deliverBuild[$mode],register") '完整 verifyAndBuild 在全部通道和交付之后注册且只注册一次'
             Assert-Workflow ($script:RegistrationOptions.Configuration -ceq $configuration -and $script:RegistrationOptions.DotNetMode -ceq $mode -and $script:RegistrationOptions.NonInteractive) '注册继承配置、模式和非交互选择'
             Assert-Workflow ($options.Count -eq 4) '编排不能污染调用者选项'
         }
@@ -77,9 +105,44 @@ $module = Get-Module CommandRegistry
     Reset-Workflow
     Invoke-PbiVerifyAndBuild @{ Scope = 'Core'; Configuration = 'Release'; DotNetMode = 'without-dotnet' }
     Assert-Workflow ($null -eq $script:RegistrationOptions) 'Core 没有桌面入口, 不注册'
-    Reset-Workflow
-    Invoke-PbiRelease @{ DotNetMode = 'without-dotnet' }
-    Assert-Workflow (($script:WorkflowEvents -join ',') -ceq 'checkC#,testC#,checkVue,testVue,buildC#,buildVue,package,deliverPackage') 'release 只验证和打包, 不改开发登记'
+    foreach ($mode in 'without-dotnet', 'with-dotnet') {
+        Reset-Workflow
+        Invoke-PbiRelease @{ DotNetMode = $mode }
+        $single = "checkC#,testC#,checkVue,testVue,buildC#[$mode],buildVue,prepare[$mode],deliverBuild[$mode],deliverPackage[$mode]"
+        Assert-Workflow (($script:WorkflowEvents -join ',') -ceq $single) '显式模式只验证和打包一次, 不改开发登记'
+    }
+
+    # 在两种调度策略下走真实默认 release, 逐项核对四个通道、唯一 Vue 构建和两个独立安装包.
+    foreach ($parallel in $true, $false) {
+        $script:ParallelWorkflow = $parallel
+        $shared = if ($parallel) { 'checkC#,testC#,checkVue,testVue,buildC#[without-dotnet],buildVue' }
+        else { 'checkC#,testC#,buildC#[without-dotnet],checkVue,testVue,buildVue' }
+        $firstBuild = "$shared,prepare[without-dotnet],deliverBuild[without-dotnet]"
+        $first = "$firstBuild,deliverPackage[without-dotnet]"
+        $second = "$first,buildC#[with-dotnet],prepare[with-dotnet]"
+        foreach ($case in @(
+            @{ Failure = ''; Expected = "$second,deliverBuild[with-dotnet],deliverPackage[with-dotnet]" },
+            @{ Failure = 'checkC#'; Expected = 'checkC#' },
+            @{ Failure = 'buildVue'; Expected = $shared },
+            @{ Failure = 'prepare[without-dotnet]'; Expected = "$shared,prepare[without-dotnet]" },
+            @{ Failure = 'deliverBuild[without-dotnet]'; Expected = "$firstBuild,discard[without-dotnet]" },
+            @{ Failure = 'buildC#[with-dotnet]'; Expected = "$first,buildC#[with-dotnet]" },
+            @{ Failure = 'prepare[with-dotnet]'; Expected = $second },
+            @{ Failure = 'deliverBuild[with-dotnet]'; Expected = "$second,deliverBuild[with-dotnet],discard[with-dotnet]" }
+        )) {
+            Reset-Workflow
+            $script:WorkflowFailure = $case.Failure
+            $code = 0
+            try { Invoke-PbiRelease @{} }
+            catch { $code = Get-PbiExitCode $_.Exception; if ($code -ne 47) { throw } }
+            $expectedCode = if ($case.Failure) { 47 } else { 0 }
+            Assert-Workflow ($code -eq $expectedCode) '默认 release 应传递首个失败阶段的退出码'
+            $actual = $script:WorkflowEvents -join ','
+            Assert-Workflow ($actual -ceq $case.Expected) "双包门禁执行顺序错误 (并行=$parallel, 失败阶段=$($case.Failure)), 实际为 $actual"
+            Assert-Workflow ($null -eq $script:RegistrationOptions) '默认双包发布不进行开发登记'
+        }
+    }
+    $script:ParallelWorkflow = $true
 
     $stages = @('checkC#', 'testC#', 'buildC#', 'checkVue', 'testVue', 'buildVue')
     foreach ($stage in $stages) {

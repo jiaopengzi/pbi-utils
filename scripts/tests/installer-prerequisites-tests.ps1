@@ -293,6 +293,46 @@ try {
         $actual = Export-PbiInstallerPrerequisites -RepositoryRoot $repo -PublishRoot $publish -OutputPath $output -ReleaseMetadataPath $prefetched
         Assert ($actual.dotnet.url -eq 'https://builds.dotnet.microsoft.com/prefetched-runtime.exe' -and $actual.dotnet.sha512 -eq ('B' * 128)) '预取元数据必须经过相同的运行时记录与下载地址校验'
         Assert ((Get-PbiReleaseMetadataUri $repo) -ceq 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json') '预取地址必须与在线读取使用同一 SDK 系列'
+
+        # CI 无预取文件. 同一份响应中的轻量包基线与自包含包 SDK 补丁不同, 两种模式各自校验.
+        & $metadataModule {
+            $script:readCount = 0
+            <# .SYNOPSIS 仅跳过模拟网络中断后的等待, 不跳过读取和重试上限检查. #>
+            function script:Start-Sleep {}
+            <# .SYNOPSIS 第一次模拟传输中断, 第二次提供两个补丁的记录, 再次读取则失败. #>
+            function script:Invoke-RestMethod {
+                $script:readCount++
+                if ($script:readCount -eq 1) { throw [IO.IOException]::new('模拟读取中断') }
+                if ($script:readCount -gt 2) { throw '重复请求元数据' }
+                $releases = foreach ($patch in 13, 14) {
+                    $file = [pscustomobject]@{ rid = 'win-x64'; name = 'windowsdesktop-runtime-win-x64.exe'; url = "https://builds.dotnet.microsoft.com/runtime-$patch.exe"; hash = ('A' * 128) }
+                    $release = @{ windowsdesktop = [pscustomobject]@{ version = "10.0.$patch"; files = @($file) } }
+                    if ($patch -eq 13) { $release.sdk = [pscustomobject]@{ version = '10.0.403'; 'runtime-version' = '10.0.13' } }
+                    [pscustomobject]$release
+                }
+                [pscustomobject]@{ releases = $releases }
+            }
+        }
+        $request = @{ RepositoryRoot = $repo; PublishRoot = $publish; OutputPath = $output; MetadataCache = @{} }
+        $light = Export-PbiInstallerPrerequisites @request
+        $manifestFile = Join-Path $publish 'manifest.json'
+        $bundle = Get-Content -LiteralPath $manifestFile -Raw | ConvertFrom-Json
+        $bundle.deploymentMode = 'self-contained'
+        $bundle | ConvertTo-Json | Set-Content -LiteralPath $manifestFile
+        foreach ($entry in 'pbi-utils', 'PbiUtils.Host', 'PbiUtils.Desktop') {
+            @{ runtimeOptions = @{ includedFrameworks = @(@{ name = 'Microsoft.NETCore.App'; version = '10.0.13' }, @{ name = 'Microsoft.WindowsDesktop.App'; version = '10.0.13' }) } } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $publish ($entry + '.runtimeconfig.json'))
+        }
+        $full = Export-PbiInstallerPrerequisites @request
+        Assert ($light.dotnet.runtimeVersion -ceq '10.0.14' -and $full.dotnet.runtimeVersion -ceq '10.0.13') '复用响应仍须各自解析对应的运行时记录'
+        Assert ((& $metadataModule { $script:readCount }) -eq 2) '读取中断后只应补一次请求, 第二个包须复用本轮成功响应'
+        & $metadataModule {
+            $script:readCount = 0
+            <# .SYNOPSIS 记录持续中断的请求次数, 验证失败后不会使用旧数据继续发布. #>
+            function script:Invoke-RestMethod { $script:readCount++; throw [IO.IOException]::new('持续中断') }
+        }
+        $request.MetadataCache = @{}
+        Assert-Throws { Export-PbiInstallerPrerequisites @request } '新一轮不得复用上轮响应或忽略网络错误'
+        Assert ((& $metadataModule { $script:readCount }) -eq 3 -and $request.MetadataCache.Count -eq 0) '最多读取三次, 失败不能写入缓存'
     }
     Write-Host "Installer prerequisites tests passed: $script:passed"
 } finally {

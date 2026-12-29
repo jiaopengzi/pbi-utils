@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 构建并验证唯一发布包, 并行运行独立 GitHub 与 Gitee 发布 Action.
+# Description : 串行验证并构建两种 Windows 安装包, 依次发布到 GitHub 与 Gitee.
 
 name: Build pbi-utils
 
@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Optional existing release tag to reuse without rebuilding
+        description: Optional existing prerelease tag to reuse both ZIPs without rebuilding
         type: string
         default: ''
 
@@ -29,18 +29,32 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # 所有版本、分支、手动重试和同步任务共用仓库队列, 后来的任务不能替换正在等待的发布.
+  group: pbi-utils-ci-cd
+  queue: max
 
 jobs:
-  build:
+  test-distribution:
     if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release-retry:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test publishing and retention with offline fixtures
+        shell: bash
+        run: |
+          bash ./scripts/tests/publish-github-release-tests.sh
+          bash ./scripts/tests/publish-gitee-release-tests.sh
+
+  build:
+    needs: test-distribution
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     outputs:
       release_tag: ${{ steps.metadata.outputs.release_tag }}
       prerelease: ${{ steps.metadata.outputs.prerelease }}
-      archive_name: ${{ steps.metadata.outputs.archive_name }}
       reuse: ${{ steps.metadata.outputs.reuse }}
     defaults:
       run:
@@ -81,7 +95,6 @@ jobs:
           }
           "release_tag=$($context.ReleaseTag)" >> $env:GITHUB_OUTPUT
           "prerelease=$($context.Prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          "archive_name=$($context.ArchiveName)" >> $env:GITHUB_OUTPUT
           $null = New-Item -ItemType Directory -Path ./artifacts/evidence -Force
           $context | ConvertTo-Json | Set-Content ./artifacts/evidence/ci-context.json -Encoding utf8
       - uses: actions/setup-dotnet@v6.1.0
@@ -135,35 +148,37 @@ jobs:
       - name: Restore locked dependencies
         if: steps.metadata.outputs.reuse != 'true'
         run: pwsh -NoProfile -File ./run.ps1 -Choice setupAll -Scope All -NonInteractive
-      - name: Check, test, build and package
+      # 复用本地 release 的双包默认值, 两种模式全部交付后才核验和归档.
+      - name: Check, test, build and package both .NET modes
         if: steps.metadata.outputs.reuse != 'true'
         run: |
-          pwsh -NoProfile -File ./run.ps1 -Choice release -DotNetMode without-dotnet -NonInteractive 2>&1 | Tee-Object -FilePath ./artifacts/evidence/release-gate.log
+          pwsh -NoProfile -File ./run.ps1 -Choice release -NonInteractive 2>&1 | Tee-Object -FilePath ./artifacts/evidence/release-gate.log
           exit $LASTEXITCODE
       - name: Verify framework-dependent CLI and MCP
         if: steps.metadata.outputs.reuse != 'true'
         run: pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -Configuration Release -DotNetMode without-dotnet
-      - name: Create and verify installer ZIP
+      - name: Verify self-contained CLI and MCP
+        if: steps.metadata.outputs.reuse != 'true'
+        run: pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -Configuration Release -DotNetMode with-dotnet
+      - name: Create and verify both installer ZIPs
         if: steps.metadata.outputs.reuse != 'true'
         env:
           EXPECTED_RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
         run: |
           Import-Module ./scripts/ReleaseAutomation.psm1 -Force
           New-PbiReleaseArchive -RepositoryRoot $PWD -Destination ./artifacts/release-zip -ExpectedTag $env:EXPECTED_RELEASE_TAG
-      - name: Reuse the existing release ZIP
+      - name: Reuse both existing release ZIPs
         if: steps.metadata.outputs.reuse == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
-          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive_name }}
         run: ./.github/scripts/release-bundle.ps1 -Mode Download -Directory ./artifacts/release-zip
       - name: Prepare shared release notes and integrity manifest
         if: steps.metadata.outputs.release_tag != '' && steps.metadata.outputs.reuse != 'true'
         env:
           RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
-          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive_name }}
         run: pwsh -NoProfile -File ./.github/scripts/release-bundle.ps1 -Mode Create -Directory ./artifacts/release-zip
-      - name: Upload exact release ZIP
+      - name: Upload verified installer ZIPs and shared metadata
         uses: actions/upload-artifact@v7.0.2
         with:
           name: pbi-utils-windows-${{ github.run_id }}
@@ -182,24 +197,21 @@ jobs:
             artifacts/test-results
             artifacts/evidence
             artifacts/build/release/win-x64/without-dotnet/manifest.json
+            artifacts/build/release/win-x64/with-dotnet/manifest.json
           if-no-files-found: error
 
   push-github:
     name: push-github
     needs: build
-    if: needs.build.outputs.release_tag != '' && needs.build.outputs.reuse != 'true'
+    if: needs.build.outputs.release_tag != '' && needs.build.outputs.reuse == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency:
-      group: github-release-${{ needs.build.outputs.release_tag }}
-      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
-      ARCHIVE_NAME: ${{ needs.build.outputs.archive_name }}
       PRERELEASE: ${{ needs.build.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
@@ -216,20 +228,20 @@ jobs:
 
   push-gitee:
     name: push-gitee
-    needs: build
-    if: needs.build.outputs.release_tag != ''
+    needs: [build, push-github]
+    # 正常发布等待 GitHub 成功. 已有预发布版的重试会主动跳过 GitHub, 仍需核验 build 成功.
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.release_tag != '' &&
+      ((needs.build.outputs.reuse == 'false' && needs.push-github.result == 'success') ||
+       (needs.build.outputs.reuse == 'true' && needs.push-github.result == 'skipped'))
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    concurrency:
-      group: gitee-release-${{ needs.build.outputs.release_tag }}
-      cancel-in-progress: false
+    timeout-minutes: 135
     permissions:
       contents: read
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
-      ARCHIVE_NAME: ${{ needs.build.outputs.archive_name }}
       PRERELEASE: ${{ needs.build.outputs.prerelease }}
       REUSE_RELEASE: ${{ needs.build.outputs.reuse }}
     steps:
@@ -244,8 +256,8 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/release-bundle.ps1 -Mode Verify -Directory ./release-zip -Reuse:($env:REUSE_RELEASE -ceq 'true')
       - uses: ./.github/actions/push-gitee
-        # 实测 7 MB 附件上传耗时近 9 分钟; 为慢速链路保留有界余量.
-        timeout-minutes: 20
+        # 曾实测 7 MB 上传近 9 分钟, 为两份安装包的慢速上传和公开回读留出时间.
+        timeout-minutes: 125
         with:
           token: ${{ secrets.GITEE_TOKEN }}
           ssh-key: ${{ secrets.GITEE_SSH_PRIVATE_KEY }}

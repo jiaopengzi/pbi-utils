@@ -8,7 +8,7 @@
 $script:GateStages = @('checkC#', 'testC#', 'buildC#', 'checkVue', 'testVue', 'buildVue', 'package', 'registerExternalTool')
 # 并行通道与调度优先级: 关键路径测试与轻量 Vue 检查保持正常优先级; CPU 消耗大且有余量的 C# 格式与分析检查让出 CPU.
 $script:GateLanes = [ordered]@{ 'checkC#' = 'BelowNormal'; 'testC#' = 'Normal'; 'checkVue' = 'Normal'; 'testVue' = 'Normal' }
-# 并行门禁所需的最少逻辑处理器; 更少时争用会成倍放大用例耗时并逼近挂起保护, 通道改为逐个执行.
+# 仅本机按可用逻辑处理器决定门禁并行度, CI/CD 始终逐个执行.
 $script:ParallelGateMinProcessors = 16
 # 当前主流程正在执行的门禁; 原生命令据此在失败后不再启动, 并登记在途命令供快速失败终止.
 $script:ActiveGate = $null
@@ -78,7 +78,7 @@ function Write-PbiLaneResult([string]$Path, [int]$Code, [string]$Action, [string
 .SYNOPSIS 在当前进程执行一个并行通道的固定阶段, 由 lane.ps1 子进程调用.
 .PARAMETER Lane 允许列表中的通道名称.
 .PARAMETER Options 子进程入口解析出的 Scope 与 Configuration.
-.NOTES 测试通道声明 lint 由并行检查通道执行, 只运行 Vitest; 失败保留动作退出码.
+.NOTES 测试通道声明 lint 已由独立的 checkVue 负责, 只运行 Vitest; 失败保留动作退出码.
 #>
 function Invoke-PbiGateLaneBody([string]$Lane, [hashtable]$Options) {
     switch -CaseSensitive ($Lane) {
@@ -87,7 +87,7 @@ function Invoke-PbiGateLaneBody([string]$Lane, [hashtable]$Options) {
         'checkVue' { Invoke-PbiAction 'checkVue' @{} }
         'testVue' {
             $savedFrontend = $script:FrontendValidation
-            $script:FrontendValidation = @{ Fingerprint = $null; ConcurrentLint = $true }
+            $script:FrontendValidation = @{ Fingerprint = $null; SeparateLint = $true }
             try { Invoke-PbiAction 'testVue' @{} }
             finally { $script:FrontendValidation = $savedFrontend }
         }
@@ -96,11 +96,22 @@ function Invoke-PbiGateLaneBody([string]$Lane, [hashtable]$Options) {
 }
 
 <#
-.SYNOPSIS 判断本机是否并行运行门禁通道; 按当前进程可用的逻辑处理器计算, 已包含亲和性与作业限制.
-.OUTPUTS 不少于并行阈值返回 $true; 否则返回 $false, 通道按规范顺序逐个执行.
+.SYNOPSIS 识别 CI 环境, 供门禁、发布、依赖恢复和编译测试共同决定调度方式.
+.OUTPUTS CI 或 GITHUB_ACTIONS 任一启用时返回 true. 空白、0 和 false 视为未启用.
+#>
+function Test-PbiCiEnvironment {
+    foreach ($flag in $env:CI, $env:GITHUB_ACTIONS) {
+        if (![string]::IsNullOrWhiteSpace($flag) -and $flag.Trim() -notin @('0', 'false')) { return $true }
+    }
+    return $false
+}
+
+<#
+.SYNOPSIS 仅在本机按可用逻辑处理器决定门禁是否并行, 包含亲和性与作业限制.
+.OUTPUTS 本机达到并行阈值时返回 true. CI/CD 不受运行器核数影响.
 #>
 function Test-PbiParallelGate {
-    return [Environment]::ProcessorCount -ge $script:ParallelGateMinProcessors
+    return !(Test-PbiCiEnvironment) -and [Environment]::ProcessorCount -ge $script:ParallelGateMinProcessors
 }
 
 <#
@@ -150,7 +161,8 @@ function Start-PbiGateLane([pscustomobject]$Gate, [string]$Name) {
     $lane = [pscustomobject]@{ Name = $Name; Process = $process; Result = $result; Completed = $false; Terminated = $false; ExitCode = $null; Action = $Name; Message = ''; Elapsed = [TimeSpan]::Zero }
     $Gate.Lanes.Add($lane)
     $Gate.State.Lanes.Enqueue([pscustomobject]@{ Name = $Name; Process = $process; Result = $result })
-    if ($null -eq $Gate.Watchdog) { $Gate.Watchdog = Start-PbiGateWatchdog $Gate.State }
+    # 串行时主流程同步等待当前通道, 没有需要后台看护的其他在途阶段.
+    if ($Gate.Parallel -and $null -eq $Gate.Watchdog) { $Gate.Watchdog = Start-PbiGateWatchdog $Gate.State }
     return $lane
 }
 
@@ -357,6 +369,58 @@ function Resolve-PbiGateFailure([pscustomobject]$Gate, $MainFailure) {
 }
 
 <#
+.SYNOPSIS 计算双包共用门禁的本轮输入摘要, 包含未提交的源码、测试、项目资产与打包输入.
+.OUTPUTS 按相对路径和内容生成的 SHA-256. 读取失败或遇到链接直接终止, 不跨命令缓存.
+.NOTES 生成目录在两次编译间必然变化. Vue 的实际依赖由前端门禁核对, 复用的产物另按清单逐文件比对.
+#>
+function Get-PbiReleaseInputFingerprint {
+    $paths = [Collections.Generic.List[string]]::new()
+    $directories = [Collections.Generic.Stack[string]]::new()
+    foreach ($name in 'src', 'tests', 'scripts', 'contracts', 'licenses', 'web') { $directories.Push($name) }
+    while ($directories.Count) {
+        $relative = $directories.Pop()
+        $directory = [IO.DirectoryInfo]::new((Join-Path $script:Root $relative))
+        if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { Stop-Pbi 3 "无法核对双包发布输入目录: $relative" }
+        foreach ($item in $directory.EnumerateFileSystemInfos()) {
+            $path = "$relative/$($item.Name)"
+            if ($item -is [IO.DirectoryInfo]) {
+                if ($item.Name -in @('bin', 'obj', 'TestResults') -or $path -in @('web/dist', 'web/coverage', 'web/node_modules')) { continue }
+                $directories.Push($path)
+            } else { $paths.Add($path) }
+        }
+    }
+    foreach ($project in Get-PbiProjects 'All') { $paths.Add("$project/obj/project.assets.json") }
+    foreach ($name in 'version', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props',
+        'pbi-utils.slnx', 'NuGet.config', '.editorconfig', '.gitignore', 'run.ps1', 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
+        $paths.Add($name)
+    }
+    $paths.Sort([StringComparer]::Ordinal)
+    $records = [Text.StringBuilder]::new()
+    foreach ($path in $paths) {
+        $file = [IO.Path]::Combine($script:Root, $path)
+        if ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) { Stop-Pbi 3 "无法核对双包发布输入文件: $path" }
+        $stream = [IO.File]::OpenRead($file)
+        try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+        finally { $stream.Dispose() }
+        $null = $records.Append($hash).Append(' ').AppendLine($path)
+    }
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($records.ToString())))
+}
+
+<#
+.SYNOPSIS 从本轮已写入的发布清单提取双包须完全相同的版本、SDK 和前端文件内容标识.
+.PARAMETER Staging 当前模式的私有发布目录, 每个文件的实际摘要仍由发布与打包事务核验.
+.OUTPUTS 可精确比较的有序文本. 清单缺失或缺少前端入口时失败.
+#>
+function Get-PbiReleaseFrontendIdentity([string]$Staging) {
+    $manifest = Get-Content -LiteralPath (Join-Path $Staging 'manifest.json') -Raw | ConvertFrom-Json
+    $frontend = @($manifest.files | Where-Object file -CLike 'web/*' | Sort-Object file)
+    if (!$frontend.Count -or $frontend.file -cnotcontains 'web/index.html') { Stop-Pbi 3 '双包发布清单缺少前端入口' }
+    $entries = foreach ($file in $frontend) { "$($file.sha256) $($file.file)" }
+    return (@($manifest.releaseTag, $manifest.sdkVersion) + $entries) -join "`n"
+}
+
+<#
 .SYNOPSIS 等待 Vue 检查与测试通道通过, 以同轮输入指纹决定复用 lint 或执行完整构建脚本.
 .PARAMETER Gate 当前并行门禁上下文, 含通道启动前取得的前端输入指纹.
 .NOTES 等待期间任一通道失败立即停止, 不构建前端; 外层 Vue 检查上下文在 finally 恢复.
@@ -386,7 +450,7 @@ function Start-PbiGateStage([pscustomobject]$Gate, [string]$Name) {
 .PARAMETER RegisterExternalTool 是否在完整桌面交付后注册开发入口; release 内部调用关闭此步骤.
 .PARAMETER BeforeDelivery 可选内部回调, 在 staging 完成清单后、等待全部通道前执行, 参数为 staging 路径.
 .NOTES checkC#、testC#、checkVue、testVue 为独立子进程; Vue 构建等待 Vue 检查与测试通过并核对同轮输入指纹.
-       逻辑处理器充足时四个通道与 C# 编译同时执行; 不足时按 checkC#、testC#、C# 编译、checkVue、testVue 顺序逐个执行.
+       本机逻辑处理器充足时四个通道与 C# 编译同时执行; CI/CD 和低核本机按 checkC#、testC#、C# 编译、checkVue、testVue 逐个执行.
        任一阶段失败后立即终止其余在途通道与主流程在途原生命令, 不再开始新阶段, 按规范阶段顺序报告首个真实失败;
        取消时排空在途通道. 失败不替换旧产物, 注册失败保留已交付产物.
 #>
@@ -398,7 +462,10 @@ function Invoke-PbiVerifyAndBuild([hashtable]$Options, [bool]$RegisterExternalTo
     $script:ActiveGate = $verificationGate
     try {
         if ($verificationGate.Parallel) { Write-PbiMessage '开始并行门禁: checkC#、testC#、checkVue、testVue 与 C# 编译同时执行; 任一阶段失败立即终止其余阶段.' }
-        else { Write-PbiMessage ("本机逻辑处理器 {0} 个, 少于并行门禁所需的 {1} 个: 按 checkC#、testC#、C# 编译、checkVue、testVue 顺序逐个执行." -f [Environment]::ProcessorCount, $script:ParallelGateMinProcessors) }
+        else {
+            $reason = if (Test-PbiCiEnvironment) { 'CI/CD 强制串行' } else { "本机逻辑处理器 $([Environment]::ProcessorCount) 个, 少于并行门禁所需的 $script:ParallelGateMinProcessors 个" }
+            Write-PbiMessage "$reason, 按 checkC#、testC#、C# 编译、checkVue、testVue 顺序逐个执行."
+        }
         $null = Start-PbiGateStage $verificationGate 'checkC#'
         if (!$verificationGate.Parallel) { Wait-PbiGateLanes $verificationGate @('checkC#') }
         $null = Start-PbiGateStage $verificationGate 'testC#'

@@ -16,6 +16,7 @@ import AutoImport from "unplugin-auto-import/vite"
 import Components from "unplugin-vue-components/vite"
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers"
 import { createBuildLogger } from "./scripts/build-logger.ts"
+import { isCiEnvironment } from "./scripts/ci.ts"
 import { createTestResultsReporter } from "./scripts/test-results.ts"
 import { createChunkSizeGuard, productionChunkGroups } from "./scripts/chunking.ts"
 import { createFrontendLicenseManifest } from "./scripts/frontend-licenses.ts"
@@ -25,6 +26,7 @@ const editorStyleNonce = randomBytes(16).toString("base64")
 
 /** 配置生产 CSP 与仅开发使用的 HMR 例外, mock 仅由显式模式开启. */
 export default defineConfig(({ command, mode }) => {
+    const ci = isCiEnvironment()
     // 正式构建是独立Vite CLI; 诊断直接标记进程失败, 不让通用横幅覆盖原始异常.
     const buildLogger = command === "build" ? createBuildLogger() : undefined
     return {
@@ -108,6 +110,8 @@ export default defineConfig(({ command, mode }) => {
         // 许可清单在 CSS 转换阶段读取来源映射, 发布仍不输出源码映射文件.
         dev: { sourcemap: { css: command === "build" } },
         css: {
+            // CI 在主线程预处理样式, 不按运行器的逻辑处理器数量创建额外 worker.
+            ...(ci ? { preprocessorMaxWorkers: 0 } : {}),
             preprocessorOptions: {
                 scss: {
                     api: "modern-compiler",
@@ -154,8 +158,8 @@ export default defineConfig(({ command, mode }) => {
         // 每个 worker 复用 jsdom 加载, 每个测试文件仍创建独立 VM 和窗口.
         test: {
             pool: "vmThreads",
-            // 限制重型 Vue/Element Plus 用例的并发资源争用; 低核机器不超出可用并发量.
-            maxWorkers: Math.min(4, availableParallelism()),
+            // CI 串行运行文件和显式并发用例, 首个失败后停止. 本机限制重型 Vue/Element Plus 用例的资源争用.
+            ...(ci ? { maxWorkers: 1, fileParallelism: false, maxConcurrency: 1, bail: 1 } : { maxWorkers: Math.min(4, availableParallelism()) }),
             // 测试文件之间检查堆用量并按阈值回收 worker; 进程实际驻留内存另计.
             vmMemoryLimit: "768MiB",
             // 完整门禁中与 C# 测试并行时单条用例耗时会成倍增加; 统一超时只用于防止挂起, 不作为性能断言.

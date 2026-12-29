@@ -35,7 +35,7 @@
 
 - `-Scope` 默认为 `All`。选 `Core` 时，C# 范围包含共享业务、CLI、Host、Windows 适配和相应测试。`All` 还覆盖桌面项目及其测试。单独的 Vue 动作没有 `-Scope` 参数。
 - `-Configuration` 默认为 `Debug`，产物在 `artifacts/build/debug/win-x64`。选 `Release` 后，产物在 `artifacts/build/release/win-x64/<模式>`。
-- `-DotNetMode` 每次选一种模式。Debug 构建默认 `with-dotnet`，Release 构建和两个打包动作默认 `without-dotnet`。
+- 显式指定 `-DotNetMode` 时只执行所选模式。省略时，`release` 依次生成 `without-dotnet` 和 `with-dotnet` 两种安装包。Debug 构建默认 `with-dotnet`，Release 构建和 `package` 默认 `without-dotnet`。
 - `.\run.ps1 -Choice clean -WhatIf` 可预览要清理的生成目录。
 
 ### 脚本回归与验收
@@ -45,6 +45,16 @@
 脚本回归由 `PbiUtils.Cli.Tests` 调用，覆盖开发入口、门禁编排、取消、发布、隔离安装器行为，以及许可原文的哈希与 Git 暂存、检出字节。`testScripts` 只选择该项目的脚本回归用例，复用 `testC#` 的退出码和本轮 TRX 核验。`testC#` 的 Core 和 All 范围均包含这些回归，`testAll`、`verifyAndBuild` 和 `release` 也会通过 `testC#` 执行。日常仅生成应用产物时使用 `buildC#`、`buildVue` 或 `buildAll`。
 
 发布产物的 smoke 使用已交付的发布目录，GitHub Actions 在 `release` 后单独运行。真实安装、外部 MCP 客户端和 Power BI 模型的验收按本次影响和实际环境选择对应脚本。详见下文的发布检查与验收分层。
+
+### 生成两种安装包
+
+从仓库根运行以下命令，先生成轻量版，再生成自带 .NET 版。两种模式共用一轮 Release/All 门禁，`checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次。每种模式分别执行 C# 发布、许可与清单生成和 NSIS 打包。失败或取消时停止，保留已交付的产物。
+
+```powershell
+.\run.ps1 -Choice release
+```
+
+两种模式的安装器及校验文件分别位于 `artifacts/release/win-x64/without-dotnet` 和 `artifacts/release/win-x64/with-dotnet`。
 
 ### 生成轻量安装包
 
@@ -78,7 +88,13 @@
 pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration Release -NonInteractive
 ```
 
-`verifyAndBuild` 以并行门禁执行：启动前先核验所需工具与含测试项目的 C# 依赖资产（`release` 按 All 范围），缺失时立即以 3 结束，不启动任何通道、预取或编译。随后 `checkC#`、`testC#`、`checkVue`、`testVue` 作为四个子进程通道与 C# 编译同时运行，各通道输出带阶段前缀。当前进程可用逻辑处理器少于 16 个（含亲和性与作业限制，例如 CI 小型运行器）时，同一组通道按 `checkC#`、`testC#`、C# 编译、`checkVue`、`testVue` 顺序逐个执行并保持正常优先级，避免争用放大用例耗时。`checkVue` 和 `testVue` 通过且同轮前端输入未变后执行 `buildVue`，全部通道通过后才交付发布目录。`-Scope All` 在交付成功后注册开发外部工具。需要生成 NSIS 安装包时，使用 `package` 或 `release`。任一阶段以非取消失败结束时，独立看护立即终止其余在途通道及主流程在途原生命令的进程树，不等待其他阶段完成，也不再开始新阶段；被终止的阶段单独列出，真实失败按 checkC#、testC#、buildC#、checkVue、testVue、buildVue、package 的顺序报告首个失败阶段、原因和退出码。主流程正在执行 PowerShell 步骤（如许可生成）时，在该步骤结束后的下一个检查点退出。真实 Ctrl+C 同时到达各通道，入口与各通道响应取消后以 130 结束，脚本约定见下方 PowerShell 条目。调整编排、并行阈值、优先级、挂起保护或构建耗时前阅读 [gate-performance.md](gate-performance.md)。`Scope` 和 `Configuration` 按各动作支持范围传递，`check` 动作只接收适用的 `Scope`。
+`verifyAndBuild` 与 `release` 启动前先核验所需工具与含测试项目的 C# 依赖资产（`release` 按 All 范围），缺失时立即以 3 结束，不启动任何通道、预取或编译。各通道输出带阶段前缀。环境变量 `CI` 或 `GITHUB_ACTIONS` 任一值去掉首尾空白后非空且不等于 `0` 或 `false`（忽略大小写），即按 CI/CD 运行。
+
+- 本机进程可用逻辑处理器不少于 16 个（计入亲和性与作业限制）时，`checkC#`、`testC#`、`checkVue`、`testVue` 四个子进程通道与 C# 编译同时运行。本机 `release` 保留后台预取官方 .NET 元数据的流程。
+- CI/CD 始终串行，本机可用逻辑处理器少于 16 个时也串行。两者均按 `checkC#`、`testC#`、C# 编译、`checkVue`、`testVue` 顺序逐个执行并保持正常优先级。CI/CD 的 `release` 在打包阶段同步读取所需元数据，不启动后台预取。
+- CI/CD 还原、测试和发布使用单节点 MSBuild，关闭项目并行。`tests/ci.runsettings` 限制 VSTest 单宿主和 xUnit 测试集合串行执行。Vitest 使用一个 worker，测试文件和显式并发用例逐个执行。CSS 预处理也不启用 worker。本机保留单元与 CLI 测试项目有限并发和 Vitest 最多 4 个 worker 的策略。
+
+`checkVue` 和 `testVue` 通过且同轮前端输入未变后执行 `buildVue`，全部通道通过后才交付发布目录。`verifyAndBuild -Scope All` 在交付成功后注册开发外部工具。需要生成 NSIS 安装包时，使用 `package` 或 `release`。任一阶段以非取消失败结束时，独立看护立即终止其余在途通道及主流程在途原生命令的进程树，不等待其他阶段完成，也不再开始新阶段。被终止的阶段单独列出，真实失败按 checkC#、testC#、buildC#、checkVue、testVue、buildVue、package 的顺序报告首个失败阶段、原因和退出码。主流程正在执行 PowerShell 步骤（如许可生成）时，在该步骤结束后的下一个检查点退出。真实 Ctrl+C 同时到达各通道，入口与各通道响应取消后以 130 结束，脚本约定见下方 PowerShell 条目。调整编排、并行阈值、优先级、挂起保护或构建耗时前阅读 [gate-performance.md](gate-performance.md)。`Scope` 和 `Configuration` 按各动作支持范围传递，`check` 动作只接收适用的 `Scope`。
 
 首次准备、依赖或工具链变化、依赖资产缺失时显式运行 `setupC#`、`setupVue` 或 `setupAll`。本地 Vue 安装按 `web/package.json` 同步锁文件，GitHub Actions 使用 `--frozen-lockfile` 校验已提交的锁文件。资产完整且依赖未变时可直接运行后续动作。独立产品诊断使用 CLI `doctor`。
 
@@ -101,14 +117,15 @@ pwsh -NoProfile -File ./run.ps1 -Choice verifyAndBuild -Scope All -Configuration
 - 在原目录逐文件覆盖、删除过期文件、manifest 最后更新; 不重命名根目录或子目录, 不用更换发布目录掩盖锁问题.
 - 替换前备份受影响旧文件, 普通失败回滚本轮文件; 回滚失败保留备份并说明产物状态, 不宣称多文件崩溃原子性.
 - 真实 EXE/DLL 锁、链接、类型冲突或不可写应明确失败并核查所有者, 不改 ACL、不杀 Explorer/用户应用. 仅打开目录的句柄与真实文件锁分别判断.
-- 影响发布后执行:
+- 默认双包交付后分别核验两种模式. 只交付一种模式时执行对应命令.
 
   ```powershell
-  pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1
+  pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode without-dotnet
+  pwsh -NoProfile -File ./scripts/tests/published-smoke.ps1 -DotNetMode with-dotnet
   ```
 
 - smoke 默认验证 Release without-dotnet, `-DotNetMode with-dotnet` 验证另一模式, `-Configuration Debug` 验证开发包, `-PublishRoot` 验证指定包. 直接运行产品 CLI/MCP, 保持环境隔离/manifest 校验, 核对自包含模式从发布目录加载 .NET、框架依赖模式从系统 shared 加载; 不恢复已移除的开发包装命令. 发布启动成功不等于无 SDK 物理机器或无外网实测.
-- with-dotnet 自带 .NET, without-dotnet 需要匹配版本的 x64 .NET Desktop Runtime, 不能用普通 .NET/ASP.NET Runtime 或已安装 Power BI 推定前提满足. Evergreen WebView2 Runtime 对两包均为独立依赖. release=完整 Release/All 门禁 (逻辑处理器不足时通道逐个执行), 等待测试期间从本轮已写清单的 staging 预先生成安装包, 全部通过且发布目录交付后再交付安装包, 失败或取消时丢弃未交付安装包; package 仅从已验证产物编译 NSIS. 使用已有 makensis, 不安装开发工具或自动修改系统策略. 本地命令只生成安装包, 不签名/运行/上传. 用户启动安装器后才按需安装官方前置运行时并请求必要授权.
+- with-dotnet 自带 .NET, without-dotnet 需要匹配版本的 x64 .NET Desktop Runtime, 不能用普通 .NET/ASP.NET Runtime 或已安装 Power BI 推定前提满足. Evergreen WebView2 Runtime 对两包均为独立依赖. `release` 从每种模式已写清单的 staging 预先生成安装包, 全部通道通过且该模式发布目录交付后再交付安装包. 失败或取消时丢弃未交付安装包并保留已交付产物. `package` 仅从已验证产物编译 NSIS. 使用已有 makensis, 不安装开发工具或自动修改系统策略. 本地命令只生成安装包, 不签名/运行/上传. 用户启动安装器后才按需安装官方前置运行时并请求必要授权.
 - NSIS 安装维护脚本兼容 Windows PowerShell 5.1. 检测实际 x64 桌面运行时, SDK 仅用于构建时解析官方下载 URL/hash; 已满足则不下载. 当前用户安装默认 `%LOCALAPPDATA%\Programs\pbi-utils`, 目录页允许选择安全本机路径并回填已有安装登记; 安装/修复/升级注册独立的 Power BI 外部工具并在卸载时仅移除自有登记, 必要时仅注册 helper 提权; 注册失败参与事务回滚. 升级/修复/降级拒绝、进程和文件占用、精确归属、失败恢复及卸载保留数据需行为测试. 编译安装器和模拟适配测试不等于真实干净机器安装/升级/卸载验收.
 
 软件更新、安装替换、标签、ZIP 分发及 GitHub/Gitee 独立发布见 [release-and-updates.md](release-and-updates.md). 本地 release 生成安装器与远端 Release 发布是两个独立动作.

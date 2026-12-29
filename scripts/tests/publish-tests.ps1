@@ -14,6 +14,7 @@ $savedOutputEncoding = [Console]::OutputEncoding
 $script:NativeCommands = [Collections.Generic.List[object]]::new()
 $script:BuildEvents = [Collections.Generic.List[string]]::new()
 $script:Messages = [Collections.Generic.List[object]]::new()
+$script:CiPublish = $false
 
 <# .SYNOPSIS 固定契约断言. #>
 function Assert([bool]$Condition, [string]$Message) { if (!$Condition) { throw $Message } }
@@ -23,6 +24,8 @@ function Write-PbiMessage([string]$Message, [string]$Level = 'Info') { $script:M
 function Stop-Pbi([int]$Code, [string]$Message) { throw $Message }
 <# .SYNOPSIS 隔离发布测试不处于并行门禁中, 构建阶段之间的门禁检查点不做任何事. #>
 function Assert-PbiActiveGate { }
+<# .SYNOPSIS 独立点源构建脚本时, 按用例选择本机或 CI 调度策略. #>
+function Test-PbiCiEnvironment { return $script:CiPublish }
 <#
 .SYNOPSIS 按部署模式生成 dotnet publish 的最小入口、框架及共享依赖元数据.
 .PARAMETER Output 测试拥有的独立 publish 目录.
@@ -79,6 +82,11 @@ function Invoke-PbiNative([string]$File, [string[]]$Arguments) {
     $script:NativeCommands.Add(@{ File = $File; Arguments = $Arguments.Clone() })
     Assert ($File -eq 'dotnet' -and $Arguments[0] -eq 'publish') 'C# 发布不得额外执行 build 或其他工具'
     Assert ($Arguments -contains '--no-restore') 'C# 发布不得隐式安装依赖'
+    $nodes = @($Arguments -clike '-maxcpucount:*')
+    $parallel = @($Arguments -clike '-p:BuildInParallel=*')
+    if ($script:CiPublish) {
+        Assert (($nodes -join ',') -ceq '-maxcpucount:1' -and ($parallel -join ',') -ceq '-p:BuildInParallel=false') 'CI 的每个发布入口都应关闭项目并发'
+    } else { Assert (!$nodes.Count -and !$parallel.Count) '本机发布保留 SDK 的调度策略' }
     $desktop = $Arguments[1] -like '*Desktop'
     $kind = if ($desktop) { 'desktop' } elseif ($Arguments[1] -like '*Host') { 'host' } else { 'cli' }
     $modeIndex = [Array]::IndexOf($Arguments, '--self-contained')
@@ -501,7 +509,9 @@ public static class PbiPublishTestDirectoryLock
     # 显式选中 with-dotnet 只写对应目录, 已有 without-dotnet 保持字节不变.
     $selectedBefore = Get-TestPublishSnapshot $published
     $script:NativeCommands.Clear()
+    $script:CiPublish = $true
     Build 'All' 'Release' -DotNetMode 'with-dotnet'
+    $script:CiPublish = $false
     Assert ($script:NativeCommands.Count -eq 3) '显式 with-dotnet 也只编译一次各入口'
     foreach ($command in $script:NativeCommands) { Assert ($command.Arguments[[Array]::IndexOf($command.Arguments, '--self-contained') + 1] -eq 'true') '显式模式必须正确传给 dotnet publish' }
     Assert-TestPublishedPackage $otherPublished 'Release' 'with-dotnet'

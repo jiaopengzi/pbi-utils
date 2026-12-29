@@ -39,7 +39,10 @@
 
 ## 安装与更新职责
 
-- `release` 执行完整 Release/All 门禁 (逻辑处理器充足时并行, 不足时通道逐个执行), 在等待测试期间从本轮已写清单的私有 staging 预先生成 NSIS 安装包, 全部通过且发布目录交付后再交付安装包, 失败或取消时丢弃未交付安装包; `package` 只使用同版本已验证 Release/All 产物. 两者默认 without-dotnet, 可选择 with-dotnet, 本地动作不签名、运行安装器或上传. 输出位于 `artifacts/release/win-x64/<模式>`.
+- `release` 默认先生成 `without-dotnet`, 再生成 `with-dotnet`. 两种模式共用一轮 Release/All 门禁, `checkC#`、`testC#`、`checkVue`、`testVue` 和 `buildVue` 各执行一次. 指定 `-DotNetMode` 时仅执行所选模式.
+- CI/CD 串行运行门禁, 首包打包时按需同步读取 .NET 运行时元数据. 本机保留后台预取和按可用逻辑处理器数决定的门禁并行策略. 同轮两包共用同一官方地址的响应, 分别验证运行时基线和 SDK 对应的补丁. 判定条件和各阶段顺序见 [门禁编排](gate-performance.md#当前编排).
+- 每种模式分别执行 C# 发布、许可生成和清单校验, 从对应的私有 staging 预先生成 NSIS 安装包. 全部通道通过且该模式发布目录交付后, 再交付对应安装包. 失败或取消时停止后续步骤, 丢弃未交付的安装包并保留已交付的产物.
+- `package` 只使用同版本已验证 Release/All 产物, 默认 `without-dotnet`, 可选择 `with-dotnet`. 两种本地动作均不签名、运行安装器或上传. 输出位于 `artifacts/release/win-x64/<模式>`.
 - package 在独立副本中按当前许可来源重新生成许可与清单, 保持原构建目录不变. `release` 的本轮 staging 中根许可文档、来源清单及清单原文与仓库一致时沿用同轮生成的许可, 否则同样完整刷新. 向导在同一许可页展示项目及第三方许可全文. 实际依赖或资源身份变化需重新构建; 不用旧许可掩盖缺失或 hash 不一致. 许可维护入口为 `licenses/README.md`.
 - 安装器面向当前用户, 默认 `%LOCALAPPDATA%\Programs\pbi-utils`, 通过 HKCU 安装登记回填已有目录, 并提供目录选择页. 路径必须通过本机绝对路径、链接、目录占用和安装身份校验; 默认目录不是唯一允许目录. 程序在安装根的 `app/`, 安装身份仅写入 `maintenance/installation-state.json`. 维护脚本和轻量版独有的前置检测脚本分别释放至 NSIS 临时目录, 卸载器自带维护脚本和清理清单. 旧安装中已登记的维护文件仍由原清单核验和清理.
 - 安装/升级/同版本修复先核验归属、占用及完整备份, 再移除旧清单全部自有文件并写入新文件; 拒绝降级, 失败恢复本轮更改. 未知文件、用户修改的同名快捷方式/外部工具登记不能覆盖. 不强杀产品、MCP、Host 或 Power BI 进程.
@@ -69,11 +72,14 @@
 - 根目录 `version` 跟踪当前源码的完整构建标签, 文件只含一行. 普通构建和打包从该文件派生产品数字版本. `main` 和 `vN` 版本分支均支持预发布标签 `vX.Y.Z-alphaN`、`vX.Y.Z-betaN`、`vX.Y.Z-rcN`. 正式标签 `vX.Y.Z` 从 `main` 发布. 分支编号和预发布轮次均为无前导零的正整数.
 - 准备发布时, 在 `CHANGELOG.md` 顶部填写 `## [<精确标签>] - YYYY-MM-DD` 及实际变更说明, 确保对应章节唯一、日期有效且正文非空. 在发布分支运行 `git savetag --prepare`, 脚本校验工作区的最新章节和分支, 只生成 `version`, 不访问远端、不暂存也不提交. 审阅并提交这两个文件后再发版.
 - `git savetag --dry-run` 校验干净分支和 HEAD, 从该提交读取 `version` 与 `CHANGELOG.md`, 核对两者及拟发布标签一致并预览发布. 无参数运行会创建注释标签并原子推送精确分支与标签. `git savetag` 使用显式配置的本地别名, 也可直接以 Git Bash 运行 `bash ./.gitalias/savetag.sh` 并传入相同参数. 推送失败保留已建标签, 核实远端状态后再处理. 已有标签不可覆盖或重用.
-- 当前 CI 分发 `pbi-utils-<发布标签>-win-x64-without-dotnet.zip`, ZIP 根仅包含对应的 `pbi-utils-<发布标签>-win-x64-without-dotnet-setup.exe`. 本地 JSON、SHA256 侧文件、锁与中间产物不入包. 归档前后核验真实 EXE 字节, 发布说明的 SHA256 对应该 EXE.
+- 同一发布标签分发两份 `pbi-utils-<发布标签>-win-x64-<模式>.zip`, 模式分别为 `without-dotnet` 和 `with-dotnet`. 每个 ZIP 根仅包含对应的 `pbi-utils-<发布标签>-win-x64-<模式>-setup.exe`. 本地 JSON、SHA256 侧文件、锁与中间产物不入包. 归档前后核验真实 EXE 字节, 发布说明依次列出两份 EXE 的 SHA256.
 - `build.yaml` 按标签格式单独匹配标签推送, 核验标签与目标提交中的 `version` 和 CHANGELOG 最新章节一致, 并核验目标提交属于该标签允许的来源分支. 面向 `main` 或版本分支的 PR 和未指定标签的手动运行执行构建验证. 分支和路径筛选适用于普通分支推送. `main` 或版本分支修改 `.github/**` 的提交可通过精确 `[release-retry: <预发布标签>]` 标记触发附件复验.
-- `build` 负责门禁、NSIS 包、CLI/MCP smoke 和唯一发布产物; `push-github`、`push-gitee` 分别只依赖 build, 可并行执行, 复用同一 ZIP、发布说明和完整性清单. 产物上传、远端公开附件回读与本地构建成功分开记录.
-- 在 `main` 或版本分支手动指定已有预发布 `release_tag` 可重试 Gitee 发布. 流程从原标签读取精确发行章节, 下载并校验已有 ZIP, 复用安装包执行 Gitee 复验和发布.
-- Gitee 按标签串行保护. 只读查询/公开下载可对暂时性网络故障有限重试; 创建、修改和上传不自动重试, 超时后先核对远端事实. 已有相同附件校验后复用, 冲突明确失败. 不用令牌探测或无限网络重试替代实际发布证据.
+- `build.yaml`、`sync_gitee.yaml` 和 `daxlib_mirror_gitee.yaml` 共用仓库并发组 `pbi-utils-ci-cd`, 均配置 `queue: max`. 标签发布、手动重试、代码同步和 DAXLib 镜像同步在同一队列中逐个运行.
+- 正常标签发布按 `test-distribution`、`build`、`push-github`、`push-gitee` 顺序执行. 两端 Bash 离线回归通过后, Windows 构建任务调用一次 `release`, 省略 `-DotNetMode` 生成双包, 再依次运行两种模式的 CLI/MCP smoke, 全部通过才归档. 两端复用同一组 ZIP、发布说明和完整性清单. 产物上传、远端公开附件回读与本地构建成功分开记录.
+- GitHub 每次 `gh` 调用只上传一个附件. 新建时 `gh release create` 先带上轻量版 ZIP, 回读并核验后用 `gh release upload` 上传自包含版. 已有发行版先核对已有附件, 再逐个补传缺包并公开下载核验. 正常发布须等 GitHub 成功才启动 Gitee, 失败或取消时停止.
+- 在 `main` 或版本分支手动指定已有预发布 `release_tag` 可重试 Gitee 发布. 此时 `build` 从原标签读取精确发行章节, 按名称分别下载并校验 GitHub 已有的两份 ZIP 和 EXE 摘要. 缺少任一模式时停止, 不重建旧版本. 仅当 `build` 成功且按重试流程跳过 `push-github` 时, 才复用安装包执行 Gitee 复验和发布.
+- GitHub 保留所有版本安装包. Gitee 发布跨标签排队, 按数字版本、正式版、rc、beta、alpha 和轮次判断新旧. 已有更新版本时跳过旧任务的上传和清理. 当期两份 ZIP 都通过公开下载比对且发布信息、附件身份回读无误后, 仅移除更低 v2 版本中精确匹配所属标签、两种模式文件名及同源下载地址的 ZIP. 逐个删除后回读, 保留 v1 全部附件、其他文件、标签和发行记录.
+- Gitee 只读查询和公开下载可对暂时性网络故障有限重试. 创建、修改、上传和删除不自动重试, 超时后先核对远端事实. 已有相同附件校验后复用, 缺哪份补哪份, 冲突明确失败. 不用令牌探测或无限网络重试替代实际发布证据.
 - `.github/workflows/sync_gitee.yaml` 仅从 main 同步代码分支, 不负责标签或 Release. 非 main 手动运行跳过, 不使用同步密钥. 工作流网页手动入口可见性取决于默认分支登记, 本地 YAML 存在不代表网页已经可用.
 
 文档修订只核对以上入口与引用; 修改安装、更新或发布代码时运行相应行为测试与完整门禁. 编译安装器、隔离事务测试、真实安装/升级/卸载和异机环境分别报告, 不从一次 package 成功推定全部通过.

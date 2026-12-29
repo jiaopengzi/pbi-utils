@@ -2,7 +2,7 @@
 # Author      : jiaopengzi
 # Blog        : https://jiaopengzi.com
 # Copyright   : Copyright (c) 2026 by jiaopengzi, All Rights Reserved.
-# Description : 复用现成 Action 上传附件, 统一准备和公开下载校验, 复用现有标签与发行版.
+# Description : 补齐同一发行版的两种安装包, 公开下载校验通过后清理 Gitee 旧 v2 安装包.
 
 name: Push Gitee release
 description: Publish the shared verified release bundle to Gitee
@@ -70,16 +70,15 @@ runs:
         env:
           GITEE_TOKEN: ${{ inputs.token }}
           RELEASE_COMMIT: ${{ env.RELEASE_COMMIT }}
-          ARCHIVE_NAME: ${{ env.ARCHIVE_NAME }}
           PRERELEASE: ${{ env.PRERELEASE }}
         shell: bash
         run: bash ./.github/scripts/publish-gitee-release.sh prepare
       - uses: actions/setup-python@v7.1.0
-        if: steps.prepare.outputs.upload_required == 'true'
+        if: steps.prepare.outputs.upload_without_dotnet == 'true' || steps.prepare.outputs.upload_with_dotnet == 'true'
         with:
           python-version: '3.12'
-      - name: Upload the exact ZIP with the upstream Gitee Action
-        if: steps.prepare.outputs.upload_required == 'true'
+      - name: Upload the framework-dependent installer ZIP
+        if: steps.prepare.outputs.upload_without_dotnet == 'true'
         uses: nICEnnnnnnnLee/action-gitee-release@v2.0.0
         with:
           gitee_action: upload_asset
@@ -87,15 +86,27 @@ runs:
           gitee_repo: pbi-utils
           gitee_token: ${{ inputs.token }}
           gitee_release_id: ${{ steps.prepare.outputs.release_id }}
-          gitee_file_name: ${{ env.ARCHIVE_NAME }}
-          gitee_file_path: release-zip/${{ env.ARCHIVE_NAME }}
+          gitee_file_name: ${{ steps.prepare.outputs.without_dotnet_name }}
+          gitee_file_path: release-zip/${{ steps.prepare.outputs.without_dotnet_name }}
           gitee_upload_retry_times: '0'
-      - name: Verify the public ZIP and finalize the release
+      - name: Upload the self-contained installer ZIP
+        if: steps.prepare.outputs.upload_with_dotnet == 'true'
+        uses: nICEnnnnnnnLee/action-gitee-release@v2.0.0
+        with:
+          gitee_action: upload_asset
+          gitee_owner: jiaopengzi
+          gitee_repo: pbi-utils
+          gitee_token: ${{ inputs.token }}
+          gitee_release_id: ${{ steps.prepare.outputs.release_id }}
+          gitee_file_name: ${{ steps.prepare.outputs.with_dotnet_name }}
+          gitee_file_path: release-zip/${{ steps.prepare.outputs.with_dotnet_name }}
+          gitee_upload_retry_times: '0'
+      - name: Verify both public ZIPs, finalize and prune older v2 installers
+        if: steps.prepare.outputs.skip != 'true'
         env:
           GITEE_TOKEN: ${{ inputs.token }}
           PREPARED_RELEASE_ID: ${{ steps.prepare.outputs.release_id }}
           RELEASE_COMMIT: ${{ env.RELEASE_COMMIT }}
-          ARCHIVE_NAME: ${{ env.ARCHIVE_NAME }}
           PRERELEASE: ${{ env.PRERELEASE }}
         shell: bash
         run: bash ./.github/scripts/publish-gitee-release.sh verify

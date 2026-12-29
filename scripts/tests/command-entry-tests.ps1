@@ -73,6 +73,10 @@ $invalidArguments = @(
     @('-Choice', 'cleanExternalTool', '-DotNetMode', 'with-dotnet'),
     @('-Choice', 'package', '-Scope', 'All'),
     @('-Choice', 'release', '-Configuration', 'Debug'),
+    @('-Choice', 'release', '-DotNetMode'),
+    @('-Choice', 'release', '-DotNetMode', ''),
+    @('-Choice', 'release', '-DotNetMode', 'both'),
+    @('-Choice', 'release', '-DotNetMode', 'without-dotnet', '-DotNetMode', 'with-dotnet'),
     @('-Choice', 'updateSampleManifest', '-Scope', 'All')
 )
 foreach ($argumentSet in $invalidArguments) {

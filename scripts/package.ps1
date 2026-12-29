@@ -198,8 +198,9 @@ if ($null -eq $pending) {
         $packagePhaseEnds.Add('payload-license', $packageStopwatch.Elapsed)
         $prerequisitesPath = Join-Path $bootstrap 'prerequisites.json'
         $prerequisiteArguments = @{ RepositoryRoot = $repository; PublishRoot = $app; OutputPath = $prerequisitesPath }
-        # release 在门禁开始时已后台预取官方元数据; 预取失败时按原流程在线读取并报告真实网络错误.
-        if ($packageContext.ContainsKey('MetadataPrefetch')) {
+        # 本机可使用预取文件. CI 同步读取, 双包只共用本轮已验证的官方响应, 各自校验运行时要求.
+        if ($packageContext.ContainsKey('MetadataCache')) { $prerequisiteArguments.MetadataCache = $packageContext.MetadataCache }
+        if ($packageContext.ContainsKey('MetadataPrefetch') -and $null -ne $packageContext.MetadataPrefetch) {
             $metadataPath = Receive-PbiReleaseMetadataPrefetch $packageContext.MetadataPrefetch $repository
             if ($metadataPath) { $prerequisiteArguments.ReleaseMetadataPath = $metadataPath }
         }

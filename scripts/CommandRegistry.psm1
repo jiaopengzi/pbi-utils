@@ -46,7 +46,7 @@ $script:Registry = @(
     @{ Name = 'cleanExternalTool'; Parameters = @(); Script = ''; Description = '清理当前仓库的 Power BI 外部工具 pbi-utils-dev'; Defaults = @{}; Requires = @() }
 
     @{ Name = 'package'; Parameters = @('DotNetMode'); Script = 'package.ps1'; Description = '用已有 Release/All 产物打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('makensis') }
-    @{ Name = 'release'; Parameters = @('DotNetMode'); Script = ''; Description = '检查、测试、构建 Release 并打包'; Defaults = @{ DotNetMode = 'without-dotnet' }; Requires = @('dotnet', 'node', 'pnpm', 'makensis') }
+    @{ Name = 'release'; Parameters = @('DotNetMode'); Script = ''; Description = '检查、测试、构建并打包，默认生成两种安装包'; Defaults = @{}; Requires = @('dotnet', 'node', 'pnpm', 'makensis') }
     @{ Name = 'clean'; Parameters = @('WhatIf'); Script = 'clean.ps1'; Description = '清理白名单内的生成目录'; Defaults = @{ WhatIf = $false }; Requires = @() }
     @{ Name = 'updateSampleManifest'; Parameters = @(); Script = 'update-sample-manifest.ps1'; Description = '同步内嵌示例资源的文件清单'; Defaults = @{}; Requires = @() }
     @{ Name = 'checkDocumentation'; Parameters = @('DiffPath', 'ShowProgress'); Script = ''; Description = '联网检查 DAX 与 M 文档并写入差异'; Defaults = @{ DiffPath = 'catalog.diff.json' }; Requires = @('dotnet') }
@@ -112,11 +112,13 @@ function Show-PbiHelp {
     Write-Host '  文档维护先执行 checkDocumentation。如果 catalog.diff.json 的 changes 为空，到此结束。'
     Write-Host '  有差异时用 prepareDocumentation 生成 catalog.review.json，人工核对 changes、填写待补的 summaryZh 和 summaryEn 后，再用 mergeDocumentation 写入随包 catalog.json。'
     Write-Host ''
-    Write-Host '生成轻量安装包'
+    Write-Host '生成安装包'
+    Write-Host '  .\run.ps1 -Choice release                              # 检查、测试各一次，依次生成轻量版和自带 .NET 版'
+    Write-Host '  .\run.ps1 -Choice release -DotNetMode without-dotnet    # 只生成轻量版'
+    Write-Host '  .\run.ps1 -Choice release -DotNetMode with-dotnet       # 只生成自带 .NET 版'
     Write-Host '  .\run.ps1 -Choice package -DotNetMode without-dotnet    # 使用已有产物'
-    Write-Host '  .\run.ps1 -Choice release -DotNetMode without-dotnet    # 完整验证、构建后打包'
     Write-Host '  package 使用已有的同模式 Release/All 构建产物。需要纳入本次源码修改时用 release。'
-    Write-Host '  轻量安装包位于 artifacts/release/win-x64/without-dotnet。'
+    Write-Host '  安装包按模式写入 artifacts/release/win-x64/<模式>。'
     Write-Host ''
     Write-Host '动作与可选参数（按开发流程排列）'
     # 根据最长动作名确定列宽, 使所有说明从同一列开始.
@@ -128,7 +130,8 @@ function Show-PbiHelp {
     Write-Host ''
     Write-Host '  -Scope          All（默认）或 Core'
     Write-Host '  -Configuration  Debug（默认）或 Release'
-    Write-Host '  -DotNetMode     Debug 默认 with-dotnet，Release 和打包动作默认 without-dotnet'
+    Write-Host '  -DotNetMode     release 默认生成两种安装包，指定模式时只生成一种'
+    Write-Host '                  Debug 构建默认 with-dotnet，Release 构建和 package 默认 without-dotnet'
     Write-Host '  -WhatIf         预览 clean 将清理的目录'
     Write-Host '  -DiffPath       文档差异文件路径，默认 ./catalog.diff.json'
     Write-Host '  -OutputPath     prepareDocumentation 的必填审阅输出路径，生成成功时替换同名文件'
@@ -189,8 +192,9 @@ function Resolve-PbiAction([hashtable]$Options, [switch]$PromptForDocumentationP
         if ($Options.Configuration -notin @('Debug', 'Release')) { Stop-Pbi 2 'Configuration 必须为 Debug 或 Release' }
         $Options.Configuration = if ($Options.Configuration -eq 'Release') { 'Release' } else { 'Debug' }
     }
-    if ('DotNetMode' -in $item.Parameters -and !$Options.ContainsKey('DotNetMode')) {
-        $Options.DotNetMode = if ($Options.ContainsKey('Configuration') -and $Options.Configuration -eq 'Debug') { 'with-dotnet' } else { 'without-dotnet' }
+    # 仅带 Configuration 的动作按构建配置推导模式. package 使用注册表默认值, release 保留省略状态.
+    if ('DotNetMode' -in $item.Parameters -and $Options.ContainsKey('Configuration') -and !$Options.ContainsKey('DotNetMode')) {
+        $Options.DotNetMode = if ($Options.Configuration -eq 'Debug') { 'with-dotnet' } else { 'without-dotnet' }
     }
     if ($Options.ContainsKey('DotNetMode')) {
         if ($Options.DotNetMode -notin @('with-dotnet', 'without-dotnet')) { Stop-Pbi 2 'DotNetMode 必须为 with-dotnet 或 without-dotnet' }
@@ -366,7 +370,7 @@ function Test-PbiFrontendScriptReusable([string]$Command) {
 .SYNOPSIS 独立动作完整自检, 仅同一轮验证构建内且输入一致时复用已通过的 Vue 静态检查.
 .PARAMETER Action 固定的 checkVue、testVue 或 buildVue, 不接受通用命令字符串.
 .NOTES 源码按内容、依赖按实际文件元数据核对; 包脚本变化或存在生命周期脚本时执行完整包脚本, 失败不保留本轮凭据.
-       并行门禁的测试通道只运行 Vitest, 完整 lint 由同时运行的检查通道执行, 构建前由主流程核对输入指纹.
+       门禁的测试通道只运行 Vitest, 完整 lint 由独立检查通道执行, 构建前由主流程核对输入指纹.
 #>
 function Invoke-PbiFrontendCommand([string]$Action) {
     $command = switch ($Action) { 'checkVue' { 'lint' }; 'testVue' { 'test' }; 'buildVue' { 'build' }; default { Stop-Pbi 2 '未知前端检查动作' } }
@@ -374,9 +378,9 @@ function Invoke-PbiFrontendCommand([string]$Action) {
         Invoke-PbiNative pnpm @('--dir', 'web', $command)
         return
     }
-    if ($command -eq 'test' -and $script:FrontendValidation.ContainsKey('ConcurrentLint') -and $script:FrontendValidation.ConcurrentLint) {
+    if ($command -eq 'test' -and $script:FrontendValidation.ContainsKey('SeparateLint') -and $script:FrontendValidation.SeparateLint) {
         if (Test-PbiFrontendScriptReusable 'test') {
-            Write-PbiMessage 'Vue 静态检查由并行检查通道执行, 本通道只运行 Vitest.'
+            Write-PbiMessage 'Vue 静态检查由 checkVue 执行, 本通道只运行 Vitest.'
             Invoke-PbiNative pnpm @('--dir', 'web', 'exec', 'vitest', 'run')
         } else { Invoke-PbiNative pnpm @('--dir', 'web', 'test') }
         return
@@ -453,7 +457,7 @@ function Invoke-PbiDevelopmentCleanup([hashtable]$Options) {
 <#
 .SYNOPSIS 在 package 动作边界内执行 release 的安装包预先生成、延后交付或丢弃, 复用同一打包脚本与事务.
 .PARAMETER Options 只含 DotNetMode 的打包选项.
-.PARAMETER Context release 内部打包上下文, 含 Source、DeferDelivery、Pending、Discard 与 MetadataPrefetch.
+.PARAMETER Context release 内部打包上下文, 含 Source、DeferDelivery、Pending、Discard、MetadataPrefetch 与可选的 MetadataCache.
 .NOTES release 入口已检查 makensis; 失败记录 package 阶段并保留原退出码, 只有交付完成才打印完成.
 #>
 function Invoke-PbiInstallerStep([hashtable]$Options, [hashtable]$Context) {
@@ -461,7 +465,7 @@ function Invoke-PbiInstallerStep([hashtable]$Options, [hashtable]$Context) {
     $item = Resolve-PbiAction $stepOptions
     $discard = $Context.ContainsKey('Discard') -and $Context.Discard
     $prepare = !$discard -and ($null -eq $Context.Pending)
-    if ($prepare) { Write-PbiMessage "开始 package (DotNetMode=$($stepOptions.DotNetMode); 门禁等待期间从本轮 staging 生成)" }
+    if ($prepare) { Write-PbiMessage "开始 package (DotNetMode=$($stepOptions.DotNetMode); 从本轮 staging 生成)" }
     $PbiInvocation = @{ Options = $stepOptions; Action = $item.Name; PackageContext = $Context }
     try { . (Join-Path $PSScriptRoot $item.Script) }
     catch {
@@ -472,32 +476,62 @@ function Invoke-PbiInstallerStep([hashtable]$Options, [hashtable]$Context) {
 }
 
 <#
-.SYNOPSIS 对选中模式执行完整 Release 门禁; 交付前等待测试期间从本轮 staging 预先生成安装包, 全部通过并交付发布目录后再交付安装包.
-.PARAMETER Options 已规范化的 DotNetMode, 不接受局部范围或 Debug 配置.
-.NOTES 官方 .NET 元数据在门禁开始时后台预取. 编译、测试或打包失败保留原始退出码,
-       未交付的安装包被丢弃并释放打包锁, 已有安装包保持不变; 不自动重试或改用其他模式.
+.SYNOPSIS 共用一次 Release/All 检查、测试与 Vue 构建, 按部署模式分别发布 C#、生成并交付安装包.
+.PARAMETER Options 已规范化的发布选项. 省略 DotNetMode 时先生成轻量版, 再生成自包含版.
+.NOTES 首个模式保留门禁等待期间预生成安装包的流程. 只有全部通道和首包交付成功后才启动下一模式.
+       失败或取消时释放本轮资源, 保留原始退出码和已交付产物. 不跨入口复用验证结果.
 #>
 function Invoke-PbiRelease([hashtable]$Options) {
     Import-Module (Join-Path $PSScriptRoot 'InstallerMetadata.psm1') -Force
-    $releasePackageOptions = @{ DotNetMode = $Options.DotNetMode }
-    $releasePackageContext = @{ DeferDelivery = $true; Pending = $null; MetadataPrefetch = (Start-PbiReleaseMetadataPrefetch $script:Root) }
+    [string[]]$releaseModes = if ($Options.ContainsKey('DotNetMode')) { $Options.DotNetMode } else { 'without-dotnet', 'with-dotnet' }
+    $releaseShared = if ($releaseModes.Count -gt 1) {
+        @{ Inputs = Get-PbiReleaseInputFingerprint; Frontend = $null; Metadata = @{} }
+    }
+    # CI 在打包步骤同步获取运行时元数据, 不与任何检查、测试或编译重叠.
+    $releasePrefetch = if (!(Test-PbiCiEnvironment)) { Start-PbiReleaseMetadataPrefetch $script:Root }
     try {
-        Invoke-PbiVerifyAndBuild @{ Scope = 'All'; Configuration = 'Release'; DotNetMode = $Options.DotNetMode } -RegisterExternalTool $false -BeforeDelivery {
-            param([string]$Staging)
-            $releasePackageContext.Source = $Staging
-            Invoke-PbiInstallerStep $releasePackageOptions $releasePackageContext
+        foreach ($releaseMode in $releaseModes) {
+            Write-PbiMessage "开始 release (DotNetMode=$releaseMode)"
+            $releaseBuildOptions = @{ Scope = 'All'; Configuration = 'Release'; DotNetMode = $releaseMode }
+            $releasePackageOptions = @{ DotNetMode = $releaseMode }
+            $releasePackageContext = @{ DeferDelivery = $true; Pending = $null; MetadataPrefetch = $releasePrefetch }
+            if ($releaseShared) { $releasePackageContext.MetadataCache = $releaseShared.Metadata }
+            $prepareInstaller = {
+                param([string]$Staging)
+                if ($releaseShared) {
+                    $identity = Get-PbiReleaseFrontendIdentity $Staging
+                    if ($null -eq $releaseShared.Frontend) { $releaseShared.Frontend = $identity }
+                    elseif ($releaseShared.Frontend -cne $identity) { Stop-Pbi 3 '两份发布产物的版本、SDK 或前端文件不一致, 请重新运行 release' }
+                }
+                $releasePackageContext.Source = $Staging
+                Invoke-PbiInstallerStep $releasePackageOptions $releasePackageContext
+            }
+            try {
+                if ($releaseMode -ceq $releaseModes[0]) {
+                    Invoke-PbiVerifyAndBuild $releaseBuildOptions -RegisterExternalTool $false -BeforeDelivery $prepareInstaller
+                } else {
+                    # 仍走 build.ps1 的前端装入回调, 避免 SDK 自行收集 web/dist. 第二份清单须与首包逐文件一致.
+                    Invoke-PbiAction 'buildC#' $releaseBuildOptions -AfterCompile {
+                        if ((Get-PbiReleaseInputFingerprint) -cne $releaseShared.Inputs) {
+                            Stop-Pbi 3 '双包构建期间发布输入已改变, 请重新运行 release'
+                        }
+                        Write-PbiMessage '复用本轮已通过的检查、测试和 Vue 构建产物.'
+                    } -BeforeDelivery $prepareInstaller
+                }
+                $releasePackageContext.DeferDelivery = $false
+                Invoke-PbiInstallerStep $releasePackageOptions $releasePackageContext
+            }
+            finally {
+                if ($null -ne $releasePackageContext.Pending -and !$releasePackageContext.Pending.Closed) {
+                    $releasePackageContext.Discard = $true
+                    try { Invoke-PbiInstallerStep $releasePackageOptions $releasePackageContext }
+                    catch { [Console]::Error.WriteLine('未交付安装包的临时文件清理失败: ' + $_.Exception.Message) }
+                }
+            }
         }
-        # 发布目录已在全部通道通过后交付, 再交付同一 staging 生成的安装包.
-        $releasePackageContext.DeferDelivery = $false
-        Invoke-PbiInstallerStep $releasePackageOptions $releasePackageContext
     }
     finally {
-        if ($null -ne $releasePackageContext.Pending -and !$releasePackageContext.Pending.Closed) {
-            $releasePackageContext.Discard = $true
-            try { Invoke-PbiInstallerStep $releasePackageOptions $releasePackageContext }
-            catch { [Console]::Error.WriteLine('未交付安装包的临时文件清理失败: ' + $_.Exception.Message) }
-        }
-        Stop-PbiReleaseMetadataPrefetch $releasePackageContext.MetadataPrefetch
+        if ($null -ne $releasePrefetch) { Stop-PbiReleaseMetadataPrefetch $releasePrefetch }
     }
 }
 
@@ -570,15 +604,17 @@ function Invoke-PbiAction([string]$Name, [hashtable]$Options, [scriptblock]$Afte
     $Options.Choice = $Name
     $item = Resolve-PbiAction $Options
     Assert-PbiTools $item.Requires
-    if ($item.Name -in @('verifyAndBuild', 'release', 'buildC#', 'testC#', 'checkC#', 'formatC#')) {
-        # release 固定 Release/All, 门禁通道各自也会复核, 但须在主流程启动通道前统一失败.
-        $dependencyScope = if ($item.Name -eq 'release') { 'All' } else { $Options.Scope }
-        Assert-PbiDependencyAssets $dependencyScope ($item.Name -ne 'buildC#')
+    if ($item.Name -eq 'release') {
+        Assert-PbiDependencyAssets 'All'
+        Invoke-PbiRelease $Options
+        return
+    }
+    if ($item.Name -in @('verifyAndBuild', 'buildC#', 'testC#', 'checkC#', 'formatC#')) {
+        Assert-PbiDependencyAssets $Options.Scope ($item.Name -ne 'buildC#')
     }
     if ($item.Name -eq 'testScripts') { Assert-PbiDependencyAssets 'Core' -TestProject $script:CliTestProject }
     if ($item.Name -eq 'help') { Show-PbiHelp; return }
     if ($item.Name -eq 'verifyAndBuild') { Invoke-PbiVerifyAndBuild $Options; return }
-    if ($item.Name -eq 'release') { Invoke-PbiRelease $Options; return }
     $PbiInvocation = @{ Options = $Options; Action = $item.Name; AfterCompile = $AfterCompile; BeforeDelivery = $BeforeDelivery }
     $leaf = !$item.Name.EndsWith('All')
     $timer = [Diagnostics.Stopwatch]::StartNew()

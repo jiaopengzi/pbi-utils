@@ -6,6 +6,12 @@
  * Description : 同一 MSBuild 图编译测试依赖, 再为各测试项目执行 VSTest 和保存独立 TRX.
 -->
 <Project DefaultTargets="Test">
+  <PropertyGroup>
+    <!-- 本机保留有限并发, CI 同时限制 MSBuild 节点数并关闭项目并行调度. -->
+    <BuildInParallel Condition="'$(BuildInParallel)' == ''">true</BuildInParallel>
+    <!-- MSBuild 的串行任务默认会在前一个项目失败后继续. 仅串行图启用首错停止. -->
+    <PbiStopOnFirstFailure Condition="'$(BuildInParallel)' == 'false'">true</PbiStopOnFirstFailure>
+  </PropertyGroup>
   <ItemGroup>
     <TestProjectName Include="$([MSBuild]::Unescape($(PbiTestProjects.Replace('|', ';'))))" Condition="'$(PbiTestProjects)' != ''" />
     <TestProject Include="@(TestProjectName->'../tests/%(Identity)/%(Identity).csproj')" />
@@ -20,8 +26,10 @@
     <Error Condition="'@(TestProject)' == '' Or '$(PbiTestLogFile)' == ''" Text="Missing registered test projects or test report name." />
     <!-- 先在一个图中完成所有编译, 测试宿主随后只读各自的编译输出. -->
     <!-- 测试不读取前端产物; 不收集 web/dist, 避免与并行前端构建竞争同一目录. -->
-    <MSBuild Projects="@(TestProject)" Targets="Build" BuildInParallel="true" Properties="IncludePbiFrontend=false" RemoveProperties="PbiTestProjects;PbiTestLogFile" />
-    <MSBuild Projects="@(ParallelTestRun)" Targets="VSTest" BuildInParallel="true" Condition="'@(ParallelTestRun)' != ''"
+    <MSBuild Projects="@(TestProject)" Targets="Build" BuildInParallel="$(BuildInParallel)" StopOnFirstFailure="$(PbiStopOnFirstFailure)"
+             Properties="IncludePbiFrontend=false" RemoveProperties="PbiTestProjects;PbiTestLogFile" />
+    <MSBuild Projects="@(ParallelTestRun)" Targets="VSTest" BuildInParallel="$(BuildInParallel)" Condition="'@(ParallelTestRun)' != ''"
+             StopOnFirstFailure="$(PbiStopOnFirstFailure)"
              Properties="IncludePbiFrontend=false;VSTestNoBuild=true;VSTestNoLogo=true;VSTestLogger=trx%3BLogFileName=$(PbiTestLogFile)"
              RemoveProperties="PbiTestProjects;PbiTestLogFile" />
     <!-- 桌面程序集包含真实 Windows DPAPI 用例, 在其他测试宿主退出后单独运行. -->
